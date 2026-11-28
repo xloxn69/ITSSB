@@ -122,6 +122,7 @@ struct OutcomeNotice: View {
 
 struct JoinRouteView: View {
     @State var model: JoinRouteViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -136,7 +137,11 @@ struct JoinRouteView: View {
             .crosswalkList()
             // Bring the server's answer into view: it sits below the form.
             .onChange(of: model.outcome) { _, outcome in
-                if outcome != nil { withAnimation { proxy.scrollTo(Self.outcomeAnchor, anchor: .bottom) } }
+                if outcome != nil {
+                    withAnimation(AppMotion.standard(reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(Self.outcomeAnchor, anchor: .bottom)
+                    }
+                }
             }
         }
         .navigationTitle("Join a route")
@@ -208,16 +213,18 @@ struct JoinRouteView: View {
             TextField("Note", text: $model.note, axis: .vertical)
         }
         Section {
-            Button {
-                Task { await model.send() }
-            } label: {
-                Text(model.sending ? "Sending…" : "Send request")
-            }
-            .buttonStyle(.primary)
-            .disabled(!model.canSend)
-            if let outcome = model.outcome, outcome != .sent {
-                OutcomeNotice(outcome: outcome) { Task { await model.send() } }
-                    .id(Self.outcomeAnchor)
+            VStack(spacing: AppSpacing.md) {
+                Button {
+                    Task { await model.send() }
+                } label: {
+                    Text(model.sending ? "Sending…" : "Send request")
+                }
+                .buttonStyle(.primary)
+                .disabled(!model.canSend)
+                if let outcome = model.outcome, outcome != .sent {
+                    OutcomeNotice(outcome: outcome) { Task { await model.send() } }
+                        .id(Self.outcomeAnchor)
+                }
             }
         }
         .listRowBackground(Color.clear)
@@ -280,15 +287,17 @@ struct LinkStudentView: View {
                     TextField("Your name", text: $model.guardianName).textContentType(.name)
                 }
                 Section {
-                    Button {
-                        Task { await model.send() }
-                    } label: {
-                        Text(model.sending ? "Sending…" : "Send link request")
-                    }
-                    .buttonStyle(.primary)
-                    .disabled(!model.canSend)
-                    if let outcome = model.outcome {
-                        OutcomeNotice(outcome: outcome) { Task { await model.send() } }
+                    VStack(spacing: AppSpacing.md) {
+                        Button {
+                            Task { await model.send() }
+                        } label: {
+                            Text(model.sending ? "Sending…" : "Send link request")
+                        }
+                        .buttonStyle(.primary)
+                        .disabled(!model.canSend)
+                        if let outcome = model.outcome {
+                            OutcomeNotice(outcome: outcome) { Task { await model.send() } }
+                        }
                     }
                 }
                 .listRowBackground(Color.clear)
@@ -316,16 +325,20 @@ struct RequestsView: View {
         case .loading:
             ProgressView("Loading your requests…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed:
-            EmptyStateView("Couldn't load your requests", symbol: AppSymbols.failed,
-                           detail: "Check your connection. Nothing here is assumed.", tint: AppColors.statusOffline)
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("Couldn't load your requests", symbol: AppSymbols.failed,
+                               detail: "Check your connection. Nothing here is assumed.", tint: AppColors.statusOffline)
+            }
         case .signedOut:
-            EmptyStateView("Signed out", symbol: AppSymbols.signedOut, detail: "Sign in again to see your requests.")
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("Signed out", symbol: AppSymbols.signedOut,
+                               detail: "Sign in again to see your requests.")
+            }
         case .ready(let snapshot) where snapshot.enrollment.isEmpty && snapshot.links.isEmpty:
-            EmptyStateView("No requests yet", symbol: "tray",
-                           detail: "Use a route code to join a route, or a guardian code to link a student.")
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("No requests yet", symbol: "tray",
+                               detail: "Use a route code to join a route, or a guardian code to link a student.")
+            }
         case .ready(let snapshot):
             List {
                 if !snapshot.enrollment.isEmpty {

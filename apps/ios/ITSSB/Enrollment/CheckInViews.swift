@@ -17,15 +17,17 @@ struct CheckInListView: View {
             case .loading:
                 ProgressView("Finding your trip…").frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed:
-                EmptyStateView("Couldn't find your trip", symbol: AppSymbols.failed,
-                               detail: "If you can't check in, ask the driver to record you.",
-                               tint: AppColors.statusOffline)
-                    .frame(maxHeight: .infinity)
+                FitOrScroll {
+                    EmptyStateView("Couldn't find your trip", symbol: AppSymbols.failed,
+                                   detail: "If you can't check in, ask the driver to record you.",
+                                   tint: AppColors.statusOffline)
+                }
             case .ready(let own) where own.isEmpty:
-                EmptyStateView("Check-in is for students", symbol: "person.badge.shield.checkmark",
-                               detail: "Only a student's own approved account can check in. "
-                                   + "Guardians can't check someone in from home.")
-                    .frame(maxHeight: .infinity)
+                FitOrScroll {
+                    EmptyStateView("Check-in is for students", symbol: "person.badge.shield.checkmark",
+                                   detail: "Only a student's own approved account can check in. "
+                                       + "Guardians can't check someone in from home.")
+                }
             case .ready(let own):
                 List(own) { assignment in
                     NavigationLink(assignment.routeLabel) {

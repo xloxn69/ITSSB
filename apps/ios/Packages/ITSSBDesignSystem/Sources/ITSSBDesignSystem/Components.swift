@@ -34,6 +34,7 @@ public extension View {
 /// A status and its age in one capsule: symbol, label, and age, on the tone's wash.
 /// The age is never truncated.
 public struct StatusPill: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let tone: StatusTone
     let label: String
     let age: String?
@@ -52,9 +53,12 @@ public struct StatusPill: View {
     }
 
     public var body: some View {
-        HStack(spacing: AppSpacing.xs) {
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
             Image(systemName: symbol ?? tone.symbol).accessibilityHidden(true)
+            // The words wrap rather than truncate at large text sizes.
             Text(label)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             if let age {
                 Text("·").accessibilityHidden(true)
                 Text(age).font(AppFonts.age).fixedSize().layoutPriority(1)
@@ -64,7 +68,9 @@ public struct StatusPill: View {
         .foregroundStyle(tone.color)
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.xs)
-        .background(tone.wash, in: .capsule)
+        // A capsule while it is one line; a rounded rectangle once large text wraps it.
+        .background(tone.wash, in: .rect(cornerRadius: typeSize.isAccessibilitySize ? AppRadius.md : AppRadius.sheet,
+                                         style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([label, spokenAge ?? age].compactMap { $0 }.joined(separator: ", "))
     }
