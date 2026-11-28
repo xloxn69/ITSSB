@@ -35,6 +35,7 @@ import type * as lib_push from "../lib/push.js";
 import type * as lib_routeChecks from "../lib/routeChecks.js";
 import type * as lib_routeProgress from "../lib/routeProgress.js";
 import type * as lib_routeVersions from "../lib/routeVersions.js";
+import type * as lib_runHistory from "../lib/runHistory.js";
 import type * as lib_staff from "../lib/staff.js";
 import type * as lib_staffResults from "../lib/staffResults.js";
 import type * as lib_tokens from "../lib/tokens.js";
@@ -88,6 +89,7 @@ declare const fullApi: ApiFromModules<{
   "lib/routeChecks": typeof lib_routeChecks;
   "lib/routeProgress": typeof lib_routeProgress;
   "lib/routeVersions": typeof lib_routeVersions;
+  "lib/runHistory": typeof lib_runHistory;
   "lib/staff": typeof lib_staff;
   "lib/staffResults": typeof lib_staffResults;
   "lib/tokens": typeof lib_tokens;
