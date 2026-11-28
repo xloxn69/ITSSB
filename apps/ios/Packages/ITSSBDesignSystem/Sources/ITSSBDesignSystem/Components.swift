@@ -19,6 +19,16 @@ public extension View {
     }
 }
 
+// MARK: Lists
+
+public extension View {
+    /// Lists and forms on the page background, so every screen shares one background.
+    func crosswalkList() -> some View {
+        scrollContentBackground(.hidden)
+            .background(AppColors.background)
+    }
+}
+
 // MARK: Status pill
 
 /// A status and its age in one capsule: symbol, label, and age, on the tone's wash.

@@ -229,7 +229,7 @@ struct AccountView: View {
                 Section("This build") {
                     EnvironmentBadge()
                     Text(BuildInfo.fromBundle().summary)
-                        .font(AppFonts.caption)
+                        .font(AppFonts.footnote)
                         .foregroundStyle(AppColors.textSecondary)
                         .textSelection(.enabled)
                 }
@@ -238,9 +238,10 @@ struct AccountView: View {
                         .font(AppFonts.body)
                 } footer: {
                     Text("Signing out hides bus information on this phone until you sign in again.")
-                        .font(AppFonts.caption)
+                        .font(AppFonts.footnote)
                 }
             }
+            .crosswalkList()
             .navigationTitle("Account")
             .navigationDestination(for: AccountScreen.self) { screen in
                 switch screen {

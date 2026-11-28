@@ -110,7 +110,8 @@ struct SignedInTabs: View {
                 .tabItem { Label("Account", systemImage: "person.crop.circle") }
                 .tag(AppTab.account)
         }
-        .tint(AppColors.brand)
+        // brandText, not brand: the selected tab and every link stay readable (6.65:1).
+        .tint(AppColors.brandText)
         // A tapped notification opens Track for its assignment, with current state.
         .onChange(of: router.requestedAssignmentId) { _, id in if id != nil { tab = .track } }
         .task { await registrar?.activate() }
@@ -152,6 +153,7 @@ private struct ComingSoon: View {
     let title: String
 
     var body: some View {
-        ContentUnavailableView(title, systemImage: "hammer", description: Text("Not built yet."))
+        EmptyStateView(title, symbol: "hammer", detail: "Not built yet.")
+            .frame(maxHeight: .infinity)
     }
 }

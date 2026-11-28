@@ -51,11 +51,14 @@ struct AlertsView: View {
                 .foregroundStyle(AppColors.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
-            ContentUnavailableView("Alerts not available", systemImage: "bell.slash",
-                                   description: Text("This account isn't linked to an approved route."))
+            EmptyStateView("Alerts not available", symbol: "bell.slash",
+                           detail: "This account isn't linked to an approved route.")
+                .frame(maxHeight: .infinity)
         case .failed:
-            ContentUnavailableView("Couldn't load alerts", systemImage: "wifi.exclamationmark",
-                                   description: Text("Check your connection. Alerts will show again when it's back."))
+            EmptyStateView("Couldn't load alerts", symbol: AppSymbols.failed,
+                           detail: "Check your connection. Alerts will show again when it's back.",
+                           tint: AppColors.statusOffline)
+                .frame(maxHeight: .infinity)
         case .ready:
             List {
                 if let registrar { PermissionSection(registrar: registrar) }
@@ -69,7 +72,7 @@ struct AlertsView: View {
                 }
                 Section("Recent alerts") {
                     if model.alerts.isEmpty {
-                        Text("No alerts yet.")
+                        Label("No alerts yet.", systemImage: "bell")
                             .font(AppFonts.callout)
                             .foregroundStyle(AppColors.textSecondary)
                     }
@@ -80,6 +83,7 @@ struct AlertsView: View {
                     }
                 }
             }
+            .crosswalkList()
         }
     }
 }
@@ -98,9 +102,7 @@ private struct PermissionSection: View {
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
                     Text("Allow notifications to hear about your bus when the app is closed.")
                     Button("Allow notifications") { Task { await registrar.requestPermission() } }
-                        .buttonStyle(.borderedProminent)
-                        .tint(AppColors.brand)
-                        .foregroundStyle(AppColors.onBrand)
+                        .buttonStyle(.primary)
                 }
             case .denied:
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -108,11 +110,12 @@ private struct PermissionSection: View {
                     Button("Open Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
+                    .buttonStyle(.secondary)
                 }
             }
             if registrar.registrationFailed {
-                Text("Couldn't update this iPhone's notification settings. Will retry when you return.")
-                    .foregroundStyle(AppColors.statusStale)
+                Banner("Couldn't update this iPhone's notification settings.",
+                       message: "Will retry when you return.", tone: .stale)
             }
         }
         .font(AppFonts.callout)
@@ -145,8 +148,7 @@ private struct PreferenceSection: View {
                 }
                 .disabled(saving || !preference.approachingEnabled)
                 if failed {
-                    Text("Couldn't save. Your previous choice is still in effect.")
-                        .foregroundStyle(AppColors.statusStale)
+                    Banner("Couldn't save.", message: "Your previous choice is still in effect.", tone: .stale)
                 }
             } else {
                 Text("Loading…").foregroundStyle(AppColors.textSecondary)
@@ -164,7 +166,7 @@ private struct AlertRow: View {
         VStack(alignment: .leading, spacing: AppSpacing.xxs) {
             HStack(spacing: AppSpacing.sm) {
                 if unread {
-                    Circle().fill(AppColors.route)
+                    Circle().fill(AppColors.brandText)
                         .frame(width: AppSpacing.sm, height: AppSpacing.sm)
                         .accessibilityLabel("Unread")
                 }
@@ -174,7 +176,7 @@ private struct AlertRow: View {
             }
             Text("Estimated arrival \(time(alert.predictedArrivalAt)), "
                  + "from an estimate made at \(time(alert.predictionGeneratedAt)).")
-                .font(AppFonts.caption)
+                .font(AppFonts.footnote)
                 .foregroundStyle(AppColors.textSecondary)
         }
         .accessibilityElement(children: .combine)

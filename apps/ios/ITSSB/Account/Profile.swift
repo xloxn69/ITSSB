@@ -81,6 +81,7 @@ struct ProfileView: View {
             }
         }
         .font(AppFonts.body)
+        .crosswalkList()
         .navigationTitle("Profile")
     }
 }
