@@ -17,18 +17,22 @@ struct CheckInListView: View {
             case .loading:
                 ProgressView("Finding your trip…").frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed:
-                ContentUnavailableView("Couldn't find your trip", systemImage: "wifi.exclamationmark",
-                                       description: Text("If you can't check in, ask the driver to record you."))
+                EmptyStateView("Couldn't find your trip", symbol: AppSymbols.failed,
+                               detail: "If you can't check in, ask the driver to record you.",
+                               tint: AppColors.statusOffline)
+                    .frame(maxHeight: .infinity)
             case .ready(let own) where own.isEmpty:
-                ContentUnavailableView("Check-in is for students", systemImage: "person.badge.shield.checkmark",
-                                       description: Text("Only a student's own approved account can check in. "
-                                                         + "Guardians can't check someone in from home."))
+                EmptyStateView("Check-in is for students", symbol: "person.badge.shield.checkmark",
+                               detail: "Only a student's own approved account can check in. "
+                                   + "Guardians can't check someone in from home.")
+                    .frame(maxHeight: .infinity)
             case .ready(let own):
                 List(own) { assignment in
                     NavigationLink(assignment.routeLabel) {
                         CheckInView(model: CheckInViewModel(source: source, assignment: assignment))
                     }
                 }
+                .crosswalkList()
             }
         }
         .navigationTitle("Check in")
@@ -92,9 +96,19 @@ struct CheckInView: View {
             case .loading:
                 Section { ProgressView("Checking your trip…") }
             case .failed:
-                Section { Text("Couldn't load this trip. Ask the driver to record you if you can't check in.") }
+                Section {
+                    Banner("Couldn't load this trip.", message: "Ask the driver to record you if you can't check in.",
+                           tone: .offline, symbol: AppSymbols.failed)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             case .ready(let trip) where trip.runId == nil:
-                Section { Text("Your bus isn't running a trip now, so there's nothing to check in to.") }
+                Section {
+                    Banner("No trip running", message: "Your bus isn't running a trip now, "
+                               + "so there's nothing to check in to.", tone: .unknown, symbol: AppSymbols.bus)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             case .ready:
                 if let record = model.record {
                     recordedSection(record)
@@ -103,7 +117,9 @@ struct CheckInView: View {
                 }
             }
         }
+        .crosswalkList()
         .navigationTitle(model.assignment.routeLabel)
+        .navigationBarTitleDisplayMode(.inline)
         .task { await model.watch() }
         .onAppear { cameraAccess = camera.access }
         .onChange(of: scenePhase) { _, phase in
@@ -135,18 +151,22 @@ struct CheckInView: View {
 
     private func recordedSection(_ record: CheckInRecord) -> some View {
         Section {
-            HStack(spacing: AppSpacing.sm) {
-                Circle().fill(record.boarded ? AppColors.statusFresh : AppColors.statusAging)
-                    .frame(width: AppSpacing.md, height: AppSpacing.md)
-                    .accessibilityHidden(true)
+            // The time and the source stay in the sentence: a check-in always says where it came from.
+            Label {
                 Text("\(record.boarded ? "Checked in" : "Marked not on the bus") at "
                      + "\(record.recordedAt.formatted(date: .omitted, time: .shortened)), \(record.source.familyText)")
+                    .font(AppFonts.headline)
+                    .foregroundStyle(AppColors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: record.boarded ? AppSymbols.checkedIn : AppSymbols.cancelled)
+                    .foregroundStyle(record.boarded ? AppColors.statusFresh : AppColors.statusAging)
             }
             if case .recorded(_, alreadyRecorded: true) = model.outcome {
-                Text("You were already checked in on this trip. Nothing new was added.").font(AppFonts.caption)
+                Text("You were already checked in on this trip. Nothing new was added.").font(AppFonts.footnote)
             }
             Text("This records your scan. It doesn't prove who got on the bus.")
-                .font(AppFonts.caption).foregroundStyle(AppColors.textSecondary)
+                .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
         }
     }
 
@@ -154,11 +174,11 @@ struct CheckInView: View {
         Section {
             switch cameraAccess {
             case .ready, .needsRequest:
-                Button("Scan the code on the bus") { Task { await openScanner() } }
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppColors.brand)
-                    .foregroundStyle(AppColors.onBrand)
-                    .disabled(model.sending)
+                Button { Task { await openScanner() } } label: {
+                    Label("Scan the code on the bus", systemImage: AppSymbols.checkIn)
+                }
+                .buttonStyle(.primary)
+                .disabled(model.sending)
             case .denied:
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
                     Text("Camera access is off for ITSSB, so the code can't be scanned. "
@@ -168,7 +188,7 @@ struct CheckInView: View {
                     Button("Open Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
-                    .font(AppFonts.callout)
+                    .buttonStyle(.secondary)
                 }
             case .unavailable, nil:
                 EmptyView()
