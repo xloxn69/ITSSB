@@ -18,7 +18,7 @@ import {
   TOKEN_LINK_PATHS,
 } from "@itssb/contracts";
 import { useState } from "react";
-import { DIRECTION_LABEL, dateTime, runHistoryLines, staffReportText } from "./format";
+import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
 import type { StaffSource } from "./source";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
 
@@ -607,7 +607,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
           <section className="card stack">
             <h1>{run.routeLabel}</h1>
             <p className="muted small">
-              {run.runState === "active" ? "Running now" : run.runState === "completed" ? "Finished" : run.runState} · started{" "}
+              {runStateLabel(run.runState)} · started{" "}
               {dateTime(run.startedAtMs)}
             </p>
             {run.reports && run.reports.length > 0 && (

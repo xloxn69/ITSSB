@@ -307,3 +307,19 @@ export function invitationState(
   if (i.expiresAtMs <= serverNowMs) return { text: "Expired", pending: false };
   return { text: `Waiting, valid until ${dateTime(i.expiresAtMs)}`, pending: true };
 }
+
+/** A run state in words for staff, never the raw value. */
+export function runStateLabel(state: string): string {
+  switch (state) {
+    case "active":
+      return "Running now";
+    case "completed":
+      return "Finished";
+    case "cancelled":
+      return "Cancelled";
+    case "scheduled":
+      return "Scheduled";
+    default:
+      return "Unknown state";
+  }
+}
