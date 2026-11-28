@@ -25,6 +25,14 @@ struct BusMapView: View {
     @AppStorage(DisplayPreferenceKey.reduceMapMotion) private var appReduceMotion = false
 
     var body: some View {
+        ZStack(alignment: .topTrailing) {
+            // A top margin as tall as the control, so the bus and its age are never framed under it.
+            map.safeAreaPadding(.top, bus == nil ? 0 : AppSpacing.touchTarget + AppSpacing.screen)
+            followButton
+        }
+    }
+
+    private var map: some View {
         Map(position: $camera) {
             if let route, route.path.count > 1 {
                 MapPolyline(coordinates: route.path.map(\.location))
@@ -57,23 +65,24 @@ struct BusMapView: View {
         .onChange(of: bus?.eventId) {
             if following, let bus { camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500)) }
         }
-        .overlay(alignment: .topTrailing) {
-            if let bus, !following {
-                Button {
-                    following = true
-                    let motion = MapMotion.followTransaction(systemReduceMotion: systemReduceMotion,
-                                                             appReduceMotion: appReduceMotion)
-                    withTransaction(motion) {
-                        camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
-                    }
-                } label: {
-                    Label(isCurrent ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
-                        .labelStyle(MapControlLabelStyle())
+    }
+
+    @ViewBuilder private var followButton: some View {
+        if let bus, !following {
+            Button {
+                following = true
+                let motion = MapMotion.followTransaction(systemReduceMotion: systemReduceMotion,
+                                                         appReduceMotion: appReduceMotion)
+                withTransaction(motion) {
+                    camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
                 }
-                .buttonStyle(.mapControl)
-                .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
-                .padding(AppSpacing.screen)
+            } label: {
+                Label(isCurrent ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
+                    .labelStyle(MapControlLabelStyle())
             }
+            .buttonStyle(.mapControl)
+            .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
+            .padding(AppSpacing.screen)
         }
     }
 }
