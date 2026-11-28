@@ -7,7 +7,11 @@ struct StatusBadge: View {
 
     var body: some View {
         // Pending is neutral, not "aging": nothing is late, the school just hasn't decided.
-        StatusPill(status.text, tone: status == .approved ? .fresh : status == .rejected ? .stale : .unknown)
+        switch status {
+        case .approved: StatusPill(status.text, tone: .fresh, symbol: AppSymbols.completed)
+        case .rejected: StatusPill(status.text, tone: .stale, symbol: AppSymbols.cancelled)
+        case .pending: StatusPill(status.text, tone: .unknown, symbol: "hourglass")
+        }
     }
 }
 

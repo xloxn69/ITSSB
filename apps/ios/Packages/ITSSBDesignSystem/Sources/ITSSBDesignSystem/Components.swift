@@ -38,18 +38,22 @@ public struct StatusPill: View {
     let label: String
     let age: String?
     let spokenAge: String?
+    let symbol: String?
 
     /// `spokenAge` is what VoiceOver reads for the age ("11 seconds ago" for "11s ago").
-    public init(_ label: String, tone: StatusTone, age: String? = nil, spokenAge: String? = nil) {
+    /// `symbol` replaces the tone's own symbol when the pill isn't about a position.
+    public init(_ label: String, tone: StatusTone, age: String? = nil, spokenAge: String? = nil,
+                symbol: String? = nil) {
         self.label = label
         self.tone = tone
         self.age = age
         self.spokenAge = spokenAge
+        self.symbol = symbol
     }
 
     public var body: some View {
         HStack(spacing: AppSpacing.xs) {
-            Image(systemName: tone.symbol).accessibilityHidden(true)
+            Image(systemName: symbol ?? tone.symbol).accessibilityHidden(true)
             Text(label)
             if let age {
                 Text("·").accessibilityHidden(true)
