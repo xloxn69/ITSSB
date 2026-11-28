@@ -648,5 +648,7 @@ export default defineSchema({
     capturedAtMs: v.optional(v.number()),
   })
     .index("by_resource", ["resourceType", "resourceId"])
-    .index("by_at", ["atMs"]),
+    .index("by_at", ["atMs"])
+    /** One record's actions of one kind and result in a time range (a run's roster removals). */
+    .index("by_resource_action", ["resourceType", "resourceId", "action", "result", "atMs"]),
 });
