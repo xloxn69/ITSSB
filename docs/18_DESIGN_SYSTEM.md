@@ -12,7 +12,8 @@ The tokens live in two files that a test keeps identical:
 | iOS | `apps/ios/Packages/ITSSBDesignSystem` (`AppColors`, `AppFonts`, `AppSpacing`, `AppRadius`, `AppStroke`, `AppElevation`, `AppMotion`, `AppSymbols`, `StatusTone`, components) | the iPhone app |
 | Web | `packages/ui/src/tokens.ts` (CSS custom properties from `tokensCss()`) | the driver screen (`apps/driver-ui`) and `apps/web` |
 
-`packages/ui/src/parity.test.ts` fails when a color differs between them;
+`packages/ui/src/parity.test.ts` fails when a color differs between them (spacing,
+radii and type are kept in step by hand);
 `contrast.test.ts` fails when a text or status color drops below WCAG AA.
 SwiftLint rejects literal colors, paddings and radii outside the package.
 
@@ -44,15 +45,17 @@ All values are light / dark. Contrast is measured as text on `surface` / on
 | `surface` | #FFFFFF | #1A1C1F | Cards |
 | `surfaceRaised` | #FFFFFF | #202327 | Cards and controls over the map |
 | `surfaceMuted` | #EEEEEA | #24272B | Inputs, disabled fills, quiet chips |
-| `border` | #DEDED8 | #33373C | Hairlines |
+| `border` | #DEDED8 | #33373C | Hairlines around cards |
+| `borderStrong` | #858A91 | #6B7078 | Edges of fields and secondary buttons (3:1) |
 | `textPrimary` | #16181B | #F2F3F5 | Body text |
 | `textSecondary` | #5C6168 | #A3A9B1 | Supporting text (6.24:1) |
 | `textTertiary` | #63686F | #8E949C | Footnotes (4.7:1 on `surfaceMuted`) |
 | `brand` | #F2B300 | #FFC51A | Fills only: live bus marker, primary buttons |
 | `onBrand` | #16181B | #16181B | Text on `brand` (9.5:1) |
-| `brandText` | #7A5600 | #FFC51A | Links, selected tab, pickers (6.4:1) |
+| `brandText` | #7A5600 | #FFC51A | Links, selected tab, pickers (6.65:1) |
 | `brandWash` | #FFF1BF | #3A2F0A | Selected row or tab background |
 | `route` | #2F6FDE | #6FA0FF | The approved route line |
+| `assignedStop` | #16181B | #F2F3F5 | The family's own stop on the map |
 | `markerOutline` | #16181B | #16181B | Outer ring on map markers |
 
 ### Status
@@ -64,7 +67,7 @@ All values are light / dark. Contrast is measured as text on `surface` / on
 | stale | #B3261E | #FBE4E2 | #F2766B | #3D1C1A | 6.54 / 6.09 / 5.38 | `exclamationmark.triangle.fill` |
 | no GPS | #46549E | #E6E9F7 | #8FA2F0 | #1F2545 | 6.95 / 6.48 / 5.75 | `location.slash.fill` |
 | offline | #505866 | #ECEEF1 | #B3BBC8 | #262A30 | 7.17 / 6.68 / 6.17 | `wifi.slash` |
-| unknown | #6B7078 | `surfaceMuted` | #8E949C | `surfaceMuted` | 4.98 / 4.65 / — | `questionmark.circle` |
+| unknown | #62676E | `surfaceMuted` | #8E949C | `surfaceMuted` | 5.70 / 5.31 / 4.90 | `questionmark.circle` |
 
 Dark-theme status colors are 5.4:1 or better on every surface and wash.
 Primary text on any wash is 12:1 or better. Freshness runs green → amber →
@@ -109,7 +112,7 @@ The system font only, so the Pi needs no downloaded fonts.
   banners, status changes), `slow` 350 ms (map camera, sheets). Under Reduce
   Motion: a 150 ms crossfade and no camera glide. Nothing pulses, ever.
 - **Touch:** iOS 44 pt minimum, buttons 52 pt. Driver controls 96 px (11.6 mm),
-  primary actions 128 px or more, at least 16 px apart, 32 px around
+  primary actions 128 px or more (`driverAction`), at least 16 px apart, 32 px around
   destructive ones.
 
 ## 5. Iconography

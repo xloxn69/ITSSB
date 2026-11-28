@@ -27,11 +27,14 @@ public struct StatusPill: View {
     let tone: StatusTone
     let label: String
     let age: String?
+    let spokenAge: String?
 
-    public init(_ label: String, tone: StatusTone, age: String? = nil) {
+    /// `spokenAge` is what VoiceOver reads for the age ("11 seconds ago" for "11s ago").
+    public init(_ label: String, tone: StatusTone, age: String? = nil, spokenAge: String? = nil) {
         self.label = label
         self.tone = tone
         self.age = age
+        self.spokenAge = spokenAge
     }
 
     public var body: some View {
@@ -48,7 +51,8 @@ public struct StatusPill: View {
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.xs)
         .background(tone.wash, in: .capsule)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([label, spokenAge ?? age].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
@@ -90,7 +94,7 @@ public struct SecondaryButtonStyle: ButtonStyle {
                              : destructive ? AppColors.statusStale : AppColors.textPrimary)
             .background(AppColors.surface, in: .rect(cornerRadius: AppRadius.md, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
-                .strokeBorder(AppColors.border, lineWidth: AppStroke.hairline))
+                .strokeBorder(isEnabled ? AppColors.borderStrong : AppColors.border, lineWidth: AppStroke.hairline))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -106,7 +110,8 @@ public struct MapControlButtonStyle: ButtonStyle {
             .padding(.horizontal, AppSpacing.md)
             .frame(minWidth: AppSpacing.touchTarget, minHeight: AppSpacing.touchTarget)
             .background(AppColors.surfaceRaised, in: .capsule)
-            .elevation(.floating, radius: AppSpacing.touchTarget / 2)
+            .overlay(Capsule().strokeBorder(AppColors.border, lineWidth: AppStroke.hairline))
+            .elevation(.overlay)
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
@@ -218,8 +223,13 @@ public struct EmptyStateView: View {
 /// Both rings keep it visible on any map color.
 public struct BusMarkerView: View {
     let tone: StatusTone
+    let spokenLabel: String
 
-    public init(tone: StatusTone) { self.tone = tone }
+    /// `spokenLabel` is what VoiceOver reads, with the bus and its age: "Bus 12, last reported 5 minutes ago".
+    public init(tone: StatusTone, spokenLabel: String) {
+        self.tone = tone
+        self.spokenLabel = spokenLabel
+    }
 
     private var isCurrent: Bool { tone == .fresh || tone == .aging }
 
@@ -243,6 +253,8 @@ public struct BusMarkerView: View {
                         .offset(x: AppSpacing.xs, y: -AppSpacing.xs)
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenLabel)
     }
 }
 
@@ -250,10 +262,12 @@ public struct BusMarkerView: View {
 public struct FreshnessChip: View {
     let text: String
     let tone: StatusTone
+    let spokenText: String?
 
-    public init(_ text: String, tone: StatusTone) {
+    public init(_ text: String, tone: StatusTone, spokenText: String? = nil) {
         self.text = text
         self.tone = tone
+        self.spokenText = spokenText
     }
 
     public var body: some View {
@@ -265,5 +279,6 @@ public struct FreshnessChip: View {
             .background(AppColors.surfaceRaised, in: .capsule)
             .overlay(Capsule().strokeBorder(AppColors.markerOutline.opacity(0.2), lineWidth: AppStroke.hairline))
             .fixedSize()
+            .accessibilityLabel(spokenText ?? text)
     }
 }

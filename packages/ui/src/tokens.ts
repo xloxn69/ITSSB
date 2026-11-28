@@ -12,6 +12,7 @@ export const colors = {
     surfaceRaised: "#FFFFFF",
     surfaceMuted: "#EEEEEA",
     border: "#DEDED8",
+    borderStrong: "#858A91",
     textPrimary: "#16181B",
     textSecondary: "#5C6168",
     textTertiary: "#63686F",
@@ -32,7 +33,7 @@ export const colors = {
     statusNoGpsWash: "#E6E9F7",
     statusOffline: "#505866",
     statusOfflineWash: "#ECEEF1",
-    statusUnknown: "#6B7078",
+    statusUnknown: "#62676E",
   },
   dark: {
     background: "#101113",
@@ -40,6 +41,7 @@ export const colors = {
     surfaceRaised: "#202327",
     surfaceMuted: "#24272B",
     border: "#33373C",
+    borderStrong: "#6B7078",
     textPrimary: "#F2F3F5",
     textSecondary: "#A3A9B1",
     textTertiary: "#8E949C",
@@ -71,10 +73,10 @@ export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, 
 
 export const radius = { sm: 8, md: 12, card: 16, sheet: 24 } as const;
 
-/** Minimum touch target. The driver screen uses a larger one for gloved hands;
- * its four primary actions use `driverPrimary` (docs/05 §9, about 80 px).
- * `driverControl` (96 px, 11.6 mm) and `driverAction` (128 px) are the Crosswalk
- * sizes for the driver screen; `driverGap` is the least space between controls. */
+/** Minimum touch target. Crosswalk driver sizes: `driverControl` (96 px, 11.6 mm)
+ * for every control and `driverAction` (128 px) for primary actions, at least
+ * `driverGap` apart. `driver` and `driverPrimary` are the earlier sizes, kept
+ * until the driver screen moves to Crosswalk. */
 export const touchTarget = { standard: 44, driver: 64, driverPrimary: 80, driverControl: 96, driverAction: 128, driverGap: 16 } as const;
 
 /**
@@ -135,5 +137,7 @@ export function tokensCss(): string {
   return [
     `:root {\n${colorVars(colors.light)}\n${scale}\n${radii}\n${type}\n}`,
     `@media (prefers-color-scheme: dark) {\n:root {\n${colorVars(colors.dark)}\n}\n}`,
+    // Reduce Motion: every transition becomes a short crossfade.
+    `@media (prefers-reduced-motion: reduce) {\n:root {\n  --motion-base: ${motion.fast}ms;\n  --motion-slow: ${motion.fast}ms;\n}\n}`,
   ].join("\n");
 }

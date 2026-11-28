@@ -34,8 +34,12 @@ describe.each(["light", "dark"] as const)("contrast, %s", (theme) => {
     expect(contrast(c.textPrimary, c[`status${name}Wash`])).toBeGreaterThanOrEqual(7);
   });
 
-  it("status unknown is AA text on surface and background", () => {
-    for (const s of ["surface", "background"] as const) expect(contrast(c.statusUnknown, c[s])).toBeGreaterThanOrEqual(4.5);
+  it("status unknown is AA text on every surface (its wash is surfaceMuted)", () => {
+    for (const s of surfaces) expect(contrast(c.statusUnknown, c[s]), `statusUnknown on ${s}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("control edges are visible (3:1) against the page and cards", () => {
+    for (const s of ["background", "surface"] as const) expect(contrast(c.borderStrong, c[s])).toBeGreaterThanOrEqual(3);
   });
 
   it("ink on brand yellow is AA, and the route line is a visible mark (3:1)", () => {

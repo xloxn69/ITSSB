@@ -14,6 +14,8 @@ public enum AppColors {
     public static let surfaceRaised = Color(light: "FFFFFF", dark: "202327")
     public static let surfaceMuted = Color(light: "EEEEEA", dark: "24272B")
     public static let border = Color(light: "DEDED8", dark: "33373C")
+    /// Edges that identify a control (fields, secondary buttons): 3:1 against the page.
+    public static let borderStrong = Color(light: "858A91", dark: "6B7078")
 
     // MARK: Text
 
@@ -60,5 +62,5 @@ public enum AppColors {
     public static let statusOffline = Color(light: "505866", dark: "B3BBC8")
     public static let statusOfflineWash = Color(light: "ECEEF1", dark: "262A30")
     /// Nothing known yet.
-    public static let statusUnknown = Color(light: "6B7078", dark: "8E949C")
+    public static let statusUnknown = Color(light: "62676E", dark: "8E949C")
 }

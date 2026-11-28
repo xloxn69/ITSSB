@@ -7,7 +7,7 @@ import SwiftUI
 public enum StatusTone: CaseIterable, Sendable {
     case fresh, aging, stale, noGps, offline, unknown
 
-    /// Text and icon color. At least 5:1 on surface, background and the tone's wash (docs/18).
+    /// Text and icon color. AA (4.5:1) or better on every surface and on the tone's wash (tested in packages/ui).
     public var color: Color {
         switch self {
         case .fresh: AppColors.statusFresh
