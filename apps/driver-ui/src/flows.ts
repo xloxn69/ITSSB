@@ -129,11 +129,12 @@ function message(ui: UiState): HTMLElement | null {
 }
 
 function header(title: string, back: () => void): HTMLElement {
-  return h("div", { class: "row" }, h("button", { class: "btn", onclick: back }, "Back"), h("h1", {}, title));
+  return h("div", { class: "row" }, h("button", { class: "btn back", onclick: back }, "Back"), h("h1", {}, title));
 }
 
-function button(text: string, onclick: () => void, opts: { primary?: boolean; disabled?: boolean } = {}): HTMLElement {
-  return h("button", { class: opts.primary ? "btn primary" : "btn", onclick, disabled: opts.disabled ?? false }, text);
+function button(text: string, onclick: () => void, opts: { primary?: boolean; disabled?: boolean; destructive?: boolean } = {}): HTMLElement {
+  const cls = opts.primary ? "btn primary" : opts.destructive ? "btn destructive" : "btn";
+  return h("button", { class: cls, onclick, disabled: opts.disabled ?? false }, text);
 }
 
 /** Confirm parked: offered only to an unlocked driver; the service still checks the fix. */
@@ -192,6 +193,11 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
                 d.displayName,
               ),
             ),
+            // Beside the keypad rather than under it, so the whole screen fits without scrolling.
+            button(lockout > 0 ? `Try again in ${lockout} s` : "Unlock", () => c.unlock(), {
+              primary: true,
+              disabled: ui.busy || lockout > 0 || ui.pinDriverId === null || ui.pin.length < 4,
+            }),
             h("p", { class: "muted" }, "Forgot your PIN? Ask your transport office to reset it."),
           ),
           h(
@@ -199,10 +205,6 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
             { class: "card" },
             h("div", { class: "pin", label: `${ui.pin.length} digits entered` }, ui.pin.length ? "•".repeat(ui.pin.length) : "Enter PIN"),
             h("div", { class: "keypad" }, ...keypad),
-            button(lockout > 0 ? `Try again in ${lockout} s` : "Unlock", () => c.unlock(), {
-              primary: true,
-              disabled: ui.busy || lockout > 0 || ui.pinDriverId === null || ui.pin.length < 4,
-            }),
           ),
         ),
   );
@@ -424,7 +426,7 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
                     button("Up", () => c.moveStop(s.stopId, s.position - 1), { disabled: ui.busy || blocked !== null || s.position === 1 }),
                     button("Down", () => c.moveStop(s.stopId, s.position + 1), { disabled: ui.busy || blocked !== null || s.position === stops.length }),
                     button("Rename", () => c.set({ renameStopId: s.stopId, name: s.name }), { disabled: blocked !== null }),
-                    button("Remove", () => c.set({ confirmRemoveStopId: s.stopId }), { disabled: blocked !== null }),
+                    button("Remove", () => c.set({ confirmRemoveStopId: s.stopId }), { disabled: blocked !== null, destructive: true }),
                   ),
                 ),
           )),

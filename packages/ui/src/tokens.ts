@@ -95,7 +95,7 @@ export const typography = {
  * 0.12 mm per px) read at arm's length, in gloves and sunlight. `hero` and
  * `glance` are for what the driver reads while moving; nothing is below `min`.
  */
-export const driverType = { hero: 56, glance: 44, title: 36, headline: 30, body: 24, callout: 22, min: 20 } as const;
+export const driverType = { hero: 56, glance: 44, title: 34, headline: 28, body: 22, callout: 20, min: 20 } as const;
 
 /** Elevation. The Pi draws borders, not blurred shadows; web cards over a map get `floating`. */
 export const elevation = {

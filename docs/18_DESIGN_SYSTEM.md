@@ -95,8 +95,10 @@ smallest style used.
 
 The driver screen is a 1280×720 seven-inch panel (about 0.12 mm per px) read
 at arm's length, in gloves, often in sunlight. Its scale (`driverType`, px):
-`hero` 56 and `glance` 44 for what is read while moving, `title` 36,
-`headline` 30, `body` 24, `callout` 22, and `min` 20. Nothing is smaller.
+`hero` 56 and `glance` 44 for what is read while moving, `title` 34,
+`headline` 28, `body` 22, `callout` 20, and `min` 20. Nothing is smaller.
+(Body was 24 in the first draft; at 24 the parked-only forms no longer fit
+the 720 px screen, and a scrolling form hides its Send button.)
 The system font only, so the Pi needs no downloaded fonts.
 
 ## 4. Space, shape, elevation, motion
@@ -112,8 +114,9 @@ The system font only, so the Pi needs no downloaded fonts.
 - **Motion:** `fast` 150 ms (press, chips), `base` 200 ms ease-out (cards,
   banners, status changes), `slow` 350 ms (map camera, sheets). Under Reduce
   Motion: a 150 ms crossfade and no camera glide. Nothing pulses, ever.
-- **Touch:** iOS 44 pt minimum, buttons 52 pt. Driver controls 96 px (11.6 mm),
-  primary actions 128 px or more (`driverAction`), at least 16 px apart, 32 px around
+- **Touch:** iOS 44 pt minimum, buttons 52 pt. Driver buttons 96 px (11.6 mm);
+  keys, choices and fields 80 px (keyboard keys 72 px, but wider) so forms fit
+  the screen; primary actions 128 px or more (`driverAction`), at least 16 px apart, 32 px around
   destructive ones.
 
 ## 5. Iconography
@@ -141,8 +144,9 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 | Bus marker | `BusMarkerView(tone:)` | — | Yellow for fresh/aging, grey + badge otherwise, double ring |
 | Freshness chip | `FreshnessChip(text, tone:)` | — | Under the marker: "Bus 12 · 11s", "Last known · 5 min" |
 
-The driver screen moves to these classes in its own update; until then
-`apps/driver-ui/src/styles.ts` still uses the earlier dots and outlines.
+On the driver screen, status marks (`.dot`) are filled shapes, ✓ ▲ ✕ ? –, and
+the driving view (D13) leads with GPS, internet, school server and sync tiles
+at `glance` size, each with its age.
 
 ## 7. Accessibility
 
