@@ -18,10 +18,6 @@ struct SignInView: View {
                 case .email: emailStep
                 case .code(let address): codeStep(address)
                 }
-                if let message = session.message {
-                    Banner(message, tone: .stale, symbol: "exclamationmark.circle.fill")
-                        .accessibilityAddTraits(.isStaticText)
-                }
             }
             .padding(AppSpacing.screen)
             .padding(.top, AppSpacing.xxl)
@@ -57,6 +53,7 @@ struct SignInView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.continue)
                 .onSubmit(sendCode)
+            errorBanner
             PrimaryButton(title: "Email me a code", isWorking: session.isWorking, action: sendCode)
             HStack(spacing: AppSpacing.md) {
                 Rectangle().fill(AppColors.border).frame(height: AppStroke.hairline)
@@ -82,6 +79,7 @@ struct SignInView: View {
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
                 .onSubmit(verify)
+            errorBanner
             PrimaryButton(title: "Verify and sign in", isWorking: session.isWorking, action: verify)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let wait = session.resendAvailableAt.map { Int($0.timeIntervalSince(context.date).rounded(.up)) } ?? 0
@@ -99,6 +97,14 @@ struct SignInView: View {
             .foregroundStyle(AppColors.textPrimary)
             .frame(maxWidth: .infinity, minHeight: AppSpacing.touchTarget)
             .disabled(session.isWorking)
+        }
+    }
+
+    /// A sign-in problem, right under the field it is about.
+    @ViewBuilder private var errorBanner: some View {
+        if let message = session.message {
+            Banner(message, tone: .stale, symbol: "exclamationmark.circle.fill")
+                .accessibilityAddTraits(.isStaticText)
         }
     }
 
