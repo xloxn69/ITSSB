@@ -224,7 +224,7 @@ export const runAttendance = query({
       startedAtMs: run.startedAtMs ?? null,
       students,
       reports: await staffReports(ctx, await reportsForRun(ctx, run._id)),
-      history: await runHistory(ctx, run),
+      ...(await runHistory(ctx, run)),
     };
   },
 });

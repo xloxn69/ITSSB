@@ -366,6 +366,8 @@ export type RunAttendanceResult =
       reports?: StaffRunReport[];
       /** Start, cancellation, replacement links, end and roster removals, oldest first. */
       history?: RunHistoryEvent[];
+      /** True when more roster removals happened than `history` lists; the Audit page has them all. */
+      historyTruncated?: boolean;
     })
   | (Envelope & { status: "not_found" })
   | AccessUnavailable;

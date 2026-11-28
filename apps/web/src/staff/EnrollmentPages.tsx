@@ -635,6 +635,9 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                     </li>
                   ))}
                 </ol>
+                {run.historyTruncated && (
+                  <p className="muted small">Some roster removals during this run may not be listed here. The Audit page has them all.</p>
+                )}
               </div>
             )}
             {run.students.length === 0 ? (

@@ -2,6 +2,7 @@ import { localDate, type RunAttendanceResult } from "@itssb/contracts";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
+import { MAX_HISTORY_REMOVALS } from "./lib/runHistory";
 import { sha256Hex } from "./lib/deviceAuth";
 import schema from "./schema";
 
@@ -84,8 +85,7 @@ async function post(s: Setup, path: string, secret: string, body: unknown) {
   return (await res.json()) as Record<string, unknown>;
 }
 
-async function startRun(s: Setup, secret: string, grant: string) {
-  const capturedAtMs = Date.now();
+async function startRun(s: Setup, secret: string, grant: string, capturedAtMs = Date.now()) {
   const res = await post(s, "/device/v1/trip-events", secret, {
     schemaVersion: 1,
     requestId: crypto.randomUUID(),
@@ -150,6 +150,18 @@ async function cancelAndReplace() {
   });
   expect(ended).toMatchObject({ status: "accepted", state: "completed" });
   return { ...s, original, replacement };
+}
+
+function endBody(runId: string, capturedAtMs: number) {
+  return {
+    schemaVersion: 1,
+    requestId: crypto.randomUUID(),
+    type: "endRun",
+    driverOperatingGrant: GRANT_A,
+    runId,
+    capturedAtMs,
+    lastRunSequence: null,
+  };
 }
 
 function historyOf(r: RunAttendanceResult) {
@@ -220,5 +232,86 @@ describe("D14: staff run history on checkIns.runAttendance", () => {
     const wire = JSON.stringify(await s.family.query(api.tracking.myRun, { assignmentId: s.sam }));
     expect(wire).not.toContain("history");
     expect(wire).not.toContain("Flat tire");
+  });
+
+  it("a run ended offline ends when the driver ended it: a later removal that arrived first is excluded", async () => {
+    const s = await setup();
+    const runId = await startRun(s, SECRET_A, GRANT_A);
+    at(40 * MIN);
+    // The driver ended the run at +30 min while offline; staff removed a student at +40 min.
+    expect(await staffRemove(s, s.casey, "Moved to Route 4")).toMatchObject({ status: "accepted" });
+    at(50 * MIN);
+    expect(await post(s, "/device/v1/trip-events", SECRET_A, endBody(runId, T0 + 30 * MIN))).toMatchObject({
+      status: "accepted",
+      state: "completed",
+    });
+    const r = await s.staff.query(api.checkIns.runAttendance, { runId });
+    expect(historyOf(r).map((e) => [e.kind, e.atMs])).toEqual([
+      ["started", T0],
+      ["ended", T0 + 30 * MIN],
+    ]);
+    expect(r).toMatchObject({ historyTruncated: false });
+  });
+
+  it("a run started offline starts when the driver started it: a removal made after that, before the start arrived, is included", async () => {
+    const s = await setup();
+    // The driver started the run at T0 offline; staff removed a student at +5 min; the start reached the server at +10 min.
+    at(5 * MIN);
+    expect(await staffRemove(s, s.casey, "Moved to Route 4")).toMatchObject({ status: "accepted" });
+    at(10 * MIN);
+    const runId = await startRun(s, SECRET_A, GRANT_A, T0);
+    expect(historyOf(await s.staff.query(api.checkIns.runAttendance, { runId })).map((e) => [e.kind, e.atMs])).toEqual([
+      ["started", T0],
+      ["assignment_removed", T0 + 5 * MIN],
+    ]);
+  });
+
+  it("reads only removals, ignores piles of other audit rows, and caps the list with a marker", async () => {
+    const s = await setup();
+    const runId = await startRun(s, SECRET_A, GRANT_A);
+    at(10 * MIN);
+    const extra = MAX_HISTORY_REMOVALS + 5;
+    await s.t.run(async (ctx) => {
+      const route = s.route;
+      const stopId = (await ctx.db.query("stops").collect()).find((x) => x.routeVersionId === route)?._id;
+      if (!stopId) throw new Error("no stop");
+      // Seat notes and denied attempts on one assignment must not crowd out or count as removals.
+      for (let i = 0; i < 500; i++) {
+        await ctx.db.insert("auditLog", {
+          actor: { kind: "system" },
+          action: i % 2 ? "assignment.setSeatNote" : "assignment.remove",
+          resourceType: "assignments",
+          resourceId: s.sam,
+          result: i % 2 ? "allowed" : "denied",
+          atMs: T0 + 5 * MIN,
+        });
+      }
+      for (let i = 0; i < extra; i++) {
+        const studentId = await ctx.db.insert("students", { displayName: `Student ${i}` });
+        const assignmentId = await ctx.db.insert("assignments", { studentId, routeVersionId: route, stopId, status: "revoked" });
+        await ctx.db.insert("auditLog", {
+          actor: { kind: "system" },
+          action: "assignment.remove",
+          resourceType: "assignments",
+          resourceId: assignmentId,
+          result: "allowed",
+          reason: "Fictional bulk change",
+          atMs: T0 + 5 * MIN,
+        });
+      }
+    });
+    const capped = await s.staff.query(api.checkIns.runAttendance, { runId });
+    expect(historyOf(capped).filter((e) => e.kind === "assignment_removed")).toHaveLength(MAX_HISTORY_REMOVALS);
+    expect(capped).toMatchObject({ historyTruncated: true });
+
+    // Under the cap: the 500 other rows add nothing and set no marker.
+    await s.t.run(async (ctx) => {
+      const rows = await ctx.db.query("auditLog").collect();
+      const bulk = rows.filter((r) => r.reason === "Fictional bulk change");
+      for (const row of bulk.slice(1)) await ctx.db.delete(row._id);
+    });
+    const one = await s.staff.query(api.checkIns.runAttendance, { runId });
+    expect(historyOf(one).filter((e) => e.kind === "assignment_removed")).toHaveLength(1);
+    expect(one).toMatchObject({ historyTruncated: false });
   });
 });
