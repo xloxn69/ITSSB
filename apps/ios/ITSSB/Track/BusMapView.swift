@@ -31,15 +31,19 @@ struct BusMapView: View {
                     .stroke(AppColors.route, style: StrokeStyle(lineWidth: AppSpacing.routeLine,
                                                                 lineCap: .round, lineJoin: .round))
             }
-            Marker(stop.label, systemImage: "figure.wave", coordinate: stop.coordinate.location)
-                .tint(AppColors.assignedStop)
+            // A compact stop marker, drawn before the bus so the bus and its age chip sit on top.
+            Annotation(stop.label, coordinate: stop.coordinate.location, anchor: .center) {
+                StopMarkerView()
+            }
             if let bus {
                 Annotation(busLabel, coordinate: bus.location, anchor: .center) {
-                    VStack(spacing: AppSpacing.xs) {
-                        BusMarkerView(tone: busTone, spokenLabel: spokenMarker)
-                        FreshnessChip(chipText, tone: busTone)
-                            .accessibilityHidden(true)
-                    }
+                    // The chip floats above the marker, away from the stop's title below it.
+                    BusMarkerView(tone: busTone, spokenLabel: spokenMarker)
+                        .overlay(alignment: .top) {
+                            FreshnessChip(chipText, tone: busTone)
+                                .alignmentGuide(.top) { $0[.bottom] + AppSpacing.xs }
+                                .accessibilityHidden(true)
+                        }
                 }
                 .annotationTitles(.hidden)
             }
