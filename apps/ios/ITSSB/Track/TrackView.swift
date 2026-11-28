@@ -122,28 +122,30 @@ private struct TrackingScreen: View {
 
     var body: some View {
         // Re-derive every second: age advances and stale arrives with no new update.
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let presentation = LivePresentation.make(run: run, clock: clock, now: timeline.date)
-                .whileDisconnected(connectionLost)
-            BusMapView(route: context.route, stop: run.assignedStop,
-                       bus: presentation.showsMarker ? run.position : nil,
-                       busLabel: run.busLabel, busTone: presentation.markerTone,
-                       busAge: run.position?.age(at: timeline.date, clock: clock))
-                .safeAreaInset(edge: .top) { TripHeader(context: context, picker: picker) }
-                .safeAreaInset(edge: .bottom) {
-                    StatusPanel {
-                        CheckInButton(entry: checkIn, action: onCheckIn)
-                        TripStatusCard(copy: StatusCopy.make(presentation, run: run, clock: clock,
-                                                             now: timeline.date, connectionLost: connectionLost),
-                                       stopLabel: run.assignedStop.label,
-                                       eta: EtaPresentation.make(run: run, clock: clock, now: timeline.date),
-                                       progress: EtaPresentation.stopProgress(run),
-                                       notice: context.notices.current(at: clock.ageClock(at: timeline.date))
-                                           .serviceNotice,
-                                       delay: ReportedDelayPresentation.line(run: run, clock: clock,
-                                                                             now: timeline.date))
+        GeometryReader { screen in
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let presentation = LivePresentation.make(run: run, clock: clock, now: timeline.date)
+                    .whileDisconnected(connectionLost)
+                BusMapView(route: context.route, stop: run.assignedStop,
+                           bus: presentation.showsMarker ? run.position : nil,
+                           busLabel: run.busLabel, busTone: presentation.markerTone,
+                           busAge: run.position?.age(at: timeline.date, clock: clock))
+                    .safeAreaInset(edge: .top) { TripHeader(context: context, picker: picker) }
+                    .safeAreaInset(edge: .bottom) {
+                        StatusPanel(maxHeight: screen.size.height * 0.55) {
+                            CheckInButton(entry: checkIn, action: onCheckIn)
+                            TripStatusCard(copy: StatusCopy.make(presentation, run: run, clock: clock,
+                                                                 now: timeline.date, connectionLost: connectionLost),
+                                           stopLabel: run.assignedStop.label,
+                                           eta: EtaPresentation.make(run: run, clock: clock, now: timeline.date),
+                                           progress: EtaPresentation.stopProgress(run),
+                                           notice: context.notices.current(at: clock.ageClock(at: timeline.date))
+                                               .serviceNotice,
+                                           delay: ReportedDelayPresentation.line(run: run, clock: clock,
+                                                                                 now: timeline.date))
+                        }
                     }
-                }
+            }
         }
     }
 }
@@ -156,23 +158,25 @@ private struct NoActiveRunScreen: View {
     let picker: AssignmentPicker
 
     var body: some View {
-        Group {
-            if let route = context.route {
-                // The approved route and stop stay useful; there is no bus marker.
-                BusMapView(route: route, stop: route.assignedStop, bus: nil)
-            } else {
-                AppColors.background
+        GeometryReader { screen in
+            Group {
+                if let route = context.route {
+                    // The approved route and stop stay useful; there is no bus marker.
+                    BusMapView(route: route, stop: route.assignedStop, bus: nil)
+                } else {
+                    AppColors.background
+                }
             }
-        }
-        .safeAreaInset(edge: .top) { TripHeader(context: context, picker: picker) }
-        .safeAreaInset(edge: .bottom) {
-            // Re-derived so yesterday's status leaves the screen when its day ends.
-            TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let notices = context.notices.current(at: clock.ageClock(at: timeline.date))
-                StatusPanel {
-                    TripStatusCard(copy: StatusCopy.noTrip(notices), stopLabel: context.assignment.stopLabel,
-                                   // The notice is the title when nothing ended; otherwise it sits below.
-                                   notice: notices.endedRun == nil ? nil : notices.serviceNotice)
+            .safeAreaInset(edge: .top) { TripHeader(context: context, picker: picker) }
+            .safeAreaInset(edge: .bottom) {
+                // Re-derived so yesterday's status leaves the screen when its day ends.
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    let notices = context.notices.current(at: clock.ageClock(at: timeline.date))
+                    StatusPanel(maxHeight: screen.size.height * 0.55) {
+                        TripStatusCard(copy: StatusCopy.noTrip(notices), stopLabel: context.assignment.stopLabel,
+                                       // The notice is the title when nothing ended; otherwise it sits below.
+                                       notice: notices.endedRun == nil ? nil : notices.serviceNotice)
+                    }
                 }
             }
         }
@@ -209,18 +213,17 @@ private struct TripHeader: View {
 /// outgrow the screen: then it scrolls inside at most 55% of the height, so
 /// some map and the age always stay visible.
 private struct StatusPanel<Content: View>: View {
+    /// 55% of the screen's height, measured by the screen (a reader here would take the whole height).
+    let maxHeight: CGFloat
     @ViewBuilder let content: Content
 
     var body: some View {
-        GeometryReader { proxy in
-            ViewThatFits(in: .vertical) {
-                VStack(spacing: 0) { content }
-                ScrollView { VStack(spacing: 0) { content } }
-                    .scrollBounceBehavior(.basedOnSize)
-            }
-            .frame(maxHeight: proxy.size.height * 0.55)
-            .frame(maxHeight: .infinity, alignment: .bottom)
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 0) { content }
+            ScrollView { VStack(spacing: 0) { content } }
+                .scrollBounceBehavior(.basedOnSize)
         }
+        .frame(maxHeight: maxHeight)
     }
 }
 
