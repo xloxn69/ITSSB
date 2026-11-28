@@ -51,14 +51,16 @@ struct AlertsView: View {
                 .foregroundStyle(AppColors.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
-            EmptyStateView("Alerts not available", symbol: "bell.slash",
-                           detail: "This account isn't linked to an approved route.")
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("Alerts not available", symbol: "bell.slash",
+                               detail: "This account isn't linked to an approved route.")
+            }
         case .failed:
-            EmptyStateView("Couldn't load alerts", symbol: AppSymbols.failed,
-                           detail: "Check your connection. Alerts will show again when it's back.",
-                           tint: AppColors.statusOffline)
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("Couldn't load alerts", symbol: AppSymbols.failed,
+                               detail: "Check your connection. Alerts will show again when it's back.",
+                               tint: AppColors.statusOffline)
+            }
         case .ready:
             List {
                 if let registrar { PermissionSection(registrar: registrar) }

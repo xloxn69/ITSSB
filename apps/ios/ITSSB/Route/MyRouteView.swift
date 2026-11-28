@@ -29,19 +29,22 @@ struct MyRouteView: View {
                 .foregroundStyle(AppColors.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
-            EmptyStateView("No approved route", symbol: AppSymbols.noAccess,
-                           detail: "This account isn't on an approved route yet. "
-                               + "Join a route, and the school will review it.")
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("No approved route", symbol: AppSymbols.noAccess,
+                               detail: "This account isn't on an approved route yet. "
+                                   + "Join a route, and the school will review it.")
+            }
         case .sessionExpired:
-            EmptyStateView("You're signed out", symbol: AppSymbols.signedOut,
-                           detail: "Sign in again to see your route.")
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("You're signed out", symbol: AppSymbols.signedOut,
+                               detail: "Sign in again to see your route.")
+            }
         case .failed:
-            EmptyStateView("Couldn't load your route", symbol: AppSymbols.failed,
-                           detail: "Check your connection and try again.", tint: AppColors.statusOffline,
-                           action: ("Try again", { model.start() }))
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("Couldn't load your route", symbol: AppSymbols.failed,
+                               detail: "Check your connection and try again.", tint: AppColors.statusOffline,
+                               action: ("Try again", { model.start() }))
+            }
         case let .ready(assignment, route):
             ready(assignment, route)
         }
@@ -127,9 +130,10 @@ struct StopDetailsView: View {
         case let .available(stop, routeLabel):
             StopDetailsContent(stop: stop, routeLabel: routeLabel)
         case .noLongerAvailable:
-            EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,
-                           detail: "This account can no longer see this route.")
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,
+                               detail: "This account can no longer see this route.")
+            }
         }
     }
 }
