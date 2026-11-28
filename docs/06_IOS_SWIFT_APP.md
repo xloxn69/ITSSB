@@ -82,7 +82,7 @@ Let the auth SDK manage its supported token lifecycle. Any app-managed secrets b
 
 ## 5. Navigation and complete screen inventory
 
-Use four signed-in tabs: **Track / My Route / Alerts / Account**. Track opens student tracking or the guardian dashboard. Use navigation stacks for details, and bounded sheets/full-screen presentations for scanning or a short settings flow. Choose APIs supported by the deployment target; newer tab APIs need their appropriate availability strategy.
+Signed in, the app is map-first: one map fills the screen and a bottom sheet that never closes holds four tabs, **Track / My Route / Alerts / Account** (docs/18 §6 Layout). The sheet rests at three heights; the smallest always shows the selected student, the trip status and its age. Track shows student tracking or the guardian dashboard in the sheet. Tracking is owned by the signed-in shell rather than the Track tab, so the map keeps aging truthfully while another tab is open. Use navigation stacks for details inside each tab, and bounded sheets for scanning or a short settings flow. Choose APIs supported by the deployment target; newer tab APIs need their appropriate availability strategy.
 
 Every trip-related detail should preserve the selected student/assignment. A notification opening Jordan's trip must not leave Alex's name above Jordan's map. The following 28 named views or major states match the visual atlas; several share one implementation with different state.
 

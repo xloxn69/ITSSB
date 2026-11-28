@@ -214,6 +214,7 @@ Keep documented plans, executed checks, and measured outcomes separate. A finish
   5. **Nothing pulses.** One reviewer proposed a breathing live dot; two rejected it because motion makes data look live, and it would keep running while the age grows.
   6. **The driver screen leads with what the driver checks while moving** (recording, GPS, sync) in large type, with shape icons instead of colored dots, larger controls (96 px), and wider gaps around destructive actions.
   7. **The sign-in code stays one field.** Six separate boxes were proposed; one field keeps paste and one-time-code autofill working exactly as today.
+  8. **The signed-in app is map-first** (owner decision): one full-screen map with a bottom sheet that never closes and holds the four tabs, replacing a tab bar with cards floating over the map, which read as cluttered. The smallest sheet is sized from the Track header so the status and its age are always visible, and the shell owns tracking so the map keeps aging truthfully on every tab.
 - **Alternatives considered:** keeping the hand-mirrored tokens (they had already drifted: the web set lacked the route colors); generating Swift from TypeScript (a build step on the iOS side for a small token set; the parity test gives the same guarantee).
 - **Affected:** `apps/ios/Packages/ITSSBDesignSystem`, `packages/ui`, `apps/driver-ui`, `apps/web` (status colors), every iOS screen.
 - **Migration:** none. Visual only; no behavior, data or contract change.

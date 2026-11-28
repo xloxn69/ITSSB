@@ -48,6 +48,11 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
                   accessUnavailable sessionExpired failed; do
     shoot "$scenario" -ITSSBScenario "$scenario"
   done
+  # The smallest sheet must still show the status and its age (docs/18 §Layout).
+  for scenario in live aging stale gpsUnavailable noActiveRun guardians; do
+    shoot "$scenario-collapsed" -ITSSBScenario "$scenario" -ITSSBSheet collapsed
+  done
+  shoot live-large -ITSSBScenario eta -ITSSBSheet large
   # The Alerts tab: preference on with one inbox entry, and the default (off, empty).
   shoot alertsTab -ITSSBScenario alerts -ITSSBTab alerts
   shoot alertsTabEmpty -ITSSBScenario live -ITSSBTab alerts
