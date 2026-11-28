@@ -5,14 +5,29 @@
  * `bun run screenshots`; never part of the device build (vite builds
  * index.html only). `gallery.html?state=<name>`.
  */
-import { awaitingView, cancelledBanner, type Controller, libraryView, reviewView, summaryView, type UiState } from "../flows.js";
+import {
+  awaitingView,
+  cancelledBanner,
+  type Controller,
+  editStopsView,
+  endConfirmView,
+  libraryView,
+  newRecordingView,
+  preflightView,
+  recordingView,
+  reviewView,
+  summaryView,
+  type UiState,
+  unlockView,
+} from "../flows.js";
+import type { SessionInfo } from "../api.js";
 import type { DraftDetail, DraftSummary, EndedRun, SubmissionDetail } from "../snapshot.js";
 import { css } from "../styles.js";
 import type { ScreenId } from "../screens.js";
 import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController, type StudentUi } from "../studentViews.js";
 import { type DeviceQrCode, type RosterAction, type RosterResponse, studentChangeLines } from "../students.js";
 import type { StoragePart } from "../snapshot.js";
-import { dashboardView, diagnosticsView, drivingView, h, statusBar } from "../views.js";
+import { dashboardView, diagnosticsView, drivingView, h, offlineView, startupView, statusBar } from "../views.js";
 import { emptyReportUi, type ReportUi, reportView, type RunReport, type StopResponse, stopView } from "../stopViews.js";
 import { observed, snapshot } from "../testing.js";
 
@@ -443,7 +458,128 @@ const stopScreen = (): HTMLElement => {
   return h("div", {}, statusBar(parkedRun, nav), body);
 };
 
-const view = name.startsWith("diagnostics")
+// ── Core driver screens: D01 startup, D04 unlock, D05 dashboard, D07–D09 recording,
+// D12 preflight, D13 driving, end confirm, summary, and the offline view ──
+const fix = (ageMs: number) => ({
+  status: "valid" as const,
+  gpsd: "connected" as const,
+  receivers: 1,
+  lastReportAgeMs: 300,
+  lastValidFixAgeMs: ageMs,
+  lastValidFixCapturedAtMs: NOW - ageMs,
+  lastValidFixMode: 3,
+});
+const online = {
+  network: { status: "online" as const, detail: null, lastCheckedAtMs: NOW - 3_000, lastOnlineAtMs: NOW - 3_000 },
+  backend: { status: "ok" as const, detail: null, lastOkAtMs: NOW - 3_000 },
+};
+const allActions = {
+  recordRoute: { available: true },
+  startRoute: { available: true },
+  showQr: { available: true },
+  showStudents: { available: true },
+  submitRoute: { available: true },
+  reportDelay: { available: true },
+};
+const driver = { unlocked: true, driverName: "Dana Driver" };
+const coreSession: SessionInfo = {
+  csrfToken: "fictional",
+  driver: { driverId: "demo_driver_001", displayName: "Dana Driver" },
+  drivers: [
+    { driverId: "demo_driver_001", displayName: "Dana Driver" },
+    { driverId: "demo_driver_002", displayName: "Riley Relief" },
+  ],
+  routes: [
+    { routeVersionId: "demo_route_version_003", label: "Route 17 Morning" },
+    { routeVersionId: "demo_route_version_004", label: "Route 17 Afternoon" },
+  ],
+  lockoutRemainingS: 0,
+};
+const recordingDraft: DraftSummary = summary(base, { status: "recording", finishedAtMs: null, pointCount: 42, stopCount: 2, lastPointCapturedAtMs: NOW - 2_000 });
+const coreSnap = (over: Parameters<typeof snapshot>[0]) => observed(snapshot({ generatedAtMs: NOW, ...over }));
+const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
+  "startup": () => observed(null),
+  "service-down": () => observed(null, 0, true),
+  "unlock": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false } }),
+  "dashboard": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "dashboard-locked": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false }, capabilities: allActions }),
+  "record-new": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions, recording: recordingDraft }),
+  "edit-stops": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "preflight": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "driving-live": () => coreSnap({ gps: fix(400), ...online, outbox: { pending: 1, acknowledged: 220, rejected: 0, oldestPendingCapturedAtMs: NOW - 1_000 }, run: { runId: RUN, state: "active" }, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions }),
+  "driving-offline": () => coreSnap({
+    gps: fix(400),
+    network: { status: "offline", detail: null, lastCheckedAtMs: NOW - 2_000, lastOnlineAtMs: NOW - 420_000 },
+    backend: { status: "unreachable", detail: null, lastOkAtMs: NOW - 420_000 },
+    outbox: { pending: 84, acknowledged: 220, rejected: 0, oldestPendingCapturedAtMs: NOW - 420_000 },
+    run: { runId: RUN, state: "active" },
+    motion: { state: "moving", parked: false },
+    session: driver,
+    capabilities: allActions,
+  }),
+  "driving-no-gps": () => coreSnap({
+    gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: 95_000, lastValidFixCapturedAtMs: NOW - 95_000, lastValidFixMode: 3 },
+    ...online,
+    run: { runId: RUN, state: "active" },
+    motion: { state: "unknown", parked: false },
+    session: driver,
+    capabilities: allActions,
+  }),
+  "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: { runId: RUN, state: "active" }, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "summary": () => coreSnap({
+    gps: fix(400),
+    ...online,
+    motion: { state: "stopped", parked: true },
+    session: driver,
+    capabilities: allActions,
+    lastEndedRun: { runId: RUN, endedBy: "driver", endedAtMs: at(2), endSync: "accepted", endError: null, endAttempts: 1, positionsRecorded: 412, positionsWaiting: 0, positionsAccepted: 412, positionsRejected: 0 },
+  }),
+  "offline": () => coreSnap({
+    gps: fix(400),
+    network: { status: "offline", detail: null, lastCheckedAtMs: NOW - 2_000, lastOnlineAtMs: NOW - 900_000 },
+    backend: { status: "unreachable", detail: null, lastOkAtMs: NOW - 900_000 },
+    motion: { state: "stopped", parked: true },
+    session: driver,
+    capabilities: allActions,
+  }),
+};
+const coreNav = { go: () => {}, action: () => {} };
+const coreScreen = (): HTMLElement => {
+  const co = coreObserved[name]!();
+  const withBar = (body: HTMLElement) => h("div", {}, statusBar(co, coreNav), body);
+  const du = draftUi(name === "edit-stops" ? base : null);
+  switch (name) {
+    case "startup":
+    case "service-down":
+      return withBar(startupView(co));
+    case "unlock":
+      return withBar(unlockView(co, coreSession, { ...du, pinDriverId: "demo_driver_001", pin: "12" }, draftCtl));
+    case "dashboard":
+    case "dashboard-locked":
+      return withBar(dashboardView(co, coreNav, [button(name === "dashboard" ? "Lock" : "Unlock")]));
+    case "record-new":
+      return withBar(newRecordingView(co, { ...du, name: "Maple Loop" }, draftCtl));
+    case "recording":
+      return withBar(recordingView(co, du, draftCtl, NOW));
+    case "edit-stops":
+      return withBar(editStopsView(co, du, draftCtl));
+    case "preflight":
+      return withBar(preflightView(co, coreSession, { ...du, routeVersionId: "demo_route_version_003" }, draftCtl));
+    case "end-confirm":
+      return withBar(endConfirmView(co, du, draftCtl));
+    case "summary":
+      return withBar(summaryView(co, du, draftCtl));
+    case "offline":
+      return withBar(offlineView(co, coreNav));
+    default:
+      return withBar(drivingView(co, coreNav));
+  }
+};
+
+const view = name in coreObserved
+  ? coreScreen()
+  : name.startsWith("diagnostics")
   ? diagnostics()
   : name.startsWith("stop") || name.startsWith("report")
   ? stopScreen()
@@ -470,6 +606,7 @@ document.getElementById("app")?.replaceChildren(view);
 document.body.dataset.ready = "true";
 
 export const GALLERY_STATES = [
+  ...Object.keys(coreObserved),
   ...Object.keys(states),
   ...Object.keys(drafts),
   "review-library",

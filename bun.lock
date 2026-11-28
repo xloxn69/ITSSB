@@ -71,6 +71,9 @@
     "packages/ui": {
       "name": "@itssb/ui",
       "version": "0.1.0",
+      "devDependencies": {
+        "@types/node": "22",
+      },
     },
   },
   "packages": {

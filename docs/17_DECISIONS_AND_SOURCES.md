@@ -202,3 +202,19 @@ For a material implementation decision, add a short record with: date, decision,
   - Not run against a deployment or on the Pi.
 
 Keep documented plans, executed checks, and measured outcomes separate. A finished Markdown guide is useful implementation work; it is not a substitute for the application and pilot evidence defined in [13_TESTING_AND_ACCEPTANCE.md](13_TESTING_AND_ACCEPTANCE.md).
+
+### Record: Crosswalk design system (28 November 2026)
+
+- **Decision:** one named token set and component library, Crosswalk (docs/18), shared by the iOS app, the driver screen and the web apps. iOS tokens live in `ITSSBDesignSystem`, web tokens in `packages/ui`; a test keeps every color identical and another holds every text and status color to WCAG AA.
+- **How it was chosen:** a design council of three independent reviewers (family trust, visual design and brand, accessibility and in-bus use) reviewed all 56 iOS states in both themes and at a large text size, and all 48 driver states at 1280×720. Ranked decisions, with the disagreements resolved:
+  1. **Brand yellow is a fill, never text on a light surface** (unanimous: it was 1.87:1). New `brandText` #7A5600 for links and tints.
+  2. **Status colors pass AA everywhere** (unanimous). Light fresh #1F8A4C and aging #B26A00 failed on the page background; now #176B3A and #8A5200. Aging #8A5200 was preferred to #A24B00 because the latter sits too close to stale red.
+  3. **No GPS and offline get their own tones**: indigo #46549E and slate #505866, so "can't get data" never reads as "old data". An ochre no-GPS was rejected as too close to aging and brand yellow.
+  4. **A stale or no-GPS bus marker stays grey with a badge and a "Last known" age chip.** One reviewer wanted it to stay yellow at 55% with a red ring; two wanted grey. Grey wins: yellow means "the bus is here now", and a dimmed yellow still reads as live at a glance.
+  5. **Nothing pulses.** One reviewer proposed a breathing live dot; two rejected it because motion makes data look live, and it would keep running while the age grows.
+  6. **The driver screen leads with what the driver checks while moving** (recording, GPS, sync) in large type, with shape icons instead of colored dots, larger controls (96 px), and wider gaps around destructive actions.
+  7. **The sign-in code stays one field.** Six separate boxes were proposed; one field keeps paste and one-time-code autofill working exactly as today.
+- **Alternatives considered:** keeping the hand-mirrored tokens (they had already drifted: the web set lacked the route colors); generating Swift from TypeScript (a build step on the iOS side for a small token set; the parity test gives the same guarantee).
+- **Affected:** `apps/ios/Packages/ITSSBDesignSystem`, `packages/ui`, `apps/driver-ui`, `apps/web` (status colors), every iOS screen.
+- **Migration:** none. Visual only; no behavior, data or contract change.
+- **Verification:** `packages/ui` parity and contrast tests; before/after screenshots of every changed state in each pull request.
