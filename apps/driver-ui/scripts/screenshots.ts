@@ -78,6 +78,13 @@ try {
       await page.waitForSelector("body[data-ready=true]");
       await page.waitForTimeout(100);
       await page.screenshot({ path: join(outDir, `driver-${state}-${colorScheme}.png`), fullPage: true });
+      // The panel is 1280x720: report any screen whose content runs past it or clips a control.
+      const overflow = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".page, .btn, .action, .chip")]
+          .filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+          .map((el) => `${el.className}: ${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`),
+      );
+      if (colorScheme === "light" && overflow.length > 0) console.warn(`overflow ${state}: ${overflow.join("; ")}`);
     }
     await page.close();
   }
