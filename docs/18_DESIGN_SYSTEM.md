@@ -1,0 +1,158 @@
+# I.T.S.S.B. — Crosswalk design system
+
+Crosswalk is the visual language of the iOS app, the Pi driver screen and the
+web apps. Its job is the product's job: show a family where the bus is **and
+how old that is**, and show a driver the state of the bus in one glance. A
+screen that looks live when it is not is a defect, however good it looks.
+
+The tokens live in two files that a test keeps identical:
+
+| Platform | Source | Used by |
+|---|---|---|
+| iOS | `apps/ios/Packages/ITSSBDesignSystem` (`AppColors`, `AppFonts`, `AppSpacing`, `AppRadius`, `AppStroke`, `AppElevation`, `AppMotion`, `AppSymbols`, `StatusTone`, components) | the iPhone app |
+| Web | `packages/ui/src/tokens.ts` (CSS custom properties from `tokensCss()`) | the driver screen (`apps/driver-ui`) and `apps/web` |
+
+`packages/ui/src/parity.test.ts` fails when a color differs between them;
+`contrast.test.ts` fails when a text or status color drops below WCAG AA.
+SwiftLint rejects literal colors, paddings and radii outside the package.
+
+## 1. Rules
+
+1. **Truth before polish.** Every position shows its age next to it; every
+   estimate shows when it was made; every check-in shows its source. Nothing
+   pulses or animates to suggest movement.
+2. **Color never works alone.** A status is a color, a symbol and words.
+3. **Yellow is a fill.** Brand yellow fills the live bus marker and primary
+   buttons, with ink on top. As text or tint it is `brandText`.
+4. **Yellow means "the bus is here now".** A stale or no-GPS bus marker is grey
+   with a badge and a "Last known" chip, never yellow.
+5. **One way to do each thing**: one card, one primary button, one banner, one
+   empty state, one header pattern.
+6. **Text grows.** iOS uses Dynamic Type text styles only; ages and names wrap
+   rather than truncate.
+
+## 2. Color
+
+All values are light / dark. Contrast is measured as text on `surface` / on
+`background` / on the tone's own wash (light theme; dark is in the test).
+
+### Surfaces and text
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `background` | #F7F7F5 | #101113 | Every page, lists included |
+| `surface` | #FFFFFF | #1A1C1F | Cards |
+| `surfaceRaised` | #FFFFFF | #202327 | Cards and controls over the map |
+| `surfaceMuted` | #EEEEEA | #24272B | Inputs, disabled fills, quiet chips |
+| `border` | #DEDED8 | #33373C | Hairlines |
+| `textPrimary` | #16181B | #F2F3F5 | Body text |
+| `textSecondary` | #5C6168 | #A3A9B1 | Supporting text (6.24:1) |
+| `textTertiary` | #63686F | #8E949C | Footnotes (4.7:1 on `surfaceMuted`) |
+| `brand` | #F2B300 | #FFC51A | Fills only: live bus marker, primary buttons |
+| `onBrand` | #16181B | #16181B | Text on `brand` (9.5:1) |
+| `brandText` | #7A5600 | #FFC51A | Links, selected tab, pickers (6.4:1) |
+| `brandWash` | #FFF1BF | #3A2F0A | Selected row or tab background |
+| `route` | #2F6FDE | #6FA0FF | The approved route line |
+| `markerOutline` | #16181B | #16181B | Outer ring on map markers |
+
+### Status
+
+| Tone | Light | Light wash | Dark | Dark wash | Contrast (light) | Symbol |
+|---|---|---|---|---|---|---|
+| fresh (live) | #176B3A | #E3F4EA | #3DBE72 | #163322 | 6.56 / 6.12 / 5.75 | `location.fill` |
+| aging | #8A5200 | #FFEBD2 | #F0A23B | #3A2810 | 6.39 / 5.96 / 5.50 | `clock` |
+| stale | #B3261E | #FBE4E2 | #F2766B | #3D1C1A | 6.54 / 6.09 / 5.38 | `exclamationmark.triangle.fill` |
+| no GPS | #46549E | #E6E9F7 | #8FA2F0 | #1F2545 | 6.95 / 6.48 / 5.75 | `location.slash.fill` |
+| offline | #505866 | #ECEEF1 | #B3BBC8 | #262A30 | 7.17 / 6.68 / 6.17 | `wifi.slash` |
+| unknown | #6B7078 | `surfaceMuted` | #8E949C | `surfaceMuted` | 4.98 / 4.65 / — | `questionmark.circle` |
+
+Dark-theme status colors are 5.4:1 or better on every surface and wash.
+Primary text on any wash is 12:1 or better. Freshness runs green → amber →
+red; "can't get data" (no GPS, offline) uses cool hues so it never reads as
+merely old. These are attributes, not run states (docs/08).
+
+## 3. Type
+
+iOS uses system text styles, so Dynamic Type scales everything. Caption is the
+smallest style used.
+
+| Token | Style (default size) | Use |
+|---|---|---|
+| `largeTitle` | Large Title bold (34) | Screen titles |
+| `title` | Title 2 semibold (22) | Section titles, empty-state titles |
+| `statusTitle` | Title 3 semibold (20) | The status line on a card |
+| `headline` | Headline (17 semibold) | Row titles, button labels |
+| `body` | Body (17) | Text |
+| `callout` | Callout (16) | Supporting text |
+| `subheadline` | Subheadline (15) | Pill labels, secondary lines |
+| `age` | Subheadline semibold, monospaced digits | Every age ("Updated 11s ago") |
+| `footnote` | Footnote (13) | Notes ("Estimates can change") |
+| `caption` | Caption (12) | Map chips only |
+
+The driver screen is a 1280×720 seven-inch panel (about 0.12 mm per px) read
+at arm's length, in gloves, often in sunlight. Its scale (`driverType`, px):
+`hero` 56 and `glance` 44 for what is read while moving, `title` 36,
+`headline` 30, `body` 24, `callout` 22, and `min` 20. Nothing is smaller.
+The system font only, so the Pi needs no downloaded fonts.
+
+## 4. Space, shape, elevation, motion
+
+- **Spacing:** 4-point scale `xxs` 2, `xs` 4, `sm` 8, `md` 12, `lg` 16, `xl` 24,
+  `xxl` 32, `xxxl` 40. Screen inset 16 on iOS, 24 on the driver screen.
+- **Radii:** `sm` 8, `md` 12 (buttons, fields, banners), `card` 16, `sheet` 24,
+  capsules for pills and chips.
+- **Strokes:** hairline 1, ring 2, banner bar 4; driver borders 2.
+- **Elevation:** `flat` (list cards: hairline, no shadow), `floating` (cards and
+  buttons over the map: raised surface plus a soft shadow), `overlay` (sheets,
+  toasts). The Pi draws borders, not blurred shadows.
+- **Motion:** `fast` 150 ms (press, chips), `base` 200 ms ease-out (cards,
+  banners, status changes), `slow` 350 ms (map camera, sheets). Under Reduce
+  Motion: a 150 ms crossfade and no camera glide. Nothing pulses, ever.
+- **Touch:** iOS 44 pt minimum, buttons 52 pt. Driver controls 96 px (11.6 mm),
+  primary actions 128 px or more, at least 16 px apart, 32 px around
+  destructive ones.
+
+## 5. Iconography
+
+SF Symbols on iOS, one name per meaning (`AppSymbols`): bus `bus.fill`, stop
+`figure.stand`, check in `qrcode.viewfinder`, checked in
+`checkmark.circle.fill`, cancelled `xmark.circle`, completed
+`checkmark.circle`, no access `lock.fill`, signed out
+`person.crop.circle.badge.exclamationmark`, failed `exclamationmark.icloud`,
+plus the status symbols above. The driver screen uses shapes that survive
+glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
+
+## 6. Components
+
+| Component | iOS | Driver CSS | Notes |
+|---|---|---|---|
+| Card | `.cardStyle()`, `.floatingCardStyle()` | `.card` | Floating only over the map |
+| Status pill | `StatusPill(label, tone:, age:)` | `.pill.lv-*` | Symbol + words + age; the age never truncates |
+| Primary button | `.buttonStyle(.primary)` | `.btn.primary` | Full width, brand fill, ink label |
+| Secondary button | `.buttonStyle(.secondary)` | `.btn` | Surface, hairline, ink label |
+| Destructive | `.buttonStyle(.destructive)` | `.btn.destructive` | Stale-red label, kept apart from other controls |
+| Map control | `.buttonStyle(.mapControl)` | — | 44 pt capsule, floating |
+| Banner | `Banner(title, message:, tone:)` | `.banner.lv-*` | Wash, leading bar, symbol; in reading order, not over the map |
+| Empty / error | `EmptyStateView(title, symbol:, detail:, action:)` | `.empty` | One template for empty, error and no access |
+| Bus marker | `BusMarkerView(tone:)` | — | Yellow for fresh/aging, grey + badge otherwise, double ring |
+| Freshness chip | `FreshnessChip(text, tone:)` | — | Under the marker: "Bus 12 · 11s", "Last known · 5 min" |
+
+The driver screen moves to these classes in its own update; until then
+`apps/driver-ui/src/styles.ts` still uses the earlier dots and outlines.
+
+## 7. Accessibility
+
+- AA for all text (4.5:1) and 3:1 for marks, in both themes (tested).
+- At accessibility text sizes the status card scrolls and keeps a strip of
+  map visible; ages, names and codes wrap.
+- VoiceOver: status symbols are hidden (the words say it); the bus marker
+  reads its bus label and age; ages read as words ("11 seconds ago").
+- Reduce Motion is honored everywhere (§4).
+
+## 8. How it was chosen
+
+A design council reviewed every iOS state (56, light and dark, plus large
+text) and every driver state (48, at 1280×720): one reviewer for family
+trust (stale versus live), one for visual design and brand, and one for
+accessibility and in-bus use. The decisions and their reasons are recorded
+in docs/17 (record: Crosswalk design system).

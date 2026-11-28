@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { type ColorToken, colors } from "./tokens.js";
+
+/** WCAG 2.x relative luminance and contrast ratio. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].toSorted((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+const surfaces: ColorToken[] = ["background", "surface", "surfaceRaised", "surfaceMuted"];
+const textTokens: ColorToken[] = ["textPrimary", "textSecondary", "textTertiary", "brandText"];
+const status = ["Fresh", "Aging", "Stale", "NoGps", "Offline"] as const;
+
+describe.each(["light", "dark"] as const)("contrast, %s", (theme) => {
+  const c = colors[theme];
+
+  it.each(textTokens)("%s is AA text (4.5:1) on every surface", (token) => {
+    for (const s of surfaces) expect(contrast(c[token], c[s]), `${token} on ${s}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(status)("status %s is AA text on every surface and on its own wash", (name) => {
+    const fg = c[`status${name}`];
+    for (const s of [...surfaces, `status${name}Wash` as const]) {
+      expect(contrast(fg, c[s]), `status${name} on ${s}`).toBeGreaterThanOrEqual(4.5);
+    }
+    // Primary text stays readable on every wash (banners).
+    expect(contrast(c.textPrimary, c[`status${name}Wash`])).toBeGreaterThanOrEqual(7);
+  });
+
+  it("status unknown is AA text on surface and background", () => {
+    for (const s of ["surface", "background"] as const) expect(contrast(c.statusUnknown, c[s])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("ink on brand yellow is AA, and the route line is a visible mark (3:1)", () => {
+    expect(contrast(c.onBrand, c.brand)).toBeGreaterThanOrEqual(4.5);
+    for (const s of ["surface", "background"] as const) expect(contrast(c.route, c[s])).toBeGreaterThanOrEqual(3);
+  });
+});
+
+it("never uses brand yellow as light-mode text (it is a fill only)", () => {
+  // Fix: use brandText for links and tints; brand is for fills with onBrand on top.
+  expect(contrast(colors.light.brand, colors.light.surface)).toBeLessThan(4.5);
+  expect(colors.light.brandText).not.toBe(colors.light.brand);
+});

@@ -6,7 +6,7 @@ Scope: the proposed first complete version, with a practical prototype-first bui
 
 ## Start here
 
-This pack explains what belongs on the Raspberry Pi, what you build in Swift on a Mac, what runs in the backend, and how the parts communicate. It contains **18 Markdown files**. The documents are a specification and implementation guide; they are not an installed application, a compiled Xcode project, or proof of a completed bus pilot.
+This pack explains what belongs on the Raspberry Pi, what you build in Swift on a Mac, what runs in the backend, and how the parts communicate. It contains **19 Markdown files**. The documents are a specification and implementation guide; they are not an installed application, a compiled Xcode project, or proof of a completed bus pilot.
 
 Your purchased hardware is the starting point: Raspberry Pi 5 2GB, seven-inch Touch Display 2, SmartiPi Touch Pro 3 Large, its Pi 5 fan, official 27W supply, 64GB Raspberry Pi OS microSD, and GlobalSat BU-353N5 USB GPS. The previously generated 52-screen visual atlas remains a design reference. The complete screen inventories are also written into the driver and iOS documents here, so you can work from this pack independently.
 
@@ -43,6 +43,7 @@ Make one authorized online-started test run on the Pi produce a fresh location i
 | [15_BUILD_ROADMAP.md](15_BUILD_ROADMAP.md) | What should be built first, and what proves each stage is done? |
 | [16_TROUBLESHOOTING.md](16_TROUBLESHOOTING.md) | What do I check when display, GPS, services, network, or synchronization fail? |
 | [17_DECISIONS_AND_SOURCES.md](17_DECISIONS_AND_SOURCES.md) | Which choices are settled, provisional, or still open, and which official sources support them? |
+| [18_DESIGN_SYSTEM.md](18_DESIGN_SYSTEM.md) | What do the apps and the driver screen look like, and which tokens and components do they use? |
 
 Owner-run procedures live under [runbooks/](runbooks/): [releases](runbooks/release.md), [Convex backup and restore](runbooks/convex-backup-restore.md), and [Pi update, rollback, backup and restore](runbooks/pi-update-and-rollback.md).
 
