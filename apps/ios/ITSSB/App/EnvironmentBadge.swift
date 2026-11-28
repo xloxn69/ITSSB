@@ -8,15 +8,14 @@ struct EnvironmentBadge: View {
 
     var body: some View {
         if let label = info.environmentLabel {
-            Text(label)
-                .font(AppFonts.caption)
+            Label(label, systemImage: "hammer.fill")
+                .font(AppFonts.footnote.weight(.semibold))
+                // Neutral on purpose: amber means "a position is getting old" and nothing else.
                 .foregroundStyle(AppColors.textPrimary)
                 .padding(.horizontal, AppSpacing.sm)
                 .padding(.vertical, AppSpacing.xs)
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
-                        .stroke(AppColors.statusAging, lineWidth: AppSpacing.xxs / 2)
-                )
+                .background(AppColors.surfaceMuted, in: .capsule)
+                .overlay(Capsule().strokeBorder(AppColors.borderStrong, lineWidth: AppStroke.hairline))
                 .accessibilityLabel("\(label), not the production app")
         }
     }

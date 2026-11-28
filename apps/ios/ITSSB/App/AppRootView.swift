@@ -20,10 +20,14 @@ struct AppRootView: View {
         Group {
             switch session.state {
             case .restoring:
-                ProgressView("Restoring your session…")
-                    .font(AppFonts.body)
-                    .foregroundStyle(AppColors.textSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: AppSpacing.lg) {
+                    BrandMark()
+                    ProgressView("Restoring your session…")
+                        .font(AppFonts.body)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .tint(AppColors.textSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .restoreFailed:
                 RestoreFailedView { Task { await session.restore() } }
             case .signedOut(.signInUnavailable):
@@ -120,15 +124,12 @@ struct SignedInTabs: View {
 /// No identity provider in this build (no Clerk key): say so; show no bus data.
 struct SignInNotConfiguredView: View {
     var body: some View {
-        ContentUnavailableView {
-            Label("Sign-in isn't set up", systemImage: "person.crop.circle.badge.exclamationmark")
-                .font(AppFonts.title)
-                .foregroundStyle(AppColors.textPrimary)
-        } description: {
-            Text("This build has no sign-in service configured, so it can't show any bus information.")
-                .font(AppFonts.body)
-                .foregroundStyle(AppColors.textSecondary)
+        FitOrScroll {
+            EmptyStateView("Sign-in isn't set up", symbol: AppSymbols.signedOut,
+                           detail: "This build has no sign-in service configured, "
+                               + "so it can't show any bus information.")
         }
+        .background(AppColors.background)
     }
 }
 
@@ -137,22 +138,13 @@ struct RestoreFailedView: View {
     let onRetry: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label("Couldn't reach sign-in", systemImage: "wifi.exclamationmark")
-                .font(AppFonts.title)
-                .foregroundStyle(AppColors.textPrimary)
-        } description: {
-            Text("Your sign-in couldn't be checked, so bus information is hidden. "
-                 + "Check your connection and try again.")
-                .font(AppFonts.body)
-                .foregroundStyle(AppColors.textSecondary)
-        } actions: {
-            Button("Try again", action: onRetry)
-                .font(AppFonts.headline)
-                .buttonStyle(.borderedProminent)
-                .tint(AppColors.brand)
-                .foregroundStyle(AppColors.onBrand)
+        FitOrScroll {
+            EmptyStateView("Couldn't reach sign-in", symbol: AppSymbols.offline,
+                           detail: "Your sign-in couldn't be checked, so bus information is hidden. "
+                               + "Check your connection and try again.",
+                           tint: AppColors.statusOffline, action: ("Try again", onRetry))
         }
+        .background(AppColors.background)
     }
 }
 
