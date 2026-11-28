@@ -15,11 +15,13 @@ enum WelcomeGate {
 struct WelcomeView: View {
     let onContinue: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The feature icons' circles grow with the text.
+    @ScaledMetric(relativeTo: .body) private var iconSize = AppSpacing.xxl
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.xl) {
-                VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
                     BrandMark()
                     Text("Your school bus, honestly")
                         .font(AppFonts.largeTitle)
@@ -67,16 +69,18 @@ struct WelcomeView: View {
     }
 
     private func point(_ systemImage: String, _ text: String) -> some View {
-        Label {
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.md) {
+            Image(systemName: systemImage)
+                .font(AppFonts.body)
+                .foregroundStyle(AppColors.textPrimary)
+                .frame(width: iconSize, height: iconSize)
+                .background(AppColors.brandWash, in: .circle)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + AppSpacing.xs }
+                .accessibilityHidden(true)
             Text(text)
                 .font(AppFonts.body)
                 .foregroundStyle(AppColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: systemImage)
-                .foregroundStyle(AppColors.textPrimary)
-                .frame(width: AppSpacing.xxl, height: AppSpacing.xxl)
-                .background(AppColors.brandWash, in: .circle)
         }
     }
 }

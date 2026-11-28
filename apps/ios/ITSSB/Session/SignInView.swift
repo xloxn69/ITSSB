@@ -24,14 +24,12 @@ struct SignInView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AppColors.background)
-        // VoiceOver hears a sign-in error when it appears, not only when it is reached.
-        .onChange(of: session.message) { _, message in
-            if let message { AccessibilityNotification.Announcement(message).post() }
-        }
+        // VoiceOver hears a sign-in error already on screen when it opens.
+        .onAppear(perform: announceMessage)
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
             BrandMark()
             Text("Sign in")
                 .font(AppFonts.largeTitle)
@@ -93,9 +91,7 @@ struct SignInView: View {
                 code = ""
                 session.changeEmail()
             }
-            .font(AppFonts.callout.weight(.semibold))
-            .foregroundStyle(AppColors.textPrimary)
-            .frame(maxWidth: .infinity, minHeight: AppSpacing.touchTarget)
+            .buttonStyle(.secondary)
             .disabled(session.isWorking)
         }
     }
@@ -131,11 +127,22 @@ struct SignInView: View {
     }
 
     private func sendCode() {
-        Task { await session.submitEmail(email) }
+        Task {
+            await session.submitEmail(email)
+            announceMessage()
+        }
     }
 
     private func verify() {
-        Task { await session.submitCode(code) }
+        Task {
+            await session.submitCode(code)
+            announceMessage()
+        }
+    }
+
+    /// Announced after every attempt, so a repeated error is heard again even if its words didn't change.
+    private func announceMessage() {
+        if let message = session.message { AccessibilityNotification.Announcement(message).post() }
     }
 }
 

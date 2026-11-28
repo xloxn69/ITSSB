@@ -124,10 +124,12 @@ struct SignedInTabs: View {
 /// No identity provider in this build (no Clerk key): say so; show no bus data.
 struct SignInNotConfiguredView: View {
     var body: some View {
-        EmptyStateView("Sign-in isn't set up", symbol: AppSymbols.signedOut,
-                       detail: "This build has no sign-in service configured, so it can't show any bus information.")
-            .frame(maxHeight: .infinity)
-            .background(AppColors.background)
+        FitOrScroll {
+            EmptyStateView("Sign-in isn't set up", symbol: AppSymbols.signedOut,
+                           detail: "This build has no sign-in service configured, "
+                               + "so it can't show any bus information.")
+        }
+        .background(AppColors.background)
     }
 }
 
@@ -136,12 +138,13 @@ struct RestoreFailedView: View {
     let onRetry: () -> Void
 
     var body: some View {
-        EmptyStateView("Couldn't reach sign-in", symbol: AppSymbols.offline,
-                       detail: "Your sign-in couldn't be checked, so bus information is hidden. "
-                           + "Check your connection and try again.",
-                       tint: AppColors.statusOffline, action: ("Try again", onRetry))
-            .frame(maxHeight: .infinity)
-            .background(AppColors.background)
+        FitOrScroll {
+            EmptyStateView("Couldn't reach sign-in", symbol: AppSymbols.offline,
+                           detail: "Your sign-in couldn't be checked, so bus information is hidden. "
+                               + "Check your connection and try again.",
+                           tint: AppColors.statusOffline, action: ("Try again", onRetry))
+        }
+        .background(AppColors.background)
     }
 }
 
