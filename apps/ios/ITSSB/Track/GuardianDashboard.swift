@@ -177,8 +177,8 @@ private struct StudentRow: View {
                 }
             }
             Spacer()
-            Image(systemName: "chevron.right")
-                .font(AppFonts.caption)
+            Image(systemName: AppSymbols.chevron)
+                .font(AppFonts.footnote.weight(.semibold))
                 .foregroundStyle(AppColors.textSecondary)
                 .accessibilityHidden(true)
         }

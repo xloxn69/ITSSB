@@ -29,22 +29,21 @@ struct MyRouteView: View {
                 .foregroundStyle(AppColors.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
-            ContentUnavailableView("No approved route", systemImage: "lock.fill",
-                                   description: Text("This account isn't on an approved route yet. "
-                                                     + "Join a route, and the school will review it."))
+            FitOrScroll {
+                EmptyStateView("No approved route", symbol: AppSymbols.noAccess,
+                               detail: "This account isn't on an approved route yet. "
+                                   + "Join a route, and the school will review it.")
+            }
         case .sessionExpired:
-            ContentUnavailableView("You're signed out", systemImage: "person.crop.circle.badge.exclamationmark",
-                                   description: Text("Sign in again to see your route."))
+            FitOrScroll {
+                EmptyStateView("You're signed out", symbol: AppSymbols.signedOut,
+                               detail: "Sign in again to see your route.")
+            }
         case .failed:
-            ContentUnavailableView {
-                Label("Couldn't load your route", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text("Check your connection and try again.")
-            } actions: {
-                Button("Try again") { model.start() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppColors.brand)
-                    .foregroundStyle(AppColors.onBrand)
+            FitOrScroll {
+                EmptyStateView("Couldn't load your route", symbol: AppSymbols.failed,
+                               detail: "Check your connection and try again.", tint: AppColors.statusOffline,
+                               action: ("Try again", { model.start() }))
             }
         case let .ready(assignment, route):
             ready(assignment, route)
@@ -85,6 +84,7 @@ struct MyRouteView: View {
             }
         }
         .font(AppFonts.body)
+        .crosswalkList()
         .navigationDestination(isPresented: $showsStop) {
             StopDetailsView.destination(model: model, stop: route.assignedStop)
         }
@@ -130,8 +130,10 @@ struct StopDetailsView: View {
         case let .available(stop, routeLabel):
             StopDetailsContent(stop: stop, routeLabel: routeLabel)
         case .noLongerAvailable:
-            ContentUnavailableView("Stop not available", systemImage: "lock.fill",
-                                   description: Text("This account can no longer see this route."))
+            FitOrScroll {
+                EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,
+                               detail: "This account can no longer see this route.")
+            }
         }
     }
 }
@@ -144,10 +146,10 @@ private struct StopDetailsContent: View {
         List {
             Section {
                 Map(initialPosition: .camera(MapCamera(centerCoordinate: stop.coordinate.location, distance: 600))) {
-                    Marker(stop.label, systemImage: "figure.wave", coordinate: stop.coordinate.location)
+                    Marker(stop.label, systemImage: AppSymbols.stop, coordinate: stop.coordinate.location)
                         .tint(AppColors.assignedStop)
                 }
-                .mapStyle(.standard(pointsOfInterest: .excludingAll))
+                .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
                 .frame(height: AppSpacing.mapPreview)
                 .listRowInsets(EdgeInsets())
                 .accessibilityLabel("Map of \(stop.label)")
@@ -167,6 +169,7 @@ private struct StopDetailsContent: View {
             }
         }
         .font(AppFonts.body)
+        .crosswalkList()
         .navigationTitle(stop.label)
         .navigationBarTitleDisplayMode(.inline)
     }

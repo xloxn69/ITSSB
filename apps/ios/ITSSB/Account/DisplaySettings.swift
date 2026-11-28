@@ -64,7 +64,7 @@ struct DisplaySettingsView: View {
                 Toggle("Reduce map motion", isOn: $reduceMapMotion)
                 if systemReduceMotion {
                     Text("Reduce Motion is on in iOS Settings, so the map already moves without animation.")
-                        .font(AppFonts.caption)
+                        .font(AppFonts.footnote)
                         .foregroundStyle(AppColors.textSecondary)
                 }
             } header: {
@@ -78,7 +78,7 @@ struct DisplaySettingsView: View {
                         .font(AppFonts.headline)
                         .foregroundStyle(AppColors.textPrimary)
                     Text("Updated 4s ago")
-                        .font(AppFonts.numeric)
+                        .font(AppFonts.age)
                         .foregroundStyle(AppColors.statusFresh)
                     Text("This sample uses your current text size.")
                         .font(AppFonts.callout)
@@ -95,6 +95,7 @@ struct DisplaySettingsView: View {
             }
         }
         .font(AppFonts.body)
+        .crosswalkList()
         .navigationTitle("Display")
     }
 }

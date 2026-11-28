@@ -122,6 +122,8 @@ struct AlertDetailView: View {
         List {
             Section {
                 CurrencyNotice(currency: model.currency)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
             }
             Section("Trip") {
                 if let assignment {
@@ -135,12 +137,13 @@ struct AlertDetailView: View {
                 LabeledContent("Estimate made", value: time(alert.predictionGeneratedAt))
                 LabeledContent("Alert sent", value: dateTime(alert.createdAt))
             } header: {
-                Text("Estimate")
+                Text("Estimate when this alert was sent")
             } footer: {
                 Text("Sent by ITSSB from the bus's reported location. Arrival times are estimates and can change.")
             }
         }
         .font(AppFonts.body)
+        .crosswalkList()
         .navigationTitle("Bus approaching")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { model.start() }
@@ -155,16 +158,7 @@ private struct CurrencyNotice: View {
     let currency: AlertCurrency
 
     var body: some View {
-        Label {
-            VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                Text(title).font(AppFonts.headline).foregroundStyle(AppColors.textPrimary)
-                Text(detail).font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        } icon: {
-            Image(systemName: systemImage).foregroundStyle(color)
-        }
-        .accessibilityElement(children: .combine)
+        Banner(title, message: detail, tone: tone, symbol: systemImage)
     }
 
     private var title: String {
@@ -204,11 +198,12 @@ private struct CurrencyNotice: View {
         }
     }
 
-    private var color: Color {
+    private var tone: StatusTone {
         switch currency {
-        case .latest: AppColors.statusFresh
-        case .superseded, .tripRunningNoEstimate: AppColors.statusAging
-        case .checking, .unknown, .tripEnded, .unconfirmed: AppColors.statusUnknown
+        case .latest: .fresh
+        case .superseded, .tripRunningNoEstimate: .aging
+        case .unconfirmed: .offline
+        case .checking, .unknown, .tripEnded: .unknown
         }
     }
 }
