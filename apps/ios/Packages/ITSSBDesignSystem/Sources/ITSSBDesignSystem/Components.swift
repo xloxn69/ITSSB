@@ -268,6 +268,9 @@ public struct BusMarkerView: View {
                         .offset(x: AppSpacing.xs, y: -AppSpacing.xs)
                 }
             }
+            // Map overlays stop growing at xxLarge so they don't cover the route; the card
+            // below carries the same age at full size.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenLabel)
     }
@@ -294,6 +297,7 @@ public struct FreshnessChip: View {
             .background(AppColors.surfaceRaised, in: .capsule)
             .overlay(Capsule().strokeBorder(AppColors.markerOutline.opacity(0.2), lineWidth: AppStroke.hairline))
             .fixedSize()
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityLabel(spokenText ?? text)
     }
 }
