@@ -116,8 +116,9 @@ The system font only, so the Pi needs no downloaded fonts.
   Motion: a 150 ms crossfade and no camera glide. Nothing pulses, ever.
 - **Touch:** iOS 44 pt minimum, buttons 52 pt. Driver buttons 96 px (11.6 mm);
   keys, choices and fields 80 px (keyboard keys 72 px, but wider) so forms fit
-  the screen; primary actions 128 px or more (`driverAction`), at least 16 px apart, 32 px around
-  destructive ones.
+  the screen; status-bar chips 80 px; primary actions 128 px or more (`driverAction`).
+  Separate controls are at least 16 px apart and destructive ones 24 px or more; keys
+  inside one keypad or keyboard are 8–12 px apart, as one target grid.
 
 ## 5. Iconography
 

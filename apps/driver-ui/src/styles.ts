@@ -106,6 +106,8 @@ p { margin: 0; }
 .banner.lv-problem { border-left-color: var(--color-status-stale); background: var(--color-status-stale-wash); }
 
 .split { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--space-lg); align-items: start; }
+/* Unlock sits under the driver choices: keep it clearly apart so it never reads as another driver. */
+.split .choice + .btn.primary, .split .choice + .btn { margin-top: var(--space-lg); }
 .choice { min-height: calc(var(--touch-driver-control) - var(--space-lg)); padding: 0 var(--space-xl); border-radius: var(--radius-md); text-align: left;
   border: var(--space-xxs) solid var(--color-border); background: var(--color-surface-muted); font-weight: var(--font-weight-semibold); cursor: pointer; }
 .choice.selected { border-color: var(--color-brand); background: var(--color-brand); color: var(--color-on-brand); }
