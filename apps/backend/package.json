@@ -9,7 +9,7 @@
     "dev": "convex dev",
     "deploy": "convex deploy",
     "codegen": "convex codegen",
-    "lint": "oxlint convex eval",
+    "lint": "oxlint convex eval && node ../../scripts/check-convex-api.mjs convex",
     "typecheck": "tsc --noEmit -p convex && tsc --noEmit -p eval",
     "test": "vitest run",
     "eval": "bun eval/run.ts"
