@@ -5,14 +5,18 @@ import SwiftUI
 /// Route line, assigned stop, and bus marker (docs/06 §9).
 ///
 /// The line is the school's approved path, never driving directions. The bus
-/// marker appears only for a believable position and is greyed out when it is
-/// old. Panning stops following until the person taps **Follow bus**.
+/// marker appears only for a believable position: yellow while it is current,
+/// grey with a badge and a "Last known" chip once it is old or the GPS has no
+/// fix. Panning stops following until the person taps **Follow bus**.
 struct BusMapView: View {
     let route: RouteGeometry?
     let stop: AssignedStop
     let bus: LivePosition?
     var busLabel = "Bus"
-    var dimsBus = false
+    /// The marker's state; anything but fresh or aging draws it grey (docs/18 §1).
+    var busTone: StatusTone = .fresh
+    /// The position's age, for the chip under the marker and for VoiceOver.
+    var busAge: TimeInterval?
 
     /// Transient camera state belongs to the map (docs/06 §6).
     @State private var camera: MapCameraPosition = .automatic
@@ -31,11 +35,17 @@ struct BusMapView: View {
                 .tint(AppColors.assignedStop)
             if let bus {
                 Annotation(busLabel, coordinate: bus.location, anchor: .center) {
-                    BusMarker(dimmed: dimsBus)
+                    VStack(spacing: AppSpacing.xs) {
+                        BusMarkerView(tone: busTone, spokenLabel: spokenMarker)
+                        FreshnessChip(chipText, tone: busTone)
+                            .accessibilityHidden(true)
+                    }
                 }
+                .annotationTitles(.hidden)
             }
         }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        // Muted, with no points of interest: the route, the stop and the bus are what stand out.
+        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
         .onMapCameraChange(frequency: .onEnd) { _ in
             if camera.positionedByUser { following = false }
@@ -53,29 +63,60 @@ struct BusMapView: View {
                         camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
                     }
                 } label: {
-                    Label("Follow bus", systemImage: "location.north.line.fill")
-                        .font(AppFonts.callout)
+                    Label(isCurrent ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
+                        .labelStyle(MapControlLabelStyle())
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(AppColors.surface)
-                .foregroundStyle(AppColors.textPrimary)
+                .buttonStyle(.mapControl)
+                .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
                 .padding(AppSpacing.screen)
             }
         }
     }
 }
 
-private struct BusMarker: View {
-    let dimmed: Bool
+extension BusMapView {
+    private var isCurrent: Bool { busTone == .fresh || busTone == .aging }
 
-    var body: some View {
-        Image(systemName: "bus.fill")
-            .font(AppFonts.headline)
-            .foregroundStyle(AppColors.onBrand)
-            .padding(AppSpacing.sm)
-            .background(dimmed ? AppColors.statusUnknown : AppColors.brand, in: .circle)
-            .overlay(Circle().stroke(AppColors.surface, lineWidth: AppSpacing.xxs))
-            .accessibilityLabel(dimmed ? "Bus, last known location" : "Bus location")
+    /// "Bus 12 · 11s" while current, "Last known · 5 min" once old.
+    private var chipText: String {
+        let age = busAge.map(AgeFormatter.shortText) ?? ""
+        return isCurrent ? "\(busLabel) · \(age)" : "Last known · \(age)"
+    }
+
+    private var spokenMarker: String {
+        let age = busAge.map(AgeFormatter.spokenText)
+        if isCurrent { return [busLabel, age.map { "reported \($0)" }].compactMap { $0 }.joined(separator: ", ") }
+        return [busLabel, "last known location", age.map { "reported \($0)" }].compactMap { $0 }
+            .joined(separator: ", ")
+    }
+}
+
+/// Map controls show their words, or only the icon at accessibility text sizes so they never overlap.
+struct MapControlLabelStyle: LabelStyle {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if typeSize.isAccessibilitySize {
+            configuration.icon
+        } else {
+            HStack(spacing: AppSpacing.xs) {
+                configuration.icon
+                configuration.title
+            }
+        }
+    }
+}
+
+extension LivePresentation {
+    /// The bus marker's tone: yellow only for a current position (docs/18 §1).
+    var markerTone: StatusTone {
+        switch self {
+        case .live(.fresh): .fresh
+        case .live(.aging): .aging
+        case .live(.stale), .stale: .stale
+        case .gpsUnavailable: .noGps
+        case .awaitingFirstPosition, .notLive: .unknown
+        }
     }
 }
 

@@ -5,7 +5,7 @@ import SwiftUI
 /// One linked student's line on I10, derived at render time so ages advance
 /// and a position goes stale without another update.
 struct DashboardRow: Equatable {
-    enum Tone: Equatable { case fresh, aging, stale, unknown }
+    typealias Tone = StatusTone
 
     let status: String
     let detail: String?
@@ -134,7 +134,10 @@ struct GuardianDashboardView: View {
                     StudentRow(assignment: assignment, row: row)
                 }
                 .tint(AppColors.textPrimary)
+                .listRowBackground(AppColors.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(AppColors.background)
         }
         .safeAreaInset(edge: .top) {
             Text("Your students")
@@ -161,15 +164,16 @@ private struct StudentRow: View {
                     .font(AppFonts.headline)
                     .foregroundStyle(AppColors.textPrimary)
                 Text("\(assignment.routeLabel) · \(assignment.stopLabel)")
-                    .font(AppFonts.caption)
+                    .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
                 Text(row.status)
                     .font(AppFonts.callout)
                     .foregroundStyle(AppColors.textPrimary)
                 if let detail = row.detail {
                     Text(detail)
-                        .font(AppFonts.numeric)
+                        .font(AppFonts.age)
                         .foregroundStyle(color)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()
@@ -182,12 +186,7 @@ private struct StudentRow: View {
     }
 
     private var color: Color {
-        switch row.tone {
-        case .fresh: AppColors.statusFresh
-        case .aging: AppColors.statusAging
-        case .stale: AppColors.statusStale
-        case .unknown: AppColors.textSecondary
-        }
+        row.tone == .unknown ? AppColors.textSecondary : row.tone.color
     }
 }
 
