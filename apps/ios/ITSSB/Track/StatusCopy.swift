@@ -1,9 +1,11 @@
 import Foundation
+import ITSSBDesignSystem
 
 /// The words on the trip status card for one instant. Pure, so tests can pin
 /// the rule that stale or missing data is never described as live.
 struct StatusCopy: Equatable {
-    enum Tone: Equatable { case fresh, aging, stale, unknown }
+    /// The design system's status tones: fresh, aging, stale, no GPS, offline, unknown.
+    typealias Tone = StatusTone
 
     let title: String
     let detail: String
@@ -44,12 +46,14 @@ struct StatusCopy: Equatable {
                               detail: "The trip has started, but \(run.busLabel) hasn't reported a location yet.",
                               age: nil, systemImage: "location.slash", tone: .unknown)
         case .gpsUnavailable(let status):
+            // The age is the last position's, not the bus's last contact (the bus is connected).
+            let lastPosition = run.position.map { AgeFormatter.lastPositionText(age: $0.age(at: now, clock: clock)) }
             let problem = status == .receiverMissing
                 ? "Its GPS receiver isn't working."
                 : "Its GPS can't get a signal right now."
             return StatusCopy(title: "Bus location unavailable",
                               detail: "\(run.busLabel) is connected. \(problem) The marker shows its last fix.",
-                              age: age, systemImage: "location.slash.fill", tone: .stale)
+                              age: lastPosition, systemImage: "location.slash.fill", tone: .noGps)
         case .notLive(let state):
             return StatusCopy(title: notLiveTitle(state), detail: "There's no live bus location for this trip.",
                               age: nil, systemImage: "bus", tone: .unknown)

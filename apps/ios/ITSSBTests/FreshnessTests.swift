@@ -132,4 +132,16 @@ final class FreshnessTests: XCTestCase {
         XCTAssertEqual(AgeFormatter.updatedText(age: 12.9), "Updated 12s ago")
         XCTAssertEqual(AgeFormatter.updatedText(age: 185), "Updated 3 min ago")
     }
+
+    /// The map chip, the card and VoiceOver round the same seconds, so they never disagree.
+    func testShortAndSpokenAgesAgreeWithTheCard() {
+        XCTAssertEqual(AgeFormatter.shortText(age: 12.9), "12s")
+        XCTAssertEqual(AgeFormatter.spokenText(age: 12.9), "12 seconds ago")
+        XCTAssertEqual(AgeFormatter.shortText(age: 185), "3 min")
+        XCTAssertEqual(AgeFormatter.spokenText(age: 185), "3 minutes ago")
+        XCTAssertEqual(AgeFormatter.spokenText(age: 61), "1 minute ago")
+        XCTAssertEqual(AgeFormatter.shortText(age: 3), "now")
+        XCTAssertEqual(AgeFormatter.shortText(age: 4000), "1 h+")
+        XCTAssertEqual(AgeFormatter.lastPositionText(age: 27), "Last position 27s ago")
+    }
 }

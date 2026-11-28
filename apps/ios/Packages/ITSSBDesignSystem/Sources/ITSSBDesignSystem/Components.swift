@@ -268,12 +268,31 @@ public struct BusMarkerView: View {
                         .offset(x: AppSpacing.xs, y: -AppSpacing.xs)
                 }
             }
+            // Map overlays stop growing at xxLarge so they don't cover the route; the card
+            // below carries the same age at full size.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenLabel)
     }
 }
 
-/// The age chip under the bus marker: "Bus 12 · 11s", or "Last known · 5 min" once stale.
+/// The family's own stop on the map: a small ink circle with a figure, ringed so it reads on any map.
+public struct StopMarkerView: View {
+    public init() {}
+
+    public var body: some View {
+        Image(systemName: AppSymbols.stop)
+            .font(AppFonts.footnote.weight(.bold))
+            .foregroundStyle(AppColors.surface)
+            .frame(width: AppSpacing.stopMarker, height: AppSpacing.stopMarker)
+            .background(AppColors.assignedStop, in: .circle)
+            .overlay(Circle().strokeBorder(AppColors.surface, lineWidth: AppStroke.ring))
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The age chip beside the bus marker: "Bus 12 · 11s", or "Last known · 5 min" once stale.
 public struct FreshnessChip: View {
     let text: String
     let tone: StatusTone
@@ -294,6 +313,7 @@ public struct FreshnessChip: View {
             .background(AppColors.surfaceRaised, in: .capsule)
             .overlay(Capsule().strokeBorder(AppColors.markerOutline.opacity(0.2), lineWidth: AppStroke.hairline))
             .fixedSize()
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityLabel(spokenText ?? text)
     }
 }

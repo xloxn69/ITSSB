@@ -64,6 +64,9 @@ final class StatusCopyTests: XCTestCase {
     func testGpsUnavailableExplainsTheBusSide() {
         XCTAssertTrue(copy(secondsAgo: 10, gps: .noFix).detail.contains("can't get a signal"))
         XCTAssertTrue(copy(secondsAgo: 10, gps: .receiverMissing).detail.contains("receiver isn't working"))
+        // Its own tone, and an age that names the last position rather than "Updated".
+        XCTAssertEqual(copy(secondsAgo: 10, gps: .noFix).tone, .noGps)
+        XCTAssertEqual(copy(secondsAgo: 10, gps: .noFix).age, "Last position 10s ago")
     }
 
     func testEndedTripHasNoAge() {
