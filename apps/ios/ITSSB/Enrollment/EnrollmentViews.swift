@@ -44,9 +44,10 @@ struct FamilyActionsView: View {
                     NavigationLink(value: FamilyScreen.requests) { Label("My requests", systemImage: "tray") }
                 } footer: {
                     Text("The school approves every request. Until then, this account can't see a bus.")
-                        .font(AppFonts.caption)
+                        .font(AppFonts.footnote)
                 }
             }
+            .crosswalkList()
             .navigationTitle("My Route")
             .navigationDestination(for: FamilyScreen.self) { destination($0) }
         }
@@ -73,17 +74,23 @@ struct OutcomeNotice: View {
     var onRetry: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Text(title).font(AppFonts.headline).foregroundStyle(AppColors.textPrimary)
-            Text(detail).font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Banner(title, message: detail.isEmpty ? nil : detail, tone: tone)
+            // One clear retry: it is safe, the same request is never sent twice.
             if outcome == .unconfirmed, let onRetry {
                 Button("Try again", action: onRetry)
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppColors.brand)
-                    .foregroundStyle(AppColors.onBrand)
+                    .buttonStyle(.secondary)
             }
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private var tone: StatusTone {
+        switch outcome {
+        case .problem, .refused, .notPermitted: .stale
+        case .unconfirmed: .offline
+        case .signedOut: .unknown
+        case .sent, .recorded: .fresh
+        }
     }
 
     private var title: String {
@@ -115,6 +122,7 @@ struct OutcomeNotice: View {
 
 struct JoinRouteView: View {
     @State var model: JoinRouteViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -126,9 +134,14 @@ struct JoinRouteView: View {
                     phaseSection
                 }
             }
+            .crosswalkList()
             // Bring the server's answer into view: it sits below the form.
             .onChange(of: model.outcome) { _, outcome in
-                if outcome != nil { withAnimation { proxy.scrollTo(Self.outcomeAnchor, anchor: .bottom) } }
+                if outcome != nil {
+                    withAnimation(AppMotion.standard(reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(Self.outcomeAnchor, anchor: .bottom)
+                    }
+                }
             }
         }
         .navigationTitle("Join a route")
@@ -172,7 +185,7 @@ struct JoinRouteView: View {
             Text(preview.routeLabel).font(AppFonts.headline)
             Text(preview.towardSchool ? "To school" : "From school").foregroundStyle(AppColors.textSecondary)
             Text("Code valid until \(preview.expiresAt.formatted(date: .abbreviated, time: .shortened))")
-                .font(AppFonts.caption).foregroundStyle(AppColors.textSecondary)
+                .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
         }
         Section {
             TextField("Student's name", text: $model.studentName).textContentType(.name)
@@ -200,20 +213,22 @@ struct JoinRouteView: View {
             TextField("Note", text: $model.note, axis: .vertical)
         }
         Section {
-            Button {
-                Task { await model.send() }
-            } label: {
-                Text(model.sending ? "Sending…" : "Send request").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(AppColors.brand)
-            .foregroundStyle(AppColors.onBrand)
-            .disabled(!model.canSend)
-            if let outcome = model.outcome, outcome != .sent {
-                OutcomeNotice(outcome: outcome) { Task { await model.send() } }
-                    .id(Self.outcomeAnchor)
+            VStack(spacing: AppSpacing.md) {
+                Button {
+                    Task { await model.send() }
+                } label: {
+                    Text(model.sending ? "Sending…" : "Send request")
+                }
+                .buttonStyle(.primary)
+                .disabled(!model.canSend)
+                if let outcome = model.outcome, outcome != .sent {
+                    OutcomeNotice(outcome: outcome) { Task { await model.send() } }
+                        .id(Self.outcomeAnchor)
+                }
             }
         }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
     }
 
     private static let outcomeAnchor = "outcome"
@@ -223,10 +238,11 @@ struct JoinRouteView: View {
         Button(action: action) {
             HStack(spacing: AppSpacing.sm) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(selected ? AppColors.brand : AppColors.textSecondary)
+                    .foregroundStyle(selected ? AppColors.brandText : AppColors.textSecondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AppSpacing.xxs) {
                     Text(title).foregroundStyle(AppColors.textPrimary)
-                    if let detail { Text(detail).font(AppFonts.caption).foregroundStyle(AppColors.textSecondary) }
+                    if let detail { Text(detail).font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary) }
                 }
             }
             .frame(minHeight: AppSpacing.touchTarget)
@@ -239,7 +255,7 @@ struct JoinRouteView: View {
             Label("Request sent", systemImage: "checkmark.circle").font(AppFonts.headline)
             Text("The school has your request. You'll be able to track the bus once it's approved.")
             Text("Until then, this account can't see the bus.")
-                .font(AppFonts.caption).foregroundStyle(AppColors.textSecondary)
+                .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
         }
     }
 }
@@ -271,21 +287,24 @@ struct LinkStudentView: View {
                     TextField("Your name", text: $model.guardianName).textContentType(.name)
                 }
                 Section {
-                    Button {
-                        Task { await model.send() }
-                    } label: {
-                        Text(model.sending ? "Sending…" : "Send link request").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppColors.brand)
-                    .foregroundStyle(AppColors.onBrand)
-                    .disabled(!model.canSend)
-                    if let outcome = model.outcome {
-                        OutcomeNotice(outcome: outcome) { Task { await model.send() } }
+                    VStack(spacing: AppSpacing.md) {
+                        Button {
+                            Task { await model.send() }
+                        } label: {
+                            Text(model.sending ? "Sending…" : "Send link request")
+                        }
+                        .buttonStyle(.primary)
+                        .disabled(!model.canSend)
+                        if let outcome = model.outcome {
+                            OutcomeNotice(outcome: outcome) { Task { await model.send() } }
+                        }
                     }
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             }
         }
+        .crosswalkList()
         .navigationTitle("Link a student")
     }
 }
@@ -306,15 +325,20 @@ struct RequestsView: View {
         case .loading:
             ProgressView("Loading your requests…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed:
-            ContentUnavailableView("Couldn't load your requests", systemImage: "wifi.exclamationmark",
-                                   description: Text("Check your connection. Nothing here is assumed."))
+            FitOrScroll {
+                EmptyStateView("Couldn't load your requests", symbol: AppSymbols.failed,
+                               detail: "Check your connection. Nothing here is assumed.", tint: AppColors.statusOffline)
+            }
         case .signedOut:
-            ContentUnavailableView("Signed out", systemImage: "person.crop.circle.badge.exclamationmark",
-                                   description: Text("Sign in again to see your requests."))
+            FitOrScroll {
+                EmptyStateView("Signed out", symbol: AppSymbols.signedOut,
+                               detail: "Sign in again to see your requests.")
+            }
         case .ready(let snapshot) where snapshot.enrollment.isEmpty && snapshot.links.isEmpty:
-            ContentUnavailableView("No requests yet", systemImage: "tray",
-                                   description: Text("Use a route code to join a route, "
-                                                     + "or a guardian code to link a student."))
+            FitOrScroll {
+                EmptyStateView("No requests yet", symbol: "tray",
+                               detail: "Use a route code to join a route, or a guardian code to link a student.")
+            }
         case .ready(let snapshot):
             List {
                 if !snapshot.enrollment.isEmpty {
@@ -324,20 +348,8 @@ struct RequestsView: View {
                     Section("Guardian links") { ForEach(snapshot.links) { LinkRow(item: $0) } }
                 }
             }
+            .crosswalkList()
         }
-    }
-}
-
-private struct StatusBadge: View {
-    let status: RequestStatus
-
-    var body: some View {
-        Text(status.text)
-            .font(AppFonts.caption)
-            .padding(.horizontal, AppSpacing.sm)
-            .padding(.vertical, AppSpacing.xxs)
-            .background(AppColors.surfaceMuted, in: Capsule())
-            .foregroundStyle(AppColors.textPrimary)
     }
 }
 
@@ -346,18 +358,14 @@ private struct RequestRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            HStack {
-                Text(item.studentName).font(AppFonts.headline)
-                Spacer()
-                StatusBadge(status: item.status)
-            }
+            RowHeader(name: item.studentName, status: item.status)
             Text("\(item.routeLabel) · \(item.requestedStopLabel ?? "Stop chosen by the school")")
                 .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             if item.status == .pending {
-                Text("You can't see this bus until the school approves.").font(AppFonts.caption)
+                Text("You can't see this bus until the school approves.").font(AppFonts.footnote)
             }
             if let reason = item.decisionReason {
-                Text("School's reason: \(reason)").font(AppFonts.caption)
+                Text("School's reason: \(reason)").font(AppFonts.footnote)
             }
         }
         .padding(.vertical, AppSpacing.xs)
@@ -369,16 +377,12 @@ private struct LinkRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            HStack {
-                Text(item.studentDisplayName ?? "Student link").font(AppFonts.headline)
-                Spacer()
-                StatusBadge(status: item.status)
-            }
+            RowHeader(name: item.studentDisplayName ?? "Student link", status: item.status)
             if item.status == .pending {
-                Text("The school checks its records before approving.").font(AppFonts.caption)
+                Text("The school checks its records before approving.").font(AppFonts.footnote)
             }
             if let reason = item.decisionReason {
-                Text("School's reason: \(reason)").font(AppFonts.caption)
+                Text("School's reason: \(reason)").font(AppFonts.footnote)
             }
         }
         .padding(.vertical, AppSpacing.xs)

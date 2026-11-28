@@ -34,23 +34,31 @@ public extension View {
 /// A status and its age in one capsule: symbol, label, and age, on the tone's wash.
 /// The age is never truncated.
 public struct StatusPill: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let tone: StatusTone
     let label: String
     let age: String?
     let spokenAge: String?
+    let symbol: String?
 
     /// `spokenAge` is what VoiceOver reads for the age ("11 seconds ago" for "11s ago").
-    public init(_ label: String, tone: StatusTone, age: String? = nil, spokenAge: String? = nil) {
+    /// `symbol` replaces the tone's own symbol when the pill isn't about a position.
+    public init(_ label: String, tone: StatusTone, age: String? = nil, spokenAge: String? = nil,
+                symbol: String? = nil) {
         self.label = label
         self.tone = tone
         self.age = age
         self.spokenAge = spokenAge
+        self.symbol = symbol
     }
 
     public var body: some View {
-        HStack(spacing: AppSpacing.xs) {
-            Image(systemName: tone.symbol).accessibilityHidden(true)
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
+            Image(systemName: symbol ?? tone.symbol).accessibilityHidden(true)
+            // The words wrap rather than truncate at large text sizes.
             Text(label)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             if let age {
                 Text("·").accessibilityHidden(true)
                 Text(age).font(AppFonts.age).fixedSize().layoutPriority(1)
@@ -60,7 +68,9 @@ public struct StatusPill: View {
         .foregroundStyle(tone.color)
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.xs)
-        .background(tone.wash, in: .capsule)
+        // A capsule while it is one line; a rounded rectangle once large text wraps it.
+        .background(tone.wash, in: .rect(cornerRadius: typeSize.isAccessibilitySize ? AppRadius.md : AppRadius.sheet,
+                                         style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([label, spokenAge ?? age].compactMap { $0 }.joined(separator: ", "))
     }

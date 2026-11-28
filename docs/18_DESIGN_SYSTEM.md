@@ -135,7 +135,7 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 | Component | iOS | Driver CSS | Notes |
 |---|---|---|---|
 | Card | `.cardStyle()`, `.floatingCardStyle()` | `.card` | Floating only over the map |
-| Status pill | `StatusPill(label, tone:, age:)` | `.pill.lv-*` | Symbol + words + age; the age never truncates |
+| Status pill | `StatusPill(label, tone:, age:, symbol:)` | `.pill.lv-*` | Symbol + words + age; wraps at large text; `symbol` for non-position states (✓ approved, hourglass pending) |
 | Primary button | `.buttonStyle(.primary)` | `.btn.primary` | Full width, brand fill, ink label |
 | Secondary button | `.buttonStyle(.secondary)` | `.btn` | Surface, hairline, ink label |
 | Destructive | `.buttonStyle(.destructive)` | `.btn.destructive` | Stale-red label, kept apart from other controls |
@@ -143,7 +143,10 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 | Banner | `Banner(title, message:, tone:)` | `.banner.lv-*` | Wash, leading bar, symbol; in reading order, not over the map |
 | Empty / error | `EmptyStateView(title, symbol:, detail:, action:)` | `.empty` | One template for empty, error and no access |
 | Bus marker | `BusMarkerView(tone:)` | — | Yellow for fresh/aging, grey + badge otherwise, double ring |
-| Freshness chip | `FreshnessChip(text, tone:)` | — | Under the marker: "Bus 12 · 11s", "Last known · 5 min" |
+| Freshness chip | `FreshnessChip(text, tone:)` | — | Above the marker: "Bus 12 · 11s", "Last known · 5 min" |
+| Stop marker | `StopMarkerView()` | — | 28 pt ink circle; the map is framed below the Follow control |
+| List page | `.crosswalkList()` | — | Lists and forms on `background` |
+| Fit or scroll | `FitOrScroll { … }` | — | Centers an empty state; scrolls it at large text so its action is never cut off |
 
 On the driver screen, status marks (`.dot`) are filled shapes, ✓ ▲ ✕ ? –, and
 the driving view (D13) leads with GPS, internet, school server and sync tiles
