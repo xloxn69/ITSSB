@@ -621,7 +621,7 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
         "div",
         { class: "card checks" },
         checkRow("Driver", "ok", session?.driver?.displayName ?? "Unlocked"),
-        checkRow("Roster", "warn", "No roster on this device: the school server does not send one yet."),
+        checkRow("Roster", "ok", "Loads from the school server once the run starts."),
         checkRow("GPS", gl, gt),
         checkRow("Internet", nl, nt),
         checkRow("School server", cl, ct),

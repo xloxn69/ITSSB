@@ -26,8 +26,8 @@ import {
 } from "@itssb/contracts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
-import { action, internalMutation, mutation, query } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { action, internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
 import { accessUnavailable, audit, denied, staffCaller } from "./lib/staff";
 import { boundedText, okResult, refusedResult, staffActionResult } from "./lib/staffResults";
@@ -116,7 +116,7 @@ export const listDevices = query({
         activeRun: run
           ? { runId: run._id, routeLabel: version?.label ?? null, startedAtMs: run.startedAtMs ?? null }
           : null,
-        lastContactAtMs: live?.receivedAtMs ?? null,
+        lastContactAtMs: await lastContactAtMs(ctx, device._id, live?.receivedAtMs),
       });
     }
     devices.sort((a, b) => a.label.localeCompare(b.label));
@@ -680,3 +680,17 @@ export const cancelMaintenance = mutation({
     return maintenanceOk();
   },
 });
+
+/**
+ * Contact is any receipt from the device, as on the Diagnostics page: its
+ * latest heartbeat or its latest position. A position alone would call a
+ * device that only sends heartbeats (no run, or GPS lost) "no contact".
+ */
+async function lastContactAtMs(ctx: QueryCtx, deviceId: Id<"devices">, positionAtMs: number | undefined): Promise<number | null> {
+  const health = await ctx.db
+    .query("deviceHealth")
+    .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
+    .unique();
+  const contacts = [health?.receivedAtMs, positionAtMs].filter((x): x is number => x !== undefined);
+  return contacts.length ? Math.max(...contacts) : null;
+}

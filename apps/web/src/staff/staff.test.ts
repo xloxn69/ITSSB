@@ -18,6 +18,7 @@ import {
   serviceDateLabel,
   sweepSummary,
   staffReportText,
+  runStateLabel,
 } from "./format";
 import { credentialOutcome, grantOutcome, mutationOutcome, queryState } from "./source";
 import { pathSegments } from "./DraftDiagram";
@@ -465,5 +466,14 @@ describe("runHistoryLines", () => {
   it("the replaced run links back from the replacement", () => {
     const [line] = runHistoryLines([{ kind: "replaces", atMs: 1, run: { runId: "demo_run_a", busLabel: "Bus 12", state: "cancelled" } }]);
     expect(line?.link).toEqual({ runId: "demo_run_a", label: "Replaced run: Bus 12, cancelled" });
+  });
+});
+
+describe("runStateLabel", () => {
+  it("never shows a raw run state to staff", () => {
+    for (const state of ["active", "completed", "cancelled", "scheduled", "something-new"]) {
+      expect(runStateLabel(state)).not.toBe(state);
+      expect(runStateLabel(state)).toMatch(/^[A-Z]/);
+    }
   });
 });

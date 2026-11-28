@@ -362,6 +362,26 @@ describe("fleet", () => {
     expect(JSON.stringify(result)).not.toContain("credentialHash");
   });
 
+  it("counts a heartbeat as contact, like Diagnostics, so a device with no run is not shown as silent", async () => {
+    const { t, deviceId } = await setup();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("deviceHealth", {
+        deviceId: deviceId as Id<"devices">,
+        bootId: "boot-1",
+        capturedAtMs: 7_900,
+        receivedAtMs: 8_000,
+        appVersion: "0.1.0",
+        reportedRunId: null,
+        gpsStatus: "no_fix",
+        lastValidFixAtMs: null,
+        pendingCount: 0,
+        oldestPendingCapturedAtMs: null,
+      });
+    });
+    const result = await t.withIdentity({ tokenIdentifier: STAFF }).query(api.fleet.listDevices, {});
+    expect(result).toMatchObject({ status: "ready", devices: [{ activeRun: null, lastContactAtMs: 8_000 }] });
+  });
+
   it("sets a bus label, validates it, and revokes idempotently with one audit row", async () => {
     const { t, deviceId } = await setup();
     const staff = t.withIdentity({ tokenIdentifier: STAFF });
