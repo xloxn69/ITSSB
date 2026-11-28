@@ -11,6 +11,21 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const STATES = [
+  "startup",
+  "service-down",
+  "unlock",
+  "dashboard",
+  "dashboard-locked",
+  "record-new",
+  "recording",
+  "edit-stops",
+  "preflight",
+  "driving-live",
+  "driving-offline",
+  "driving-no-gps",
+  "end-confirm",
+  "summary",
+  "offline",
   "qr-check-in",
   "qr-join",
   "qr-refresh-failed",
