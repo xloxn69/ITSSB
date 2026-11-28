@@ -10,10 +10,12 @@ struct EnvironmentBadge: View {
         if let label = info.environmentLabel {
             Label(label, systemImage: "hammer.fill")
                 .font(AppFonts.footnote.weight(.semibold))
-                .foregroundStyle(AppColors.statusAging)
+                // Neutral on purpose: amber means "a position is getting old" and nothing else.
+                .foregroundStyle(AppColors.textPrimary)
                 .padding(.horizontal, AppSpacing.sm)
                 .padding(.vertical, AppSpacing.xs)
-                .background(AppColors.statusAgingWash, in: .capsule)
+                .background(AppColors.surfaceMuted, in: .capsule)
+                .overlay(Capsule().strokeBorder(AppColors.borderStrong, lineWidth: AppStroke.hairline))
                 .accessibilityLabel("\(label), not the production app")
         }
     }

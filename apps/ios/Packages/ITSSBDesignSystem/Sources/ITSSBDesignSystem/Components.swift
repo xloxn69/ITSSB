@@ -216,6 +216,21 @@ public struct EmptyStateView: View {
     }
 }
 
+/// Centers its content when it fits, and scrolls it when large text makes it taller than the screen,
+/// so an empty state's action is never cut off.
+public struct FitOrScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    public var body: some View {
+        ViewThatFits(in: .vertical) {
+            content.frame(maxHeight: .infinity)
+            ScrollView { content }
+        }
+    }
+}
+
 // MARK: Map overlays
 
 /// The bus on the map. Yellow only while the position is fresh or aging; a stale or
