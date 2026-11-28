@@ -69,7 +69,8 @@ All values are light / dark. Contrast is measured as text on `surface` / on
 | offline | #505866 | #ECEEF1 | #B3BBC8 | #262A30 | 7.17 / 6.68 / 6.17 | `wifi.slash` |
 | unknown | #62676E | `surfaceMuted` | #8E949C | `surfaceMuted` | 5.70 / 5.31 / 4.90 | `questionmark.circle` |
 
-Dark-theme status colors are 5.4:1 or better on every surface and wash.
+Dark-theme fresh, aging, stale, no-GPS and offline colors are 5.4:1 or better
+on every surface and wash; dark unknown is 4.9:1 on `surfaceMuted`.
 Primary text on any wash is 12:1 or better. Freshness runs green → amber →
 red; "can't get data" (no GPS, offline) uses cool hues so it never reads as
 merely old. These are attributes, not run states (docs/08).
