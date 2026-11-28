@@ -8,15 +8,12 @@ struct EnvironmentBadge: View {
 
     var body: some View {
         if let label = info.environmentLabel {
-            Text(label)
-                .font(AppFonts.caption)
-                .foregroundStyle(AppColors.textPrimary)
+            Label(label, systemImage: "hammer.fill")
+                .font(AppFonts.footnote.weight(.semibold))
+                .foregroundStyle(AppColors.statusAging)
                 .padding(.horizontal, AppSpacing.sm)
                 .padding(.vertical, AppSpacing.xs)
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)
-                        .stroke(AppColors.statusAging, lineWidth: AppSpacing.xxs / 2)
-                )
+                .background(AppColors.statusAgingWash, in: .capsule)
                 .accessibilityLabel("\(label), not the production app")
         }
     }

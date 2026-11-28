@@ -19,10 +19,7 @@ struct SignInView: View {
                 case .code(let address): codeStep(address)
                 }
                 if let message = session.message {
-                    Label(message, systemImage: "exclamationmark.circle.fill")
-                        .font(AppFonts.callout)
-                        .foregroundStyle(AppColors.statusStale)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Banner(message, tone: .stale, symbol: "exclamationmark.circle.fill")
                         .accessibilityAddTraits(.isStaticText)
                 }
             }
@@ -31,16 +28,15 @@ struct SignInView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AppColors.background)
+        // VoiceOver hears a sign-in error when it appears, not only when it is reached.
+        .onChange(of: session.message) { _, message in
+            if let message { AccessibilityNotification.Announcement(message).post() }
+        }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Image(systemName: "bus.fill")
-                .font(AppFonts.title)
-                .foregroundStyle(AppColors.onBrand)
-                .padding(AppSpacing.md)
-                .background(AppColors.brand, in: .rect(cornerRadius: AppRadius.md, style: .continuous))
-                .accessibilityHidden(true)
+            BrandMark()
             Text("Sign in")
                 .font(AppFonts.largeTitle)
                 .foregroundStyle(AppColors.textPrimary)
@@ -54,7 +50,7 @@ struct SignInView: View {
 
     private var emailStep: some View {
         VStack(alignment: .leading, spacing: AppSpacing.lg) {
-            field("Email address", text: $email)
+            field("Email address", prompt: "name@example.com", text: $email)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -63,15 +59,15 @@ struct SignInView: View {
                 .onSubmit(sendCode)
             PrimaryButton(title: "Email me a code", isWorking: session.isWorking, action: sendCode)
             HStack(spacing: AppSpacing.md) {
-                Rectangle().fill(AppColors.border).frame(height: AppSpacing.xxs / 2)
-                Text("or").font(AppFonts.caption).foregroundStyle(AppColors.textSecondary)
-                Rectangle().fill(AppColors.border).frame(height: AppSpacing.xxs / 2)
+                Rectangle().fill(AppColors.border).frame(height: AppStroke.hairline)
+                Text("or").font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+                Rectangle().fill(AppColors.border).frame(height: AppStroke.hairline)
             }
             .accessibilityHidden(true)
             AppleSignInButton {
                 Task { await session.signInWithApple() }
             }
-            .frame(height: AppSpacing.touchTarget)
+            .frame(height: AppSpacing.buttonHeight)
             .disabled(session.isWorking)
         }
     }
@@ -82,10 +78,9 @@ struct SignInView: View {
                 .font(AppFonts.body)
                 .foregroundStyle(AppColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            field("6-digit code", text: $code)
+            field("Code", prompt: "6-digit code", text: $code, font: AppFonts.title.monospacedDigit())
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-                .font(AppFonts.numeric)
                 .onSubmit(verify)
             PrimaryButton(title: "Verify and sign in", isWorking: session.isWorking, action: verify)
             TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -93,30 +88,40 @@ struct SignInView: View {
                 Button(wait > 0 ? "Send a new code in \(wait)s" : "Send a new code") {
                     Task { await session.resendCode() }
                 }
-                .font(AppFonts.callout)
+                .buttonStyle(.secondary)
                 .disabled(wait > 0 || session.isWorking)
             }
             Button("Use a different email") {
                 code = ""
                 session.changeEmail()
             }
-            .font(AppFonts.callout)
+            .font(AppFonts.callout.weight(.semibold))
+            .foregroundStyle(AppColors.textPrimary)
+            .frame(maxWidth: .infinity, minHeight: AppSpacing.touchTarget)
             .disabled(session.isWorking)
         }
-        .tint(AppColors.textPrimary)
     }
 
-    private func field(_ title: String, text: Binding<String>) -> some View {
-        TextField(title, text: text)
-            .font(AppFonts.body)
-            .foregroundStyle(AppColors.textPrimary)
-            .padding(AppSpacing.md)
-            .frame(minHeight: AppSpacing.touchTarget)
-            .background(AppColors.surface, in: .rect(cornerRadius: AppRadius.md, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
-                .stroke(AppColors.border, lineWidth: AppSpacing.xxs / 2))
-            .focused($focused)
-            .disabled(session.isWorking)
+    /// A labeled field: the label stays visible above it while typing.
+    private func field(_ title: String, prompt: String, text: Binding<String>,
+                       font: Font = AppFonts.body) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text(title)
+                .font(AppFonts.subheadline.weight(.semibold))
+                .foregroundStyle(AppColors.textSecondary)
+                .accessibilityHidden(true)
+            TextField(title, text: text, prompt: Text(prompt).foregroundStyle(AppColors.textTertiary))
+                .font(font)
+                .foregroundStyle(AppColors.textPrimary)
+                .padding(.horizontal, AppSpacing.md)
+                .frame(minHeight: AppSpacing.buttonHeight)
+                .background(AppColors.surface, in: .rect(cornerRadius: AppRadius.md, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                    .strokeBorder(focused ? AppColors.textPrimary : AppColors.borderStrong,
+                                  lineWidth: focused ? AppStroke.ring : AppStroke.hairline))
+                .focused($focused)
+                .disabled(session.isWorking)
+        }
     }
 
     private func sendCode() {
@@ -136,16 +141,24 @@ private struct PrimaryButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: AppSpacing.sm) {
-                if isWorking { ProgressView().tint(AppColors.onBrand) }
-                Text(isWorking ? "Please wait…" : title).font(AppFonts.headline)
+                if isWorking { ProgressView().tint(AppColors.textPrimary) }
+                Text(isWorking ? "Please wait…" : title)
             }
-            .frame(maxWidth: .infinity, minHeight: AppSpacing.touchTarget)
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.roundedRectangle(radius: AppRadius.md))
-        .tint(AppColors.brand)
-        .foregroundStyle(AppColors.onBrand)
+        .buttonStyle(.primary)
         .disabled(isWorking)
+    }
+}
+
+/// The ITSSB mark: a dark bus on a school-bus-yellow tile, as in the app icon.
+struct BrandMark: View {
+    var body: some View {
+        Image(systemName: AppSymbols.bus)
+            .font(AppFonts.title)
+            .foregroundStyle(AppColors.onBrand)
+            .padding(AppSpacing.md)
+            .background(AppColors.brand, in: .rect(cornerRadius: AppRadius.md, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
