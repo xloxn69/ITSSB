@@ -84,19 +84,22 @@ struct TrackView: View {
         case let .noActiveRun(context, clock):
             NoActiveRunScreen(context: context, clock: clock, picker: picker)
         case .accessUnavailable:
-            EmptyStateView("Tracking not available", symbol: AppSymbols.noAccess,
-                           detail: "This account isn't linked to an approved route, or that access was removed. "
-                               + "Your school can approve or restore it.")
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("Tracking not available", symbol: AppSymbols.noAccess,
+                               detail: "This account isn't linked to an approved route, or that access was removed. "
+                                   + "Your school can approve or restore it.")
+            }
         case .sessionExpired:
-            EmptyStateView("You're signed out", symbol: AppSymbols.signedOut,
-                           detail: "Your session ended, so bus information is hidden. Sign in again to continue.",
-                           action: ("Sign in again", onSignIn))
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("You're signed out", symbol: AppSymbols.signedOut,
+                               detail: "Your session ended, so bus information is hidden. Sign in again to continue.",
+                               action: ("Sign in again", onSignIn))
+            }
         case .failed(let text):
-            EmptyStateView("Couldn't load your bus", symbol: AppSymbols.failed, detail: text,
-                           tint: AppColors.statusOffline, action: ("Try again", { model.retry() }))
-                .frame(maxHeight: .infinity)
+            FitOrScroll {
+                EmptyStateView("Couldn't load your bus", symbol: AppSymbols.failed, detail: text,
+                               tint: AppColors.statusOffline, action: ("Try again", { model.retry() }))
+            }
         }
     }
 
