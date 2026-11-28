@@ -100,7 +100,7 @@ function message(ui: StudentUi): HTMLElement | null {
 }
 
 function header(title: string, back: () => void): HTMLElement {
-  return h("div", { class: "row" }, h("button", { class: "btn", onclick: back }, "Back"), h("h1", {}, title));
+  return h("div", { class: "row" }, h("button", { class: "btn back", onclick: back }, "Back"), h("h1", {}, title));
 }
 
 function button(text: string, onclick: () => void, opts: { primary?: boolean; disabled?: boolean; danger?: boolean } = {}): HTMLElement {

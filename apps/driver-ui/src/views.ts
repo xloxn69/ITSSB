@@ -160,19 +160,29 @@ export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[]
   const pick = (k: Indicator["key"]) => inds.find((i) => i.key === k);
   const motion = o.snapshot?.motion?.state ?? "unknown";
   const offline = o.snapshot?.network.status === "offline";
+  const shown = [pick("gps"), pick("network"), pick("cloud"), pick("queue"), pick("storage")].filter(
+    (i): i is Indicator => i !== undefined && (i.key !== "storage" || storageAlert(i)),
+  );
   return h(
     "main",
     { class: "page" },
+    // First and largest: GPS, internet, school server and sync, each with its value and its age.
     h(
       "div",
-      { class: "drive" },
-      h(
-        "div",
-        { class: "card" },
-        h("span", { class: "muted" }, "Next stop"),
-        h("span", { class: "big" }, NEXT_STOP.title),
-        h("p", { class: "muted" }, NEXT_STOP.detail),
+      { class: "glance" },
+      ...shown.map((i) =>
+        h(
+          "div",
+          { class: `tile lv-${i.level}` },
+          h("span", { class: "head" }, dot(i.level), i.label),
+          h("span", { class: "v" }, i.value),
+          h("span", { class: "d" }, i.detail),
+        ),
       ),
+    ),
+    h(
+      "div",
+      { class: "drive-notes" },
       h(
         "div",
         { class: "card" },
@@ -187,14 +197,11 @@ export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[]
               : "Controls stay locked until the bus is known to be stopped.",
         ),
       ),
-    ),
-    h(
-      "div",
-      { class: "card" },
-      checkList(
-        [pick("gps"), pick("network"), pick("cloud"), pick("queue"), pick("storage")].filter(
-          (i): i is Indicator => i !== undefined && (i.key !== "storage" || storageAlert(i)),
-        ),
+      h(
+        "div",
+        { class: "card" },
+        h("h2", {}, `Next stop: ${NEXT_STOP.title.toLowerCase()}`),
+        h("p", { class: "muted" }, NEXT_STOP.detail),
       ),
     ),
     h(
@@ -279,7 +286,7 @@ export function diagnosticsView(o: Observed, nav: Nav): HTMLElement {
   return h(
     "main",
     { class: "page" },
-    h("div", { class: "row" }, h("button", { class: "btn", onclick: () => nav.go(null) }, "Back"), h("h1", {}, "GPS and device diagnostics")),
+    h("div", { class: "row" }, h("button", { class: "btn back", onclick: () => nav.go(null) }, "Back"), h("h1", {}, "GPS and device diagnostics")),
     h(
       "div",
       { class: "drive" },
@@ -303,7 +310,7 @@ export function offlineView(o: Observed, nav: Nav): HTMLElement {
   return h(
     "main",
     { class: "page" },
-    h("div", { class: "row" }, h("button", { class: "btn", onclick: () => nav.go(null) }, "Back"), h("h1", {}, "Offline bus operation")),
+    h("div", { class: "row" }, h("button", { class: "btn back", onclick: () => nav.go(null) }, "Back"), h("h1", {}, "Offline bus operation")),
     h(
       "div",
       { class: "card" },

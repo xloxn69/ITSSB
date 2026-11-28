@@ -194,7 +194,7 @@ export function reportView(o: Observed, ui: ReportUi, c: ReportController, devic
   return h(
     "main",
     { class: "page" },
-    h("div", { class: "row" }, h("button", { class: "btn", onclick: () => c.go("D14") }, "Back"), h("h1", {}, "Report a delay or issue")),
+    h("div", { class: "row" }, h("button", { class: "btn back", onclick: () => c.go("D14") }, "Back"), h("h1", {}, "Report a delay or issue")),
     ui.message ? h("div", { class: `banner lv-${level}` }, ui.message.text) : null,
     h("h2", {}, "Reason"),
     h(

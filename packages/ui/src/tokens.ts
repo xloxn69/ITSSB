@@ -71,7 +71,8 @@ export type ColorToken = keyof typeof colors.light;
 /** 4-point spacing scale, in px. */
 export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 40 } as const;
 
-export const radius = { sm: 8, md: 12, card: 16, sheet: 24 } as const;
+/** `pill` makes a capsule (pills and chips), like SwiftUI's `.capsule`. */
+export const radius = { sm: 8, md: 12, card: 16, sheet: 24, pill: 999 } as const;
 
 /** Minimum touch target. Crosswalk driver sizes: `driverControl` (96 px, 11.6 mm)
  * for every control and `driverAction` (128 px) for primary actions, at least
@@ -95,7 +96,7 @@ export const typography = {
  * 0.12 mm per px) read at arm's length, in gloves and sunlight. `hero` and
  * `glance` are for what the driver reads while moving; nothing is below `min`.
  */
-export const driverType = { hero: 56, glance: 44, title: 36, headline: 30, body: 24, callout: 22, min: 20 } as const;
+export const driverType = { hero: 56, glance: 44, title: 34, headline: 28, body: 22, callout: 20, min: 20 } as const;
 
 /** Elevation. The Pi draws borders, not blurred shadows; web cards over a map get `floating`. */
 export const elevation = {
