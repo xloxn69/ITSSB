@@ -101,7 +101,7 @@ Implement release versions, backup/restore, configuration separation, maintenanc
 
 **Done when:** staff can operate the system without ad hoc database edits, Android users receive the same authorized meanings, and a failed update can be recovered in a rehearsed process.
 
-**Status: Met in code; field open.** Staff add drivers, issue grants and invite staff (#64); cancel and replace runs, and run the calendar and maintenance (#52); families see cancellations and notices (#69); the Pi learns cancellations (#75). The only command-line step is the first staff account. Update and rollback were rehearsed in a no-sudo copy on the bench Pi (#30). Owner and field: the real `/opt/itssb` install under systemd, and a real Android browser.
+**Status: Met in code; field open.** Staff add drivers, issue grants and invite staff (#64); cancel and replace runs, and run the calendar and maintenance (#52); families see cancellations and notices (#69); the Pi learns cancellations (#75); the staff run page shows the cancel and replace history (#78). The only command-line step is the first staff account. Update and rollback were rehearsed in a no-sudo copy on the bench Pi (#30). Owner and field: the real `/opt/itssb` install under systemd, and a real Android browser.
 
 ## 12. Phase 10 — Evaluated AI and an authorized pilot
 
