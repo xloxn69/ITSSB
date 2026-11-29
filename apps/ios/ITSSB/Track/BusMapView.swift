@@ -78,7 +78,6 @@ struct BusMapView: View {
                 }
             } label: {
                 Label(isCurrent ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
-                    .labelStyle(MapControlLabelStyle())
             }
             .buttonStyle(.mapControl)
             .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
@@ -101,22 +100,6 @@ extension BusMapView {
         if isCurrent { return [busLabel, age.map { "reported \($0)" }].compactMap { $0 }.joined(separator: ", ") }
         return [busLabel, "last known location", age.map { "reported \($0)" }].compactMap { $0 }
             .joined(separator: ", ")
-    }
-}
-
-/// Map controls show their words, or only the icon at accessibility text sizes so they never overlap.
-struct MapControlLabelStyle: LabelStyle {
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    func makeBody(configuration: Configuration) -> some View {
-        if typeSize.isAccessibilitySize {
-            configuration.icon
-        } else {
-            HStack(spacing: AppSpacing.xs) {
-                configuration.icon
-                configuration.title
-            }
-        }
     }
 }
 

@@ -137,8 +137,8 @@ struct GuardianDashboardView: View {
                 .tint(AppColors.textPrimary)
                 .listRowBackground(AppColors.surface)
             }
+            // No page background: the sheet's glass shows through, as on the trip.
             .scrollContentBackground(.hidden)
-            .background(AppColors.background)
             // The smallest sheet shows only the title, never rows half-cut by the tab bar.
             .opacity(collapsed ? 0 : 1)
             .accessibilityHidden(collapsed)

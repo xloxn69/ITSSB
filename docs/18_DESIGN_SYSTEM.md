@@ -136,10 +136,10 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 |---|---|---|---|
 | Card | `.cardStyle()`, `.floatingCardStyle()` | `.card` | Sheet tiles use `.cardStyle()`; floating only over the map |
 | Status pill | `StatusPill(label, tone:, age:, symbol:)` | `.pill.lv-*` | Symbol + words + age; wraps at large text; `symbol` for non-position states (✓ approved, hourglass pending) |
-| Primary button | `.buttonStyle(.primary)` | `.btn.primary` | Full width, brand fill, ink label |
-| Secondary button | `.buttonStyle(.secondary)` | `.btn` | Surface, hairline, ink label |
+| Primary button | `.buttonStyle(.primary)` | `.btn.primary` | Full width, ink label; brand-tinted glass on iOS 26, brand fill before |
+| Secondary button | `.buttonStyle(.secondary)` | `.btn` | Ink label; clear glass on iOS 26, surface and hairline before |
 | Destructive | `.buttonStyle(.destructive)` | `.btn.destructive` | Stale-red label, kept apart from other controls |
-| Map control | `.buttonStyle(.mapControl)` | — | 44 pt capsule, floating |
+| Map control | `.buttonStyle(.mapControl)` | — | Icon only in a 44 pt glass circle, like a toolbar button; its words are the accessibility label |
 | Banner | `Banner(title, message:, tone:)` | `.banner.lv-*` | Wash, leading bar, symbol; in reading order, not over the map |
 | Empty / error | `EmptyStateView(title, symbol:, detail:, action:)` | `.empty` | One template for empty, error and no access |
 | Bus marker | `BusMarkerView(tone:)` | — | Yellow for fresh/aging, grey + badge otherwise, double ring |
@@ -152,7 +152,10 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 
 Map-first with a persistent sheet. The map fills the screen behind
 everything; a bottom sheet that never closes holds the four tabs and their
-navigation. It rests at three heights:
+navigation. On iOS 26 the sheet is Liquid Glass below full height, so the
+tabs use our own glass tab bar (`SheetTabBar`): the system tab view paints an
+opaque page inside a sheet. Track and the dashboard have no page background.
+It rests at three heights:
 
 | Height | Shows | Map |
 |---|---|---|

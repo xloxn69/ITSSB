@@ -57,8 +57,26 @@ struct AppRootView: View {
     }
 }
 
-enum AppTab: Hashable {
+enum AppTab: Hashable, CaseIterable {
     case track, route, alerts, account
+
+    var title: String {
+        switch self {
+        case .track: "Track"
+        case .route: "My Route"
+        case .alerts: "Alerts"
+        case .account: "Account"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .track: AppSymbols.trackTab
+        case .route: AppSymbols.routeTab
+        case .alerts: AppSymbols.alertsTab
+        case .account: AppSymbols.accountTab
+        }
+    }
 }
 
 /// The signed-in shell (docs/06 §5, docs/18 §Layout): the map fills the screen
@@ -148,28 +166,28 @@ struct SignedInTabs: View {
         }
     }
 
+    /// The tab's page with our own glass tab bar under it. The system tab view paints an
+    /// opaque page inside a sheet, which hides the sheet's glass.
     private var tabs: some View {
-        TabView(selection: $tab) {
-            TrackView(model: track, source: source, showsDashboard: $showsDashboard,
-                      enrollment: enrollment, onSignIn: onSignIn)
-                .tabItem { Label("Track", systemImage: AppSymbols.trackTab) }
-                .tag(AppTab.track)
-            Group {
+        Group {
+            switch tab {
+            case .track:
+                TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                          enrollment: enrollment, onSignIn: onSignIn)
+            case .route:
                 if let enrollment {
                     FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen)
                 } else {
                     ComingSoon(title: "My Route")
                 }
+            case .alerts:
+                AlertsView(tracking: source, notifications: notifications, registrar: registrar)
+            case .account:
+                AccountView(session: session)
             }
-                .tabItem { Label("My Route", systemImage: AppSymbols.routeTab) }
-                .tag(AppTab.route)
-            AlertsView(tracking: source, notifications: notifications, registrar: registrar)
-                .tabItem { Label("Alerts", systemImage: AppSymbols.alertsTab) }
-                .tag(AppTab.alerts)
-            AccountView(session: session)
-                .tabItem { Label("Account", systemImage: AppSymbols.accountTab) }
-                .tag(AppTab.account)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) { SheetTabBar(selection: $tab) }
         // brandText, not brand: the selected tab and every link stay readable (6.65:1).
         .tint(AppColors.brandText)
     }
