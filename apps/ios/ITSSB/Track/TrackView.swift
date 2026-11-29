@@ -182,14 +182,19 @@ private struct TripSheet: View {
     var delay: String?
     var checkIn: CheckInEntry = .none
     var onCheckIn: () -> Void = {}
+    @Environment(\.sheetIsCollapsed) private var collapsed
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 StatusHeader(context: context, picker: picker, copy: copy)
                     .sheetHeader()
-                CheckInButton(entry: checkIn, action: onCheckIn)
-                details
+                Group {
+                    CheckInButton(entry: checkIn, action: onCheckIn)
+                    details
+                }
+                .opacity(collapsed ? 0 : 1)
+                .accessibilityHidden(collapsed)
             }
             .padding(.horizontal, AppSpacing.screen)
             .padding(.bottom, AppSpacing.xl)
@@ -300,7 +305,9 @@ private struct SheetTile<Content: View>: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
+        .padding(AppSpacing.lg)
+        // Muted, so a tile stands apart from the sheet it sits on (text stays AA on surfaceMuted).
+        .background(AppColors.surfaceMuted, in: .rect(cornerRadius: AppRadius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

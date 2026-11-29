@@ -9,6 +9,8 @@ extension EnvironmentValues {
     @Entry var sheetCollapsedHeight: (CGFloat) -> Void = { _ in }
     /// Set by the Track tab: its header reports where it ends.
     @Entry var sheetHeaderBottom: (CGFloat) -> Void = { _ in }
+    /// True while the sheet rests at its smallest height: only the header is shown, nothing half-cut below it.
+    @Entry var sheetIsCollapsed = false
 }
 
 /// The Track tab's coordinate space, in which the header's bottom is measured.

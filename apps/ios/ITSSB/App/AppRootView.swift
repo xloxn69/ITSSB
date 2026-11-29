@@ -116,6 +116,7 @@ struct SignedInTabs: View {
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
+                .environment(\.sheetIsCollapsed, stop == .collapsed)
                 .environment(\.sheetCollapsedHeight) { height in
                     if abs(height - collapsedHeight) > AppStroke.hairline { collapsedHeight = height }
                 }
