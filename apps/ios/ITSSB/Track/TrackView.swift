@@ -51,7 +51,10 @@ struct TrackView: View {
     @State private var checkingIn = false
     @Environment(\.sheetCollapsedHeight) private var reportCollapsedHeight
     @State private var headerBottom: CGFloat = 0
-    @State private var insets = EdgeInsets()
+    @State private var topInset: CGFloat = 0
+    /// The tab bar's space below this tab. A lowered sheet floats over the home indicator and
+    /// reports less, so the largest value seen is kept and the sheet never shrinks under its header.
+    @State private var tabBarSpace: CGFloat = 0
 
     var body: some View {
         Group {
@@ -66,14 +69,18 @@ struct TrackView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .coordinateSpace(name: SheetHeaderSpace.name)
-        // The smallest sheet shows the tab bar and, above it, everything down to the header's bottom.
-        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0; report() }
+        // The smallest sheet shows the tab bar and, above it, the header with sheetInset below it.
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: {
+            topInset = $0.top
+            tabBarSpace = max(tabBarSpace, $0.bottom)
+            report()
+        }
         .environment(\.sheetHeaderBottom) { bottom in headerBottom = bottom; report() }
     }
 
     private func report() {
         guard headerBottom > 0 else { return }
-        reportCollapsedHeight(insets.top + headerBottom + AppSpacing.md + insets.bottom)
+        reportCollapsedHeight(topInset + headerBottom + AppSpacing.sheetInset + tabBarSpace)
     }
 
     @ViewBuilder
@@ -161,7 +168,7 @@ private struct SheetMessage<Content: View>: View {
         ScrollView {
             content
                 .frame(maxWidth: .infinity)
-                .padding(.top, AppSpacing.lg)
+                .padding(.top, AppSpacing.sheetInset)
                 .sheetHeader()
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -282,7 +289,7 @@ private struct StatusHeader: View {
             Spacer(minLength: 0)
             if picker.assignments.count > 1 { picker }
         }
-        .padding(.top, AppSpacing.lg)
+        .padding(.top, AppSpacing.sheetInset)
         .accessibilityElement(children: .combine)
     }
 }

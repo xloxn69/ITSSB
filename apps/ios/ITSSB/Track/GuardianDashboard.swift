@@ -117,6 +117,7 @@ struct GuardianDashboardView: View {
     let assignments: [AssignmentSummary]
     @State private var model: GuardianDashboardModel
     let onSelect: (String) -> Void
+    @Environment(\.sheetIsCollapsed) private var collapsed
 
     init(source: any LiveRunSource, assignments: [AssignmentSummary], onSelect: @escaping (String) -> Void) {
         _model = State(initialValue: GuardianDashboardModel(source: source))
@@ -138,6 +139,9 @@ struct GuardianDashboardView: View {
             }
             .scrollContentBackground(.hidden)
             .background(AppColors.background)
+            // The smallest sheet shows only the title, never rows half-cut by the tab bar.
+            .opacity(collapsed ? 0 : 1)
+            .accessibilityHidden(collapsed)
         }
         .safeAreaInset(edge: .top) {
             Text("Your students")
@@ -145,7 +149,7 @@ struct GuardianDashboardView: View {
                 .foregroundStyle(AppColors.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, AppSpacing.screen)
-                .padding(.top, AppSpacing.lg)
+                .padding(.top, AppSpacing.sheetInset)
                 .sheetHeader()
         }
         .onAppear { model.update(assignmentIds: assignments.map(\.assignmentId)) }

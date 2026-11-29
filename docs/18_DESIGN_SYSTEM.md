@@ -156,7 +156,7 @@ navigation. It rests at three heights:
 
 | Height | Shows | Map |
 |---|---|---|
-| Collapsed | The Track header (student · route, status, age) and the tab bar. Sized from the measured header, so it fits any text size | Framed above it |
+| Collapsed | The Track header (student · route, status, age) and the tab bar, with `sheetInset` above and below the header. Sized from the measured header, so it fits any text size, and never lower than `sheetCollapsedMinimum` | Framed above it |
 | Medium (default for Track) | The trip's tiles: detail, estimate, school notice, stop, check-in | Framed in the top half |
 | Large (default for other tabs) | A full tab | Hidden |
 
@@ -164,6 +164,8 @@ The trip's facts sit in sheet tiles (`.cardStyle()` blocks with a symbol and
 label), not in cards floating over the map. Only the bus chip and the Follow
 control float on the map. The map stays drawn on every tab, so the bus
 marker and its age chip keep their meaning while Alerts or Account is open.
+The map uses Apple's standard colors, untinted, with points of interest
+hidden so the route, stop and bus stand out.
 
 On the driver screen, status marks (`.dot`) are filled shapes, ✓ ▲ ✕ ? –, and
 the driving view (D13) leads with GPS, internet, school server and sync tiles
