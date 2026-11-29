@@ -27,6 +27,8 @@ public enum AppSpacing {
     public static let stopMarker: CGFloat = 28
     /// Symbol size in an empty or error state.
     public static let emptyStateSymbol: CGFloat = 44
+    /// The smallest map sheet's height until its header has been measured.
+    public static let sheetCollapsedEstimate: CGFloat = 160
 }
 
 /// Corner radius scale. Use these instead of numeric radii (lint-enforced).

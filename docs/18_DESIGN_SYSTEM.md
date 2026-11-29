@@ -134,7 +134,7 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 
 | Component | iOS | Driver CSS | Notes |
 |---|---|---|---|
-| Card | `.cardStyle()`, `.floatingCardStyle()` | `.card` | Floating only over the map |
+| Card | `.cardStyle()`, `.floatingCardStyle()` | `.card` | Sheet tiles use `.cardStyle()`; floating only over the map |
 | Status pill | `StatusPill(label, tone:, age:, symbol:)` | `.pill.lv-*` | Symbol + words + age; wraps at large text; `symbol` for non-position states (✓ approved, hourglass pending) |
 | Primary button | `.buttonStyle(.primary)` | `.btn.primary` | Full width, brand fill, ink label |
 | Secondary button | `.buttonStyle(.secondary)` | `.btn` | Surface, hairline, ink label |
@@ -147,6 +147,23 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 | Stop marker | `StopMarkerView()` | — | 28 pt ink circle; the map is framed below the Follow control |
 | List page | `.crosswalkList()` | — | Lists and forms on `background` |
 | Fit or scroll | `FitOrScroll { … }` | — | Centers an empty state; scrolls it at large text so its action is never cut off |
+
+### Layout (iOS, signed in)
+
+Map-first with a persistent sheet. The map fills the screen behind
+everything; a bottom sheet that never closes holds the four tabs and their
+navigation. It rests at three heights:
+
+| Height | Shows | Map |
+|---|---|---|
+| Collapsed | The Track header (student · route, status, age) and the tab bar. Sized from the measured header, so it fits any text size | Framed above it |
+| Medium (default for Track) | The trip's tiles: detail, estimate, school notice, stop, check-in | Framed in the top half |
+| Large (default for other tabs) | A full tab | Hidden |
+
+The trip's facts sit in sheet tiles (`.cardStyle()` blocks with a symbol and
+label), not in cards floating over the map. Only the bus chip and the Follow
+control float on the map. The map stays drawn on every tab, so the bus
+marker and its age chip keep their meaning while Alerts or Account is open.
 
 On the driver screen, status marks (`.dot`) are filled shapes, ✓ ▲ ✕ ? –, and
 the driving view (D13) leads with GPS, internet, school server and sync tiles

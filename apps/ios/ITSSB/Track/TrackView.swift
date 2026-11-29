@@ -1,33 +1,57 @@
 import ITSSBDesignSystem
 import SwiftUI
 
-/// I09/I12 tracking and its honest alternatives: I25 stale, I26 GPS
-/// unavailable, I27 no active trip, I28 session or access unavailable.
+// Track is split in two (docs/18 §Layout): the map fills the screen behind
+// everything, and the trip's status lives in the Track tab of the bottom sheet.
+// Both read one `TrackViewModel`, owned by the signed-in shell, so the bus keeps
+// aging truthfully on the map while another tab is open.
+//
+// I09/I12 tracking and its honest alternatives: I25 stale, I26 GPS
+// unavailable, I27 no active trip, I28 session or access unavailable.
+
+/// The map behind the sheet. It never shows a bus without a believable
+/// position, and shows no route at all while loading or without access.
+struct TrackMap: View {
+    let model: TrackViewModel
+
+    var body: some View {
+        switch model.state {
+        case let .tracking(context, run, clock):
+            // Re-derive every second: age advances and stale arrives with no new update.
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let presentation = LivePresentation.make(run: run, clock: clock, now: timeline.date)
+                    .whileDisconnected(model.connectionLost)
+                BusMapView(route: context.route, stop: run.assignedStop,
+                           bus: presentation.showsMarker ? run.position : nil,
+                           busLabel: run.busLabel, busTone: presentation.markerTone,
+                           busAge: run.position?.age(at: timeline.date, clock: clock))
+            }
+        case let .noActiveRun(context, _):
+            if let route = context.route {
+                // The approved route and stop stay useful; there is no bus marker.
+                BusMapView(route: route, stop: route.assignedStop, bus: nil)
+            } else {
+                AppColors.background
+            }
+        case .loading, .accessUnavailable, .sessionExpired, .failed:
+            AppColors.background
+        }
+    }
+}
+
+/// The Track tab of the sheet: the selected student's trip, or the I10
+/// dashboard for a guardian with two or more students.
 struct TrackView: View {
-    @State private var model: TrackViewModel
-    /// From a tapped notification. Selected only if it is one of this person's assignments.
-    let openAssignmentId: String?
-    /// Called once the requested assignment has been handed to the model.
-    var onOpened: () -> Void = {}
-    let onSignIn: () -> Void
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var foreground = ForegroundRefresh()
+    let model: TrackViewModel
+    let source: any LiveRunSource
+    @Binding var showsDashboard: Bool
     /// For the student's own check-in from the trip (I12, I16). Nil hides it.
     let enrollment: (any EnrollmentSource)?
-    private let source: any LiveRunSource
-    /// I10: a guardian with two or more students starts on the dashboard.
-    @State private var showsDashboard = true
+    let onSignIn: () -> Void
     @State private var checkingIn = false
-
-    init(source: any LiveRunSource, enrollment: (any EnrollmentSource)? = nil, openAssignmentId: String? = nil,
-         onOpened: @escaping () -> Void = {}, onSignIn: @escaping () -> Void = {}) {
-        _model = State(initialValue: TrackViewModel(source: source))
-        self.source = source
-        self.enrollment = enrollment
-        self.openAssignmentId = openAssignmentId
-        self.onOpened = onOpened
-        self.onSignIn = onSignIn
-    }
+    @Environment(\.sheetCollapsedHeight) private var reportCollapsedHeight
+    @State private var headerBottom: CGFloat = 0
+    @State private var insets = EdgeInsets()
 
     var body: some View {
         Group {
@@ -40,63 +64,79 @@ struct TrackView: View {
                 content
             }
         }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(AppColors.background)
-            .onAppear { model.start() }
-            .onDisappear { model.stop() }
-            .onChange(of: scenePhase) { _, phase in
-                if foreground.shouldRefresh(on: phase) { Task { await model.resumeFromBackground() } }
-            }
-            // Also runs on first appearance, so a tap that cold-launched the app is kept.
-            .task(id: openAssignmentId) {
-                guard let id = openAssignmentId else { return }
-                showsDashboard = false
-                model.open(assignmentId: id)
-                onOpened()
-            }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .coordinateSpace(name: SheetHeaderSpace.name)
+        // The smallest sheet shows the tab bar and, above it, everything down to the header's bottom.
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0; report() }
+        .environment(\.sheetHeaderBottom) { bottom in headerBottom = bottom; report() }
+    }
+
+    private func report() {
+        guard headerBottom > 0 else { return }
+        reportCollapsedHeight(insets.top + headerBottom + AppSpacing.md + insets.bottom)
     }
 
     @ViewBuilder
     private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView("Finding your bus…")
-                .font(AppFonts.body)
-                .foregroundStyle(AppColors.textSecondary)
-                .tint(AppColors.textSecondary)
+            SheetMessage {
+                ProgressView("Finding your bus…")
+                    .font(AppFonts.body)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .tint(AppColors.textSecondary)
+            }
         case let .tracking(context, run, clock):
-            TrackingScreen(context: context, run: run, clock: clock, picker: picker,
-                           connectionLost: model.connectionLost,
-                           checkIn: enrollment == nil ? .none
-                               : CheckInEntry.make(relationship: context.assignment.relationship, run: run),
-                           onCheckIn: { checkingIn = true })
-                .sheet(isPresented: $checkingIn) {
-                    if let enrollment {
-                        NavigationStack {
-                            CheckInView(model: CheckInViewModel(
-                                source: enrollment,
-                                assignment: OwnAssignment(id: context.assignment.assignmentId,
-                                                          routeLabel: context.assignment.routeLabel)))
-                            .toolbar { Button("Done") { checkingIn = false } }
-                        }
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let presentation = LivePresentation.make(run: run, clock: clock, now: timeline.date)
+                    .whileDisconnected(model.connectionLost)
+                TripSheet(
+                    context: context, picker: picker,
+                    copy: StatusCopy.make(presentation, run: run, clock: clock, now: timeline.date,
+                                          connectionLost: model.connectionLost),
+                    stopLabel: run.assignedStop.label,
+                    eta: EtaPresentation.make(run: run, clock: clock, now: timeline.date),
+                    progress: EtaPresentation.stopProgress(run),
+                    notice: context.notices.current(at: clock.ageClock(at: timeline.date)).serviceNotice,
+                    delay: ReportedDelayPresentation.line(run: run, clock: clock, now: timeline.date),
+                    checkIn: enrollment == nil ? .none
+                        : CheckInEntry.make(relationship: context.assignment.relationship, run: run),
+                    onCheckIn: { checkingIn = true })
+            }
+            .sheet(isPresented: $checkingIn) {
+                if let enrollment {
+                    NavigationStack {
+                        CheckInView(model: CheckInViewModel(
+                            source: enrollment,
+                            assignment: OwnAssignment(id: context.assignment.assignmentId,
+                                                      routeLabel: context.assignment.routeLabel)))
+                        .toolbar { Button("Done") { checkingIn = false } }
                     }
                 }
+            }
         case let .noActiveRun(context, clock):
-            NoActiveRunScreen(context: context, clock: clock, picker: picker)
+            // Re-derived so yesterday's status leaves the screen when its day ends.
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let notices = context.notices.current(at: clock.ageClock(at: timeline.date))
+                TripSheet(context: context, picker: picker, copy: StatusCopy.noTrip(notices),
+                          stopLabel: context.assignment.stopLabel,
+                          // The notice is the title when nothing ended; otherwise it sits below.
+                          notice: notices.endedRun == nil ? nil : notices.serviceNotice)
+            }
         case .accessUnavailable:
-            FitOrScroll {
+            SheetMessage {
                 EmptyStateView("Tracking not available", symbol: AppSymbols.noAccess,
                                detail: "This account isn't linked to an approved route, or that access was removed. "
                                    + "Your school can approve or restore it.")
             }
         case .sessionExpired:
-            FitOrScroll {
+            SheetMessage {
                 EmptyStateView("You're signed out", symbol: AppSymbols.signedOut,
                                detail: "Your session ended, so bus information is hidden. Sign in again to continue.",
                                action: ("Sign in again", onSignIn))
             }
         case .failed(let text):
-            FitOrScroll {
+            SheetMessage {
                 EmptyStateView("Couldn't load your bus", symbol: AppSymbols.failed, detail: text,
                                tint: AppColors.statusOffline, action: ("Try again", { model.retry() }))
             }
@@ -106,127 +146,169 @@ struct TrackView: View {
     /// Student switcher for guardians with more than one linked student.
     private var picker: AssignmentPicker {
         AssignmentPicker(assignments: model.assignments, selected: model.selectedAssignmentId,
-                         onShowAll: { showsDashboard = true }) {
-            model.select(assignmentId: $0)
-        }
+                         onShowAll: { showsDashboard = true },
+                         onSelect: { model.select(assignmentId: $0) })
     }
 }
 
-// MARK: Screens
+// MARK: Sheet content
 
-private struct TrackingScreen: View {
+/// A state with no trip to show: its message at the top of the sheet, scrolling if it outgrows it.
+private struct SheetMessage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(maxWidth: .infinity)
+                .padding(.top, AppSpacing.lg)
+                .sheetHeader()
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
+/// The trip in the sheet. The header (who, the status, and its age) is what the
+/// smallest sheet shows, so the age stays visible however far the sheet is lowered.
+private struct TripSheet: View {
     let context: TrackContext
-    let run: TrackedRun
-    let clock: ServerClock
     let picker: AssignmentPicker
-    let connectionLost: Bool
+    let copy: StatusCopy
+    let stopLabel: String
+    var eta: EtaPresentation?
+    var progress: String?
+    /// Today's service-calendar notice from the school, when it isn't the title.
+    var notice: ServiceNotice?
+    var delay: String?
     var checkIn: CheckInEntry = .none
     var onCheckIn: () -> Void = {}
+    @Environment(\.sheetIsCollapsed) private var collapsed
 
     var body: some View {
-        // Re-derive every second: age advances and stale arrives with no new update.
-        GeometryReader { screen in
-            TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let presentation = LivePresentation.make(run: run, clock: clock, now: timeline.date)
-                    .whileDisconnected(connectionLost)
-                BusMapView(route: context.route, stop: run.assignedStop,
-                           bus: presentation.showsMarker ? run.position : nil,
-                           busLabel: run.busLabel, busTone: presentation.markerTone,
-                           busAge: run.position?.age(at: timeline.date, clock: clock))
-                    .safeAreaInset(edge: .top) { TripHeader(context: context, picker: picker) }
-                    .safeAreaInset(edge: .bottom) {
-                        StatusPanel(maxHeight: screen.size.height * 0.55) {
-                            CheckInButton(entry: checkIn, action: onCheckIn)
-                            TripStatusCard(copy: StatusCopy.make(presentation, run: run, clock: clock,
-                                                                 now: timeline.date, connectionLost: connectionLost),
-                                           stopLabel: run.assignedStop.label,
-                                           eta: EtaPresentation.make(run: run, clock: clock, now: timeline.date),
-                                           progress: EtaPresentation.stopProgress(run),
-                                           notice: context.notices.current(at: clock.ageClock(at: timeline.date))
-                                               .serviceNotice,
-                                           delay: ReportedDelayPresentation.line(run: run, clock: clock,
-                                                                                 now: timeline.date))
-                        }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                StatusHeader(context: context, picker: picker, copy: copy)
+                    .sheetHeader()
+                Group {
+                    CheckInButton(entry: checkIn, action: onCheckIn)
+                    details
+                }
+                .opacity(collapsed ? 0 : 1)
+                .accessibilityHidden(collapsed)
             }
+            .padding(.horizontal, AppSpacing.screen)
+            .padding(.bottom, AppSpacing.xl)
         }
+        .scrollBounceBehavior(.basedOnSize)
     }
-}
 
-/// I19/I27: today's cancelled or completed trip, a calendar notice, or no
-/// trip. There is never a bus marker.
-private struct NoActiveRunScreen: View {
-    let context: TrackContext
-    let clock: ServerClock
-    let picker: AssignmentPicker
-
-    var body: some View {
-        GeometryReader { screen in
-            Group {
-                if let route = context.route {
-                    // The approved route and stop stay useful; there is no bus marker.
-                    BusMapView(route: route, stop: route.assignedStop, bus: nil)
-                } else {
-                    AppColors.background
+    private var details: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            SheetTile {
+                Text(copy.detail)
+                    .font(AppFonts.callout)
+                    .foregroundStyle(AppColors.textPrimary)
+                if let progress {
+                    Text(progress)
+                        .font(AppFonts.callout.weight(.semibold))
+                        .foregroundStyle(AppColors.textPrimary)
+                }
+                if let delay {
+                    Text(delay)
+                        .font(AppFonts.callout)
+                        .foregroundStyle(AppColors.textPrimary)
                 }
             }
-            .safeAreaInset(edge: .top) { TripHeader(context: context, picker: picker) }
-            .safeAreaInset(edge: .bottom) {
-                // Re-derived so yesterday's status leaves the screen when its day ends.
-                TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                    let notices = context.notices.current(at: clock.ageClock(at: timeline.date))
-                    StatusPanel(maxHeight: screen.size.height * 0.55) {
-                        TripStatusCard(copy: StatusCopy.noTrip(notices), stopLabel: context.assignment.stopLabel,
-                                       // The notice is the title when nothing ended; otherwise it sits below.
-                                       notice: notices.endedRun == nil ? nil : notices.serviceNotice)
-                    }
+            if let eta {
+                SheetTile(symbol: AppSymbols.eta, label: "Estimated arrival at your stop") {
+                    Text("\(eta.headline) · around \(eta.arrivalText)")
+                        .font(AppFonts.headline)
+                        .foregroundStyle(AppColors.textPrimary)
+                    Text("\(eta.madeText). Estimates can change.")
+                        .font(AppFonts.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
                 }
             }
-        }
-    }
-}
-
-// MARK: Pieces
-
-/// Keeps the selected student visible so a map is never shown under the wrong name.
-private struct TripHeader: View {
-    let context: TrackContext
-    let picker: AssignmentPicker
-
-    var body: some View {
-        HStack(spacing: AppSpacing.md) {
-            VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                Text(context.assignment.studentDisplayName)
+            if let notice {
+                SheetTile(symbol: AppSymbols.notice, label: "From your school") {
+                    Text(StatusCopy.noticeTitle(notice))
+                        .font(AppFonts.headline)
+                        .foregroundStyle(AppColors.textPrimary)
+                    Text(notice.notice)
+                        .font(AppFonts.callout)
+                        .foregroundStyle(AppColors.textSecondary)
+                }
+            }
+            SheetTile(symbol: AppSymbols.stop, label: "Your stop") {
+                Text(stopLabel)
                     .font(AppFonts.headline)
                     .foregroundStyle(AppColors.textPrimary)
-                Text(context.assignment.routeLabel)
+            }
+        }
+    }
+}
+
+/// Who is being tracked, the status, and its age, in one row.
+private struct StatusHeader: View {
+    let context: TrackContext
+    let picker: AssignmentPicker
+    let copy: StatusCopy
+
+    var body: some View {
+        HStack(alignment: .top, spacing: AppSpacing.md) {
+            Image(systemName: copy.systemImage)
+                .font(AppFonts.headline)
+                .foregroundStyle(copy.tone.color)
+                .frame(width: AppSpacing.xxxl, height: AppSpacing.xxxl)
+                .background(copy.tone.wash, in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                // Keeps the selected student visible so a map is never shown under the wrong name.
+                Text("\(context.assignment.studentDisplayName) · \(context.assignment.routeLabel)")
                     .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
+                Text(copy.title)
+                    .font(AppFonts.statusTitle)
+                    .foregroundStyle(AppColors.textPrimary)
+                if let age = copy.age {
+                    // The age is the product: it never truncates.
+                    Text(age)
+                        .font(AppFonts.age)
+                        .foregroundStyle(copy.tone.color)
+                        .layoutPriority(1)
+                }
             }
-            Spacer()
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
             if picker.assignments.count > 1 { picker }
         }
-        .floatingCardStyle()
-        .padding(.horizontal, AppSpacing.screen)
+        .padding(.top, AppSpacing.lg)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// The bottom of the tracking screen. At accessibility text sizes the card can
-/// outgrow the screen: then it scrolls inside at most 55% of the height, so
-/// some map and the age always stay visible.
-private struct StatusPanel<Content: View>: View {
-    /// 55% of the screen's height, measured by the screen (a reader here would take the whole height).
-    let maxHeight: CGFloat
+/// A rounded block of related facts in the sheet, with an optional symbol and label.
+private struct SheetTile<Content: View>: View {
+    var symbol: String?
+    var label: String?
     @ViewBuilder let content: Content
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            VStack(spacing: 0) { content }
-            ScrollView { VStack(spacing: 0) { content } }
-                .scrollBounceBehavior(.basedOnSize)
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            if let label, let symbol {
+                Label(label, systemImage: symbol)
+                    .font(AppFonts.footnote.weight(.semibold))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .padding(.bottom, AppSpacing.xxs)
+            }
+            content
         }
-        .frame(maxHeight: maxHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpacing.lg)
+        // Muted, so a tile stands apart from the sheet it sits on (text stays AA on surfaceMuted).
+        .background(AppColors.surfaceMuted, in: .rect(cornerRadius: AppRadius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -247,101 +329,13 @@ struct AssignmentPicker: View {
                     .disabled(item.assignmentId == selected)
             }
         } label: {
-            Label("Switch student", systemImage: "person.2")
-                .font(AppFonts.callout)
+            Image(systemName: AppSymbols.students)
+                .font(AppFonts.headline)
+                .frame(width: AppSpacing.touchTarget, height: AppSpacing.touchTarget)
+                .background(AppColors.surfaceMuted, in: .circle)
         }
+        .accessibilityLabel("Switch student")
         .tint(AppColors.textPrimary)
-    }
-}
-
-struct TripStatusCard: View {
-    let copy: StatusCopy
-    let stopLabel: String
-    var eta: EtaPresentation?
-    var progress: String?
-    /// Today's service-calendar notice from the school, when it isn't the title.
-    var notice: ServiceNotice?
-    var delay: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack(alignment: .top, spacing: AppSpacing.md) {
-                Image(systemName: copy.systemImage)
-                    .font(AppFonts.headline)
-                    .foregroundStyle(copy.tone.color)
-                    .frame(width: AppSpacing.xxxl, height: AppSpacing.xxxl)
-                    .background(copy.tone.wash, in: .circle)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                    Text(copy.title)
-                        .font(AppFonts.statusTitle)
-                        .foregroundStyle(AppColors.textPrimary)
-                    if let age = copy.age {
-                        // The age is the product: it never truncates.
-                        Text(age)
-                            .font(AppFonts.age)
-                            .foregroundStyle(copy.tone.color)
-                            .layoutPriority(1)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            Text(copy.detail)
-                .font(AppFonts.callout)
-                .foregroundStyle(AppColors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let progress {
-                Text(progress)
-                    .font(AppFonts.callout.weight(.semibold))
-                    .foregroundStyle(AppColors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let delay {
-                Text(delay)
-                    .font(AppFonts.callout)
-                    .foregroundStyle(AppColors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let eta {
-                section("Estimated arrival at your stop") {
-                    Text("\(eta.headline) · around \(eta.arrivalText)")
-                        .font(AppFonts.headline)
-                        .foregroundStyle(AppColors.textPrimary)
-                    Text("\(eta.madeText). Estimates can change.")
-                        .font(AppFonts.footnote)
-                        .foregroundStyle(AppColors.textSecondary)
-                }
-            }
-            if let notice {
-                section("From your school") {
-                    Text(StatusCopy.noticeTitle(notice))
-                        .font(AppFonts.headline)
-                        .foregroundStyle(AppColors.textPrimary)
-                    Text(notice.notice)
-                        .font(AppFonts.callout)
-                        .foregroundStyle(AppColors.textSecondary)
-                }
-            }
-            Label("Your stop: \(stopLabel)", systemImage: AppSymbols.stop)
-                .font(AppFonts.footnote)
-                .foregroundStyle(AppColors.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .floatingCardStyle()
-        .padding(AppSpacing.screen)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// A labeled block inside the card, set off by a hairline.
-    private func section(_ label: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-            Divider().overlay(AppColors.border).padding(.bottom, AppSpacing.sm)
-            Text(label)
-                .font(AppFonts.footnote.weight(.semibold))
-                .foregroundStyle(AppColors.textSecondary)
-            content()
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -355,41 +349,37 @@ private struct CheckInButton: View {
         case .none:
             EmptyView()
         case .available:
-            Button(action: action) {
-                Label("Check in", systemImage: AppSymbols.checkIn).labelStyle(MapControlLabelStyle())
-            }
-            .buttonStyle(.mapControl)
-            .accessibilityLabel("Check in")
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.horizontal, AppSpacing.screen)
+            Button(action: action) { Label("Check in", systemImage: AppSymbols.checkIn) }
+                .buttonStyle(.secondary)
         case .atStop:
-            Button(action: action) {
-                Label("The bus is at your stop. Check in", systemImage: AppSymbols.checkIn)
-            }
-            .buttonStyle(.primary)
-            .elevation(.floating, radius: AppRadius.md)
-            .padding(.horizontal, AppSpacing.screen)
+            Button(action: action) { Label("The bus is at your stop. Check in", systemImage: AppSymbols.checkIn) }
+                .buttonStyle(.primary)
         }
     }
 }
 
 // MARK: Previews (one per state, fictional data)
 
-#Preview("Live") { TrackView(source: PreviewLiveRunSource(scenario: .live)) }
-#Preview("ETA") { TrackView(source: PreviewLiveRunSource(scenario: .eta)) }
-#Preview("At stop") { TrackView(source: PreviewLiveRunSource(scenario: .atStop)) }
-#Preview("Aging") { TrackView(source: PreviewLiveRunSource(scenario: .aging)) }
-#Preview("Stale") { TrackView(source: PreviewLiveRunSource(scenario: .stale)) }
-#Preview("Awaiting position") { TrackView(source: PreviewLiveRunSource(scenario: .awaitingPosition)) }
-#Preview("GPS unavailable") { TrackView(source: PreviewLiveRunSource(scenario: .gpsUnavailable)) }
-#Preview("No active run") { TrackView(source: PreviewLiveRunSource(scenario: .noActiveRun)) }
-#Preview("Cancelled") { TrackView(source: PreviewLiveRunSource(scenario: .cancelled)) }
-#Preview("Replacement pending") { TrackView(source: PreviewLiveRunSource(scenario: .replacementPending)) }
-#Preview("Completed") { TrackView(source: PreviewLiveRunSource(scenario: .completed)) }
-#Preview("No service") { TrackView(source: PreviewLiveRunSource(scenario: .noService)) }
-#Preview("Late start") { TrackView(source: PreviewLiveRunSource(scenario: .lateStart)) }
-#Preview("Loading") { TrackView(source: PreviewLiveRunSource(scenario: .loading)) }
-#Preview("Access unavailable") { TrackView(source: PreviewLiveRunSource(scenario: .accessUnavailable)) }
-#Preview("Session expired") { TrackView(source: PreviewLiveRunSource(scenario: .sessionExpired)) }
-#Preview("Failed") { TrackView(source: PreviewLiveRunSource(scenario: .failed)) }
+#if DEBUG
+@MainActor
+private func trackPreview(_ scenario: PreviewScenario) -> some View {
+    AppRootView(session: SessionStore(auth: PreviewAuthSession()), source: PreviewLiveRunSource(scenario: scenario),
+                notifications: PreviewNotificationSource(scenario: scenario), enrollment: PreviewEnrollmentSource())
+}
+
+#Preview("Live") { trackPreview(.live) }
+#Preview("ETA") { trackPreview(.eta) }
+#Preview("At stop") { trackPreview(.atStop) }
+#Preview("Aging") { trackPreview(.aging) }
+#Preview("Stale") { trackPreview(.stale) }
+#Preview("Awaiting position") { trackPreview(.awaitingPosition) }
+#Preview("GPS unavailable") { trackPreview(.gpsUnavailable) }
+#Preview("No active run") { trackPreview(.noActiveRun) }
+#Preview("Cancelled") { trackPreview(.cancelled) }
+#Preview("Completed") { trackPreview(.completed) }
+#Preview("Loading") { trackPreview(.loading) }
+#Preview("Access unavailable") { trackPreview(.accessUnavailable) }
+#Preview("Session expired") { trackPreview(.sessionExpired) }
+#Preview("Failed") { trackPreview(.failed) }
+#endif
 #Preview("Sign-in not set up") { SignInNotConfiguredView() }

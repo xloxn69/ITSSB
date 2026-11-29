@@ -63,4 +63,15 @@ public enum AppSymbols {
     public static let alert = "bell.fill"
     public static let followBus = "location.north.line.fill"
     public static let chevron = "chevron.right"
+    /// An estimate's tile in the trip sheet.
+    public static let eta = "clock.badge"
+    /// A notice from the school.
+    public static let notice = "megaphone"
+    /// The student switcher.
+    public static let students = "person.2"
+    // The sheet's tabs.
+    public static let trackTab = "bus"
+    public static let routeTab = "map"
+    public static let alertsTab = "bell"
+    public static let accountTab = "person.crop.circle"
 }

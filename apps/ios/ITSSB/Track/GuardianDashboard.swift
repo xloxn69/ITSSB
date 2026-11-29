@@ -145,7 +145,8 @@ struct GuardianDashboardView: View {
                 .foregroundStyle(AppColors.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, AppSpacing.screen)
-                .padding(.top, AppSpacing.sm)
+                .padding(.top, AppSpacing.lg)
+                .sheetHeader()
         }
         .onAppear { model.update(assignmentIds: assignments.map(\.assignmentId)) }
         .onChange(of: assignments.map(\.assignmentId)) { _, ids in model.update(assignmentIds: ids) }

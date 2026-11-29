@@ -61,13 +61,21 @@ enum AppTab: Hashable {
     case track, route, alerts, account
 }
 
-/// The four V1 tabs (docs/06 §5).
+/// The signed-in shell (docs/06 §5, docs/18 §Layout): the map fills the screen
+/// and a bottom sheet that never closes holds the four V1 tabs. The shell owns
+/// tracking, so the map stays truthful (and the bus keeps aging) on every tab.
 struct SignedInTabs: View {
     let source: any LiveRunSource
     let notifications: any NotificationSource
     let registrar: PushRegistrar?
     let session: SessionStore
     @State private var tab: AppTab
+    @State private var track: TrackViewModel
+    /// I10: a guardian with two or more students starts on the dashboard.
+    @State private var showsDashboard = true
+    @State private var stop: SheetStop
+    @State private var collapsedHeight = AppSpacing.sheetCollapsedEstimate
+    @State private var foreground = ForegroundRefresh()
     @State private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
     let enrollment: (any EnrollmentSource)?
@@ -83,16 +91,61 @@ struct SignedInTabs: View {
         self.registrar = registrar
         self.session = session
         _tab = State(initialValue: initialTab)
+        _track = State(initialValue: TrackViewModel(source: source))
+        // Track opens halfway so the trip's details show; other tabs open full height.
+        var stop: SheetStop = initialTab == .track ? .medium : .large
+        #if DEBUG
+        stop = SheetStop.launch ?? stop
+        #endif
+        _stop = State(initialValue: stop)
         self.enrollment = enrollment
         self.enrollmentScreen = enrollmentScreen
         self.onSignIn = onSignIn
     }
 
     var body: some View {
+        GeometryReader { screen in
+            TrackMap(model: track)
+                // Frames the route and the bus above the sheet, never under it.
+                .safeAreaPadding(.bottom, mapInset(screen))
+        }
+        .sheet(isPresented: .constant(true)) {
+            tabs
+                .presentationDetents(Set([SheetStop.collapsed, .medium, .large].map(detent)),
+                                     selection: detentSelection)
+                .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                .presentationDragIndicator(.visible)
+                .interactiveDismissDisabled()
+                .environment(\.sheetIsCollapsed, stop == .collapsed)
+                .environment(\.sheetCollapsedHeight) { height in
+                    if abs(height - collapsedHeight) > AppStroke.hairline { collapsedHeight = height }
+                }
+        }
+        .onAppear { track.start() }
+        .onDisappear { track.stop() }
+        // A tapped notification opens Track for its assignment, with current state.
+        // Also runs on first appearance, so a tap that cold-launched the app is kept.
+        .task(id: router.requestedAssignmentId) {
+            guard let id = router.requestedAssignmentId else { return }
+            tab = .track
+            if stop == .collapsed { stop = .medium }
+            showsDashboard = false
+            track.open(assignmentId: id)
+            router.requestedAssignmentId = nil
+        }
+        .task { await registrar?.activate() }
+        .onChange(of: scenePhase) { _, phase in
+            if foreground.shouldRefresh(on: phase) { Task { await track.resumeFromBackground() } }
+            // Returning from Settings may have changed the permission: re-read and re-register.
+            if phase == .active { Task { await registrar?.refresh() } }
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
-            TrackView(source: source, enrollment: enrollment, openAssignmentId: router.requestedAssignmentId,
-                      onOpened: { router.requestedAssignmentId = nil }, onSignIn: onSignIn)
-                .tabItem { Label("Track", systemImage: "bus") }
+            TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                      enrollment: enrollment, onSignIn: onSignIn)
+                .tabItem { Label("Track", systemImage: AppSymbols.trackTab) }
                 .tag(AppTab.track)
             Group {
                 if let enrollment {
@@ -101,24 +154,38 @@ struct SignedInTabs: View {
                     ComingSoon(title: "My Route")
                 }
             }
-                .tabItem { Label("My Route", systemImage: "map") }
+                .tabItem { Label("My Route", systemImage: AppSymbols.routeTab) }
                 .tag(AppTab.route)
             AlertsView(tracking: source, notifications: notifications, registrar: registrar)
-                .tabItem { Label("Alerts", systemImage: "bell") }
+                .tabItem { Label("Alerts", systemImage: AppSymbols.alertsTab) }
                 .tag(AppTab.alerts)
             AccountView(session: session)
-                .tabItem { Label("Account", systemImage: "person.crop.circle") }
+                .tabItem { Label("Account", systemImage: AppSymbols.accountTab) }
                 .tag(AppTab.account)
         }
         // brandText, not brand: the selected tab and every link stay readable (6.65:1).
         .tint(AppColors.brandText)
-        // A tapped notification opens Track for its assignment, with current state.
-        .onChange(of: router.requestedAssignmentId) { _, id in if id != nil { tab = .track } }
-        .task { await registrar?.activate() }
-        // Returning from Settings may have changed the permission: re-read and re-register.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await registrar?.refresh() } }
+    }
+
+    private func detent(_ stop: SheetStop) -> PresentationDetent {
+        stop.detent(collapsedHeight: collapsedHeight)
+    }
+
+    /// The sheet's stop, read and written as a detent; the collapsed detent follows the measured header.
+    private var detentSelection: Binding<PresentationDetent> {
+        Binding {
+            detent(stop)
+        } set: { newValue in
+            stop = [SheetStop.collapsed, .medium, .large].first { detent($0) == newValue } ?? stop
         }
+    }
+
+    /// How much of the map the sheet covers, above the home indicator. A full
+    /// sheet hides the map, so it keeps the half-height framing.
+    private func mapInset(_ screen: GeometryProxy) -> CGFloat {
+        let fullHeight = screen.size.height + screen.safeAreaInsets.top + screen.safeAreaInsets.bottom
+        let sheet = stop == .collapsed ? collapsedHeight : fullHeight / 2
+        return max(sheet - screen.safeAreaInsets.bottom, 0)
     }
 }
 
