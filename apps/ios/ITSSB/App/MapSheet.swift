@@ -5,7 +5,7 @@ import SwiftUI
 // from the Track header it must show, so it fits any text size.
 
 extension EnvironmentValues {
-    /// Set by the shell: the Track tab reports the smallest sheet height that still shows its header.
+    /// Set by the shell: the Track tab reports how tall the smallest sheet must be to show its header.
     @Entry var sheetCollapsedHeight: (CGFloat) -> Void = { _ in }
     /// Set by the Track tab: its header reports where it ends.
     @Entry var sheetHeaderBottom: (CGFloat) -> Void = { _ in }

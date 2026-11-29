@@ -74,7 +74,10 @@ struct SignedInTabs: View {
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
     @State private var stop: SheetStop
-    @State private var collapsedHeight = AppSpacing.sheetCollapsedEstimate
+    /// The smallest sheet's detent height, from the Track header's measured size.
+    @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
+    /// The screen's bottom safe area (the home indicator), which a fixed-height detent adds on its own.
+    @State private var screenBottomInset: CGFloat = 0
     @State private var foreground = ForegroundRefresh()
     @State private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -109,6 +112,7 @@ struct SignedInTabs: View {
                 // Frames the route and the bus above the sheet, never under it.
                 .safeAreaPadding(.bottom, mapInset(screen))
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { screenBottomInset = $0 }
         .sheet(isPresented: .constant(true)) {
             tabs
                 .presentationDetents(Set([SheetStop.collapsed, .medium, .large].map(detent)),
@@ -118,7 +122,10 @@ struct SignedInTabs: View {
                 .interactiveDismissDisabled()
                 .environment(\.sheetIsCollapsed, stop == .collapsed)
                 .environment(\.sheetCollapsedHeight) { height in
-                    if abs(height - collapsedHeight) > AppStroke.hairline { collapsedHeight = height }
+                    // A `.height` detent adds the home indicator on its own. Below the minimum, iOS
+                    // lays a lowered sheet out differently and cuts the header, so it never goes lower.
+                    let detent = max(height - screenBottomInset, AppSpacing.sheetCollapsedMinimum)
+                    if abs(detent - collapsedHeight) > AppStroke.hairline { collapsedHeight = detent }
                 }
         }
         .onAppear { track.start() }
@@ -183,9 +190,10 @@ struct SignedInTabs: View {
     /// How much of the map the sheet covers, above the home indicator. A full
     /// sheet hides the map, so it keeps the half-height framing.
     private func mapInset(_ screen: GeometryProxy) -> CGFloat {
+        // The collapsed detent is already measured above the home indicator.
+        if stop == .collapsed { return collapsedHeight }
         let fullHeight = screen.size.height + screen.safeAreaInsets.top + screen.safeAreaInsets.bottom
-        let sheet = stop == .collapsed ? collapsedHeight : fullHeight / 2
-        return max(sheet - screen.safeAreaInsets.bottom, 0)
+        return max(fullHeight / 2 - screen.safeAreaInsets.bottom, 0)
     }
 }
 

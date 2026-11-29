@@ -56,8 +56,8 @@ struct BusMapView: View {
                 .annotationTitles(.hidden)
             }
         }
-        // Muted, with no points of interest: the route, the stop and the bus are what stand out.
-        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+        // Standard colors, like Apple Maps; no points of interest, so the route, the stop and the bus stand out.
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
         .onMapCameraChange(frequency: .onEnd) { _ in
             if camera.positionedByUser { following = false }
