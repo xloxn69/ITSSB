@@ -39,6 +39,9 @@ jobs:
       - name: Family return navigation
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/navigation.browser.test.ts
+      - name: Staff root entry and workspace access
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts
       - name: Invitation expiry and clock recovery
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationExpiry.browser.test.ts
