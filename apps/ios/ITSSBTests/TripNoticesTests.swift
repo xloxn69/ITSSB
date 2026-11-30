@@ -117,7 +117,7 @@ final class TripNoticesTests: XCTestCase {
         // Fixture, title, and a phrase from the detail.
         let cases = [
             ["myRun.cancelled", "Trip cancelled", "The school cancelled today's trip"],
-            ["myRun.cancelledReplacementPending", "Trip cancelled", "is sending a replacement bus"],
+            ["myRun.cancelledReplacementPending", "Trip cancelled", "is arranging a replacement bus"],
             ["myRun.completed", "Trip completed", "has finished"],
             ["myRun.noService", "No service today", "teacher workday"],
             ["myRun.lateStart", "Starts 20 minutes late today", "because of fog"],

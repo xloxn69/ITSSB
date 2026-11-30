@@ -421,15 +421,15 @@ describe("runHistoryLines", () => {
     ]);
     expect(lines.map((l) => l.text)).toEqual([
       "Started on Bus 12 by Dana Driver",
-      "Cancelled by Riley Staff: “Flat tire” · Bus 30 sent to take over",
+      "Cancelled by Riley Staff: “Flat tire” · Bus 30 selected as replacement",
       "Bus 30 started this route",
     ]);
     expect(lines[2]?.link).toEqual({ runId: "demo_run_b", label: "Replacement run: Bus 30, running now" });
   });
 
-  it("a replacement sent but not started says so and links nothing", () => {
+  it("a replacement selected but not started says so and links nothing", () => {
     const [line] = runHistoryLines([cancelled]);
-    expect(line?.text).toBe("Cancelled by Riley Staff: “Flat tire” · Bus 30 sent to take over (not started yet)");
+    expect(line?.text).toBe("Cancelled by Riley Staff: “Flat tire” · Bus 30 selected as replacement (not started yet)");
     expect(line?.link).toBeNull();
   });
 

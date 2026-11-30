@@ -39,6 +39,7 @@ import {
   type StaffSource,
 } from "./source";
 import type { StudentRecordCommands } from "./studentRecordCommand";
+import { RunActions } from "./RunActions";
 import { StaffTeamPage } from "./StaffTeamPage";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffQuery } from "./ui";
 
@@ -485,7 +486,8 @@ function DeviceRow({
           : "No active run"}
       </p>
       {device.activeRun && runActionsAvailable(device) && (
-        <RunActions source={source} runId={device.activeRun.runId} spares={spares} />
+        <RunActions key={device.activeRun.runId} source={source} runId={device.activeRun.runId} spares={spares}
+          serverNowMs={serverNowMs} receivedAtWallMs={receivedAtWallMs} wallNowMs={now} />
       )}
       {!device.revoked && (
         <form
@@ -886,57 +888,6 @@ function DiagnosticsPage({ source }: { source: StaffSource }) {
         )}
       </Loaded>
     </section>
-  );
-}
-
-// MARK: Run actions (docs/12 §7)
-
-function RunActions({ source, runId, spares }: { source: StaffSource; runId: string; spares: DeviceSummary[] }) {
-  const [reason, setReason] = useState("");
-  const [spare, setSpare] = useState("");
-  const { busy, outcome, run } = useMutation(source);
-  const cancel = () => {
-    if (window.confirm("Cancel this run? The bus's positions stop being accepted, and families' apps show no trip running.")) {
-      void run("runOps:cancelRun", { runId, reason }, "Run cancelled.");
-    }
-  };
-  const replace = () => {
-    const label = spares.find((d) => d.deviceId === spare)?.label ?? "the chosen bus";
-    if (window.confirm(`Cancel this run and send ${label}? Its driver then starts the same route as usual.`)) {
-      void run("runOps:replaceDevice", { runId, replacementDeviceId: spare, reason }, `Run cancelled; ${label} can start the route.`);
-    }
-  };
-  return (
-    <details className="run-actions">
-      <summary>Cancel or replace this run</summary>
-      <div className="stack" style={{ gap: "var(--space-sm)", paddingTop: "var(--space-sm)" }}>
-        <label>
-          Reason (staff and drivers see it)
-          <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Bus broke down at Elm St" />
-        </label>
-        <div className="row">
-          <button type="button" className="btn" disabled={busy} onClick={cancel}>
-            Cancel run
-          </button>
-          <label style={{ flex: "1 1 10rem" }}>
-            Replacement bus
-            <select value={spare} onChange={(e) => setSpare(e.target.value)}>
-              <option value="">Choose a free bus</option>
-              {spares.map((d) => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {d.label}
-                  {d.busLabel ? ` (${d.busLabel})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="btn" disabled={busy || !spare} onClick={replace} style={{ alignSelf: "flex-end" }}>
-            Send replacement
-          </button>
-        </div>
-        <Outcome outcome={outcome} />
-      </div>
-    </details>
   );
 }
 

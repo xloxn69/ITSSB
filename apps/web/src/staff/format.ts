@@ -62,7 +62,7 @@ export interface RunHistoryLine {
 
 /**
  * A run's history for staff, oldest first (docs/13 D14). A missing name
- * reads "not recorded", never a guess; a replacement bus that was sent but
+ * reads "not recorded", never a guess; a replacement bus that was selected but
  * hasn't started says so instead of implying a linked run.
  */
 export function runHistoryLines(events: readonly RunHistoryEvent[]): RunHistoryLine[] {
@@ -75,7 +75,7 @@ export function runHistoryLines(events: readonly RunHistoryEvent[]): RunHistoryL
         return { atMs: e.atMs, text: "Took over this route from a cancelled run", link: linkTo(e.run, "Replaced run") };
       case "cancelled": {
         const sent = e.replacementBusLabel
-          ? ` · ${e.replacementBusLabel} sent to take over${replacementStarted ? "" : " (not started yet)"}`
+          ? ` · ${e.replacementBusLabel} selected as replacement${replacementStarted ? "" : " (not started yet)"}`
           : "";
         return { atMs: e.atMs, text: `Cancelled by ${e.byName ?? "staff (name not recorded)"}${quoted(e.reason)}${sent}`, link: null };
       }

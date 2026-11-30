@@ -66,9 +66,10 @@ export const cancelRun = mutation({
 });
 
 /**
- * Sends a replacement bus (docs/12 §7): cancels the run on the failed bus
- * and names the bus that takes over. The replacement driver then starts the
- * same approved route normally (grant, version and single-active-run checks
+ * Records a replacement plan (docs/12 §7): cancels the original run
+ * and selects a replacement device without verifying driver or departure
+ * readiness. The replacement driver then starts the same approved route
+ * normally (grant, version and single-active-run checks
  * all apply); that start is linked to this run. A second device never takes
  * over a run just by naming it.
  */
