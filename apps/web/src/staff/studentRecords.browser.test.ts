@@ -22,7 +22,7 @@ const source={...fixture,
    if(mode==='get-failed'){error(Error('offline'));return()=>{};}
    value({schemaVersion:1,status:mode==='get-denied'?'access_unavailable':'not_found',reason:'not_permitted'});return()=>{};
   }
-  if(name==='students:list' && mode==='capped')return fixture.watch(name,args,result=>value({...result,students:result.students.filter(s=>!s.studentId.startsWith('demo-student-'))}),error);
+  if((name==='students:list'||name==='students:page') && mode==='capped')return fixture.watch(name,args,result=>value({...result,students:result.students.filter(s=>!s.studentId.startsWith('demo-student-'))}),error);
   if(name==='students:assignmentOptions') {
    if(mode==='loading')return()=>{};
    if(mode==='failed'){error(Error('offline'));return()=>{};}

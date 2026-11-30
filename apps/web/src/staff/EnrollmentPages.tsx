@@ -1,3 +1,4 @@
+import { useStudentDirectory } from "./useStudentDirectory";
 import {
   type CheckInRecord,
   type CheckInSource,
@@ -10,7 +11,7 @@ import {
   type ListGuardianLinkRequestsResult,
   type ListInvitationsResult,
   type ListRoutesResult,
-  type ListStudentsResult,
+  MAX_STUDENT_NAME_LENGTH,
   type RecentRunsResult,
   type RequestStatus,
   type RunAttendanceResult,
@@ -406,12 +407,27 @@ function InvitationRow({
 // MARK: Students
 
 export function StudentsPage({ source, commands }: { source: StaffSource; commands: StudentRecordCommands }) {
-  const { state } = useStaffQuery<Ready<ListStudentsResult>>(source, "students:list");
+  const directory = useStudentDirectory(source);
+  const { state } = directory;
+  const [search, setSearch] = useState("");
   return (
     <section className="card stack">
       <h1>Students</h1>
       <StudentRecordEntry source={source} commands={commands} />
-      <p className="muted small">Showing up to 500 student records. Open a newly saved student from its confirmation.</p>
+      <form className="row" onSubmit={event => { event.preventDefault(); directory.find(search); }}>
+        <label className="stack small">Student name
+          <input value={search} onChange={event => setSearch(event.target.value)} minLength={2} maxLength={MAX_STUDENT_NAME_LENGTH} />
+        </label>
+        <button className="btn" type="submit">Search students</button>
+        <button className="btn" type="button" onClick={() => { setSearch(""); directory.find(""); }}>All students</button>
+      </form>
+      <p className="muted small">Search the whole directory by name. Unfiltered pages show the newest records first; search results use name relevance.</p>
+      <nav className="row" aria-label="Student directory pages">
+        <button className="btn" disabled={directory.page === 1} onClick={directory.previous}>Previous page</button>
+        <button className="btn" disabled={state.kind !== "ready" || state.value.nextCursor === null} onClick={directory.next}>Next page</button>
+        {directory.page > 1 && <button className="btn" onClick={directory.first}>First page</button>}
+      </nav>
+      {state.kind === "ready" && <p className="muted small" role="status">Page {directory.page} · {state.value.students.length} {state.value.students.length === 1 ? "record" : "records"} on this page · {state.value.nextCursor ? "More available" : "End of results"}</p>}
       <p className="muted small">
         Removing a student from a route ends only that assignment. Their account, other routes, guardians and attendance
         history stay.
@@ -419,7 +435,7 @@ export function StudentsPage({ source, commands }: { source: StaffSource; comman
       <Loaded state={state}>
         {({ students }) =>
           students.length === 0 ? (
-            <Empty text="No students yet. Add a school record or approve a student enrollment request." />
+            <Empty text={directory.search ? "No matching students. Try another name or choose All students." : "No students yet. Add a school record or approve a student enrollment request."} />
           ) : (
             <div className="stack">
               {students.map((s) => (

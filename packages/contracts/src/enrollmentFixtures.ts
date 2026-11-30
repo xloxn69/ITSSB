@@ -4,6 +4,7 @@ import type {
   MyEnrollmentRequestsResult,
   MyGuardianLinkRequestsResult,
   PreviewInvitationResult,
+  StudentDirectoryResult,
 } from "./enrollment.js";
 
 /**
@@ -137,3 +138,11 @@ export const schoolStudentReady = {
   schemaVersion: 1, status: "ready", serverNowMs: 1795609085000,
   student: { studentId: "demo_student_no_account", displayName: "Alex Example", hasOwnAccount: false, assignments: [], guardians: [] },
 } as const satisfies import("./enrollment.js").GetStudentResult;
+
+/** Staff-only directory page; older family and device DTOs do not consume this endpoint. */
+export const studentDirectoryReady: StudentDirectoryResult = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795608000000,
+  students: [{ studentId: "demo_student_directory_001", displayName: "Sam Example", hasOwnAccount: false,
+    assignments: [], guardians: [] }],
+  nextCursor: null,
+};

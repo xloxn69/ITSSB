@@ -332,6 +332,9 @@ export interface StudentSummary {
 export type GetStudentResult = Ready<{ student: StudentSummary }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
 
 export type ListStudentsResult = Ready<{ students: StudentSummary[] }> | AccessUnavailable;
+/** Staff web directory: bounded pages; null cursor means the filtered result is exhausted. */
+export type StudentDirectoryResult = Ready<{ students: StudentSummary[]; nextCursor: string | null }> | AccessUnavailable;
+
 /** Up to 20 indexed matches; a name never verifies a relationship. */
 export type SearchStudentsResult = Ready<{ students: StudentSummary[]; hasMore: boolean }> | AccessUnavailable;
 

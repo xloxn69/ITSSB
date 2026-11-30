@@ -1,4 +1,4 @@
-import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, type SearchStudentsResult, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary } from "@itssb/contracts";
+import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, type SearchStudentsResult, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary, type StudentDirectoryResult } from "@itssb/contracts";
 import { v } from "convex/values";
 import { eligibleStops } from "./enrollment";
 import { boundedText, isRequestId } from "./lib/family";
@@ -20,6 +20,26 @@ export const list = query({
     for (const student of await ctx.db.query("students").take(500)) students.push(await summarizeStudent(ctx, student));
     students.sort((a, b) => a.displayName.localeCompare(b.displayName));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), students };
+  },
+});
+
+/** Staff-only cursor directory. Legacy list/search responses stay unchanged for installed clients. */
+export const page = query({
+  args: { cursor: v.optional(v.string()), text: v.optional(v.string()) },
+  handler: async (ctx, { cursor, text }): Promise<StudentDirectoryResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (term && (term.length < 2 || term.length > MAX_STUDENT_NAME_LENGTH)) {
+      throw new Error(`Search must contain 2–${MAX_STUDENT_NAME_LENGTH} characters.`);
+    }
+    const options = { cursor: cursor ?? null, numItems: 25 };
+    const result = term
+      ? await ctx.db.query("students").withSearchIndex("search_display_name", q => q.search("displayName", term)).paginate(options)
+      : await ctx.db.query("students").order("desc").paginate(options);
+    const students = await Promise.all(result.page.map(student => summarizeStudent(ctx, student)));
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), students,
+      nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
 

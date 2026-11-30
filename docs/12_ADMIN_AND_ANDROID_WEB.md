@@ -48,6 +48,8 @@ A draft save, submission, approval, rejection, and retirement are distinct actio
 
 ## 5. Student assignment and address review
 
+The Students directory uses bounded pages of 25 records with Previous/Next controls and indexed name search across the whole directory. Page counts are returned records, not school totals. Newest records lead an unfiltered directory; search results use relevance. Changing the name search resets the page. Staff can still open a newly saved child directly from its receipt. An older backend without the directory endpoint shows an explicit load failure instead of a silently incomplete fallback.
+
 The enrollment queue shows the requested private name/address information only to appropriate reviewers. The reviewer verifies the school relationship and eligible stop selection, resolves geocoding ambiguity, and approves or declines with a useful reason.
 
 Keep the geocoding provider's data flow explicit: entering an address may send it to the configured provider. Decide and document that provider, permitted fields, and retention before pilot use. A manual approved-stop selection path should remain available when automatic geocoding fails.

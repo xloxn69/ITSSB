@@ -68,7 +68,7 @@ jobs:
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/announcements.browser.test.ts
       - name: School student records and retry recovery
         working-directory: apps/web
-        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/studentRecords.browser.test.ts
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/studentRecords.browser.test.ts src/staff/studentDirectory.browser.test.ts
       - name: Office correction trip and approval transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/attendance.browser.test.ts
