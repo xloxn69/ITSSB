@@ -3,7 +3,6 @@ import {
   type CheckInSource,
   type EnrollmentRequestForReview,
   type EnrollmentRelationship,
-  formatToken,
   type GuardianLinkRequestForReview,
   type GetStudentResult,
   type ListAuditResult,
@@ -17,9 +16,9 @@ import {
   type RunAttendanceResult,
   type RunAttendanceStudent,
   type StudentSummary,
-  TOKEN_LINK_PATHS,
 } from "@itssb/contracts";
 import { useState } from "react";
+import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StudentRecordEntry } from "./StudentRecordForm";
 import type { StudentRecordCommands } from "./studentRecordCommand";
 import { EnrollmentIdentityReview } from "./EnrollmentIdentityReview";
@@ -264,30 +263,13 @@ function LinkRequestCard({ source, request: r }: { source: StaffSource; request:
 
 // MARK: Invitations
 
-/** A code shown once, right after it is created. It is never shown again. */
-function CreatedCode({ raw, purpose }: { raw: unknown; purpose: "route_enrollment" | "guardian_link" }) {
-  const created = raw as { status?: unknown; token?: unknown; expiresAtMs?: unknown } | null;
-  if (created?.status !== "created" || typeof created.token !== "string" || typeof created.expiresAtMs !== "number") return null;
-  return (
-    <div className="card stack" style={{ gap: "var(--space-xs)" }} role="status">
-      <p className="muted small">Copy this now. It won't be shown again.</p>
-      <p className="code-display">
-        {formatToken(created.token)}
-      </p>
-      <p className="muted small">
-        Families type it in the app, or open {TOKEN_LINK_PATHS[purpose]}?token=… on the school's link. Expires{" "}
-        {dateTime(created.expiresAtMs)}.
-      </p>
-    </div>
-  );
-}
-
 export function InvitationsPage({ source }: { source: StaffSource }) {
   const clock = useInvitationClock(source);
   const routes = useStaffQuery<Ready<ListRoutesResult>>(source, "routes:list");
   const { state } = useStaffQuery<Ready<ListInvitationsResult>>(source, "enrollment:listInvitations");
   const { busy, outcome, last, act } = useMutation(source);
   const [routeId, setRouteId] = useState("");
+  const [issuedFor, setIssuedFor] = useState("");
   const [days, setDays] = useState("7");
   return (
     <div className="stack">
@@ -303,6 +285,8 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault();
+                const route = list.find(r => r.routeId === routeId);
+                setIssuedFor(route ? `${route.label} · ${DIRECTION_LABEL[route.direction]}` : "the selected route");
                 void act("enrollment:createRouteInvitation", { routeId, ttlMs: Number(days) * DAY }, "Invitation created.");
               }}
             >
@@ -333,7 +317,7 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
             </form>
           )}
         </Loaded>
-        <CreatedCode raw={last} purpose="route_enrollment" />
+        <CreatedInvitationHandoff raw={last} purpose="route_enrollment" scope={issuedFor} />
         <Outcome outcome={outcome} />
       </section>
       <section className="card stack">
@@ -487,7 +471,7 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
       >
         Create guardian invitation
       </button>
-      <CreatedCode raw={invite.last} purpose="guardian_link" />
+      <CreatedInvitationHandoff raw={invite.last} purpose="guardian_link" scope={s.displayName} />
       <Outcome outcome={invite.outcome} />
     </article>
   );

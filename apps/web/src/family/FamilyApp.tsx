@@ -13,7 +13,7 @@ type Page = (typeof PAGES)[number];
  */
 export function takeLinkedCode(loc: Pick<Location, "pathname" | "search" | "hash">): { page: Page; code: string } | null {
   const fromPath = (Object.entries(TOKEN_LINK_PATHS) as [string, string][]).find(([, path]) => path === loc.pathname);
-  const page: Page | null = fromPath
+  const page: Page | null = loc.pathname === "/join-staff" ? "join-staff" : fromPath
     ? fromPath[0] === "route_enrollment"
       ? "join"
       : fromPath[0] === "guardian_link"
@@ -60,7 +60,7 @@ export function FamilyApp({ source, track }: { source: FamilySource; track: Reac
       </div>}
       {page === "checkin" && <CheckInPage source={source} initialCode={code} />}
       {page === "requests" && <RequestsPage source={source} />}
-      {page === "join-staff" && <StaffInvitePage source={source} />}
+      {page === "join-staff" && <StaffInvitePage source={source} initialCode={code} />}
     </div>
   );
 }

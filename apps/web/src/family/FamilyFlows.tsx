@@ -458,8 +458,8 @@ export function LinkPage({ source, initialCode }: { source: FamilySource; initia
  * Redeems a staff invitation for the signed-in person. Only a sign-in that
  * isn't linked to any account can join; the server checks the code.
  */
-export function StaffInvitePage({ source }: { source: FamilySource }) {
-  const [text, setText] = useState("");
+export function StaffInvitePage({ source, initialCode = "" }: { source: FamilySource; initialCode?: string }) {
+  const [text, setText] = useState(initialCode);
   const { busy, view, send } = useCommand(source);
   const token = normalizeToken(text);
   const submit = () => token && void send("staffInvitations:redeem", { token });

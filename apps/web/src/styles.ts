@@ -102,6 +102,10 @@ input, select, textarea { font: inherit; min-height: 44px; padding: var(--space-
 .code-display { font-family: ui-monospace, monospace; font-size: var(--font-size-headline);
   font-weight: var(--font-weight-semibold); letter-spacing: 0.05em; margin: 0; overflow-wrap: anywhere; }
 .flush { margin: 0; }
+/* One-time invitation handoff: the QR keeps a light quiet zone in both appearances. */
+.invitation-handoff h3, .invitation-handoff p { margin: 0; }
+.invitation-qr { display:block; width:calc(var(--space-xxl) * 8); max-width:100%; height:auto; }
+.invitation-web-link { overflow-wrap:anywhere; }
 /* Our own email-code sign-in (live/SignInScreen.tsx); no Clerk prebuilt UI. */
 .sign-in { max-width: 28rem; margin: var(--space-xl) auto 0; }
 .stack-sm { display: flex; flex-direction: column; gap: var(--space-sm); }

@@ -86,7 +86,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
         const child=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Alex No-Phone',exact:true})});
         expect(await child.getByText('No phone account',{exact:true}).count()).toBe(1);
         await child.getByRole('button',{name:'Create guardian invitation',exact:true}).click();
-        await child.getByText('Copy this now.',{exact:false}).waitFor();
+        await child.getByRole('button',{name:'Copy code',exact:true}).waitFor();
         await capture('guardian-invitation');
         await child.getByRole('button',{name:'Add another route or direction',exact:true}).click();
         const routeForm=child.getByRole('heading',{name:'Add a route for Alex No-Phone'}).locator('..');
@@ -150,7 +150,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
         await page.getByRole('link',{name:'Open saved student',exact:true}).click();
         const child=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Alex Beyond List',exact:true})});
         await child.getByRole('button',{name:'Create guardian invitation',exact:true}).click();
-        await child.getByText('Copy this now.',{exact:false}).waitFor();
+        await child.getByRole('button',{name:'Copy code',exact:true}).waitFor();
         await child.getByRole('button',{name:'Add another route or direction',exact:true}).click();
         await child.getByLabel('Approved route and direction').selectOption('demo_route_004');
         await child.getByLabel('Approved stop').selectOption('student-stop-demo_route_004');
