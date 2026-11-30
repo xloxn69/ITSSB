@@ -153,6 +153,7 @@ struct SignedInTabs: View {
                         HStack {
                             Spacer()
                             accountButton.buttonStyle(.mapControl)
+                                .accessibilityIdentifier("sheet-account")
                         }
                         .padding(.horizontal, AppSpacing.screen)
                         .padding(.top, AppSpacing.xs)

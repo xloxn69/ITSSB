@@ -82,7 +82,7 @@ final class TrackSheetUITests: XCTestCase {
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         start.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
-        let account = app.buttons["Account"].firstMatch
+        let account = app.buttons["sheet-account"]
         XCTAssertTrue(account.waitForExistence(timeout: 5))
         XCTAssertTrue(account.isHittable)
         capture("track-fit-accessibility-expanded-account", app: app)
