@@ -46,6 +46,7 @@ struct AppRootView: View {
                              enrollment: enrollment, enrollmentScreen: enrollmentScreen) {
                     Task { await session.signOut() }
                 }
+                .id(session.accountId)
                 .onAppear { welcomeDismissed = true }
             }
         }
@@ -211,7 +212,8 @@ struct SignedInTabs: View {
                     .accessibilityHidden(tab != .track)
                 Group {
                     if let enrollment {
-                        FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen,
+                        FamilyActionsView(source: enrollment, session: session,
+                                          tracking: source, initialScreen: enrollmentScreen,
                                           selectedAssignmentId: track.selectedAssignmentId)
                     } else {
                         ComingSoon(title: "My Route")

@@ -31,6 +31,7 @@ final class ClerkSDKBackend: ClerkBackend {
     var hasActiveSession: Bool { clerk.session?.status == .active }
 
     var accountLabel: String? { clerk.user?.primaryEmailAddress?.emailAddress }
+    var accountId: String? { clerk.user?.id }
 
     func startEmailCode(_ email: String) async throws {
         do {

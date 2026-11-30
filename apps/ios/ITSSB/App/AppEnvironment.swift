@@ -119,6 +119,7 @@ struct AppEnvironment {
 final class UnconfiguredAuthSession: AuthSession {
     let isConfigured = false
     var accountLabel: String? { nil }
+    var accountId: String? { nil }
     func restore() async throws -> Bool { false }
     func sendEmailCode(to email: String) async throws { throw AuthError.notConfigured }
     func resendEmailCode() async throws { throw AuthError.notConfigured }
@@ -146,6 +147,7 @@ struct UnconfiguredAuthProvider: AuthProvider {
 final class PreviewAuthSession: AuthSession {
     let isConfigured: Bool
     var accountLabel: String? { "sam.example@example.com" }
+    var accountId: String? { "fictional-account" }
 
     init(configured: Bool = true) {
         isConfigured = configured

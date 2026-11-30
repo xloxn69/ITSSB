@@ -19,6 +19,7 @@ import { DIRECTION_LABEL, dateTime } from "../staff/format";
 import { type CommandView, checkInLine, clearsOnEdit, commandView, enrollmentRequestArgs, TOKEN_PROBLEM_TEXT } from "./enrollmentModel";
 import type { FamilyArgs, FamilyQueryName, FamilySource } from "./familySource";
 import { currentCheckInRecord } from "./checkInModel";
+import { useEnrollmentCommand } from "./useEnrollmentCommand";
 
 /**
  * Family enrollment, guardian linking and trip check-in on the web
@@ -43,12 +44,6 @@ function useFamilyQuery<T>(source: FamilySource, name: FamilyQueryName, args: Fa
     );
   }, [source, name, key]);
   return state;
-}
-
-/** A request identity created once per attempt and reused on every retry of it. */
-function useRequestId(): [string] {
-  const [id] = useState(() => crypto.randomUUID());
-  return [id];
 }
 
 function useCommand(source: FamilySource) {
@@ -77,7 +72,9 @@ function Card({ title, children, busy }: { title: string; children?: ReactNode; 
   );
 }
 
-function Problem({ view, onRetry }: { view: CommandView; onRetry?: () => void }) {
+function Problem({ view, onRetry, retryTitle = "Try again", retryDisabled = false }: {
+  view: CommandView; onRetry?: () => void; retryTitle?: string; retryDisabled?: boolean;
+}) {
   switch (view.kind) {
     case "token_problem": {
       const t = TOKEN_PROBLEM_TEXT[view.problem];
@@ -112,8 +109,8 @@ function Problem({ view, onRetry }: { view: CommandView; onRetry?: () => void })
             We couldn't reach the school's system, so we don't know whether it arrived. Try again: it won't be sent twice.
           </p>
           {onRetry && (
-            <button type="button" className="btn btn-primary" onClick={onRetry}>
-              Try again
+            <button type="button" className="btn btn-primary" onClick={onRetry} disabled={retryDisabled}>
+              {retryTitle}
             </button>
           )}
         </Card>
@@ -160,9 +157,25 @@ function CodeField({
 
 // MARK: Join a route
 
+type EnrollmentDraft = { name: string; address: string; stopId: string; note: string };
+
 export function JoinPage({ source, initialCode }: { source: FamilySource; initialCode: string }) {
   const [token, setToken] = useState<string | null>(null);
+  const [draft, setDraft] = useState<EnrollmentDraft>({ name: "", address: "", stopId: "", note: "" });
+  const [codeGeneration, setCodeGeneration] = useState(0);
+  const command = useEnrollmentCommand(source);
   const preview = useFamilyQuery<PreviewInvitationResult>(source, "enrollment:previewInvitation", token ? { token } : null);
+  // The invitation can expire or its query can fail after submission. Keep
+  // the reviewed route and mounted form available to reconcile that command.
+  const [submittedPreview, setSubmittedPreview] = useState<PreviewInvitationResult | null>(null);
+  const result = command.locked ? submittedPreview : preview.kind === "ready" ? preview.value : null;
+  const startAnotherRequest = () => {
+    if (!command.startAnotherRequest()) return;
+    setToken(null);
+    setDraft({ name: "", address: "", stopId: "", note: "" });
+    setSubmittedPreview(null);
+    setCodeGeneration((generation) => generation + 1);
+  };
   return (
     <div className="stack">
       <header className="stack" style={{ gap: "var(--space-xs)" }}>
@@ -170,44 +183,61 @@ export function JoinPage({ source, initialCode }: { source: FamilySource; initia
         <p className="muted">Enter the route code from your school or the bus. You'll see bus tracking after the school approves.</p>
       </header>
       <section className="card stack">
-        <CodeField purpose="route_enrollment" label="Route code" initial={initialCode} onCode={setToken} />
+        <CodeField key={codeGeneration} purpose="route_enrollment" label="Route code"
+          initial={codeGeneration === 0 ? initialCode : ""} onCode={setToken} disabled={command.locked} />
       </section>
-      {token && preview.kind === "loading" && <Card title="Checking the code…" busy />}
-      {preview.kind === "failed" && (
+      {!command.locked && token && preview.kind === "loading" && <Card title="Checking the code…" busy />}
+      {!command.locked && preview.kind === "failed" && (
         <Card title="Couldn't check the code">
           <p className="muted">Check your connection and try again.</p>
         </Card>
       )}
-      {token && preview.kind === "ready" && <PreviewResult source={source} token={token} result={preview.value} />}
+      {token && result && <PreviewResult token={token} result={result} command={command} draft={draft} onDraft={setDraft}
+        onSubmitting={() => setSubmittedPreview(result)} onStartAnother={startAnotherRequest} />}
     </div>
   );
 }
 
-function PreviewResult({ source, token, result }: { source: FamilySource; token: string; result: PreviewInvitationResult }) {
+function PreviewResult({ token, result, command, draft, onDraft, onSubmitting, onStartAnother }: {
+  token: string; result: PreviewInvitationResult; command: ReturnType<typeof useEnrollmentCommand>;
+  draft: EnrollmentDraft; onDraft: (draft: EnrollmentDraft) => void;
+  onSubmitting: () => void;
+  onStartAnother: () => void;
+}) {
   if (result.status === "token_problem") return <Problem view={{ kind: "token_problem", problem: result.problem }} />;
   if (result.status === "access_unavailable") return <Problem view={{ kind: "signed_out" }} />;
-  return <RequestForm source={source} token={token} preview={result} />;
+  return <RequestForm token={token} preview={result} command={command} draft={draft} onDraft={onDraft}
+    onSubmitting={onSubmitting} onStartAnother={onStartAnother} />;
 }
 
 function RequestForm({
-  source,
+  command,
   token,
   preview,
+  draft,
+  onDraft,
+  onSubmitting,
+  onStartAnother,
 }: {
-  source: FamilySource;
+  command: ReturnType<typeof useEnrollmentCommand>;
   token: string;
   preview: Extract<PreviewInvitationResult, { status: "ready" }>;
+  draft: EnrollmentDraft;
+  onDraft: (draft: EnrollmentDraft) => void;
+  onSubmitting: () => void;
+  onStartAnother: () => void;
 }) {
   // The draft lives only in this page's memory: never in the URL or storage.
-  const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
-  const [stopId, setStopId] = useState<string>("");
-  const [note, setNote] = useState("");
-  const [requestId] = useRequestId();
-  const { busy, view, send, reset } = useCommand(source);
+  const { name, address, stopId, note } = draft;
+  const edit = (change: Partial<EnrollmentDraft>) => { if (!command.locked) onDraft({ ...draft, ...change }); };
+  const { busy, view, locked } = command;
   const valid = name.trim() && address.trim() && stopId !== "";
-  const submit = () =>
-    void send("enrollment:request", enrollmentRequestArgs({ requestId, token, studentName: name, address, stopId, note }));
+  const submit = () => {
+    if (!valid || locked) return;
+    onSubmitting();
+    void command.send("enrollment:request", (requestId) =>
+      enrollmentRequestArgs({ requestId, token, studentName: name, address, stopId, note }));
+  };
 
   if (view?.kind === "sent") {
     return (
@@ -217,6 +247,7 @@ function RequestForm({
         <a className="btn" href="#/requests">
           See my requests
         </a>
+        <button type="button" className="btn" onClick={onStartAnother}>Start another request</button>
       </Card>
     );
   }
@@ -228,10 +259,7 @@ function RequestForm({
         submit();
       }}
       onChange={() => {
-        // Clear an old refusal while editing. The request identity stays: the
-        // server stores only accepted requests, and an unconfirmed one must
-        // be resent unchanged (a changed resend is refused as a conflict).
-        if (clearsOnEdit(view)) reset();
+        if (clearsOnEdit(view)) command.edited();
       }}
     >
       <h2>
@@ -240,18 +268,18 @@ function RequestForm({
       <p className="muted small">Code valid until {dateTime(preview.expiresAtMs)}.</p>
       <label>
         Student's name
-        <input value={name} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+        <input disabled={locked} value={name} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => edit({ name: e.target.value })} autoComplete="off" />
       </label>
       <label>
         Home address
-        <input value={address} maxLength={MAX_ADDRESS_LENGTH} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" />
+        <input disabled={locked} value={address} maxLength={MAX_ADDRESS_LENGTH} onChange={(e) => edit({ address: e.target.value })} autoComplete="street-address" />
         <span className="muted small">Only school staff see this. It's used to check the right stop.</span>
       </label>
-      <fieldset className="stack flush" style={{ border: "none", padding: 0, gap: "var(--space-xs)" }}>
+      <fieldset disabled={locked} className="stack flush" style={{ border: "none", padding: 0, gap: "var(--space-xs)" }}>
         <legend>Pickup stop</legend>
         {preview.stops.map((s: EligibleStop) => (
           <label key={s.stopId} className="choice">
-            <input type="radio" name="stop" value={s.stopId} checked={stopId === s.stopId} onChange={() => setStopId(s.stopId)} />
+            <input type="radio" name="stop" value={s.stopId} checked={stopId === s.stopId} onChange={() => edit({ stopId: s.stopId })} />
             <span>
               {s.label}
               {s.instructions && <span className="muted small"> · {s.instructions}</span>}
@@ -259,18 +287,19 @@ function RequestForm({
           </label>
         ))}
         <label className="choice">
-          <input type="radio" name="stop" value="none" checked={stopId === "none"} onChange={() => setStopId("none")} />
+          <input type="radio" name="stop" value="none" checked={stopId === "none"} onChange={() => edit({ stopId: "none" })} />
           <span>None of these fit — the school will choose</span>
         </label>
       </fieldset>
       <label>
         Note for the school (optional)
-        <textarea rows={2} value={note} maxLength={MAX_NOTE_LENGTH} onChange={(e) => setNote(e.target.value)} />
+        <textarea disabled={locked} rows={2} value={note} maxLength={MAX_NOTE_LENGTH} onChange={(e) => edit({ note: e.target.value })} />
       </label>
-      <button type="submit" className="btn btn-primary" disabled={busy || !valid}>
+      <button type="submit" className="btn btn-primary" disabled={locked || !valid}>
         {busy ? "Sending…" : "Send request"}
       </button>
-      {view && <Problem view={view} onRetry={submit} />}
+      {locked && <p className="muted small">Your submitted details are locked until we confirm the result. Retry sends this exact request.</p>}
+      {view && <Problem view={view} onRetry={() => void command.retry()} retryTitle="Retry sending this request" retryDisabled={busy} />}
     </form>
   );
 }
@@ -344,9 +373,10 @@ export function RequestsPage({ source }: { source: FamilySource }) {
 export function LinkPage({ source, initialCode }: { source: FamilySource; initialCode: string }) {
   const [token, setToken] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [requestId] = useRequestId();
-  const { busy, view, send } = useCommand(source);
-  const submit = () => token && void send("guardianLinks:request", { requestId, token, guardianName: name });
+  const [codeGeneration, setCodeGeneration] = useState(0);
+  const command = useEnrollmentCommand(source);
+  const { busy, view, locked } = command;
+  const submit = () => token && name.trim() && void command.send("guardianLinks:request", (requestId) => ({ requestId, token, guardianName: name }));
   if (view?.kind === "sent") {
     return (
       <Card title="Request sent">
@@ -354,6 +384,12 @@ export function LinkPage({ source, initialCode }: { source: FamilySource; initia
         <a className="btn" href="#/requests">
           See my requests
         </a>
+        <button type="button" className="btn" onClick={() => {
+          if (!command.startAnotherRequest()) return;
+          setToken(null);
+          setName("");
+          setCodeGeneration((generation) => generation + 1);
+        }}>Start another request</button>
       </Card>
     );
   }
@@ -364,22 +400,25 @@ export function LinkPage({ source, initialCode }: { source: FamilySource; initia
         e.preventDefault();
         submit();
       }}
+      onChange={command.edited}
     >
       <header className="stack" style={{ gap: "var(--space-xs)" }}>
         <h1>Link a student</h1>
         <p className="muted">Use the guardian code the school gave you. Each code works once, for one student.</p>
       </header>
       <section className="card stack">
-        <CodeField purpose="guardian_link" label="Guardian code" initial={initialCode} onCode={setToken} />
+        <CodeField key={codeGeneration} purpose="guardian_link" label="Guardian code"
+          initial={codeGeneration === 0 ? initialCode : ""} onCode={setToken} disabled={locked} />
         <label>
           Your name
-          <input value={name} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+          <input disabled={locked} value={name} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         </label>
-        <button type="submit" className="btn btn-primary" disabled={busy || !token || !name.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={locked || !token || !name.trim()}>
           {busy ? "Sending…" : "Send link request"}
         </button>
       </section>
-      {view && <Problem view={view} onRetry={submit} />}
+      {locked && <p className="muted small">Your submitted details are locked until we confirm the result. Retry sends this exact request.</p>}
+      {view && <Problem view={view} onRetry={() => void command.retry()} retryTitle="Retry sending this request" retryDisabled={busy} />}
     </form>
   );
 }
