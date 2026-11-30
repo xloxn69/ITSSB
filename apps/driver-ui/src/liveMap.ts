@@ -32,15 +32,16 @@ export function mountLiveMap(root: HTMLElement, o: Observed, observation: MapObs
     map = L.map(host, { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false,
       doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, zoomAnimation: false,
       fadeAnimation: false, markerZoomAnimation: false });
+    map.attributionControl.setPrefix(false);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
       referrerPolicy: "strict-origin-when-cross-origin",
-    }).on("tileerror", () => { tileFailure = true; if (tileCaption) tileCaption.textContent = "Street tiles unavailable · route and GPS still shown"; })
-      .on("tileload", () => { tileFailure = false; if (tileCaption) tileCaption.textContent = "© OpenStreetMap · approved route in blue"; }).addTo(map);
+    }).on("tileerror", () => { tileFailure = true; if (tileCaption) { tileCaption.hidden = false; tileCaption.textContent = "Street tiles unavailable · route and GPS still shown"; } })
+      .on("tileload", () => { tileFailure = false; if (tileCaption) { tileCaption.hidden = true; tileCaption.textContent = ""; } }).addTo(map);
     drawn = L.layerGroup().addTo(map);
     tileCaption = document.createElement("div"); tileCaption.className = "tile-note";
   } else if (host.parentElement !== slot) slot.replaceChildren(host);
-  if (tileCaption) { tileCaption.textContent = tileFailure ? "Street tiles unavailable · route and GPS still shown" : "© OpenStreetMap · approved route in blue"; slot.append(tileCaption); }
+  if (tileCaption) { tileCaption.hidden = !tileFailure; tileCaption.textContent = tileFailure ? "Street tiles unavailable · route and GPS still shown" : ""; slot.append(tileCaption); }
   const d = observation.data;
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   const palette = colors[dark ? "dark" : "light"];

@@ -36,27 +36,27 @@ export const colors = {
     statusUnknown: "#62676E",
   },
   dark: {
-    background: "#101113",
-    surface: "#1A1C1F",
-    surfaceRaised: "#202327",
-    surfaceMuted: "#24272B",
+    background: "#121314",
+    surface: "#242527",
+    surfaceRaised: "#2B2D30",
+    surfaceMuted: "#292C30",
     border: "#33373C",
     borderStrong: "#6B7078",
     textPrimary: "#F2F3F5",
     textSecondary: "#A3A9B1",
     textTertiary: "#8E949C",
-    brand: "#FFC51A",
+    brand: "#FFD13C",
     onBrand: "#16181B",
-    brandText: "#FFC51A",
+    brandText: "#FFD13C",
     brandWash: "#3A2F0A",
-    route: "#6FA0FF",
+    route: "#75A1FF",
     assignedStop: "#F2F3F5",
     markerOutline: "#16181B",
-    statusFresh: "#3DBE72",
+    statusFresh: "#54C98B",
     statusFreshWash: "#163322",
     statusAging: "#F0A23B",
     statusAgingWash: "#3A2810",
-    statusStale: "#F2766B",
+    statusStale: "#FF625C",
     statusStaleWash: "#3D1C1A",
     statusNoGps: "#8FA2F0",
     statusNoGpsWash: "#1F2545",
@@ -150,21 +150,28 @@ export const driverColors = {
   light: {
     background: "#EDF2FA", surface: "#FFFFFF", surfaceMuted: "#E8EEF7", border: "#C7D3E4",
     navy: "#172E52", onNavy: "#FFFFFF", navMuted: "#CBD6E8",
-    action: "#205BD6", onAction: "#FFFFFF", actionWash: "#E7EEFD",
+    action: "#2160E8", actionTop: "#2868E5", onAction: "#FFFFFF", actionWash: "#E7EEFD",
+    record: "#FFDA4D", recordTop: "#FFE879", onRecord: "#14253E", paperEnd: "#ECF1FC",
   },
   dark: {
     background: "#0D1727", surface: "#172438", surfaceMuted: "#22334B", border: "#425571",
     navy: "#101F36", onNavy: "#FFFFFF", navMuted: "#CBD6E8",
-    action: "#245FD9", onAction: "#FFFFFF", actionWash: "#203655",
+    action: "#245FD9", actionTop: "#2868E5", onAction: "#FFFFFF", actionWash: "#203655",
+    record: "#FFDA4D", recordTop: "#FFE879", onRecord: "#14253E", paperEnd: "#1C2C43",
   },
 } as const;
 
 /** Driver-only geometry; the family clients keep their own layout. */
-export const driverLayout = { header: 104, navigation: 96, actionIcon: 44, brandIcon: 48, panelIcon: 72 } as const;
+export const driverLayout = { header: 104, navigation: 96, actionIcon: 64, brandIcon: 64, panelIcon: 72 } as const;
+
+export const driverElevation = {
+  tile: "inset 0 2px 0 rgba(255,255,255,.65), 0 3px 3px rgba(25,48,88,.16)",
+  panel: "0 6px 20px rgba(7,20,44,.18)",
+} as const;
 
 export function driverTokensCss(): string {
   const vars = (theme: typeof driverColors.light | typeof driverColors.dark) =>
     Object.entries(theme).map(([k, v]) => `  --driver-color-${kebab(k)}: ${v};`).join("\n");
   const layout = Object.entries(driverLayout).map(([k, v]) => `  --driver-${kebab(k)}: ${v}px;`).join("\n");
-  return `:root {\n${vars(driverColors.light)}\n${layout}\n}\n@media (prefers-color-scheme: dark) { :root {\n${vars(driverColors.dark)}\n} }`;
+  return `:root {\n${vars(driverColors.light)}\n${layout}\n  --driver-shadow-tile: ${driverElevation.tile};\n  --driver-shadow-panel: ${driverElevation.panel};\n}\n@media (prefers-color-scheme: dark) { :root {\n${vars(driverColors.dark)}\n} }`;
 }

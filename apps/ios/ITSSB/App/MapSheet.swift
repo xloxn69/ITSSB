@@ -74,7 +74,7 @@ struct SheetTabBar: View {
                     .frame(maxWidth: .infinity, minHeight: AppSpacing.touchTarget)
                     .padding(.vertical, AppSpacing.xs)
                     .background {
-                        if selected { Capsule().fill(AppColors.surfaceMuted) }
+                        if selected { Capsule().fill(AppColors.brandWash) }
                     }
                     .contentShape(.capsule)
                 }

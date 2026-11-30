@@ -41,20 +41,20 @@ All values are light / dark. Contrast is measured as text on `surface` / on
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `background` | #F7F7F5 | #101113 | Every page, lists included |
-| `surface` | #FFFFFF | #1A1C1F | Cards |
-| `surfaceRaised` | #FFFFFF | #202327 | Cards and controls over the map |
-| `surfaceMuted` | #EEEEEA | #24272B | Inputs, disabled fills, quiet chips |
+| `background` | #F7F7F5 | #121314 | Every page, lists included |
+| `surface` | #FFFFFF | #242527 | Cards |
+| `surfaceRaised` | #FFFFFF | #2B2D30 | Cards and controls over the map |
+| `surfaceMuted` | #EEEEEA | #292C30 | Inputs, disabled fills, quiet chips |
 | `border` | #DEDED8 | #33373C | Hairlines around cards |
 | `borderStrong` | #858A91 | #6B7078 | Edges of fields and secondary buttons (3:1) |
 | `textPrimary` | #16181B | #F2F3F5 | Body text |
 | `textSecondary` | #5C6168 | #A3A9B1 | Supporting text (6.24:1) |
 | `textTertiary` | #63686F | #8E949C | Footnotes (4.7:1 on `surfaceMuted`) |
-| `brand` | #F2B300 | #FFC51A | Fills only: live bus marker, primary buttons |
+| `brand` | #F2B300 | #FFD13C | Fills only: live bus marker, primary buttons |
 | `onBrand` | #16181B | #16181B | Text on `brand` (9.5:1) |
-| `brandText` | #7A5600 | #FFC51A | Links, selected tab, pickers (6.65:1) |
+| `brandText` | #7A5600 | #FFD13C | Links, selected tab, pickers (6.65:1) |
 | `brandWash` | #FFF1BF | #3A2F0A | Selected row or tab background |
-| `route` | #2F6FDE | #6FA0FF | The approved route line |
+| `route` | #2F6FDE | #75A1FF | The approved route line |
 | `assignedStop` | #16181B | #F2F3F5 | The family's own stop on the map |
 | `markerOutline` | #16181B | #16181B | Outer ring on map markers |
 
@@ -62,9 +62,9 @@ All values are light / dark. Contrast is measured as text on `surface` / on
 
 | Tone | Light | Light wash | Dark | Dark wash | Contrast (light) | Symbol |
 |---|---|---|---|---|---|---|
-| fresh (live) | #176B3A | #E3F4EA | #3DBE72 | #163322 | 6.56 / 6.12 / 5.75 | `location.fill` |
+| fresh (live) | #176B3A | #E3F4EA | #54C98B | #163322 | 6.56 / 6.12 / 5.75 | `location.fill` |
 | aging | #8A5200 | #FFEBD2 | #F0A23B | #3A2810 | 6.39 / 5.96 / 5.50 | `clock` |
-| stale | #B3261E | #FBE4E2 | #F2766B | #3D1C1A | 6.54 / 6.09 / 5.38 | `exclamationmark.triangle.fill` |
+| stale | #B3261E | #FBE4E2 | #FF625C | #3D1C1A | 6.54 / 6.09 / 5.38 | `exclamationmark.triangle.fill` |
 | no GPS | #46549E | #E6E9F7 | #8FA2F0 | #1F2545 | 6.95 / 6.48 / 5.75 | `location.slash.fill` |
 | offline | #505866 | #ECEEF1 | #B3BBC8 | #262A30 | 7.17 / 6.68 / 6.17 | `wifi.slash` |
 | unknown | #62676E | `surfaceMuted` | #8E949C | `surfaceMuted` | 5.70 / 5.31 / 4.90 | `questionmark.circle` |
@@ -110,7 +110,7 @@ The system font only, so the Pi needs no downloaded fonts.
 - **Strokes:** hairline 1, ring 2, banner bar 4; driver borders 2.
 - **Elevation:** `flat` (list cards: hairline, no shadow), `floating` (cards and
   buttons over the map: raised surface plus a soft shadow), `overlay` (sheets,
-  toasts). The Pi draws borders, not blurred shadows.
+  toasts). The Pi cockpit uses a navy frame and raised tiles with local gradient and shadow tokens; forms keep clear borders.
 - **Motion:** `fast` 150 ms (press, chips), `base` 200 ms ease-out (cards,
   banners, status changes), `slow` 350 ms (map camera, sheets). Under Reduce
   Motion: a 150 ms crossfade and no camera glide. Nothing pulses, ever.
@@ -173,6 +173,18 @@ marker and its age chip keep their meaning while Alerts or Account is open.
 The map uses Apple's standard colors, untinted, with points of interest
 hidden so the route, stop and bus stand out.
 
+The selected route lives in the native map toolbar, with Follow and the Account
+icon beside it. Account opens a sheet rather than a tab. Tracking makes a
+valid arrival estimate the largest value, paired with its generation age;
+no-fix, stale or disconnected states suppress that estimate. The map initially
+frames the bus and assigned stop with annotation padding. My Route frames the
+approved path and stop, opens directly to the route, and exposes walking
+directions, student check-in and enrollment actions. Alerts separates Activity
+from Preferences. Account shows profile, approved assignments and settings;
+full build diagnostics are debug-only, and the version remains visible.
+The current contract has no scheduled pickup, AM/PM metadata or ordered full
+stop list; those controls, counts and timelines are not invented.
+
 ### Driver cockpit
 
 The driver extension (`driverColors`, `driverLayout`, `driverTokensCss()` in
@@ -188,7 +200,12 @@ GPS/network/server/sync indicators and local clock above a bus heading,
 parked status, four large action tiles, live map and Home / Route / Messages /
 Settings navigation. Messages opens the existing driver-report flow; it is
 unavailable without an unlocked driver, active run and confirmed safe stop.
-The PIN and detail screens keep their full height and Back control.
+Every driver screen fits the 1280×720 panel without scrolling. Long rosters,
+recordings, stops, diagnostics and histories use Previous/Next pages. Reports
+separate reason selection from delay selection and history; detailed student
+changes and run notices have their own pages. PIN and detail screens retain
+Back controls. The screenshot job fails on overflowing content or clipped
+controls, including every list page in both appearances.
 
 Next-stop progress keeps the server telemetry measurement time; fetching a cached route never resets its age. Tab pages stay mounted on iOS so switching tabs preserves unfinished forms.
 
@@ -199,7 +216,9 @@ a failed map update, or a no-fix status, its marker is last-known and grey.
 A no-fix report removes the marker when the next map response arrives. Route
 and GPS layers keep working if street tiles cannot load, with an explicit
 street-tiles-unavailable label. Street tiles require internet and send the
-viewed area to OpenStreetMap; no student data or credential is sent. There is
+viewed area to OpenStreetMap; no student data or credential is sent. The small
+© OpenStreetMap credit remains visible; the library badge is omitted. Tiles
+use a muted color treatment so route and bus marks stand out. There is
 no bulk tile download or offline tile cache beyond the browser's normal HTTP cache.
 
 The map is read-only while driving. Local `/api/map` requires the kiosk

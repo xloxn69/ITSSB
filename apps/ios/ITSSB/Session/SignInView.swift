@@ -205,34 +205,62 @@ private struct AppleSignInButton: UIViewRepresentable {
 struct AccountView: View {
     let session: SessionStore
     var onClose: (() -> Void)?
+    var assignments: [AssignmentSummary] = []
+    var enrollment: (any EnrollmentSource)?
     @State private var confirmingSignOut = false
     @State private var path: [AccountScreen] = AccountView.initialPath
 
-    enum AccountScreen: Hashable { case display, profile }
+    enum AccountScreen: Hashable { case display, profile, linkStudent, requests }
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Section("Signed in as") {
-                    Text(session.accountLabel ?? "Your account")
-                        .font(AppFonts.body)
-                        .foregroundStyle(AppColors.textPrimary)
-                }
                 Section {
+                    AccountProfileHeader(account: session.accountLabel, assignments: assignments)
+                }
+                if !assignments.isEmpty {
+                    Section("Approved assignments") {
+                        ForEach(assignments) { assignment in
+                            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                                Text(assignment.studentDisplayName).font(AppFonts.headline)
+                                Text("\(assignment.routeLabel) · \(assignment.stopLabel)")
+                                    .font(AppFonts.callout)
+                                    .foregroundStyle(AppColors.textSecondary)
+                            }
+                        }
+                    }
+                }
+                if enrollment != nil {
+                    Section("Students and routes") {
+                        NavigationLink(value: AccountScreen.linkStudent) {
+                            Label("Link a student", systemImage: "person.2")
+                        }
+                        NavigationLink(value: AccountScreen.requests) {
+                            Label("My requests", systemImage: "tray")
+                        }
+                    }
+                }
+                Section("Settings") {
                     NavigationLink(value: AccountScreen.profile) {
                         Label("Profile", systemImage: "person.text.rectangle")
                     }
                     NavigationLink(value: AccountScreen.display) {
                         Label("Display and accessibility", systemImage: "textformat.size")
                     }
-                    .font(AppFonts.body)
                 }
-                Section("This build") {
-                    EnvironmentBadge()
-                    Text(BuildInfo.fromBundle().summary)
+                Section {
+                    LabeledContent("Version", value: BuildInfo.fromBundle().version ?? "Unavailable")
                         .font(AppFonts.footnote)
                         .foregroundStyle(AppColors.textSecondary)
-                        .textSelection(.enabled)
+                    #if DEBUG
+                    DisclosureGroup("Diagnostics") {
+                        EnvironmentBadge()
+                        Text(BuildInfo.fromBundle().summary)
+                            .font(AppFonts.footnote)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .textSelection(.enabled)
+                    }
+                    #endif
                 }
                 Section {
                     Button("Sign out", role: .destructive) { confirmingSignOut = true }
@@ -244,6 +272,7 @@ struct AccountView: View {
             }
             .crosswalkList()
             .navigationTitle("Account")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onClose {
                     ToolbarItem(placement: .topBarTrailing) { Button("Done", action: onClose) }
@@ -253,6 +282,10 @@ struct AccountView: View {
                 switch screen {
                 case .display: DisplaySettingsView()
                 case .profile: ProfileView(profile: ProfileStore(account: session.accountLabel))
+                case .linkStudent:
+                    if let enrollment { LinkStudentView(model: LinkStudentViewModel(source: enrollment)) }
+                case .requests:
+                    if let enrollment { RequestsView(model: RequestsViewModel(source: enrollment)) }
                 }
             }
             .confirmationDialog("Sign out of ITSSB?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
@@ -263,6 +296,48 @@ struct AccountView: View {
                 }
             }
         }
+    }
+}
+
+private struct AccountProfileHeader: View {
+    let account: String?
+    let assignments: [AssignmentSummary]
+    @State private var profile: ProfileStore
+
+    init(account: String?, assignments: [AssignmentSummary]) {
+        self.account = account
+        self.assignments = assignments
+        _profile = State(initialValue: ProfileStore(account: account))
+    }
+
+    private var role: String {
+        let isStudent = assignments.contains { $0.relationship == .self }
+        let isGuardian = assignments.contains { $0.relationship == .guardian }
+        if isStudent && isGuardian { return "Student and guardian" }
+        if isStudent { return "Student" }
+        if isGuardian { return "Parent or guardian" }
+        return "No approved assignments"
+    }
+
+    var body: some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(systemName: AppSymbols.accountTab)
+                .font(AppFonts.largeTitle)
+                .foregroundStyle(AppColors.brandText)
+                .frame(width: AppSpacing.buttonHeight, height: AppSpacing.buttonHeight)
+                .background(AppColors.brandWash, in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text(profile.name.trimmed.isEmpty ? "Your account" : profile.name)
+                    .font(AppFonts.title)
+                if let account {
+                    Text(account).font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+                }
+                Text(role).font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+            }
+        }
+        .padding(.vertical, AppSpacing.sm)
+        .onAppear { profile = ProfileStore(account: account) }
     }
 }
 

@@ -25,6 +25,7 @@ public extension View {
     /// Lists and forms on the page background, so every screen shares one background.
     func crosswalkList() -> some View {
         scrollContentBackground(.hidden)
+            .contentMargins(.bottom, AppSpacing.lg, for: .scrollContent)
             .background(AppColors.background)
     }
 }

@@ -102,7 +102,8 @@ struct TrackView: View {
                     copy: StatusCopy.make(presentation, run: run, clock: clock, now: timeline.date,
                                           connectionLost: model.connectionLost),
                     stopLabel: run.assignedStop.label,
-                    eta: EtaPresentation.make(run: run, clock: clock, now: timeline.date),
+                    eta: model.connectionLost ? nil
+                        : EtaPresentation.make(run: run, clock: clock, now: timeline.date),
                     progress: EtaPresentation.stopProgress(run),
                     notice: context.notices.current(at: clock.ageClock(at: timeline.date)).serviceNotice,
                     delay: ReportedDelayPresentation.line(run: run, clock: clock, now: timeline.date),
@@ -194,7 +195,7 @@ private struct TripSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                StatusHeader(context: context, picker: picker, copy: copy)
+                StatusHeader(context: context, picker: picker, copy: copy, eta: eta)
                     .sheetHeader()
                 Group {
                     CheckInButton(entry: checkIn, action: onCheckIn)
@@ -226,16 +227,6 @@ private struct TripSheet: View {
                         .foregroundStyle(AppColors.textPrimary)
                 }
             }
-            if let eta {
-                SheetTile(symbol: AppSymbols.eta, label: "Estimated arrival at your stop") {
-                    Text("\(eta.headline) · around \(eta.arrivalText)")
-                        .font(AppFonts.headline)
-                        .foregroundStyle(AppColors.textPrimary)
-                    Text("\(eta.madeText). Estimates can change.")
-                        .font(AppFonts.footnote)
-                        .foregroundStyle(AppColors.textSecondary)
-                }
-            }
             if let notice {
                 SheetTile(symbol: AppSymbols.notice, label: "From your school") {
                     Text(StatusCopy.noticeTitle(notice))
@@ -255,40 +246,49 @@ private struct TripSheet: View {
     }
 }
 
-/// Who is being tracked, the status, and its age, in one row.
+/// Arrival leads only while the estimate is valid; every status keeps its age beside it.
 private struct StatusHeader: View {
     let context: TrackContext
     let picker: AssignmentPicker
     let copy: StatusCopy
+    var eta: EtaPresentation?
 
     var body: some View {
-        HStack(alignment: .top, spacing: AppSpacing.md) {
-            Image(systemName: copy.systemImage)
-                .font(AppFonts.headline)
-                .foregroundStyle(copy.tone.color)
-                .frame(width: AppSpacing.xxxl, height: AppSpacing.xxxl)
-                .background(copy.tone.wash, in: .circle)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                // Keeps the selected student visible so a map is never shown under the wrong name.
-                Text("\(context.assignment.studentDisplayName) · \(context.assignment.routeLabel)")
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(alignment: .top, spacing: AppSpacing.sm) {
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    Text("\(context.assignment.studentDisplayName) · \(context.assignment.routeLabel)")
+                        .font(AppFonts.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                    Label(copy.tone == .fresh ? "Live location" : copy.title, systemImage: copy.systemImage)
+                        .font(AppFonts.subheadline.weight(.semibold))
+                        .foregroundStyle(copy.tone.color)
+                    if let age = copy.age {
+                        Text(age)
+                            .font(AppFonts.age)
+                            .foregroundStyle(copy.tone.color)
+                    }
+                }
+                Spacer(minLength: 0)
+                if picker.assignments.count > 1 { picker }
+            }
+            if let eta {
+                Text(eta.headline)
+                    .font(AppFonts.arrival)
+                    .foregroundStyle(AppColors.textPrimary)
+                Text("Estimated arrival · around \(eta.arrivalText)")
+                    .font(AppFonts.callout)
+                    .foregroundStyle(AppColors.textSecondary)
+                Text("\(eta.madeText). Estimates can change.")
                     .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
-                Text(copy.title)
+            } else if copy.tone == .fresh || copy.tone == .aging {
+                Text("Arrival estimate unavailable")
                     .font(AppFonts.statusTitle)
                     .foregroundStyle(AppColors.textPrimary)
-                if let age = copy.age {
-                    // The age is the product: it never truncates.
-                    Text(age)
-                        .font(AppFonts.age)
-                        .foregroundStyle(copy.tone.color)
-                        .layoutPriority(1)
-                }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if picker.assignments.count > 1 { picker }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.top, AppSpacing.sheetInset)
         .accessibilityElement(children: .combine)
     }
@@ -332,7 +332,7 @@ struct AssignmentPicker: View {
                 Button("All students", systemImage: "list.bullet", action: onShowAll)
             }
             ForEach(assignments) { item in
-                Button(item.studentDisplayName) { onSelect(item.assignmentId) }
+                Button("\(item.studentDisplayName) · \(item.routeLabel)") { onSelect(item.assignmentId) }
                     .disabled(item.assignmentId == selected)
             }
         } label: {

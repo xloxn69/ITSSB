@@ -125,14 +125,16 @@ export function startupView(o: Observed): HTMLElement {
 }
 
 /** D05: four large actions beside an honest, local trip overview. */
-export function dashboardView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = [], live?: MapObservation): HTMLElement {
+export function dashboardView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = [], live?: MapObservation, onNotices?: () => void): HTMLElement {
+  const notices = extra.filter((x): x is HTMLElement => x !== null && x.tagName !== "BUTTON");
   const motion = parked(o) ? "Parked" : o.snapshot?.motion?.state === "stopped" ? "Stopped · confirm parked" : "Motion unknown";
   const actionOrder: ActionId[] = ["startRoute", "recordRoute", "showQr", "showStudents"];
   const icons: Record<ActionId, IconName> = { startRoute: "play", recordRoute: "pin", showQr: "qr", showStudents: "students" };
   return h("main", { class: "page cockpit" },
     h("div", { class: "cockpit-heading" },
       h("h1", {}, live?.data?.routeMap?.busLabel ?? "School bus"),
-      h("span", { class: `motion-badge ${parked(o) ? "lv-ok" : ""}` }, icon("pin"), motion), ...extra.filter((x) => x?.classList.contains("driver-control"))),
+      h("span", { class: `motion-badge ${parked(o) ? "lv-ok" : ""}` }, icon("pin"), motion), ...extra.filter((x) => x?.tagName === "BUTTON"),
+      notices.length ? h("button", { class: "btn", onclick: onNotices ?? (() => {}) }, notices.some((n) => n.textContent?.includes("cancelled")) ? "Run cancelled · Details" : `Notices (${notices.length})`) : null),
     h("div", { class: "cockpit-grid" },
       h("div", { class: "actions" }, ...actionOrder.map((id) => {
         const a = ACTIONS.find((candidate) => candidate.id === id)!;
@@ -141,11 +143,9 @@ export function dashboardView(o: Observed, nav: Nav, extra: (HTMLElement | null)
           class: `action action-${id}`, disabled: !av.enabled,
           onclick: () => nav.action(id), label: av.enabled ? a.label : `${a.label}, unavailable: ${av.reason}`,
         }, icon(icons[id]), h("span", { class: "name" }, a.label),
-        av.reason ? h("span", { class: "why" }, av.reason) : h("span", { class: "why" },
-          id === "startRoute" ? "Choose an approved route" : id === "recordRoute" ? "Save a route for school review" : id === "showQr" ? "Check in for this trip" : "Attendance, seats & notes"));
+        av.reason ? h("span", { class: "why" }, av.reason) : null);
       })),
-      routePanel(o, live)),
-    extra.some((x) => x && !x.classList.contains("driver-control")) ? h("div", { class: "home-controls row" }, ...extra.filter((x) => !x?.classList.contains("driver-control"))) : null);
+      routePanel(o, live)));
 }
 
 export function routePanel(o: Observed, live?: MapObservation): HTMLElement {
@@ -162,8 +162,8 @@ export function routePanel(o: Observed, live?: MapObservation): HTMLElement {
   const progressAge = live ? mapRouteAge(live, now) : null;
   return h("aside", { class: "journey-panel" }, slot,
     h("div", { class: "map-stop" }, h("div", {},
-      h("strong", {}, next ? `${stale ? "Last known next stop: " : ""}${next.label}` : (data?.runId ? "Next stop unavailable" : "No active route")),
-      h("p", { class: "muted" }, data?.routeMap ? `${data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}` : "Start a route to see its stops")),
+      h("strong", {}, next ? `${stale ? "Last known next stop: " : ""}${next.label}` : (!unlocked ? "Unlock to see route details" : o.snapshot?.run ? "Next stop unavailable" : "No active route")),
+      h("p", { class: "muted" }, data?.routeMap ? `${data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}` : !unlocked ? "Driver access required" : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops")),
       h("span", { class: "eta" }, live ? mapEta(live, performance.now()) : "ETA unavailable")));
 }
 
@@ -324,7 +324,7 @@ export function diagnosticsView(o: Observed, nav: Nav): HTMLElement {
     : [];
   return h(
     "main",
-    { class: "page" },
+    { class: "page diagnostics-page" },
     h("div", { class: "row" }, h("button", { class: "btn back", onclick: () => nav.go(null) }, "Back"), h("h1", {}, "GPS and device diagnostics")),
     h(
       "div",
@@ -377,4 +377,9 @@ export function offlineView(o: Observed, nav: Nav): HTMLElement {
       ),
     ),
   );
+}
+
+export function noticesView(notes: HTMLElement[], back: () => void): HTMLElement {
+  return h("main", { class: "page" }, h("div", { class: "row" }, h("button", { class: "btn back", onclick: back }, "Back"), h("h1", {}, "Run notices")),
+    h("div", { class: "list" }, ...notes.map((note) => h("div", { class: "item" }, note))));
 }

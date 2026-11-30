@@ -139,6 +139,7 @@ struct SignedInTabs: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) { selectedRouteControl }
                 ToolbarItem(placement: .topBarTrailing) { accountButton }
             }
         }
@@ -157,7 +158,8 @@ struct SignedInTabs: View {
                     }
                 }
                 .sheet(isPresented: $showsAccount) {
-                    AccountView(session: session, onClose: { showsAccount = false })
+                    AccountView(session: session, onClose: { showsAccount = false },
+                                assignments: track.assignments, enrollment: enrollment)
                 }
                 .presentationDetents(Set([SheetStop.collapsed, .medium, .large].map(detent)),
                                      selection: detentSelection)
@@ -203,7 +205,8 @@ struct SignedInTabs: View {
                 .accessibilityHidden(tab != .track)
             Group {
                 if let enrollment {
-                    FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen)
+                    FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen,
+                                      selectedAssignmentId: track.selectedAssignmentId)
                 } else {
                     ComingSoon(title: "My Route")
                 }
@@ -222,11 +225,32 @@ struct SignedInTabs: View {
         .tint(AppColors.brandText)
     }
 
+    @ViewBuilder private var selectedRouteControl: some View {
+        if let selected = track.assignments.first(where: { $0.assignmentId == track.selectedAssignmentId }) {
+            Menu {
+                ForEach(track.assignments) { assignment in
+                    Button("\(assignment.studentDisplayName) · \(assignment.routeLabel)") {
+                        track.select(assignmentId: assignment.assignmentId)
+                        showsDashboard = false
+                        tab = .track
+                    }
+                }
+                Button("View approved route") { tab = .route; stop = .large }
+            } label: {
+                Label(selected.routeLabel, systemImage: AppSymbols.routeTab)
+                    .font(AppFonts.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .accessibilityLabel("Selected route: \(selected.routeLabel), \(selected.studentDisplayName)")
+        }
+    }
+
     private var accountButton: some View {
         Button { showsAccount = true } label: {
             Label("Account", systemImage: AppSymbols.accountTab)
                 .labelStyle(.iconOnly)
         }
+        .font(AppFonts.headline)
         .accessibilityLabel("Account")
         .accessibilityHint("Opens your account and settings")
     }

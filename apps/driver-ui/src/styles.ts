@@ -69,7 +69,7 @@ button:active:enabled { outline: var(--stroke-driver-border) solid var(--color-t
 .lv-off .dot::before, .dot.lv-off::before { content: "–"; }
 
 
-.page { padding: var(--space-md) var(--space-xl); display: grid; gap: var(--space-md); align-content: start; overflow-y: auto; min-height: 0; }
+.page { padding: var(--space-md) var(--space-xl); display: grid; gap: var(--space-md); align-content: start; overflow: hidden; min-height: 0; }
 h1 { font-size: var(--font-size-title); margin: 0; }
 h2 { font-size: var(--font-size-headline); margin: 0; }
 p { margin: 0; }
@@ -266,5 +266,42 @@ button.field.active { border-color: var(--color-brand); }
 .page:has(> .journey-panel) .drive-notes { grid-column: 1; grid-template-columns: 1fr; }
 .page:has(> .journey-panel) .drive-notes > :last-child { display: none; }
 .page:has(> .journey-panel) > .row { grid-column: 1; }
+
+/* Navy frame and raised paper controls mirror the physical display reference. */
+#app.has-navigation, .gallery-shell.has-navigation { padding: 0 var(--space-md) var(--space-md); background: var(--driver-color-navy); }
+.has-navigation > .page { background: var(--color-background); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; }
+.has-navigation > .bar { padding-inline: var(--space-lg); }
+.has-navigation > .cockpit, .cockpit { background: linear-gradient(var(--color-surface), var(--driver-color-paper-end)); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  box-shadow: var(--driver-shadow-panel); padding: var(--space-md) var(--space-lg); grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+.cockpit-heading { gap: var(--space-sm); }
+.cockpit-heading > .btn { font-size: var(--driver-font-min); padding-inline: var(--space-md); }
+.cockpit-grid { min-height: 0; grid-template-columns: 1.4fr 1fr; gap: var(--space-lg); }
+.cockpit .actions { min-height: 0; }
+.cockpit .action { min-height: var(--touch-driver-action); padding: var(--space-md); border-radius: var(--radius-sheet); border-width: var(--stroke-hairline);
+  background: linear-gradient(var(--color-surface), var(--driver-color-paper-end)); box-shadow: var(--driver-shadow-tile); }
+.cockpit .action-startRoute { background: linear-gradient(var(--driver-color-action-top), var(--driver-color-action)); border-color: var(--driver-color-action); }
+.cockpit .action-recordRoute { background: linear-gradient(var(--driver-color-record-top), var(--driver-color-record)); color: var(--driver-color-on-record); border-color: var(--driver-color-record); }
+.cockpit .action .name { font-weight: var(--font-weight-semibold); }
+.cockpit .action .why { font-size: var(--driver-font-min); }
+.cockpit .action:disabled .icon { width: var(--space-xxl); height: var(--space-xxl); }
+.cockpit .action-recordRoute:disabled .icon, .cockpit .action-recordRoute:disabled .why { color: var(--driver-color-on-record); }
+.cockpit .live-map-slot { min-height: calc(var(--touch-driver-action) + var(--touch-driver-control)); }
+.cockpit .journey-panel { border-radius: var(--radius-sheet); box-shadow: var(--driver-shadow-tile); }
+.bottom-nav { border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); background: linear-gradient(var(--color-surface),var(--driver-color-paper-end)); gap: 0; }
+.nav-item { border-top: 0; }
+.nav-item.selected { background: transparent; }
+.nav-item .icon { width: var(--space-xxl); height: var(--space-xxl); }
+.choices { display: grid; }
+.pager { display: flex; gap: var(--space-md); align-items: center; justify-content: space-between; grid-column: 1 / -1; }
+.pager .btn { min-width: calc(var(--touch-driver-control) + var(--space-xxl)); }
+.measurements { display: grid; gap: var(--space-sm); align-content: start; }
+.map-stop { align-items: center; }
+.leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
+.student-form .card { padding: var(--space-md); gap: var(--space-xs); }
+.student-form .field { padding: var(--space-sm); }
+.student-form .split > .card { font-size: var(--driver-font-callout); }
+.report-reasons { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-lg); }
+.report-delay { display: grid; gap: var(--space-md); }
+.report-minutes { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 `;

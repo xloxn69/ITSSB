@@ -9,17 +9,19 @@ enum FamilyScreen: String, Hashable, Sendable {
     #endif
 }
 
-/// My Route: the approved route and stop (I13–I14), join a route, link a student, check in,
-/// and request status (docs/06 I05–I08, I11, I17–I18).
+/// The approved route and its existing enrollment actions.
 struct FamilyActionsView: View {
     let source: any EnrollmentSource
     /// Route geometry for I13. Nil only in previews that don't need it.
     var tracking: (any LiveRunSource)?
+    var selectedAssignmentId: String?
     @State private var path: [FamilyScreen]
 
-    init(source: any EnrollmentSource, tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil) {
+    init(source: any EnrollmentSource, tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil,
+         selectedAssignmentId: String? = nil) {
         self.source = source
         self.tracking = tracking
+        self.selectedAssignmentId = selectedAssignmentId
         var initial = initialScreen.map { [$0] } ?? []
         #if DEBUG
         if ["myRoute", "stop"].contains(DebugLaunch.opens) { initial = [.myRoute] }
@@ -29,34 +31,46 @@ struct FamilyActionsView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                if tracking != nil {
-                    Section {
-                        NavigationLink(value: FamilyScreen.myRoute) {
-                            Label("My route and stop", systemImage: "map")
-                        }
+            Group {
+                if let tracking {
+                    MyRouteView(source: tracking, enrollment: source, selectedAssignmentId: selectedAssignmentId)
+                        .id(selectedAssignmentId)
+                } else {
+                    List {
+                        actions
                     }
-                }
-                Section {
-                    NavigationLink(value: FamilyScreen.join) { Label("Join a route", systemImage: "bus.doubledecker") }
-                    NavigationLink(value: FamilyScreen.link) { Label("Link a student", systemImage: "person.2") }
-                    NavigationLink(value: FamilyScreen.checkIn) { Label("Check in", systemImage: "qrcode.viewfinder") }
-                    NavigationLink(value: FamilyScreen.requests) { Label("My requests", systemImage: "tray") }
-                } footer: {
-                    Text("The school approves every request. Until then, this account can't see a bus.")
-                        .font(AppFonts.footnote)
+                    .crosswalkList()
                 }
             }
-            .crosswalkList()
             .navigationTitle("My Route")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        actions
+                    } label: {
+                        Label("Route actions", systemImage: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("Route actions")
+                }
+            }
             .navigationDestination(for: FamilyScreen.self) { destination($0) }
+        }
+    }
+
+    private var actions: some View {
+        Group {
+            NavigationLink(value: FamilyScreen.join) { Label("Join a route", systemImage: "bus.doubledecker") }
+            NavigationLink(value: FamilyScreen.link) { Label("Link a student", systemImage: "person.2") }
+            NavigationLink(value: FamilyScreen.checkIn) { Label("Check in", systemImage: "qrcode.viewfinder") }
+            NavigationLink(value: FamilyScreen.requests) { Label("My requests", systemImage: "tray") }
         }
     }
 
     @ViewBuilder private func destination(_ screen: FamilyScreen) -> some View {
         switch screen {
         case .myRoute:
-            if let tracking { MyRouteView(source: tracking) }
+            if let tracking { MyRouteView(source: tracking, enrollment: source) }
         case .join: JoinRouteView(model: JoinRouteViewModel(source: source))
         case .link: LinkStudentView(model: LinkStudentViewModel(source: source))
         case .checkIn: CheckInListView(source: source)
@@ -350,41 +364,5 @@ struct RequestsView: View {
             }
             .crosswalkList()
         }
-    }
-}
-
-private struct RequestRow: View {
-    let item: EnrollmentRequestItem
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            RowHeader(name: item.studentName, status: item.status)
-            Text("\(item.routeLabel) · \(item.requestedStopLabel ?? "Stop chosen by the school")")
-                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
-            if item.status == .pending {
-                Text("You can't see this bus until the school approves.").font(AppFonts.footnote)
-            }
-            if let reason = item.decisionReason {
-                Text("School's reason: \(reason)").font(AppFonts.footnote)
-            }
-        }
-        .padding(.vertical, AppSpacing.xs)
-    }
-}
-
-private struct LinkRow: View {
-    let item: LinkRequestItem
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            RowHeader(name: item.studentDisplayName ?? "Student link", status: item.status)
-            if item.status == .pending {
-                Text("The school checks its records before approving.").font(AppFonts.footnote)
-            }
-            if let reason = item.decisionReason {
-                Text("School's reason: \(reason)").font(AppFonts.footnote)
-            }
-        }
-        .padding(.vertical, AppSpacing.xs)
     }
 }

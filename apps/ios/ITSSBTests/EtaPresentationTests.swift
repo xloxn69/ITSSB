@@ -32,6 +32,11 @@ final class EtaPresentationTests: XCTestCase {
         XCTAssertEqual(view.madeText, "Estimate made 14s ago")
     }
 
+    func testWithheldWhileTheBusReportsNoGpsFix() throws {
+        XCTAssertNil(eta(try readyRun("run.gpsStatus", "no_fix"), 15))
+        XCTAssertNil(eta(try readyRun("run.gpsStatus", "receiver_missing"), 15))
+    }
+
     func testNeverShownBeforeVerifiedTime() throws {
         XCTAssertNil(eta(try readyRun(), 5, verified: false))
     }

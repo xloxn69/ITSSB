@@ -8,11 +8,11 @@ import SwiftUI
 public enum AppColors {
     // MARK: Surfaces
 
-    public static let background = Color(light: "F7F7F5", dark: "101113")
-    public static let surface = Color(light: "FFFFFF", dark: "1A1C1F")
+    public static let background = Color(light: "F7F7F5", dark: "121314")
+    public static let surface = Color(light: "FFFFFF", dark: "242527")
     /// Cards and controls that float over the map.
-    public static let surfaceRaised = Color(light: "FFFFFF", dark: "202327")
-    public static let surfaceMuted = Color(light: "EEEEEA", dark: "24272B")
+    public static let surfaceRaised = Color(light: "FFFFFF", dark: "2B2D30")
+    public static let surfaceMuted = Color(light: "EEEEEA", dark: "292C30")
     public static let border = Color(light: "DEDED8", dark: "33373C")
     /// Edges that identify a control (fields, secondary buttons): 3:1 against the page.
     public static let borderStrong = Color(light: "858A91", dark: "6B7078")
@@ -27,18 +27,18 @@ public enum AppColors {
     // MARK: Brand
 
     /// School-bus yellow. A fill only (bus marker, primary buttons), never text on a light surface.
-    public static let brand = Color(light: "F2B300", dark: "FFC51A")
+    public static let brand = Color(light: "F2B300", dark: "FFD13C")
     /// Text/icons placed on `brand`.
     public static let onBrand = Color(light: "16181B", dark: "16181B")
     /// Brand as text or tint: links, the selected tab, pickers (6.65:1 on white).
-    public static let brandText = Color(light: "7A5600", dark: "FFC51A")
+    public static let brandText = Color(light: "7A5600", dark: "FFD13C")
     /// A soft brand fill behind selected rows and the selected tab.
     public static let brandWash = Color(light: "FFF1BF", dark: "3A2F0A")
 
     // MARK: Map
 
     /// The school's approved route line. Distinct from the brand-yellow bus marker.
-    public static let route = Color(light: "2F6FDE", dark: "6FA0FF")
+    public static let route = Color(light: "2F6FDE", dark: "75A1FF")
     /// The family's own assigned stop.
     public static let assignedStop = Color(light: "16181B", dark: "F2F3F5")
     /// The outer ring on map markers, so they stand out from any map color.
@@ -47,13 +47,13 @@ public enum AppColors {
     // MARK: Status
 
     /// The position is current (fresh).
-    public static let statusFresh = Color(light: "176B3A", dark: "3DBE72")
+    public static let statusFresh = Color(light: "176B3A", dark: "54C98B")
     public static let statusFreshWash = Color(light: "E3F4EA", dark: "163322")
     /// The position is getting old.
     public static let statusAging = Color(light: "8A5200", dark: "F0A23B")
     public static let statusAgingWash = Color(light: "FFEBD2", dark: "3A2810")
     /// The position is old: shown only as last known.
-    public static let statusStale = Color(light: "B3261E", dark: "F2766B")
+    public static let statusStale = Color(light: "B3261E", dark: "FF625C")
     public static let statusStaleWash = Color(light: "FBE4E2", dark: "3D1C1A")
     /// The bus is reporting but its GPS has no fix. Cool hue: "can't get it", not "old".
     public static let statusNoGps = Color(light: "46549E", dark: "8FA2F0")

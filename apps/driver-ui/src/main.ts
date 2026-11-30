@@ -23,8 +23,9 @@ import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type St
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
 import { css } from "./styles.js";
+import { clearPages, paginateLists } from "./pagination.js";
 import { reconcile } from "./render.js";
-import { dashboardView, diagnosticsView, drivingView, type Nav, offlineView, startupView, statusBar, navigation } from "./views.js";
+import { dashboardView, noticesView, diagnosticsView, drivingView, type Nav, offlineView, startupView, statusBar, navigation } from "./views.js";
 
 /**
  * Driver touchscreen shell (docs/05). The device service owns run state,
@@ -46,6 +47,7 @@ let snapshot: DeviceSnapshot | null = null;
 let receivedAt: number | null = null; // performance.now() when `snapshot` arrived
 let pollFailed = false;
 let requested: ScreenId | null = null;
+let showingNotices = false;
 let shown: ScreenId = "D01";
 const ids = new RequestIds();
 
@@ -170,6 +172,7 @@ async function run(action: string | null, fn: () => Promise<unknown>, done?: str
 
 const ctl: Controller & Nav = {
   go(screen) {
+    showingNotices = false;
     requested = screen;
     ui.message = null;
     ui.renameStopId = null;
@@ -601,7 +604,6 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
     // The stop screen and delay reports need the bus parked (the device checks too).
     for (const [label, open] of [
       ["At this stop", () => openStop()],
-      ["Report a delay", () => stopCtl.go("D20")],
     ] as const) {
       const b = document.createElement("button");
       b.className = "btn";
@@ -659,6 +661,7 @@ function render(): void {
       sui = emptyStudentUi();
       stop = null;
     }
+    showingNotices = false;
     shown = screen;
   }
   const view = (() => {
@@ -705,10 +708,13 @@ function render(): void {
       case "D22":
         return offlineView(o, ctl);
       default:
-        return dashboardView(o, ctl, dashboardControls(o), live);
+        return showingNotices
+          ? noticesView(dashboardControls(o).filter((x): x is HTMLElement => x !== null && x.tagName !== "BUTTON"), () => { showingNotices = false; render(); })
+          : dashboardView(o, ctl, dashboardControls(o), live, () => { showingNotices = true; render(); });
     }
   })();
   view.dataset["screen"] = screen;
+  paginateLists(view, `${snapshot?.run?.runId ?? "home"}:${screen}:${sui.assignmentId ?? ""}`, render);
   swap(app, 0, statusBar(o, ctl, deviceNowMs(o)));
   swap(app, 1, view);
   const hasNav = screen === "D05" || screen === "D21" || screen === "D22";
@@ -762,7 +768,7 @@ async function poll(): Promise<void> {
     pollFailed = false;
     const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverName]);
     if (context !== mapContext) {
-      mapContext = context; mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
+      mapContext = context; clearPages(); mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
     }
     void loadLiveMap();
     // Keep the open draft current while recording (every few seconds).

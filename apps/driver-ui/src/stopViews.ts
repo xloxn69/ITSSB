@@ -171,6 +171,8 @@ export function reportSyncText(r: RunReport): { level: "ok" | "warn" | "problem"
 }
 
 export interface ReportUi {
+  historyOpen?: boolean;
+  choosingReason?: boolean;
   category: ReportCategory | null;
   minutes: number | null;
   busy: boolean;
@@ -190,61 +192,29 @@ export interface ReportController {
 export function reportView(o: Observed, ui: ReportUi, c: ReportController, deviceNowMs: number): HTMLElement {
   const runId = o.snapshot?.run?.state === "active" ? o.snapshot.run.runId : null;
   const reports = (o.snapshot?.runReports ?? []).filter((r) => r.runId === runId);
+  if (ui.historyOpen) return h("main", { class: "page" },
+    h("div", { class: "row" }, h("button", { class: "btn back", onclick: () => c.setReport({ historyOpen: false }) }, "Back"), h("h1", {}, "Reports from this trip")),
+    h("div", { class: "card list" }, ...(reports.length ? reports.map((r) => {
+      const status = reportSyncText(r);
+      return h("div", { class: "item" }, h("span", {}, `${reportSentence(r.category, r.minutes)} · ${formatAge(Math.max(0, deviceNowMs - r.capturedAtMs))}`), h("span", { class: `sync lv-${status.level}` }, status.text));
+    }) : [h("p", { class: "muted" }, "No reports from this trip.")])));
   const level = ui.message?.kind === "ok" ? "ok" : ui.message?.kind === "pending" ? "warn" : "problem";
-  return h(
-    "main",
-    { class: "page" },
-    h("div", { class: "row" }, h("button", { class: "btn back", onclick: () => c.go("D14") }, "Back"), h("h1", {}, "Report a delay or issue")),
+  const choosing = ui.choosingReason || ui.category === null;
+  return h("main", { class: "page report-page" },
+    h("div", { class: "row" },
+      h("button", { class: "btn back", onclick: () => choosing ? c.go("D14") : c.setReport({ choosingReason: true }) }, "Back"),
+      h("h1", {}, choosing ? "Report: choose a reason" : `Report: ${words(ui.category!)}`),
+      h("button", { class: "btn", onclick: () => c.setReport({ historyOpen: true }) }, `Reports (${reports.length})`)),
     ui.message ? h("div", { class: `banner lv-${level}` }, ui.message.text) : null,
-    h("h2", {}, "Reason"),
-    h(
-      "div",
-      { class: "row" },
-      ...REPORT_CATEGORIES.map((cat) =>
-        h("button", { class: `choice${ui.category === cat.id ? " selected" : ""}`, onclick: () => c.setReport({ category: cat.id }) }, cat.label),
-      ),
-    ),
-    h("h2", {}, "Expected delay"),
-    h(
-      "div",
-      { class: "row" },
-      ...REPORT_MINUTES.map((m) =>
-        h(
-          "button",
-          { class: `choice${ui.minutes === m ? " selected" : ""}`, onclick: () => c.setReport({ minutes: m }) },
-          m === null ? "Not sure" : `${m} min`,
-        ),
-      ),
-    ),
-    h(
-      "div",
-      { class: "card" },
-      ui.category
-        ? h("p", {}, `Staff and families on this trip will see: “${reportSentence(ui.category, ui.minutes)}”, with when you reported it.`)
-        : h("p", { class: "muted" }, "Choose a reason. Families see the reason and minutes only, never an arrival time."),
-      h(
-        "button",
-        { class: "btn primary", onclick: () => c.sendReport(), disabled: ui.busy || ui.category === null },
-        "Send report",
-      ),
-    ),
-    reports.length > 0
-      ? h(
-          "div",
-          { class: "card list" },
-          h("h2", {}, "Reports from this trip"),
-          ...reports.map((r) => {
-            const s = reportSyncText(r);
-            return h(
-              "div",
-              { class: "item" },
-              h("span", {}, `${reportSentence(r.category, r.minutes)} · ${formatAge(Math.max(0, deviceNowMs - r.capturedAtMs))}`),
-              h("span", { class: `sync lv-${s.level}` }, s.text),
-            );
-          }),
-        )
-      : null,
-  );
+    choosing ? h("div", { class: "report-reasons" }, ...REPORT_CATEGORIES.map((cat) =>
+      h("button", { class: `choice${ui.category === cat.id ? " selected" : ""}`, onclick: () => c.setReport({ category: cat.id, choosingReason: false }) }, cat.label))) :
+      h("div", { class: "report-delay" },
+        h("h2", {}, "Expected delay"),
+        h("div", { class: "report-minutes" }, ...REPORT_MINUTES.map((m) =>
+          h("button", { class: `choice${ui.minutes === m ? " selected" : ""}`, onclick: () => c.setReport({ minutes: m }) }, m === null ? "Not sure" : `${m} min`))),
+        h("div", { class: "card" },
+          h("p", {}, `Staff and families will see: “${reportSentence(ui.category!, ui.minutes)}”, with when you reported it.`),
+          h("button", { class: "btn primary", onclick: () => c.sendReport(), disabled: ui.busy }, "Send report"))));
 }
 
 /** Dashboard lines: reports still waiting and any refusal, even after the run ended. */

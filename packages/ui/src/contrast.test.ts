@@ -59,7 +59,8 @@ it.each(["light", "dark"] as const)("driver cockpit controls are AA in %s", (the
   const c = driverColors[theme];
   expect(contrast(c.onNavy, c.navy)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(c.navMuted, c.navy)).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(c.onAction, c.action)).toBeGreaterThanOrEqual(4.5);
+  for (const fill of [c.action, c.actionTop]) expect(contrast(c.onAction, fill)).toBeGreaterThanOrEqual(4.5);
+  for (const fill of [c.record, c.recordTop]) expect(contrast(c.onRecord, fill)).toBeGreaterThanOrEqual(4.5);
   for (const surface of [c.background, c.surface, c.surfaceMuted]) {
     expect(contrast(colors[theme].textPrimary, surface)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(colors[theme].textSecondary, surface)).toBeGreaterThanOrEqual(4.5);

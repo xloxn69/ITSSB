@@ -52,6 +52,7 @@ export interface StudentUi {
   reason: string;
   correctStatus: AttendanceStatus;
   confirmRemove: boolean;
+  historyOpen?: boolean;
   message: { kind: "ok" | "problem" | "pending"; text: string } | null;
   busy: boolean;
 }
@@ -167,11 +168,11 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
   return h(
     "main",
     { class: "page" },
-    header("Show QR code", () => c.go(null)),
-    message(ui),
     h(
       "div",
       { class: "row" },
+      button("Back", () => c.go(null)),
+      h("h1", {}, "Show QR code"),
       ...QR_MODES.map((m) =>
         h(
           "button",
@@ -180,6 +181,7 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
         ),
       ),
     ),
+    message(ui),
     h("div", { class: "row" }, h("h2", {}, mode.label), h("span", { class: "muted" }, scope)),
     panel,
   );
@@ -286,12 +288,14 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
   if (!row) {
     return h("main", { class: "page" }, header("Student", () => c.go("D17")), h("p", { class: "muted" }, "This student is not on the current roster."));
   }
+  if (ui.historyOpen) return h("main", { class: "page" },
+    header(`Changes: ${row.name}`, () => c.setStudents({ historyOpen: false })), history(row));
   const removalPending = row.removal === "Removal pending sync";
   const route = routeLabel ?? ui.roster?.routeVersionId ?? "this route";
   if (ui.confirmRemove) {
     return h(
       "main",
-      { class: "page" },
+      { class: "page student-form" },
       header(`Remove ${row.name}?`, () => c.setStudents({ confirmRemove: false, reason: "" })),
       message(ui),
       h(
@@ -300,12 +304,11 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
         h(
           "div",
           { class: "card confirm" },
-          h("h2", {}, `Remove ${row.name} from ${route}`),
+          h("h2", {}, `From ${route}`),
           h(
             "p",
             {},
-            `This asks the school server to end ${row.name}'s assignment to ${route}. Their account, guardians and past attendance stay. ` +
-              "Until the server accepts it, it shows as Removal pending sync and their family can still see this bus.",
+            "Ends this assignment after school acceptance. Account, guardians and past attendance stay. Family access stays until accepted.",
           ),
           fieldBox("Reason (required)", ui.reason, true, () => undefined, "Type the reason"),
           h(
@@ -323,8 +326,11 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
   const limit = ui.field === "note" ? TEXT_MAX : SEAT_MAX;
   return h(
     "main",
-    { class: "page" },
-    header(row.name, () => c.go("D17")),
+    { class: "page student-form" },
+    h("div", { class: "row" }, header(row.name, () => c.go("D17")),
+      button("Changes", () => c.setStudents({ historyOpen: true })),
+      row.checkIn ? button("Correct attendance", () => c.go("D19"), { disabled: removalPending }) : null,
+      button("Remove", () => c.setStudents({ confirmRemove: true, reason: "" }), { danger: true, disabled: removalPending })),
     message(ui),
     h(
       "div",
@@ -341,10 +347,7 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
           "div",
           { class: "row" },
           button("Save seat and note", () => c.saveSeatNote(), { primary: true, disabled: ui.busy || removalPending }),
-          row.checkIn ? button("Correct attendance", () => c.go("D19"), { disabled: removalPending }) : null,
-          button("Remove from route", () => c.setStudents({ confirmRemove: true, reason: "" }), { danger: true, disabled: removalPending }),
         ),
-        history(row),
       ),
       keyboard(editing, (v) => c.setStudents(ui.field === "note" ? { note: v } : { seat: v }), limit),
     ),
@@ -353,9 +356,8 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
 
 // ── D19 attendance correction ───────────────────────────────────────
 
-export function correctionView(o: Observed, ui: StudentUi, c: StudentController): HTMLElement {
+export function correctionView(_o: Observed, ui: StudentUi, c: StudentController): HTMLElement {
   const row = selectedRow(ui);
-  const runId = o.snapshot?.run?.runId ?? "no active run";
   if (!row || !row.checkIn) {
     return h(
       "main",
@@ -366,8 +368,8 @@ export function correctionView(o: Observed, ui: StudentUi, c: StudentController)
   }
   return h(
     "main",
-    { class: "page" },
-    header(`Correct attendance: ${row.name}`, () => c.go("D18")),
+    { class: "page student-form" },
+    h("div", { class: "row" }, header(`Correct: ${row.name}`, () => c.go("D18")), button("View changes", () => { c.setStudents({ historyOpen: true }); c.go("D18"); })),
     message(ui),
     h(
       "div",
@@ -375,7 +377,6 @@ export function correctionView(o: Observed, ui: StudentUi, c: StudentController)
       h(
         "div",
         { class: "card" },
-        h("span", { class: "muted" }, `Trip ${runId}`),
         h("span", {}, `Now: ${checkInText(row.checkIn)}`),
         h(
           "div",
@@ -385,9 +386,8 @@ export function correctionView(o: Observed, ui: StudentUi, c: StudentController)
           ),
         ),
         fieldBox("Reason (required)", ui.reason, true, () => undefined, "Type the reason"),
-        h("p", { class: "muted" }, "The original record stays in the history. This adds a staff correction."),
+        h("p", { class: "muted" }, "Adds a correction; keeps the original."),
         button("Save correction", () => c.correct(), { primary: true, disabled: ui.busy || ui.reason.trim() === "" }),
-        history(row),
       ),
       keyboard(ui.reason, (v) => c.setStudents({ reason: v }), TEXT_MAX),
     ),
