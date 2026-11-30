@@ -13,6 +13,14 @@ struct AlertsView: View {
     @State private var readMarks = AlertReadMarks()
     @State private var section = AlertSection.activity
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.calendar) private var calendar
+    @Environment(\.timeZone) private var timeZone
+
+    private var inboxCalendar: Calendar {
+        var local = calendar
+        local.timeZone = timeZone
+        return local
+    }
 
     private enum AlertSection: String, CaseIterable {
         case activity = "Activity"
@@ -104,19 +112,30 @@ struct AlertsView: View {
                                     }
                             }
                         }
-                    } else {
+                    } else if model.alerts.isEmpty {
                         Section("Recent alerts") {
-                            if model.alerts.isEmpty {
-                                Label("No alerts yet", systemImage: "bell")
-                                    .font(AppFonts.headline)
-                                Text("Bus alerts will appear here when there's something to report.")
-                                    .font(AppFonts.callout)
-                                    .foregroundStyle(AppColors.textSecondary)
-                            }
-                            ForEach(model.alerts) { alert in
-                                NavigationLink(value: alert.alertId) {
-                                    AlertRow(alert: alert, unread: !readMarks.isRead(alert.alertId))
+                            Label("No alerts yet", systemImage: "bell")
+                                .font(AppFonts.headline)
+                            Text("Bus alerts will appear here when there's something to report.")
+                                .font(AppFonts.callout)
+                                .foregroundStyle(AppColors.textSecondary)
+                        }
+                    } else {
+                        ForEach(AlertInbox.days(model.alerts, calendar: inboxCalendar)) { day in
+                            Section {
+                                ForEach(day.alerts) { alert in
+                                    NavigationLink(value: alert.alertId) {
+                                        AlertRow(alert: alert, unread: !readMarks.isRead(alert.alertId),
+                                                 tripLabel: AlertInbox.tripLabel(for: alert,
+                                                                                assignments: model.assignments),
+                                                 calendar: inboxCalendar)
+                                    }
                                 }
+                            } header: {
+                                Text(day.date, format: .dateTime.day().month(.wide).year())
+                            } footer: {
+                                Text("Dates and times use this phone's time zone. "
+                                     + "Trip labels reflect current approved assignments.")
                             }
                         }
                     }
@@ -237,9 +256,14 @@ private struct PreferenceSection: View {
 private struct AlertRow: View {
     let alert: AlertItem
     var unread = false
+    let tripLabel: String?
+    let calendar: Calendar
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+            Text(tripLabel ?? "Trip details unavailable")
+                .font(AppFonts.callout)
+                .foregroundStyle(AppColors.textPrimary)
             HStack(spacing: AppSpacing.sm) {
                 if unread {
                     Circle().fill(AppColors.brandText)
@@ -250,13 +274,16 @@ private struct AlertRow: View {
                     .font(unread ? AppFonts.headline : AppFonts.body)
                     .foregroundStyle(AppColors.textPrimary)
             }
-            Text("Estimated arrival \(time(alert.predictedArrivalAt)), "
-                 + "from an estimate made at \(time(alert.predictionGeneratedAt)).")
+            Text("\(unread ? "Unread" : "Read") · Sent \(dateTime(alert.createdAt))")
+                .font(AppFonts.footnote)
+                .foregroundStyle(AppColors.textSecondary)
+            Text("Estimated arrival \(dateTime(alert.predictedArrivalAt)), "
+                 + "from an estimate made at \(dateTime(alert.predictionGeneratedAt)).")
                 .font(AppFonts.footnote)
                 .foregroundStyle(AppColors.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func time(_ date: Date) -> String { StatusCopy.capturedTime(date, timeZone: .current) }
+    private func dateTime(_ date: Date) -> String { AlertInbox.dateTime(date, calendar: calendar) }
 }

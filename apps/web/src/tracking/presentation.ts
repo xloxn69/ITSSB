@@ -304,9 +304,13 @@ export function stopProgressText(run: TrackedRun, presentation: LivePresentation
 }
 
 /** One inbox entry. It describes a past estimate, never the current one. */
-export function alertRow(alert: AlertItem, timeZone?: string): { title: string; detail: string } {
+export function alertRow(alert: AlertItem, timeZone?: string): { title: string; sent: string; detail: string } {
+  const dateTime = (ms: number) => new Date(ms).toLocaleString(undefined, {
+    timeZone, year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
   return {
     title: `Bus approaching ${alert.stopLabel}`,
-    detail: `Estimated arrival ${capturedTime(alert.predictedArrivalAtMs, timeZone)}, from an estimate made at ${capturedTime(alert.predictionGeneratedAtMs, timeZone)}.`,
+    sent: dateTime(alert.createdAtMs),
+    detail: `Estimated arrival ${dateTime(alert.predictedArrivalAtMs)}, from an estimate made at ${dateTime(alert.predictionGeneratedAtMs)}.`,
   };
 }

@@ -3,6 +3,9 @@ import Foundation
 extension PreviewScenario {
     /// Fictional identity combinations; equal names are deliberately not identity keys.
     var contextAssignments: [AssignmentSummary]? {
+        #if DEBUG
+        if self == .inboxContext { return AlertInboxFixtures.assignments }
+        #endif
         guard self == .oneChildTrips || self == .sameNameChildren || self == .legacyTrips else { return nil }
         let first = PreviewFixtures.assignment
         let afternoon = AssignmentSummary(

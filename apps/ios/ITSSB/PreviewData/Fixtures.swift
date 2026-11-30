@@ -138,6 +138,7 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case atStopNoFix
     case passed
     case alerts
+    case inboxContext
     case preferenceUncertain, preferenceReconciled, preferenceUnavailable, preferenceLoadFailure, inboxLoadFailure
     case preferenceRefused, preferenceSaving
     case aging
@@ -261,7 +262,7 @@ struct PreviewLiveRunSource: LiveRunSource {
                  .guardians where assignmentId == PreviewFixtures.guardianAssignments[1].assignmentId:
                 continuation.yield(.noActiveRun(assignmentId: assignmentId, routeVersionId: routeVersionId,
                                                 clock: .deviceOnly, notices: PreviewFixtures.notices(scenario)))
-            case .live, .offline, .guardians, .oneChildTrips, .sameNameChildren, .legacyTrips:
+            case .live, .offline, .guardians, .oneChildTrips, .sameNameChildren, .legacyTrips, .inboxContext:
                 ready(PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 4)))
             case .eta, .alerts:
                 let position = PreviewFixtures.position(capturedSecondsAgo: 4)
@@ -314,6 +315,11 @@ struct PreviewNotificationSource: NotificationSource {
     var scenario: PreviewScenario = .live
 
     func alerts() -> AsyncThrowingStream<[AlertItem]?, Error> {
+        #if DEBUG
+        if scenario == .inboxContext {
+            return AsyncThrowingStream { $0.yield(AlertInboxFixtures.alerts) }
+        }
+        #endif
         let items = scenario.isAlertCertainty ? [PreviewFixtures.certaintyAlert]
             : scenario == .alerts || scenario == .eta ? [PreviewFixtures.alert()] : []
         return AsyncThrowingStream { continuation in continuation.yield(items) }

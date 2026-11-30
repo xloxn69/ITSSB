@@ -98,6 +98,7 @@ export function AlertsPanel({ store, assignmentId, trip }: { store: AlertsStore;
                     <details className="stack" style={{ gap: "var(--space-xs)" }}>
                       <summary>
                         <strong>{row.title}</strong>
+                        <span className="muted small"> Sent <time dateTime={new Date(a.createdAtMs).toISOString()}>{row.sent}</time>.</span>
                         <span className="muted small"> {row.detail}</span>
                       </summary>
                       <p>
