@@ -309,7 +309,7 @@ export function diagnosticsView(o: Observed, nav: Nav): HTMLElement {
         ["Last internet check", formatAge(ageOfTimestamp(s.network.lastCheckedAtMs, o))],
         ["Last server success", formatAge(ageOfTimestamp(s.backend.lastOkAtMs, o))],
         [
-          "Saved records",
+          "Locations (all trips on this bus)",
           `${s.outbox.pending ?? "?"} waiting, ${s.outbox.acknowledged ?? "?"} accepted, ${s.outbox.rejected ?? "?"} rejected`,
         ],
         [
@@ -336,8 +336,8 @@ export function diagnosticsView(o: Observed, nav: Nav): HTMLElement {
 }
 
 function records(n: number | null): string {
-  if (n === null) return "An unknown number of records are";
-  return n === 1 ? "1 record is" : `${n} records are`;
+  if (n === null) return "An unknown number of locations are";
+  return n === 1 ? "1 location is" : `${n} locations are`;
 }
 
 /** D22: offline bus operation. Says what is saved and what cannot be confirmed. */

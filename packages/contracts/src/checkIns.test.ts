@@ -15,7 +15,12 @@ import rosterAction_removeAssignment_request from "../fixtures/rosterAction.remo
 import rosterAction_accepted from "../fixtures/rosterAction.accepted.json" with { type: "json" };
 import rosterAction_rejected from "../fixtures/rosterAction.rejected.json" with { type: "json" };
 
+import checkIns_runAttendance_legacy from "../fixtures/checkIns.runAttendance.legacy.json" with { type: "json" };
+import checkIns_recentRuns_mixed from "../fixtures/checkIns.recentRuns.mixed.json" with { type: "json" };
+
 const JSON_FILES = {
+  "checkIns.runAttendance.legacy": checkIns_runAttendance_legacy,
+  "checkIns.recentRuns.mixed": checkIns_recentRuns_mixed,
   "checkIns.record.accepted": checkIns_record_accepted,
   "checkIns.record.alreadyRecorded": checkIns_record_alreadyRecorded,
   "checkIns.record.rejected": checkIns_record_rejected,

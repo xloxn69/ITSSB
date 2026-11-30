@@ -61,6 +61,8 @@ export default defineSchema({
     state: runState,
     startRequestId: v.string(),
     startedAtMs: v.optional(v.number()),
+    /** Server acceptance time of the immutable expected roster, including an empty roster. */
+    rosterCapturedAtMs: v.optional(v.number()),
     endedAtMs: v.optional(v.number()),
     // Optional so runs written before trip events existed stay valid.
     driverUserId: v.optional(v.id("users")),
@@ -90,6 +92,17 @@ export default defineSchema({
     .index("by_device_start_request", ["deviceId", "startRequestId"])
     .index("by_device_end_request", ["deviceId", "endRequestId"])
     .index("by_replacement_device", ["replacementDeviceId"]),
+
+  /** Expected riders at accepted start; never rebuilt from current assignments. */
+  runRoster: defineTable({
+    runId: v.id("runs"),
+    assignmentId: v.id("assignments"),
+    studentId: v.id("students"),
+    studentDisplayName: v.string(),
+    stopLabel: v.string(),
+    seatLabel: v.optional(v.string()),
+    driverNote: v.optional(v.string()),
+  }).index("by_run", ["runId"]),
 
   /**
    * A driver's delay or issue report on a run (docs/08 §9.4, docs/05 D20),

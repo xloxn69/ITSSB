@@ -246,16 +246,21 @@ const storageFor = (level: "warning" | "critical"): StoragePart => ({
   disk: { level, freeBytes: level === "critical" ? 95 * MB : 410 * MB, totalBytes: 29_000 * MB, warnFreeBytes: 512 * MB, criticalFreeBytes: 128 * MB, error: null },
   queue: { level: "ok", pending: 184, warnPending: 10_000, criticalPending: 50_000 },
 });
-const storageScreen = (level: "warning" | "critical") => {
+const storageScreen = (level: "warning" | "critical", unknownDisk = false) => {
+  const storage = storageFor(level);
+  if (unknownDisk) {
+    storage.disk = { ...storage.disk, level: "unknown", freeBytes: null, error: "OSError" };
+    storage.queue = { ...storage.queue, level, pending: level === "critical" ? 50_000 : 10_000 };
+  }
   const so = observed(
     snapshot({
       gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 300, lastValidFixAgeMs: 400, lastValidFixCapturedAtMs: NOW - 400, lastValidFixMode: 3 },
       network: { status: "offline", detail: null, lastCheckedAtMs: NOW - 2_000, lastOnlineAtMs: NOW - 900_000 },
       backend: { status: "unreachable", detail: null, lastOkAtMs: NOW - 900_000 },
-      outbox: { pending: 184, acknowledged: 0, rejected: 0, oldestPendingCapturedAtMs: NOW - 900_000 },
+      outbox: { pending: unknownDisk ? storage.queue.pending : 184, acknowledged: 0, rejected: 0, oldestPendingCapturedAtMs: NOW - 900_000 },
       run: { runId: RUN, state: "active" },
       motion: { state: "moving", parked: false },
-      storage: storageFor(level),
+      storage,
       generatedAtMs: NOW,
     }),
   );
@@ -338,6 +343,9 @@ const library: DraftSummary[] = [
 const draftUi = (detail: DraftDetail | null): UiState => ({
   draftId: detail?.draftId ?? null,
   detail,
+  detailAt: detail ? performance.now() : null,
+  detailError: null,
+  detailLoading: false,
   drafts: library,
   pinDriverId: null,
   pin: "",
@@ -361,6 +369,7 @@ const draftCtl: Controller = {
   finish: () => {},
   submitDraft: () => {},
   refreshReview: () => {},
+  refreshDetail: () => {},
   renameStop: () => {},
   moveStop: () => {},
   removeStop: () => {},
@@ -516,6 +525,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "record-new": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions, recording: recordingDraft }),
   "edit-stops": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "preflight-recording": () => ({ ...coreObserved["preflight"]!(), snapshot: { ...coreObserved["preflight"]!().snapshot!, recording: recordingDraft } }),
   "preflight": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "driving-live": () => coreSnap({ gps: fix(400), ...online, outbox: { pending: 1, acknowledged: 220, rejected: 0, oldestPendingCapturedAtMs: NOW - 1_000 }, run: { runId: RUN, state: "active" }, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions }),
   "driving-offline": () => coreSnap({
@@ -537,6 +547,9 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
     capabilities: allActions,
   }),
   "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: { runId: RUN, state: "active" }, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "end-confirm-refused": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 0, acknowledged: 20, rejected: 3 } } }),
+  "end-confirm-waiting": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 8, rejected: 0 } } }),
+  "summary-unknown": () => ({ ...coreObserved["summary"]!(), snapshot: { ...coreObserved["summary"]!().snapshot!, lastEndedRun: { runId: RUN, endedAtMs: NOW, endSync: "pending", endError: null, endAttempts: 0, positionsRecorded: 20, positionsWaiting: 0 } } }),
   "summary": () => coreSnap({
     gps: fix(400),
     ...online,
@@ -598,10 +611,14 @@ const coreScreen = (): HTMLElement => {
       return withBar(recordingView(co, du, draftCtl, NOW));
     case "edit-stops":
       return withBar(editStopsView(co, du, draftCtl));
+    case "preflight-recording":
     case "preflight":
       return withBar(preflightView(co, coreSession, { ...du, routeVersionId: "demo_route_version_003" }, draftCtl));
+    case "end-confirm-refused":
+    case "end-confirm-waiting":
     case "end-confirm":
       return withBar(endConfirmView(co, du, draftCtl));
+    case "summary-unknown":
     case "summary":
       return withBar(summaryView(co, du, draftCtl));
     case "offline":
@@ -627,8 +644,8 @@ const buildView = (): HTMLElement => name in coreObserved
   ? cancelledSummary(cancelledO)
   : name === "summary-cancelled-after-end"
   ? cancelledSummary(cancelledAfterEndO)
-  : name === "storage-warning" || name === "storage-critical"
-  ? storageScreen(name === "storage-warning" ? "warning" : "critical")
+  : name.startsWith("storage-")
+  ? storageScreen(name.includes("warning") ? "warning" : "critical", name.includes("unknown-disk"))
   : name.startsWith("qr")
   ? qrView(o, ui, noop, NOW, "Route 17 Morning")
   : name.startsWith("roster")
