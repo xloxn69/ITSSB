@@ -1,0 +1,114 @@
+[
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-join-dark.png",
+    "sha256": "d3a6e35c66070dfa5aabf6f1ebccdf39f8d8601094aa17a05f8cb21ba15fcf13"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-join-light.png",
+    "sha256": "8615bf3978bbef681efacf9903d7c26d46621067c0bfa57b15529d3d241a38dd"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinExpired-dark.png",
+    "sha256": "ab0650253a0bdb0f1d519a0906fb51207a80b836b7dab4c04198663f66101bfe"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinExpired-light.png",
+    "sha256": "3ec5f99193afb4cbe272cea207cdbcc084234dd6bdd23966e73d0af0ce260db1"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinForm-dark.png",
+    "sha256": "957b39ed0d0e5b45f6f3e1a5f31d3e6adef467504588ca631004045cb2ccf3b1"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinForm-light.png",
+    "sha256": "b582ed9d8a7c4e4d1617e35b59389658dd7943d7d155c32974f5b33346aa4eb6"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinRefused-dark.png",
+    "sha256": "0b490654971cf1b6282f6434323494b015d907959ccc5d2e33b171b9e59c2c75"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinRefused-light.png",
+    "sha256": "4553fdeaa4b5695eccb836d4e95656f7e753ffb4658041fb1d14220915b5a002"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinScan-camera-dark.png",
+    "sha256": "9f06b6a01fd2a3ca9c09d10b84c9ac91dbc4cdb75e3182b1b39264e3d475b7bb"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinScan-camera-light.png",
+    "sha256": "b6e7978cf600de107ff2ca38f9929a6546b488b3848977652a2c5803474758c6"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinScan-cameraDenied-dark.png",
+    "sha256": "1e845675b839dfa9dcb2c0d9ae812d242eedf6256107d0d815ef6cdd612dc628"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinScan-cameraDenied-light.png",
+    "sha256": "0e859350c7c282cdc00b45ac651bf129ddcb061f0186dd2f3ed626842cdc83da"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinScan-cameraUnavailable-dark.png",
+    "sha256": "d3a6e35c66070dfa5aabf6f1ebccdf39f8d8601094aa17a05f8cb21ba15fcf13"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinScan-cameraUnavailable-light.png",
+    "sha256": "8615bf3978bbef681efacf9903d7c26d46621067c0bfa57b15529d3d241a38dd"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinSent-dark.png",
+    "sha256": "04f597ae6d0bbc71606518a431638cb4a140a974583e62e5bcda2c083fa2e869"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinSent-light.png",
+    "sha256": "f46e8b02f0d3c20eea066e82271916ca91369eb2303af8cd23ad57eeaa3ecb6e"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinUnconfirmed-dark.png",
+    "sha256": "060fc40a77e9fa4231175fb9f412e3da347c51bc9573c7e760ec1bae4f61b778"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-joinUnconfirmed-light.png",
+    "sha256": "4723865201d362c505424629e682f9f675a54406b270c616c8ca3dceb42b48c2"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-link-dark.png",
+    "sha256": "2a24a453c8b8ec64ddaa7ec0f2242f87f25782950f3c0e923bf275c5c834adc3"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-link-light.png",
+    "sha256": "d63f990bd87f0a847e08c711dcac04e36f8a2689b1bf4cca69868ebfca9ec907"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-linkScan-camera-dark.png",
+    "sha256": "f048b1357393dbd9e6276f9be8be80277501c37e24d7e77bb0e36721509053b3"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-linkScan-camera-light.png",
+    "sha256": "44ed327496b98615a73ffaa5ecfaa0369657f2483a971c4c03ecca5f1632513b"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-linkScan-cameraDenied-dark.png",
+    "sha256": "622a46ec2b507ba906a7e400656601cef0783b317084788de17936bd428cfccc"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-linkScan-cameraDenied-light.png",
+    "sha256": "7f73076d7bd52d9bdb65f7848fc51ec53ac4743bffd8b3c2a0566d626dffed3e"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-linkScan-cameraUnavailable-dark.png",
+    "sha256": "2a24a453c8b8ec64ddaa7ec0f2242f87f25782950f3c0e923bf275c5c834adc3"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-linkScan-cameraUnavailable-light.png",
+    "sha256": "d63f990bd87f0a847e08c711dcac04e36f8a2689b1bf4cca69868ebfca9ec907"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-linkSent-dark.png",
+    "sha256": "fb67647e4d34f09b114d275767cc670c5cec53ab62170c382380bc445fefa6bd"
+  },
+  {
+    "file": "assets/native-invitations/a4dbd22/enroll-linkSent-light.png",
+    "sha256": "90559295210de212f52dd33be0a299d194bee79e7832928e7ba662710976dca3"
+  }
+]
