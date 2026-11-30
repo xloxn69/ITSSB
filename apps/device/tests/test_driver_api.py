@@ -537,3 +537,104 @@ def test_library_and_archival_keep_unlock_csrf_and_motion_guards(env):
         from itssb_device.drafts import Drafts
 
         assert Drafts(db).library("archived", None)["total"] == 0
+
+
+def test_revisions_require_unlock_parked_and_no_active_trip(env):
+    from test_draft_revisions import rejected
+
+    with closing(Database(env.db_path)) as db:
+        did = rejected(db)
+    locked = Kiosk(env.api)
+    url = f"/api/recordings/{did}/revise"
+    assert locked.post(url, {"requestId": rid()}, expect=403)["error"] == "LOCKED"
+    k = unlocked_parked(env)
+    env.gps(7.0)
+    assert k.post(url, {"requestId": rid()}, expect=409)["error"] == "NOT_PARKED"
+    env.gps(0.0)
+    k.post("/api/motion/parked")
+    with closing(Database(env.db_path)) as db:
+        db.conn.execute("INSERT INTO local_runs(run_id,state) VALUES('fictional_run','active')")
+    assert k.post(url, {"requestId": rid()}, expect=409)["error"] == "RUN_ACTIVE"
+    with closing(Database(env.db_path)) as db:
+        assert db.conn.execute("SELECT COUNT(*) FROM route_drafts").fetchone()[0] == 1
+
+
+def test_revision_endpoint_retries_same_copy_and_retains_review_reason(env):
+    from test_draft_revisions import rejected
+
+    k = unlocked_parked(env)
+    with closing(Database(env.db_path)) as db:
+        did = rejected(db)
+    url = f"/api/recordings/{did}/revise"
+    request = {"requestId": rid()}
+    first = k.post(url, request)
+    assert k.post(url, request) == first
+    assert first["submission"] == "not_submitted"
+    assert first["revision"]["sourceDraftId"] == did
+    detail = k.get(f"/api/recordings/{first['draftId']}")
+    k.post(
+        f"/api/recordings/{first['draftId']}/stops/{detail['stops'][1]['stopId']}",
+        {"name": "Cedar Corner"},
+    )
+    assert k.get(f"/api/recordings/{did}")["stops"][1]["name"] == "Stop 2"
+    assert k.get(f"/api/recordings/{did}")["submission"] == "rejected"
+
+
+@pytest.mark.parametrize("transition", ["lock", "switch", "expire"])
+def test_queued_revision_rechecks_live_driver(env, pin_hash, monkeypatch, transition):
+    import sqlite3
+    import threading
+
+    from test_draft_revisions import rejected
+
+    from itssb_device import driver_api
+    from itssb_device.local_auth import DRIVER_SESSION_MAX_S
+
+    k = unlocked_parked(env)
+    with closing(Database(env.db_path)) as db:
+        did = rejected(db)
+    waiting = threading.Event()
+
+    def traced_database(path):
+        db = Database(path)
+        db.conn.set_trace_callback(lambda sql: waiting.set() if sql == "BEGIN IMMEDIATE" else None)
+        return db
+
+    monkeypatch.setattr(driver_api, "Database", traced_database)
+    result = {}
+    request = {"requestId": rid()}
+
+    def revise():
+        result["reply"] = env.api.handle(
+            "POST", f"/api/recordings/{did}/revise", k.headers(), json.dumps(request).encode()
+        )
+
+    with closing(sqlite3.connect(env.db_path, isolation_level=None)) as blocker:
+        blocker.execute("BEGIN IMMEDIATE")
+        worker = threading.Thread(target=revise)
+        worker.start()
+        try:
+            assert waiting.wait(5), "Revision did not reach the SQLite writer boundary"
+            if transition == "lock":
+                k.post("/api/session/lock")
+            elif transition == "switch":
+                env.api.sessions.drivers["drv_relief"] = Driver(
+                    "drv_relief", "Relief Driver", pin_hash
+                )
+                k.post("/api/session/unlock", {"driverId": "drv_relief", "pin": PIN})
+            else:
+                env.clock.t += DRIVER_SESSION_MAX_S + 1
+                env.gps(0.0)
+                assert env.api.judge.confirm_parked(T0)
+        finally:
+            blocker.execute("COMMIT")
+            worker.join(5)
+    assert not worker.is_alive()
+    reply = result["reply"]
+    assert (reply.status, json.loads(reply.body)["error"]) == (409, "LOCKED")
+    with closing(Database(env.db_path)) as db:
+        assert db.conn.execute("SELECT COUNT(*) FROM route_drafts").fetchone()[0] == 1
+    # Refusal did not consume the command: the original driver can retry it.
+    k.post("/api/session/unlock", {"driverId": "drv_demo", "pin": PIN})
+    successor = k.post(f"/api/recordings/{did}/revise", request)
+    assert successor["revision"]["sourceDraftId"] == did

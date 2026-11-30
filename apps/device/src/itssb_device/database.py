@@ -116,6 +116,12 @@ MIGRATIONS: list[str] = [
         CHECK (archived IN (0, 1));
     CREATE INDEX route_drafts_library ON route_drafts(archived, started_at_ms DESC, draft_id DESC);
     """,
+    # 11: editable successors retain their rejected original and actual capture times.
+    """
+    ALTER TABLE route_drafts ADD COLUMN revision_of TEXT REFERENCES route_drafts(draft_id);
+    ALTER TABLE route_drafts ADD COLUMN revision_created_at_ms INTEGER;
+    ALTER TABLE route_drafts ADD COLUMN revision_reason TEXT;
+    """,
 ]
 
 # The most recently ended run, by driver end or school cancellation. Runs are

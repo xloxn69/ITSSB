@@ -105,6 +105,12 @@ p { margin: 0; }
 .check .d { grid-column: 2; font-size: var(--font-size-callout); color: var(--color-text-secondary); }
 
 .drive { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-lg); align-items: start; }
+.draft-review .drive > .card:not(.map) { padding: var(--space-md); gap: var(--space-sm); }
+.draft-review .banner { padding: var(--space-sm) var(--space-md); font-size: var(--driver-font-min); line-height: 1.2; }
+.draft-review .kv { font-size: var(--driver-font-min); }
+.draft-review > .row { flex-wrap: nowrap; }
+.draft-review > .row h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--driver-font-headline); line-height: 1.15; }
+.draft-feedback { min-width: 0; font-size: var(--driver-font-min); overflow-wrap: anywhere; line-height: 1.2; }
 .drive .checks { grid-template-columns: 1fr; }
 .big { font-size: var(--font-size-large-title); font-weight: var(--font-weight-bold); line-height: 1.15; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: var(--space-xs) var(--space-lg); font-size: var(--font-size-callout); margin: 0; }

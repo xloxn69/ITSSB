@@ -120,6 +120,7 @@ export interface CapabilitiesPart {
   showQr?: Capability;
   showStudents?: Capability;
   submitRoute?: Capability;
+  reviseRoute?: Capability;
   reportDelay?: Capability;
 }
 
@@ -156,6 +157,8 @@ export interface DraftSummary {
   submission: DraftSubmission;
   /** Absent on device software older than draft submission. */
   submissionDetail?: SubmissionDetail | null;
+  /** Local lineage only; capture timestamps still describe the original observations. */
+  revision?: { sourceDraftId: string; createdAtMs: number; decisionReason: string | null } | null;
   startedAtMs: number;
   finishedAtMs: number | null;
   pointCount: number;
