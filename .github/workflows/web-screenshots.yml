@@ -78,6 +78,9 @@ jobs:
       - name: Driver lockout and draft recovery checks
         working-directory: apps/driver-ui
         run: RECOVERY_SCREENSHOTS=build/screenshots bun scripts/recovery-smoke.ts
+      - name: Driver roster polling and press targets
+        working-directory: apps/driver-ui
+        run: ROSTER_SCREENSHOTS=build/screenshots bun scripts/roster-interaction-smoke.ts
       - name: Complete driver draft library and recovery
         working-directory: apps/driver-ui
         run: DRAFT_LIBRARY_SCREENSHOTS=build/screenshots bun scripts/draft-library-smoke.ts

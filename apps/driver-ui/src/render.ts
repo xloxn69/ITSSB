@@ -3,6 +3,7 @@ export function reconcile(current: Node, next: Node): Node {
   if (!(current instanceof HTMLElement) && current.isEqualNode(next)) return current;
   if (!(current instanceof HTMLElement) || !(next instanceof HTMLElement) ||
       current.tagName !== next.tagName || current.className !== next.className ||
+      current.dataset.renderKey !== next.dataset.renderKey ||
       current.dataset.screen !== next.dataset.screen) {
     current.parentNode?.replaceChild(next, current);
     return next;
