@@ -33,9 +33,9 @@ final class JoinRouteViewModel {
     private(set) var sending = false
     private(set) var outcome: CommandOutcome?
 
-    /// One identity for this request, reused by every resend: a double tap
-    /// or a retry after a lost answer never makes a second request.
-    let requestId: String
+    /// A pending command owns both its identity and its exact submitted details.
+    private(set) var requestId: String
+    private var pending: EnrollmentRequestInput?
     private let source: any EnrollmentSource
 
     init(source: any EnrollmentSource, initialCode: String = "", requestId: String = UUID().uuidString) {
@@ -49,11 +49,15 @@ final class JoinRouteViewModel {
     }
 
     var canSend: Bool {
-        guard case .form = phase, !sending else { return false }
+        guard case .form = phase, !fieldsLocked, outcome != .sent else { return false }
         return !studentName.trimmed.isEmpty && !address.trimmed.isEmpty && stop != nil
     }
 
+    var fieldsLocked: Bool { sending || pending != nil }
+    var canRetry: Bool { !sending && pending != nil && outcome == .unconfirmed }
+
     func checkCode() async {
+        guard !fieldsLocked, phase != .checking else { return }
         guard let token = parsedCode else { phase = .problem(.invalid); return }
         phase = .checking
         do {
@@ -68,23 +72,50 @@ final class JoinRouteViewModel {
     }
 
     func send() async {
-        guard case let .form(token, _) = phase, canSend, let stop else { return }
+        guard !sending, outcome != .sent else { return }
+        if pending == nil {
+            guard case let .form(token, _) = phase, canSend, let stop else { return }
+            let stopId: String? = if case let .stop(id) = stop { id } else { nil }
+            pending = EnrollmentRequestInput(
+                requestId: requestId, token: token, studentName: studentName.trimmed, address: address.trimmed,
+                stopId: stopId, note: note.trimmed.isEmpty ? nil : note.trimmed)
+        }
+        guard let pending else { return }
         sending = true
         defer { sending = false }
-        let stopId: String? = if case let .stop(id) = stop { id } else { nil }
         do {
-            outcome = try await source.requestEnrollment(EnrollmentRequestInput(
-                requestId: requestId, token: token, studentName: studentName.trimmed, address: address.trimmed,
-                stopId: stopId, note: note.trimmed.isEmpty ? nil : note.trimmed))
+            outcome = try await source.requestEnrollment(pending)
         } catch {
             outcome = .unconfirmed
         }
+        if outcome != .unconfirmed, outcome != .sent { self.pending = nil }
     }
 
-    /// Editing clears an old refusal. The identity stays: refused requests
-    /// aren't stored, and an unconfirmed one must be resent unchanged.
+    func retryPendingSubmission() async {
+        guard canRetry else { return }
+        await send()
+    }
+
+    @discardableResult
+    func startAnotherRequest() -> Bool {
+        guard !sending, outcome == .sent else { return false }
+        pending = nil
+        outcome = nil
+        requestId = UUID().uuidString
+        codeText = ""
+        studentName = ""
+        address = ""
+        note = ""
+        stop = nil
+        phase = .enterCode
+        return true
+    }
+
+    /// Only a definitive refusal permits a new draft and a new command identity.
     func edited() {
-        if let outcome, outcome != .unconfirmed { self.outcome = nil }
+        guard !fieldsLocked, outcome != nil else { return }
+        requestId = UUID().uuidString
+        outcome = nil
     }
 }
 
@@ -95,7 +126,13 @@ final class LinkStudentViewModel {
     var guardianName = ""
     private(set) var sending = false
     private(set) var outcome: CommandOutcome?
-    let requestId: String
+    private(set) var requestId: String
+    private struct Submission {
+        let requestId: String
+        let token: String
+        let guardianName: String
+    }
+    private var pending: Submission?
     private let source: any EnrollmentSource
 
     init(source: any EnrollmentSource, initialCode: String = "", requestId: String = UUID().uuidString) {
@@ -108,18 +145,48 @@ final class LinkStudentViewModel {
         ScopedToken.parse(codeText, purpose: .guardianLink, allowedHosts: EnrollmentLinks.allowedHosts)
     }
 
-    var canSend: Bool { parsedCode != nil && !guardianName.trimmed.isEmpty && !sending && outcome != .sent }
+    var fieldsLocked: Bool { sending || pending != nil }
+    var canRetry: Bool { !sending && pending != nil && outcome == .unconfirmed }
+    var canSend: Bool { parsedCode != nil && !guardianName.trimmed.isEmpty && !fieldsLocked && outcome != .sent }
 
     func send() async {
-        guard canSend, let token = parsedCode else { return }
+        guard !sending, outcome != .sent else { return }
+        if pending == nil {
+            guard canSend, let token = parsedCode else { return }
+            pending = Submission(requestId: requestId, token: token, guardianName: guardianName.trimmed)
+        }
+        guard let pending else { return }
         sending = true
         defer { sending = false }
         do {
-            outcome = try await source.requestLink(requestId: requestId, token: token,
-                                                   guardianName: guardianName.trimmed)
+            outcome = try await source.requestLink(requestId: pending.requestId, token: pending.token,
+                                                   guardianName: pending.guardianName)
         } catch {
             outcome = .unconfirmed
         }
+        if outcome != .unconfirmed, outcome != .sent { self.pending = nil }
+    }
+
+    func retryPendingSubmission() async {
+        guard canRetry else { return }
+        await send()
+    }
+
+    @discardableResult
+    func startAnotherRequest() -> Bool {
+        guard !sending, outcome == .sent else { return false }
+        pending = nil
+        outcome = nil
+        requestId = UUID().uuidString
+        codeText = ""
+        guardianName = ""
+        return true
+    }
+
+    func edited() {
+        guard !fieldsLocked, outcome != nil else { return }
+        requestId = UUID().uuidString
+        outcome = nil
     }
 }
 

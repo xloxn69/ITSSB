@@ -158,6 +158,7 @@ public struct MapControlButtonStyle: ButtonStyle {
             .font(AppFonts.headline)
             .foregroundStyle(AppColors.textPrimary)
             .frame(width: AppSpacing.touchTarget, height: AppSpacing.touchTarget)
+            .contentShape(Circle())
             .modifier(MapControlBackground())
             .opacity(configuration.isPressed ? 0.8 : 1)
     }

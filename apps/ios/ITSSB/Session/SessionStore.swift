@@ -15,6 +15,8 @@ protocol AuthSession: AnyObject {
     var isConfigured: Bool { get }
     /// A label for the signed-in account (an email address), when known.
     var accountLabel: String? { get }
+    /// Stable provider identity; display labels must not scope private drafts.
+    var accountId: String? { get }
     /// Restores a cached session without UI. Returns true when signed in;
     /// throws when the sign-in service can't be reached.
     func restore() async throws -> Bool
@@ -92,7 +94,9 @@ enum SignInStep: Equatable {
 @MainActor
 @Observable
 final class SessionStore {
-    private(set) var state: SessionState = .restoring
+    private(set) var state: SessionState = .restoring {
+        didSet { if state != .signedIn { guardianLink = nil } }
+    }
     private(set) var step: SignInStep = .email
     private(set) var isWorking = false
     /// Inline error for the current step.
@@ -104,6 +108,7 @@ final class SessionStore {
 
     private let auth: any AuthSession
     private let now: () -> Date
+    @ObservationIgnored private var guardianLink: (accountId: String, model: LinkStudentViewModel)?
     /// Runs after protected screens are hidden but before the session ends, while
     /// the client is still authenticated (e.g. stop this phone's pushes). Bounded
     /// by `signOutCleanupLimit`, so an offline phone still signs out promptly.
@@ -120,6 +125,23 @@ final class SessionStore {
     }
 
     var accountLabel: String? { auth.accountLabel }
+    var accountId: String? {
+        let current = auth.accountId
+        if let guardianLink, guardianLink.accountId != current { self.guardianLink = nil }
+        return current
+    }
+
+    /// Both navigation paths borrow one command for this signed-in identity.
+    func guardianLinkModel(source: any EnrollmentSource) -> LinkStudentViewModel? {
+        guard state == .signedIn, let accountId else {
+            guardianLink = nil
+            return nil
+        }
+        if let guardianLink, guardianLink.accountId == accountId { return guardianLink.model }
+        let model = LinkStudentViewModel(source: source)
+        guardianLink = (accountId, model)
+        return model
+    }
 
     /// Waits for `work` or `limit`, whichever comes first; `work` may finish later.
     private static func run(_ work: @escaping @MainActor () async -> Void, atMost limit: Duration) async {
