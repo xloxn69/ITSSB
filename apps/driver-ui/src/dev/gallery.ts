@@ -227,6 +227,7 @@ const cancelledSnapshot = (lastEndedRun: EndedRun) =>
       showQr: { available: false, reason: "Start a run first. Codes and the roster belong to the active run." },
       showStudents: { available: false, reason: "Start a run first. Codes and the roster belong to the active run." },
       submitRoute: { available: true },
+      reviseRoute: { available: true },
     },
     lastEndedRun,
   });
@@ -280,7 +281,7 @@ const parkedO = observed(
     generatedAtMs: NOW,
     motion: { state: "stopped", parked: true },
     session: { unlocked: true, driverName: "Dana Driver" },
-    capabilities: { submitRoute: { available: true } },
+    capabilities: { submitRoute: { available: true }, reviseRoute: { available: true } },
   }),
 );
 const sub = (over: Partial<SubmissionDetail>): SubmissionDetail => ({
@@ -373,7 +374,7 @@ const draftCtl: Controller = {
   confirmParked: () => {},
   openDraft: () => {},
   filterDrafts: () => {}, pageDrafts: () => {}, refreshDrafts: () => {}, archiveDraft: () => {},
-  startRecording: () => {},
+  startRecording: () => {}, reviseDraft: () => {},
   markStop: () => {},
   finish: () => {},
   submitDraft: () => {},
@@ -518,6 +519,7 @@ const allActions = {
   showQr: { available: true },
   showStudents: { available: true },
   submitRoute: { available: true },
+  reviseRoute: { available: true },
   reportDelay: { available: true },
 };
 const driver = { unlocked: true, driverName: "Dana Driver" };

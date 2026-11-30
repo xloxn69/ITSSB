@@ -46,6 +46,7 @@ export interface Controller {
   markStop(): void;
   finish(): void;
   submitDraft(): void;
+  reviseDraft(): void;
   refreshReview(): void;
   refreshDetail(): void;
   renameStop(stopId: string): void;
@@ -109,16 +110,16 @@ export function submissionStatus(d: DraftSummary, nowMs: number): StatusLine {
     case "submitted":
       return { level: "warn", text: `Submitted. Awaiting approval by school staff (${age}). Families don't see this route until it is approved.` };
     case "approved":
-      return { level: "ok", text: `Approved by school staff (${age}). New runs on this route use it; a run already started keeps its route.` };
+      return { level: "ok", text: `Approved by school staff (${age}). Approval does not assign it to this bus. Check Start trip for assigned routes; a run already started keeps its route.` };
     case "rejected":
       return {
         level: "problem",
-        text: `Rejected by school staff (${age}): ${(x?.decisionReason ?? "no reason given").replace(/[.!?\s]+$/, "")}. Record the route again with the changes.`,
+        text: `Rejected by school staff (${age}). Read school feedback. Revise stop names or order; record a new path to change positions.`,
       };
     case "unknown":
       return { level: "problem", text: `The school server no longer has this draft (${age}). Ask your transport office.` };
     default:
-      return { level: "warn", text: "Saved on this device. Not submitted for review." };
+      return { level: "warn", text: d.revision ? "Revision saved on this device. Original retained. Not submitted for review." : "Saved on this device. Not submitted for review." };
   }
 }
 
@@ -380,7 +381,7 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
   if (!ui.detail) return emptyDraftView("Stops in order", ui, c);
   const stops = ui.detail?.stops ?? [];
   const blocked =
-    draftFrozen(ui.detail) ? "This draft was submitted for review and can't be changed. Record the route again to change it." : ui.detailError ?? editBlocked(o);
+    draftFrozen(ui.detail) ? "This original is frozen. After rejection, create a revision for stop names or order; record again to change positions." : ui.detailError ?? editBlocked(o);
   const renaming = stops.find((s) => s.stopId === ui.renameStopId);
   const back = () => c.go(ui.detail?.status === "recording" ? "D08" : "D10");
   if (renaming) {
@@ -488,6 +489,13 @@ function draftMap(d: DraftDetail): HTMLElement {
   return h("div", { class: "card map" }, d.path.length + d.stops.length > 0 ? routeSvg(d.path, d.stops, 720, 400) : h("p", { class: "muted" }, "No points were recorded."));
 }
 
+function draftFeedback(d: DraftDetail): HTMLElement {
+  return h("section", { class: "card draft-feedback", label: "School feedback" },
+    h("h2", {}, "School feedback"),
+    h("p", {}, d.submissionDetail?.decisionReason ?? "No reason was provided. Ask your transport office."),
+  );
+}
+
 export function reviewView(o: Observed, ui: UiState, c: Controller, nowMs = Date.now()): HTMLElement {
   const d = ui.detail;
   if (!d) return emptyDraftView("Review route", ui, c);
@@ -495,19 +503,20 @@ export function reviewView(o: Observed, ui: UiState, c: Controller, nowMs = Date
   const status = submissionStatus(d, nowMs);
   const canSubmit = d.submission === "not_submitted" || d.submission === "refused";
   const blocked = canSubmit ? submitBlocked(o, d) : null;
+  const heading = header(`Review: ${d.name}`, () => c.go("D06"));
+  if (d.revision) heading.append(button("Original review", () => c.openDraft({ ...d, draftId: d.revision!.sourceDraftId, submission: "rejected" })));
   return h(
     "main",
-    { class: "page" },
-    header(`Review: ${d.name}`, () => c.go("D06")),
-    message(ui),
+    { class: "page draft-review" },
+    heading,
     h(
       "div",
       { class: "drive" },
-      draftMap(d),
+      d.submission === "rejected" ? draftFeedback(d) : draftMap(d),
       h(
         "div",
         { class: "card" },
-        h("div", { class: `banner lv-${status.level}` }, status.text),
+        message(ui) ?? h("div", { class: `banner lv-${status.level}` }, status.text),
         draftFacts(d),
         h(
           "div",
@@ -537,7 +546,7 @@ const REVIEW_TITLES: Partial<Record<DraftSummary["submission"], string>> = {
   unknown: "Route review",
 };
 
-export function awaitingView(_o: Observed, ui: UiState, c: Controller, nowMs = Date.now()): HTMLElement {
+export function awaitingView(o: Observed, ui: UiState, c: Controller, nowMs = Date.now()): HTMLElement {
   const d = ui.detail;
   if (!d) return emptyDraftView("Route review", ui, c);
   if (ui.detailError) return failedDraftView(`Route review: ${d.name}`, ui, c);
@@ -545,17 +554,16 @@ export function awaitingView(_o: Observed, ui: UiState, c: Controller, nowMs = D
   const x = d.submissionDetail ?? null;
   return h(
     "main",
-    { class: "page" },
+    { class: "page draft-review" },
     header(`${REVIEW_TITLES[d.submission] ?? "Route review"}: ${d.name}`, () => c.go("D06")),
-    message(ui),
     h(
       "div",
       { class: "drive" },
-      draftMap(d),
+      d.submission === "rejected" ? draftFeedback(d) : draftMap(d),
       h(
         "div",
         { class: "card" },
-        h("div", { class: `banner lv-${status.level}` }, status.text),
+        message(ui) ?? h("div", { class: `banner lv-${status.level}` }, status.text),
         h(
           "dl",
           { class: "kv" },
@@ -571,6 +579,9 @@ export function awaitingView(_o: Observed, ui: UiState, c: Controller, nowMs = D
           { class: "row" },
           d.submission === "submitted" ? button("Check again", () => c.refreshReview(), { primary: true, disabled: ui.busy }) : null,
           button("View stops", () => c.go("D09")),
+          d.submission === "rejected" && o.snapshot?.capabilities?.reviseRoute?.available === true
+            ? button("Create revision", () => c.reviseDraft(), { primary: true, disabled: ui.busy || editBlocked(o) !== null }) : null,
+          d.submission === "rejected" ? button("Record new path", () => c.go("D07"), { disabled: ui.busy || editBlocked(o) !== null }) : null,
         ),
       ),
     ),

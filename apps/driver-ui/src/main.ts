@@ -303,6 +303,20 @@ const ctl: Controller & Nav = {
       },
     );
   },
+  reviseDraft() {
+    const id = ui.draftId;
+    const driver = currentSession()?.driver;
+    if (!id || !driver) return;
+    const action = `revise:${driver.driverId}:${id}`;
+    // A later access/motion refusal cannot settle an earlier unanswered copy.
+    void run(null, async () => {
+      const d = await api.reviseDraft(id, ids.for(action));
+      ids.answered(action);
+      if (ui.draftId === id && snapshot?.session?.unlocked && currentSession()?.driver === driver) {
+        ctl.openDraft(d);
+      }
+    });
+  },
   refreshReview() {
     if (ui.busy) return;
     ui.busy = true;
