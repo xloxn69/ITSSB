@@ -1,0 +1,114 @@
+[
+  {
+    "file": "audit-driver-roster-interaction/insert-before-dark.png",
+    "sha256": "79c1cd45bcb5f3334641731c5e624f28a202e908184e7f4ab048d73af8bfafc1"
+  },
+  {
+    "file": "audit-driver-roster-interaction/insert-before-light.png",
+    "sha256": "51d1a3c6393b96584b029bbf55dfd183bc9435bea7a9687c9f4486c4b725b435"
+  },
+  {
+    "file": "audit-driver-roster-interaction/insert-between-dark.png",
+    "sha256": "ef596f2e3f215f9b6f9e49fa6985cd2867b65599541859ff631e8e2c5dc69f3a"
+  },
+  {
+    "file": "audit-driver-roster-interaction/insert-between-light.png",
+    "sha256": "6fa2314da24f86fe6905a4cef6fcecc447657cb8e33552ccc6ec1b48ddbdc10e"
+  },
+  {
+    "file": "audit-driver-roster-interaction/pending-target-dark.png",
+    "sha256": "1cab7e0e5c21df443646efb75c36a10ee59aa13928075157827709623ec1d74d"
+  },
+  {
+    "file": "audit-driver-roster-interaction/pending-target-light.png",
+    "sha256": "6c6bb7c30b3655a887866406f79a83b2ef3b82dc8ebc716a9b79a4fdfc581934"
+  },
+  {
+    "file": "audit-driver-roster-interaction/poll-dark.png",
+    "sha256": "649f2be032d81f1352d4622afde190490d020389d31e863f393eaa62f20acdc0"
+  },
+  {
+    "file": "audit-driver-roster-interaction/poll-light.png",
+    "sha256": "4415d80b5f38defacf50d83207a6b52af2108bb03af702dbfb221fcee3f32462"
+  },
+  {
+    "file": "audit-driver-roster-interaction/remove-before-dark.png",
+    "sha256": "84672134447137c8441569cb742434387504d7569447fa5fb63bccf8bf838f6a"
+  },
+  {
+    "file": "audit-driver-roster-interaction/remove-before-light.png",
+    "sha256": "8e3216dfa1b29f648ff67b6d40928e560afa583db4b2d0227b313c8c68d2cdd4"
+  },
+  {
+    "file": "audit-driver-roster-interaction/remove-target-dark.png",
+    "sha256": "806bb2fdec1e902f993d385b8f7b2104d29a07b4ffff0a5ee660e7fa23842a21"
+  },
+  {
+    "file": "audit-driver-roster-interaction/remove-target-light.png",
+    "sha256": "4a38d2fb7901b4d668710f878c29eda839999993f935c591117520a635d92bd4"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-dark.png",
+    "sha256": "b387562822f9f05d7e1223d29151c06aa8edaac1da1decb156e486d15502ba5a"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-light.png",
+    "sha256": "0de47e0dc5ea1ec3cf117e4e9f5d0c9600fa8dc4abb5b3aa6cc96d80ac155edd"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-list1-page2-dark.png",
+    "sha256": "1a35b6b5d584b5a65eef8c75a2b1127499acc98b59743399dc50c27a167a4629"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-list1-page2-light.png",
+    "sha256": "a8aec57b05f1269eec8639497d941959ef4454482805469e6ba96e124ac606a7"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-pending-dark.png",
+    "sha256": "acea569b966e62d8520e8c5067fa1054ea17fba53d297b97603cde9042592e87"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-pending-light.png",
+    "sha256": "d90e33da386d8a2428ab774187ba714e25a46bee07c2fbada37bae0977246457"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-pending-list1-page2-dark.png",
+    "sha256": "36928a8b84df54031f41560fdc953d4c81af1306621553bc4941f15cc57d73f6"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-pending-list1-page2-light.png",
+    "sha256": "b2ee4e586f3e7db05ae716bbcad109e91bef38acdd25e720e5194c967595035f"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-rejected-dark.png",
+    "sha256": "9e296e25027ca2f8ad55eea78ae3b85e35b030b73ee1bf74ef44828bd18ccebc"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-rejected-light.png",
+    "sha256": "66132360ac8f4f284dd11bac16285d844b60865827c37b046128b22546e8d6f3"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-rejected-list1-page2-dark.png",
+    "sha256": "36928a8b84df54031f41560fdc953d4c81af1306621553bc4941f15cc57d73f6"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-rejected-list1-page2-light.png",
+    "sha256": "b2ee4e586f3e7db05ae716bbcad109e91bef38acdd25e720e5194c967595035f"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-stale-dark.png",
+    "sha256": "649cb3c81500166f6976bbfbe08498b145e009ba56e3bc778f91d8d6c2459ec5"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-stale-light.png",
+    "sha256": "f69ddb627fc3f65a48a8b1706ae79efff3174372b4d4eb9647e475a26ff9e0ae"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-stale-list1-page2-dark.png",
+    "sha256": "307c6e1326b0b9c2ddd6f4575025114ebca4a885852d8dcbc9c9e5c9a9d4352d"
+  },
+  {
+    "file": "audit-driver-roster-interaction/gallery/driver-roster-stale-list1-page2-light.png",
+    "sha256": "a16963b5fa88e06f29b86e736e1a5093b718790236b2f5d1c522bf63f8eea7dc"
+  }
+]
