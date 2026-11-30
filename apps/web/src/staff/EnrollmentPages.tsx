@@ -7,7 +7,6 @@ import {
   type EnrollmentRelationship,
   type GuardianLinkRequestForReview,
   type GetStudentResult,
-  type ListAuditResult,
   type ListEnrollmentRequestsResult,
   type ListGuardianLinkRequestsResult,
   type ListInvitationsResult,
@@ -465,6 +464,7 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
     <article className="card stack" style={{ gap: "var(--space-sm)" }}>
       <div className="row spread">
         <h2>{s.displayName}</h2>
+        <a className="small" href={`#/staff/audit/students/${encodeURIComponent(s.studentId)}`}>Student record actions</a>
         <span className="muted small">{s.hasOwnAccount ? "Has own account" : "No phone account"}</span>
       </div>
       <h3 className="small">Routes</h3>
@@ -514,6 +514,7 @@ function AssignmentRow({
         {a.direction && ` · ${DIRECTION_LABEL[a.direction]}`} · {a.stopLabel}{" "}
         {a.status === "revoked" && <span className="badge">Removed</span>}
       </p>
+      <a className="small" href={`#/staff/audit/assignments/${encodeURIComponent(a.assignmentId)}`}>Assignment actions</a>
       {a.status === "approved" && !open && (
         <button type="button" className="btn" onClick={() => setOpen(true)}>
           Remove from this route…
@@ -672,6 +673,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
           return (
             <section className="card stack">
               <h1>{run.routeLabel}</h1>
+              <a className="small" href={`#/staff/audit/runs/${encodeURIComponent(runId)}`}>Trip actions</a>
               <p className="muted small">
                 {runStateLabel(run.runState)} · started{" "}
                 {dateTime(run.startedAtMs)}
@@ -702,7 +704,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                     ))}
                   </ol>
                   {run.historyTruncated && (
-                    <p className="muted small">Some roster removals during this run may not be listed here. The Audit page has them all.</p>
+                    <p className="muted small">Some roster removals during this run may not be listed here. Use paged Audit history, filtered to assignment records and their server receipt dates, to review older removals.</p>
                   )}
                 </div>
               )}
@@ -784,57 +786,4 @@ function AttendanceRow({
   );
 }
 
-// MARK: Audit
-
-export function AuditPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListAuditResult>>(source, "audit:list");
-  return (
-    <section className="card stack">
-      <h1>Audit log</h1>
-      <p className="muted small">Who did what, when, and from where. It never holds codes or addresses.</p>
-      <Loaded state={state}>
-        {({ entries }) =>
-          entries.length === 0 ? (
-            <Empty text="Nothing recorded yet." />
-          ) : (
-            <table className="responsive-table">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Who</th>
-                  <th>Action</th>
-                  <th>Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((e) => (
-                  <tr key={e.auditId}>
-                    <td data-label="When">
-                      {dateTime(e.atMs)}
-                      {e.capturedAtMs !== null && <div className="muted small">done {dateTime(e.capturedAtMs)} on the bus</div>}
-                    </td>
-                    <td data-label="Who">
-                      {e.actorName}
-                      {e.source && <div className="muted small">{SOURCE_WORDS[e.source] ?? e.source}</div>}
-                    </td>
-                    <td data-label="Action">
-                      {e.action}
-                      {e.reason && <div className="muted small">{e.reason}</div>}
-                    </td>
-                    <td data-label="Result">{e.result === "allowed" ? "Allowed" : "Denied"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )
-        }
-      </Loaded>
-    </section>
-  );
-}
-
-const SOURCE_WORDS: Record<string, string> = {
-  staff_web: "Staff console",
-  family_app: "Family app",
-  driver_device: "Driver screen",
-};
+export { AuditPage } from "./AuditPage";

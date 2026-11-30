@@ -146,3 +146,11 @@ export const studentDirectoryReady: StudentDirectoryResult = {
     assignments: [], guardians: [] }],
   nextCursor: null,
 };
+
+/** Staff-only audit page. Device and family responses remain unchanged. */
+export const auditHistoryReady = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795608000000,
+  entries: [{ auditId: "demo_audit_001", atMs: 1795607900000, actorName: "Example Staff", action: "student.assign",
+    resourceType: "students", resourceId: "demo_student_001", result: "allowed", reason: null, source: "staff_web", capturedAtMs: null }],
+  nextCursor: null,
+} satisfies import("./enrollment.js").AuditPageResult;

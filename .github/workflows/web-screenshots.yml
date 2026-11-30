@@ -78,6 +78,9 @@ jobs:
       - name: Bounded trip history and state transitions
         working-directory: apps/web
         run: TRIP_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/tripHistory.browser.test.ts
+      - name: Bounded audit history and filter recovery
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/auditHistory.browser.test.ts
       - name: Office correction trip and approval transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/attendance.browser.test.ts

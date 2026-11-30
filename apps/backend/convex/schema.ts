@@ -697,6 +697,8 @@ export default defineSchema({
   })
     .index("by_resource", ["resourceType", "resourceId"])
     .index("by_at", ["atMs"])
+    .index("by_type_at", ["resourceType", "atMs"])
+    .index("by_resource_at", ["resourceType", "resourceId", "atMs"])
     /** One record's actions of one kind and result in a time range (a run's roster removals). */
     .index("by_resource_action", ["resourceType", "resourceId", "action", "result", "atMs"]),
 });

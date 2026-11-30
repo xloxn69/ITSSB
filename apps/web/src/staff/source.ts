@@ -24,6 +24,7 @@ export type StaffQueryName =
   | "checkIns:tripPage"
   | "checkIns:runAttendance"
   | "audit:list"
+  | "audit:page"
   | "fleet:listMaintenance"
   | "calendar:listDays"
   | "driverGrants:listForStaff"
