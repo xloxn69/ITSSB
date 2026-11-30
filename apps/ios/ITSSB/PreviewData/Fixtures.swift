@@ -97,6 +97,9 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case live
     case eta
     case atStop
+    case atStopStale
+    case atStopOffline
+    case atStopNoFix
     case passed
     case alerts
     case aging
@@ -129,7 +132,7 @@ struct PreviewLiveRunSource: LiveRunSource {
         let scenario = scenario
         return AsyncStream { continuation in
             continuation.yield(true)
-            if scenario == .offline { continuation.yield(false) }
+            if scenario == .offline || scenario == .atStopOffline { continuation.yield(false) }
         }
     }
 
@@ -167,9 +170,11 @@ struct PreviewLiveRunSource: LiveRunSource {
                 let position = PreviewFixtures.position(capturedSecondsAgo: 4)
                 ready(PreviewFixtures.run(position: position, stopStatus: .upcoming,
                                           eta: PreviewFixtures.eta(for: position)))
-            case .atStop, .passed:
-                ready(PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 4),
-                                          stopStatus: scenario == .atStop ? .atStop : .passed))
+            case .atStop, .atStopStale, .atStopOffline, .atStopNoFix, .passed:
+                ready(PreviewFixtures.run(
+                    position: PreviewFixtures.position(capturedSecondsAgo: scenario == .atStopStale ? 300 : 4),
+                    gpsStatus: scenario == .atStopNoFix ? .noFix : .valid,
+                    stopStatus: scenario == .passed ? .passed : .atStop))
             case .aging: ready(PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 50)))
             case .stale: ready(PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 300),
                                                    gpsStatus: nil))

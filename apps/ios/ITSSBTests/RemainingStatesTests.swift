@@ -247,12 +247,15 @@ final class RemainingStatesTests: XCTestCase {
 
     func testOnlyAStudentOnARunningTripIsOfferedCheckIn() {
         let atStop = PreviewFixtures.run(position: nil, stopStatus: .atStop)
-        XCTAssertEqual(CheckInEntry.make(relationship: .self, run: atStop), .atStop)
-        XCTAssertEqual(CheckInEntry.make(relationship: .self, run: PreviewFixtures.run(position: nil)), .available)
-        XCTAssertEqual(CheckInEntry.make(relationship: .guardian, run: atStop), .none,
+        XCTAssertEqual(CheckInEntry.make(relationship: .self, run: atStop,
+                                         presentation: .awaitingFirstPosition), .available)
+        XCTAssertEqual(CheckInEntry.make(relationship: .self, run: PreviewFixtures.run(position: nil),
+                                         presentation: .awaitingFirstPosition), .available)
+        XCTAssertEqual(CheckInEntry.make(relationship: .guardian, run: atStop, presentation: .live(.fresh)), .none,
                        "a guardian never checks a student in")
         XCTAssertEqual(CheckInEntry.make(relationship: .self,
-                                         run: PreviewFixtures.run(state: .completed, position: nil)), .none)
+                                         run: PreviewFixtures.run(state: .completed, position: nil),
+                                         presentation: .notLive(.completed)), .none)
     }
 
     // MARK: I04 Profile, I20 unread

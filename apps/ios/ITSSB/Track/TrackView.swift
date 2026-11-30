@@ -106,11 +106,12 @@ struct TrackView: View {
                     stopLabel: run.assignedStop.label,
                     eta: model.connectionLost ? nil
                         : EtaPresentation.make(run: run, clock: clock, now: timeline.date),
-                    progress: EtaPresentation.stopProgress(run),
+                    progress: EtaPresentation.stopProgress(run, presentation: presentation),
                     notice: context.notices.current(at: clock.ageClock(at: timeline.date)).serviceNotice,
                     delay: ReportedDelayPresentation.line(run: run, clock: clock, now: timeline.date),
                     checkIn: enrollment == nil ? .none
-                        : CheckInEntry.make(relationship: context.assignment.relationship, run: run),
+                        : CheckInEntry.make(relationship: context.assignment.relationship, run: run,
+                                            presentation: presentation),
                     onCheckIn: { checkingIn = true })
             }
             .sheet(isPresented: $checkingIn) {
@@ -361,7 +362,7 @@ private struct CheckInButton: View {
             Button(action: action) { Label("Check in", systemImage: AppSymbols.checkIn) }
                 .buttonStyle(.secondary)
         case .atStop:
-            Button(action: action) { Label("The bus is at your stop. Check in", systemImage: AppSymbols.checkIn) }
+            Button(action: action) { Label("Bus reported near your stop. Check in", systemImage: AppSymbols.checkIn) }
                 .buttonStyle(.primary)
         }
     }

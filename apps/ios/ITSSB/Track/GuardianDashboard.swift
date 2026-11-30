@@ -203,8 +203,9 @@ enum CheckInEntry: Equatable {
     /// The bus reports it is at the student's stop: check-in is emphasized.
     case atStop
 
-    static func make(relationship: AssignmentSummary.Relationship, run: TrackedRun) -> CheckInEntry {
+    static func make(relationship: AssignmentSummary.Relationship, run: TrackedRun,
+                     presentation: LivePresentation) -> CheckInEntry {
         guard relationship == .self, run.state == .active else { return .none }
-        return run.assignedStop.status == .atStop ? .atStop : .available
+        return run.assignedStop.status == .atStop && presentation.supportsCurrentProximity ? .atStop : .available
     }
 }
