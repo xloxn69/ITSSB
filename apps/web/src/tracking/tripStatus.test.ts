@@ -70,7 +70,7 @@ describe("a malformed notice on a running trip", () => {
 describe("no-trip status copy", () => {
   it.each([
     [myRunCancelled, "Trip cancelled", "The school cancelled today's trip"],
-    [myRunCancelledReplacementPending, "Trip cancelled", "is sending a replacement bus"],
+    [myRunCancelledReplacementPending, "Trip cancelled", "is arranging a replacement bus"],
     [myRunCompleted, "Trip completed", "has finished"],
     [myRunNoService, "No service today", "teacher workday"],
     [myRunLateStart, "Starts 20 minutes late today", "because of fog"],

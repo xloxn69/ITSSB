@@ -79,7 +79,7 @@ struct StatusCopy: Equatable {
         switch notices.endedRun?.state {
         case .cancelled? where notices.endedRun?.replacementPending == true:
             return StatusCopy(title: "Trip cancelled",
-                              detail: "The school cancelled this trip and is sending a replacement bus. "
+                              detail: "The school cancelled this trip and is arranging a replacement bus. "
                                 + "Its location appears here once it starts.",
                               age: when("Cancelled"), systemImage: "arrow.triangle.swap", tone: .unknown)
         case .cancelled?:
