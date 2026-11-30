@@ -595,7 +595,7 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
   if (!s) return [];
   const driver = document.createElement("button"); driver.className = "btn driver-control";
   driver.textContent = s.unlocked ? "Lock driver" : "Unlock driver";
-  driver.addEventListener("click", () => s.unlocked ? ctl.lock() : ctl.go("D04"));
+  driver.onclick = () => s.unlocked ? ctl.lock() : ctl.go("D04");
   const extra: (HTMLElement | null)[] = [driver, !parkedNow(o) ? parkedControl(o, ctl, ui) : null];
   if (s.unlocked && o.snapshot?.run?.state === "active") {
     // The stop screen and delay reports need the bus parked (the device checks too).
@@ -607,14 +607,14 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
       b.className = "btn";
       b.textContent = label;
       b.disabled = !parkedNow(o);
-      b.addEventListener("click", open);
+      b.onclick = open;
       extra.push(b);
     }
     const end = document.createElement("button");
     end.className = "btn";
     end.textContent = "End run";
     end.disabled = !parkedNow(o);
-    end.addEventListener("click", () => ctl.go("D23"));
+    end.onclick = () => ctl.go("D23");
     extra.push(end);
   }
   // Student changes still waiting, and any rejection, even after the run ended.
@@ -629,7 +629,7 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
     const last = document.createElement("button");
     last.className = "btn";
     last.textContent = "Last trip";
-    last.addEventListener("click", () => ctl.go("D24"));
+    last.onclick = () => ctl.go("D24");
     extra.push(last);
   }
   return extra;

@@ -7,7 +7,7 @@ function data(): MapObservation {
     runId: "demo_run", generatedAtMs: 1_000_000, serverNowMs: 1_000_000,
     routeAgeMs: 1_000, routeStale: false, stops: [],
     position: { latitude: 34.1, longitude: -83.98, capturedAtMs: 1_000_000, ageMs: 1000, current: true },
-    routeMap: { busLabel: "Bus 12 (demo)", routeLabel: "Demo route", path: [], nextStopId: null,
+    routeMap: { busLabel: "Bus 12 (demo)", routeLabel: "Demo route", path: [], nextStopId: null, progressCapturedAtMs: 1_000_000,
       eta: { arrivalAtMs: 1_180_000, generatedAtMs: 1_000_000, validUntilMs: 1_030_000,
         lowerArrivalAtMs: null, upperArrivalAtMs: null, algorithmVersion: "demo", sourceEventId: "demo_event" } },
   } };
@@ -42,4 +42,13 @@ describe("next-stop progress age", () => {
     const cached = data(); cached.data!.routeStale = true;
     expect(mapProgressStale(cached, 100)).toBe(true);
   });
+});
+
+it("successful roster refreshes do not rejuvenate old telemetry progress", () => {
+  const refreshed = data(); refreshed.data!.routeAgeMs = 0;
+  refreshed.data!.routeMap!.progressCapturedAtMs = 900_000;
+  expect(mapRouteAge(refreshed, 100)).toBe(100_000);
+  expect(mapProgressStale(refreshed, 100)).toBe(true);
+  delete refreshed.data!.routeMap!.progressCapturedAtMs;
+  expect(mapRouteAge(refreshed, 100)).toBeNull();
 });

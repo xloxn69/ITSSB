@@ -308,6 +308,20 @@ describe("device roster and QR codes", () => {
     expect(JSON.stringify(res.body)).not.toMatch(/Casey|Pat Parent|address/i);
   });
 
+  it("a fresh roster preserves the last measured progress time", async () => {
+    const { t, runA, routeA } = await setup();
+    const capturedAtMs = Date.now() - 120_000;
+    await t.run(async (ctx) => {
+      await ctx.db.insert("runProgress", {
+        runId: runA, routeVersionId: routeA, alongM: 0, atMs: capturedAtMs,
+        lastStatus: "on_route", lastEventId: "demo_event", stops: [],
+      });
+    });
+    const res = await post(t, "/device/v1/roster", SECRET_A, { schemaVersion: 1, driverOperatingGrant: GRANT_A, runId: runA });
+    expect(res.body.routeMap).toMatchObject({ progressCapturedAtMs: capturedAtMs });
+    expect(Number(res.body.serverNowMs) - capturedAtMs).toBeGreaterThanOrEqual(120_000);
+  });
+
   it("the roster refuses another device's run and a revoked grant", async () => {
     const { t, runA, runB } = await setup();
     expect((await post(t, "/device/v1/roster", SECRET_A, { schemaVersion: 1, driverOperatingGrant: GRANT_A, runId: runB })).status).toBe(403);

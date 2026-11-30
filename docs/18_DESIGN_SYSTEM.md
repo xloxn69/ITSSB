@@ -190,6 +190,8 @@ Settings navigation. Messages opens the existing driver-report flow; it is
 unavailable without an unlocked driver, active run and confirmed safe stop.
 The PIN and detail screens keep their full height and Back control.
 
+Next-stop progress keeps the server telemetry measurement time; fetching a cached route never resets its age. Tab pages stay mounted on iOS so switching tabs preserves unfinished forms.
+
 The map draws OpenStreetMap street tiles, the approved path in blue, approved
 stops, and the Pi's own GPS position. It never substitutes a route point for
 a missing fix. The position's age keeps advancing locally; after five seconds,

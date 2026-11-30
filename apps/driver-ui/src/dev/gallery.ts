@@ -552,7 +552,7 @@ const galleryMap: MapObservation = {
   data: {
     runId: name.startsWith("driving") ? RUN : null, generatedAtMs: NOW, serverNowMs: NOW,
     routeAgeMs: 0, routeStale: name === "driving-offline",
-    routeMap: { busLabel: "Bus 12 (demo)", routeLabel: "Maple Loop (demo)", nextStopId: "s1",
+    routeMap: { busLabel: "Bus 12 (demo)", routeLabel: "Maple Loop (demo)", nextStopId: "s1", progressCapturedAtMs: NOW,
       path: base.path.map(({latitude, longitude}) => ({latitude, longitude})),
       eta: { arrivalAtMs: NOW + 180_000, generatedAtMs: NOW, validUntilMs: NOW + 60_000, lowerArrivalAtMs: null, upperArrivalAtMs: null, algorithmVersion: "demo", sourceEventId: "demo_event_001" } },
     stops: base.stops.map((s, i) => ({stopId: s.stopId, label: s.name, sequence: i, latitude: s.latitude, longitude: s.longitude})),

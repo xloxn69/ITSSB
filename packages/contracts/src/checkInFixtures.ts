@@ -81,7 +81,7 @@ export const rosterResponse: RosterResponse = {
   routeMap: {
     busLabel: "Bus 12 (demo)", routeLabel: "Route 17 Morning (demo)",
     path: [{ latitude: 34.1, longitude: -83.98 }, { latitude: 34.11, longitude: -83.98 }],
-    nextStopId: null, eta: null,
+    nextStopId: null, progressCapturedAtMs: 1795608399000, eta: null,
   },
   schemaVersion: 1,
   runId: "demo_run_001",

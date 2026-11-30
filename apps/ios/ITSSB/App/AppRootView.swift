@@ -195,20 +195,26 @@ struct SignedInTabs: View {
     /// The tab's page with our own glass tab bar under it. The system tab view paints an
     /// opaque page inside a sheet, which hides the sheet's glass.
     private var tabs: some View {
-        Group {
-            switch tab {
-            case .track, .account:
-                TrackView(model: track, source: source, showsDashboard: $showsDashboard,
-                          enrollment: enrollment, onSignIn: onSignIn)
-            case .route:
+        ZStack {
+            TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                      enrollment: enrollment, onSignIn: onSignIn)
+                .opacity(tab == .track ? 1 : 0)
+                .allowsHitTesting(tab == .track)
+                .accessibilityHidden(tab != .track)
+            Group {
                 if let enrollment {
                     FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen)
                 } else {
                     ComingSoon(title: "My Route")
                 }
-            case .alerts:
-                AlertsView(tracking: source, notifications: notifications, registrar: registrar)
             }
+            .opacity(tab == .route ? 1 : 0)
+            .allowsHitTesting(tab == .route)
+            .accessibilityHidden(tab != .route)
+            AlertsView(tracking: source, notifications: notifications, registrar: registrar)
+                .opacity(tab == .alerts ? 1 : 0)
+                .allowsHitTesting(tab == .alerts)
+                .accessibilityHidden(tab != .alerts)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) { SheetTabBar(selection: $tab) }

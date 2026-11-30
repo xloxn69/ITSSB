@@ -32,7 +32,9 @@ export function mapEta(map: MapObservation, now: number): string {
 
 /** Route progress shares the roster's five-second cache window, with a visible age. */
 export function mapRouteAge(map: MapObservation, now: number): number | null {
-  return map.data?.routeAgeMs == null ? null : map.data.routeAgeMs + Math.max(0, now - map.receivedAt);
+  const d = map.data;
+  if (d?.serverNowMs == null || d.routeMap?.progressCapturedAtMs == null || d.routeAgeMs == null) return null;
+  return Math.max(0, d.serverNowMs - d.routeMap.progressCapturedAtMs) + d.routeAgeMs + Math.max(0, now - map.receivedAt);
 }
 export function mapProgressStale(map: MapObservation, now: number): boolean {
   const age = mapRouteAge(map, now);

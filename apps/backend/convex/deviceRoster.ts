@@ -186,7 +186,7 @@ export const roster = internalQuery({
         schemaVersion: SCHEMA_VERSION, runId: run._id, routeVersionId: run.routeVersionId, students, stops, serverNowMs: nowMs,
         ...(version ? { routeMap: {
           busLabel: device.busLabel ?? "School bus", routeLabel: version.label, path: version.path,
-          nextStopId,
+          nextStopId, progressCapturedAtMs: progress?.atMs ?? null,
           eta: run.state === "active" && live && nextStopId ? await currentEta(ctx, run._id, nextStopId, live, nowMs) : null,
         } } : {}),
       },

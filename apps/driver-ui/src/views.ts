@@ -13,7 +13,7 @@ export function h(
 ): HTMLElement {
   const el = document.createElement(tag);
   if (props.class) el.className = props.class;
-  if (props.onclick) el.addEventListener("click", props.onclick);
+  if (props.onclick) el.onclick = props.onclick;
   if (props.disabled !== undefined && el instanceof HTMLButtonElement) el.disabled = props.disabled;
   if (props.label) el.setAttribute("aria-label", props.label);
   for (const c of children) if (c !== null && c !== false) el.append(c);

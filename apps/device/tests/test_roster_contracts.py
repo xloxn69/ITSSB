@@ -59,5 +59,6 @@ def test_route_map_is_additive_for_older_servers() -> None:
     wire = load("roster.response")
     roster = Roster.from_wire(wire)
     assert roster.route_map["busLabel"] == "Bus 12 (demo)"
+    assert roster.route_map["progressCapturedAtMs"] == 1795608399000
     wire.pop("routeMap")
     assert Roster.from_wire(wire).route_map is None

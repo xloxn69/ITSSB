@@ -18,6 +18,7 @@ final class ContractDecodingTests: XCTestCase {
         let withMap = try ContractFixture.decode(RosterEnvelope.self, "roster.response")
         XCTAssertEqual(withMap.routeMap?.busLabel, "Bus 12 (demo)")
         XCTAssertEqual(withMap.routeMap?.path.count, 2)
+        XCTAssertEqual(withMap.routeMap?.progressCapturedAtMs, 1795608399000)
         XCTAssertNil(withMap.routeMap?.eta)
         let oldServer = try JSONDecoder().decode(RosterEnvelope.self, from: Data("{}".utf8))
         XCTAssertNil(oldServer.routeMap)

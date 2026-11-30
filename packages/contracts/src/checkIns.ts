@@ -151,6 +151,8 @@ export interface DeviceRouteMap {
   routeLabel: string;
   path: { latitude: number; longitude: number }[];
   nextStopId: string | null;
+  /** Measurement time of server route progress; absent means unknown age. */
+  progressCapturedAtMs?: number | null;
   eta: Eta | null;
 }
 

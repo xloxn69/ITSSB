@@ -68,6 +68,7 @@
       }
     ],
     "nextStopId": null,
-    "eta": null
+    "eta": null,
+    "progressCapturedAtMs": 1795608399000
   }
 }

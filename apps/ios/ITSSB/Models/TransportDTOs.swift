@@ -218,5 +218,6 @@ struct DeviceRouteMapDTO: Decodable {
     let routeLabel: String
     let path: [RoutePointDTO]
     let nextStopId: String?
+    let progressCapturedAtMs: Double?
     let eta: EtaDTO?
 }
