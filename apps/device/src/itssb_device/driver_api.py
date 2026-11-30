@@ -709,9 +709,12 @@ class DriverApi:
         except ValueError:
             return _error(HTTPStatus.BAD_REQUEST, "BAD_REQUEST_ID", "requestId must be a UUID.")
         with self._db() as db:
+            context = StudentDesk.authorized_run_context(session, db, run_id)
+            if isinstance(context, tuple):
+                return _json(*context)
             try:
                 payload, result = end_run(
-                    db, self.trip_events, run_id, rid, driver.operating_grant, self.now_ms()
+                    db, self.trip_events, run_id, rid, context.grant, self.now_ms()
                 )
             except RunNotActive:
                 return _error(

@@ -40,7 +40,9 @@ def events_for(backend):
 
 
 class Env:
-    def __init__(self, tmp_path, pin_hash, events, grant=GRANT, tz="America/New_York"):
+    def __init__(
+        self, tmp_path, pin_hash, events, grant=GRANT, tz="America/New_York", relief_routes=()
+    ):
         # A clock that only moves when a test moves it: machine load can't
         # age the parked fix out from under the test.
         self.mono = 1000.0
@@ -54,7 +56,18 @@ class Env:
         )
         self.api = DriverApi(
             StatusBoard("3cd44c56-c96b-4b83-a970-5414990bc25a", upload_enabled=True),
-            SessionManager({"drv_demo": driver}),
+            SessionManager(
+                {
+                    "drv_demo": driver,
+                    "drv_relief": Driver(
+                        "drv_relief",
+                        "Relief Driver",
+                        pin_hash,
+                        "fictional_relief_grant_" + "y" * 24,
+                        tuple(RouteChoice(route, "Relief Route") for route in relief_routes),
+                    ),
+                }
+            ),
             self.judge,
             self.latest,
             self.db_path,
@@ -289,4 +302,101 @@ def test_summary_counts_rejected_positions(tmp_path):
     db.end_run_locally("demo_run_001", rid(), GRANT, T0 + 9000)
     s = db.last_ended_run()
     assert (s["positionsRejected"], s["positionsWaiting"], s["positionsAccepted"]) == (1, 1, 0)
+    db.close()
+
+
+def sign_in_relief(env):
+    assert env.post("/api/session/lock")[0] == 200
+    assert env.post("/api/session/unlock", {"driverId": "drv_relief", "pin": PIN})[0] == 200
+    assert env.post("/api/motion/parked")[0] == 200
+
+
+@pytest.mark.parametrize("offline", [False, True])
+def test_unrelated_route_driver_cannot_end_or_queue_the_active_run(
+    tmp_path, pin_hash, backend, offline
+):
+    env = Env(tmp_path, pin_hash, events_for(backend), relief_routes=("other_route",))
+    _, started = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    run_id = started["runId"]
+    backend.grants["fictional_relief_grant_" + "y" * 24] = {"other_route"}
+    sign_in_relief(env)
+    if offline:
+        env.api.trip_events = None
+    code, body = env.post(f"/api/runs/{run_id}/end", {"requestId": rid()})
+    assert (code, body.get("error")) == (403, "NOT_YOUR_ROUTE")
+    db = env.db()
+    assert db.active_run_id() == run_id
+    assert db.pending_end_payloads() == []
+    assert db.last_ended_run() is None
+    db.close()
+    assert backend.runs[run_id]["state"] == "active"
+
+
+@pytest.mark.parametrize("offline", [False, True])
+def test_same_route_relief_driver_can_end_and_retry_after_restart(
+    tmp_path, pin_hash, backend, offline
+):
+    env = Env(tmp_path, pin_hash, events_for(backend), relief_routes=(ROUTE,))
+    _, started = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    run_id = started["runId"]
+    grant = "fictional_relief_grant_" + "y" * 24
+    backend.grants[grant] = {ROUTE}
+    # Recreate the API/session manager using only the persisted trip metadata.
+    env = Env(tmp_path, pin_hash, events_for(backend), relief_routes=(ROUTE,))
+    sign_in_relief(env)
+    if offline:
+        env.api.trip_events = None
+    code, body = env.post(f"/api/runs/{run_id}/end", {"requestId": rid()})
+    assert code == 200 and body["completedLocally"] is True
+    assert body["endSync"] == ("pending" if offline else "accepted")
+    db = env.db()
+    assert db.active_run_id() is None
+    saved = json.loads(
+        db.conn.execute(
+            "SELECT payload FROM run_end_requests WHERE run_id=?", (run_id,)
+        ).fetchone()["payload"]
+    )
+    assert saved["driverOperatingGrant"] == grant
+    code, again = env.post(f"/api/runs/{run_id}/end", {"requestId": rid()})
+    assert code == 200 and again["runId"] == run_id
+    assert (
+        json.loads(
+            db.conn.execute(
+                "SELECT payload FROM run_end_requests WHERE run_id=?", (run_id,)
+            ).fetchone()["payload"]
+        )
+        == saved
+    )
+    if offline:
+        retry = EndRetryThread(env.db_path, events_for(backend), stop=None, now_ms=lambda: T0)
+        assert retry.tick(db) == 1
+    assert backend.runs[run_id]["state"] == "completed"
+    db.close()
+
+
+def test_end_fails_closed_without_persisted_route_authority(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, events_for(backend))
+    db = env.db()
+    db.save_run("legacy_trip", "active")
+    code, body = env.post("/api/runs/legacy_trip/end", {"requestId": rid()})
+    assert (code, body.get("error")) == (403, "NOT_YOUR_ROUTE")
+    assert db.active_run_id() == "legacy_trip"
+    assert db.pending_end_payloads() == []
+    db.close()
+
+
+def test_unrelated_driver_cannot_replay_another_routes_saved_end(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, events_for(backend), relief_routes=("other_route",))
+    _, started = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    run_id = started["runId"]
+    env.api.trip_events = None
+    assert env.post(f"/api/runs/{run_id}/end", {"requestId": rid()})[0] == 200
+    db = env.db()
+    saved = db.pending_end_payloads()
+    sign_in_relief(env)
+    env.api.trip_events = events_for(backend)
+    code, body = env.post(f"/api/runs/{run_id}/end", {"requestId": rid()})
+    assert (code, body.get("error")) == (403, "NOT_YOUR_ROUTE")
+    assert db.pending_end_payloads() == saved
+    assert backend.runs[run_id]["state"] == "active"
     db.close()

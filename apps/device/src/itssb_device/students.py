@@ -392,6 +392,14 @@ class StudentDesk:
                 "NO_ACTIVE_RUN",
                 "Start a run first. This needs the active run.",
             )
+        return StudentDesk.authorized_run_context(session, db, run_id)
+
+    @staticmethod
+    def authorized_run_context(session: KioskSession, db: Database, run_id: str) -> _Ctx | Reply:
+        """Authorize a persisted trip, including retries after local completion."""
+        driver = session.driver
+        if driver is None:
+            return _error(HTTPStatus.FORBIDDEN, "LOCKED", "Unlock with your driver PIN first.")
         if not driver.operating_grant:
             return _error(
                 HTTPStatus.FORBIDDEN,
@@ -406,7 +414,7 @@ class StudentDesk:
             return _error(
                 HTTPStatus.FORBIDDEN,
                 "NOT_YOUR_ROUTE",
-                "This run is not on one of your routes. The driver who started it can use it.",
+                "This trip is not on one of your authorized routes. Ask your transport office.",
             )
         return _Ctx(run_id, driver.driver_id, driver.operating_grant)
 
