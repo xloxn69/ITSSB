@@ -132,7 +132,7 @@ enum EnrollmentMapping {
         guard let source = CheckInSource(rawValue: dto.source),
               dto.status == "boarded" || dto.status == "not_boarded" else { return nil }
         return CheckInRecord(id: dto.checkInId, boarded: dto.status == "boarded", source: source,
-                             recordedAt: date(dto.recordedAtMs))
+                             recordedAt: date(dto.recordedAtMs), receivedAt: date(dto.receivedAtMs))
     }
 
     /// What a command answer means. Anything unreadable is `.unconfirmed`, never `.sent`.

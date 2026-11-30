@@ -34,6 +34,7 @@ final class EnrollmentDecodingTests: XCTestCase {
         guard case let .recorded(record, alreadyRecorded: false) = try outcome("checkIns.record.accepted") else {
             return XCTFail("expected accepted")
         }
+        XCTAssertEqual(record.receivedAt?.timeIntervalSince1970, 1_795_608_300)
         XCTAssertEqual(record.source, .studentQrClaim)
         XCTAssertTrue(record.boarded)
         guard case .recorded(_, alreadyRecorded: true) = try outcome("checkIns.record.alreadyRecorded") else {
@@ -175,7 +176,7 @@ final class EnrollmentViewModelTests: XCTestCase {
         await model.submit(scanned: "AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertEqual(model.outcome, .unconfirmed)
         XCTAssertNil(model.record)
-        await model.submit(scanned: "AAAA-BBBB-CCCC-DDDD-EEEE")
+        await model.retryPendingSubmission()
         XCTAssertEqual(model.record, record)
         XCTAssertEqual(source.sentRequestIds, ["scan-1", "scan-1"])
     }
