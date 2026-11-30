@@ -172,10 +172,14 @@ export function currentNotices(notices: TripNotices, clock: ServerClock, now: In
 }
 
 /** "No service today", "Starts 20 minutes late". */
-export function serviceNoticeTitle(notice: ServiceNotice): string {
+export function serviceNoticeTitle(notice: Pick<ServiceNotice, "status" | "lateStartMinutes">): string {
   if (notice.status === "no_service") return "No service today";
   const minutes = notice.lateStartMinutes ?? 0;
   return `Starts ${minutes} ${minutes === 1 ? "minute" : "minutes"} late today`;
+}
+
+export function serviceNoticeDateLabel(notice: Pick<ServiceNotice, "serviceDate" | "timezone">): string {
+  return `${notice.serviceDate} (${notice.timezone ?? "service time zone unavailable"})`;
 }
 
 /**
@@ -213,7 +217,7 @@ export function noTripCopy(notices: TripNotices, timeZone?: string): StatusCopy 
     return {
       title: serviceNoticeTitle(notices.serviceNotice),
       detail: notices.serviceNotice.notice,
-      age: null,
+      age: serviceNoticeDateLabel(notices.serviceNotice),
       tone: "unknown",
     };
   }

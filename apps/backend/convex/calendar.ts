@@ -42,6 +42,7 @@ export const listDays = query({
       schemaVersion: v.literal(SCHEMA_VERSION),
       status: v.literal("ready"),
       serverNowMs: v.number(),
+      serviceTimezone: v.optional(nullable(v.string())),
       days: v.array(
         v.object({
           serviceDate: v.string(),
@@ -77,7 +78,31 @@ export const listDays = query({
         setAtMs: row.setAtMs,
       });
     }
-    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: nowMs, days };
+    const settings = await ctx.db.query("schoolServiceSettings").withIndex("by_scope", (q) => q.eq("scope", "school")).unique();
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: nowMs, days, serviceTimezone: settings?.serviceTimezone ?? null };
+  },
+});
+
+/** Explicit staff configuration for this deployment's single school. Existing days stay unchanged. */
+export const setServiceTimezone = mutation({
+  args: { timezone: v.string() },
+  returns: result,
+  handler: async (ctx, { timezone }): Promise<CalendarResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) {
+      await audit(ctx, caller.user, "calendar.setServiceTimezone", "schoolServiceSettings", "school", "denied");
+      return denied(caller.reason);
+    }
+    // Intl also accepts numeric offsets on some runtimes; configuration requires a named IANA zone.
+    if (/^[+-]/.test(timezone) || !isValidTimeZone(timezone)) {
+      return refused("invalid_timezone", "Choose a named IANA time zone, such as America/New_York.");
+    }
+    const settings = await ctx.db.query("schoolServiceSettings").withIndex("by_scope", (q) => q.eq("scope", "school")).unique();
+    const row = { scope: "school" as const, serviceTimezone: timezone, setByUserId: caller.user._id, setAtMs: Date.now() };
+    if (settings) await ctx.db.replace(settings._id, row);
+    else await ctx.db.insert("schoolServiceSettings", row);
+    await audit(ctx, caller.user, "calendar.setServiceTimezone", "schoolServiceSettings", "school", "allowed");
+    return ok();
   },
 });
 
@@ -112,6 +137,14 @@ export const setDay = mutation({
     ) {
       return refused("past_date", "Past days can't be changed; they record what was announced.");
     }
+    const settings = await ctx.db.query("schoolServiceSettings").withIndex("by_scope", (q) => q.eq("scope", "school")).unique();
+    if (!settings) return refused("invalid_timezone", "Configure the school's service time zone before saving an exception.");
+    if (args.timezone !== settings.serviceTimezone) {
+      return refused("invalid_timezone", "The time zone must match the school's configured service time zone. Reload the calendar.");
+    }
+    if (existing && existing.timezone !== settings.serviceTimezone) {
+      return refused("invalid_timezone", "This exception keeps its originally announced time zone. Remove it explicitly before creating a replacement in the school zone.");
+    }
     const notice = boundedText(args.notice, MAX_STAFF_REASON_LENGTH);
     if (!notice) return refused("notice_required", `Write the notice families see, 1 to ${MAX_STAFF_REASON_LENGTH} characters.`);
     const minutes = args.lateStartMinutes;
@@ -124,7 +157,7 @@ export const setDay = mutation({
     }
     const row = {
       serviceDate: args.serviceDate,
-      timezone: args.timezone,
+      timezone: settings.serviceTimezone,
       status: args.status,
       notice,
       setByUserId: caller.user._id,

@@ -324,7 +324,7 @@ export type RunOpResult = StaffOpResult<RunOpRefusalCode>;
 export const SERVICE_DAY_STATUSES = ["no_service", "late_start"] as const;
 export type ServiceDayStatus = (typeof SERVICE_DAY_STATUSES)[number];
 
-/** A calendar exception. Days without one are normal operating days. */
+/** A school-wide service exception; absence does not verify a recurring schedule. */
 export interface ServiceDay {
   /** `YYYY-MM-DD` in `timezone`. */
   serviceDate: string;
@@ -337,7 +337,11 @@ export interface ServiceDay {
   setAtMs: number;
 }
 
-export type ListServiceDaysResult = Ready<{ days: ServiceDay[] }> | AccessUnavailable;
+export type ListServiceDaysResult = Ready<{
+  days: ServiceDay[];
+  /** Named school IANA zone; null is unconfigured, absent on older backends. */
+  serviceTimezone?: string | null;
+}> | AccessUnavailable;
 
 export const CALENDAR_REFUSAL_CODES = [
   "past_date",

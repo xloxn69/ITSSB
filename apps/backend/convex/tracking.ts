@@ -129,6 +129,7 @@ const eta = v.object({
 const serviceNotice = v.union(
   v.object({
     serviceDate: v.string(),
+    timezone: v.optional(v.string()),
     status: v.union(v.literal("no_service"), v.literal("late_start")),
     lateStartMinutes: v.union(v.number(), v.null()),
     notice: v.string(),
@@ -499,6 +500,7 @@ async function todaysServiceNotice(ctx: QueryCtx, nowMs: number): Promise<Servic
 function noticeFields(today: Doc<"serviceDays">): Omit<ServiceNotice, "validUntilMs"> {
   return {
     serviceDate: today.serviceDate,
+    timezone: today.timezone,
     status: today.status,
     lateStartMinutes: today.status === "late_start" ? (today.lateStartMinutes ?? null) : null,
     notice: today.notice,

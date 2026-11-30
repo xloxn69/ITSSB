@@ -4,6 +4,7 @@
  * every page state can be seen in a browser. Imported only behind
  * `import.meta.env.DEV`. The real rules live in apps/backend/convex/routes.ts.
  */
+import { isValidTimeZone } from "@itssb/contracts";
 import type {
   DriverGrantSummary,
   MaintenanceWindow,
@@ -175,6 +176,7 @@ function initialState(variant: StaffVariant) {
 }
 
 export function staffFixtureSource(variant: StaffVariant): StaffSource {
+  let serviceTimezone: string | null = variant === "staff-empty" ? null : "America/New_York";
   const state = initialState(variant);
   const enrollment = enrollmentFixtureState(variant === "staff-empty");
   const dayMs = 24 * 60 * 60_000;
@@ -346,7 +348,7 @@ export function staffFixtureSource(variant: StaffVariant): StaffSource {
       case "staffInvitations:list":
         return env({ status: "ready", invitations: staffInvitations });
       case "calendar:listDays":
-        return env({ status: "ready", days: days.toSorted((a, b) => a.serviceDate.localeCompare(b.serviceDate)) });
+        return env({ status: "ready", serviceTimezone, days: days.toSorted((a, b) => a.serviceDate.localeCompare(b.serviceDate)) });
       default:
         return enrollmentAnswer(enrollment, name, args);
     }
@@ -412,7 +414,15 @@ export function staffFixtureSource(variant: StaffVariant): StaffSource {
         changed();
         return env({ status: "ok" });
       }
+      case "calendar:setServiceTimezone": {
+        if (typeof args.timezone !== "string" || /^[+-]/.test(args.timezone) || !isValidTimeZone(args.timezone)) return refuse("invalid_timezone", "Choose a named IANA time zone.");
+        serviceTimezone = args.timezone;
+        changed();
+        return env({ status: "ok" });
+      }
       case "calendar:setDay": {
+        if (!serviceTimezone || args.timezone !== serviceTimezone) return refuse("invalid_timezone", "Configure and use the school's service time zone.");
+        if (days.some((d) => d.serviceDate === args.serviceDate && d.timezone !== serviceTimezone)) return refuse("invalid_timezone", "Remove the existing exception explicitly before changing its zone.");
         if (!args.notice?.trim()) return refuse("notice_required", "Write the notice for families, 1 to 200 characters.");
         if (!/^\d{4}-\d{2}-\d{2}$/.test(args.serviceDate ?? "")) return refuse("invalid_date", "Use a real date (YYYY-MM-DD).");
         const i = days.findIndex((day) => day.serviceDate === args.serviceDate);

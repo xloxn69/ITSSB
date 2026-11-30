@@ -6,6 +6,7 @@
  * Times are shifted to "now" so each scenario shows its state as it would
  * look live, and the age keeps advancing on screen.
  */
+import { localDate } from "@itssb/contracts";
 import type { MyAssignmentsResult, MyRunResult } from "@itssb/contracts";
 import {
   myAlertsEmpty,
@@ -86,7 +87,7 @@ function shiftedNotices(fixture: MyRunResult, now: number) {
   const validUntilMs = now + 24 * 60 * 60_000;
   return {
     endedRun: fixture.endedRun && { ...fixture.endedRun, endedAtMs: now - 25 * 60_000, validUntilMs },
-    serviceNotice: fixture.serviceNotice && { ...fixture.serviceNotice, validUntilMs },
+    serviceNotice: fixture.serviceNotice && { ...fixture.serviceNotice, serviceDate: localDate(now, fixture.serviceNotice.timezone ?? "America/New_York"), validUntilMs },
   };
 }
 

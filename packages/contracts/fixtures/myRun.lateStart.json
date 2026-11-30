@@ -8,6 +8,7 @@
   "endedRun": null,
   "serviceNotice": {
     "serviceDate": "2026-11-25",
+    "timezone": "America/New_York",
     "status": "late_start",
     "lateStartMinutes": 20,
     "notice": "Buses run 20 minutes late this morning because of fog.",

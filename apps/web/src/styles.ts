@@ -90,6 +90,7 @@ th { color: var(--color-text-secondary); font-weight: 600; font-size: 0.875rem; 
 .run-actions summary, .maintenance summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .row { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; }
 .spread { justify-content: space-between; }
+.service-exception-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 label { display: flex; flex-direction: column; gap: var(--space-xs); }
 input, select, textarea { font: inherit; min-height: 44px; padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface);

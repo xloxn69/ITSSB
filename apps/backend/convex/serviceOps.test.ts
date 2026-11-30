@@ -29,6 +29,7 @@ async function setup() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const staffId = await ctx.db.insert("users", { tokenIdentifier: STAFF, role: "staff", displayName: "Riley Staff" });
+    await ctx.db.insert("schoolServiceSettings", { scope: "school", serviceTimezone: TZ, setByUserId: staffId, setAtMs: Date.now() });
     const driver = await ctx.db.insert("users", { tokenIdentifier: DRIVER, role: "driver", displayName: "Dana" });
     const route = await ctx.db.insert("routeVersions", { label: "Route 17 Morning", path: [] });
     const device = async (label: string, secret: string, revoked = false) =>

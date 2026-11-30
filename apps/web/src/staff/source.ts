@@ -41,6 +41,7 @@ export type StaffMutationName =
   | "fleet:cancelMaintenance"
   | "runOps:cancelRun"
   | "runOps:replaceDevice"
+  | "calendar:setServiceTimezone"
   | "calendar:setDay"
   | "calendar:removeDay"
   | "fleet:addDriver"

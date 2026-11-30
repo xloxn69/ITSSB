@@ -200,6 +200,7 @@ export const myRunNoService: MyRunResult = {
   endedRun: null,
   serviceNotice: {
     serviceDate: SERVICE_DATE,
+    timezone: "America/New_York",
     status: "no_service",
     lateStartMinutes: null,
     notice: "No buses today: the school is closed for a teacher workday.",
@@ -213,6 +214,7 @@ export const myRunLateStart: MyRunResult = {
   endedRun: null,
   serviceNotice: {
     serviceDate: SERVICE_DATE,
+    timezone: "America/New_York",
     status: "late_start",
     lateStartMinutes: 20,
     notice: "Buses run 20 minutes late this morning because of fog.",

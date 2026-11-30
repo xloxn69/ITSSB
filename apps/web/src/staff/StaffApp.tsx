@@ -6,7 +6,6 @@ import type {
   ListDriverGrantsResult,
   DiagnosticsResult,
   ListMaintenanceResult,
-  ListServiceDaysResult,
   DraftDetail,
   GetDraftResult,
   ListDevicesResult,
@@ -15,6 +14,7 @@ import type {
   ListRoutesResult,
 } from "@itssb/contracts";
 import { useEffect, useState } from "react";
+import { CalendarPage } from "./CalendarPage";
 import { DraftDiagram } from "./DraftDiagram";
 import { AttendancePage, AuditPage, EnrollmentPage, GuardianLinksPage, InvitationsPage, RunAttendancePage, StudentsPage } from "./EnrollmentPages";
 import {
@@ -27,7 +27,6 @@ import {
   maintenanceWindow,
   notificationJobFacts,
   runActionsAvailable,
-  serviceDateLabel,
   staffReportText,
   sweepSummary,
 } from "./format";
@@ -1017,114 +1016,5 @@ function MaintenanceSection({ source, devices }: { source: StaffSource; devices:
       </form>
       <Outcome outcome={outcome} />
     </details>
-  );
-}
-
-// MARK: Service calendar (docs/12 §3, §7)
-
-const DAY_STATUS_LABEL = { no_service: "No service", late_start: "Late start" } as const;
-const DEFAULT_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-function CalendarPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListServiceDaysResult>>(source, "calendar:listDays");
-  const [date, setDate] = useState("");
-  const [status, setStatus] = useState<"no_service" | "late_start">("no_service");
-  const [minutes, setMinutes] = useState("120");
-  const [notice, setNotice] = useState("");
-  const { busy, outcome, run } = useMutation(source);
-  return (
-    <section className="card stack">
-      <h1>Service calendar</h1>
-      <p className="muted small">
-        Days with no service or a late start. Every other day runs normally. Past days can&apos;t be changed. Family
-        apps don&apos;t show these notices yet, so also send them through the school&apos;s usual channel.
-      </p>
-      <Loaded state={state}>
-        {({ days }) =>
-          days.length === 0 ? (
-            <Empty text="No closures or late starts are planned." />
-          ) : (
-            <div className="stack" style={{ gap: "var(--space-sm)" }}>
-              {days.map((d) => (
-                <article key={d.serviceDate} className="card stack" style={{ gap: "var(--space-xs)" }}>
-                  <div className="row spread">
-                    <h2>{serviceDateLabel(d.serviceDate)}</h2>
-                    <span className="badge">
-                      {DAY_STATUS_LABEL[d.status]}
-                      {d.lateStartMinutes !== null && `: ${d.lateStartMinutes} min`}
-                    </span>
-                  </div>
-                  <p>{d.notice}</p>
-                  <p className="muted small">
-                    {d.serviceDate} ({d.timezone}). Set by {d.setByName ?? "unknown"}, {dateTime(d.setAtMs)}.
-                  </p>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={busy}
-                    style={{ alignSelf: "flex-start" }}
-                    onClick={() => {
-                      if (window.confirm(`Return ${d.serviceDate} to a normal operating day?`)) {
-                        void run("calendar:removeDay", { serviceDate: d.serviceDate }, "Back to a normal day.");
-                      }
-                    }}
-                  >
-                    Remove
-                  </button>
-                </article>
-              ))}
-            </div>
-          )
-        }
-      </Loaded>
-      <form
-        className="card stack"
-        style={{ gap: "var(--space-sm)" }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(
-            "calendar:setDay",
-            {
-              serviceDate: date,
-              timezone: DEFAULT_TIMEZONE,
-              status,
-              notice,
-              ...(status === "late_start" ? { lateStartMinutes: Number(minutes) } : {}),
-            },
-            "Saved.",
-          );
-        }}
-      >
-        <h2>Add or change a day</h2>
-        <div className="row">
-          <label style={{ flex: "1 1 10rem" }}>
-            Date
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          <label style={{ flex: "1 1 10rem" }}>
-            Service
-            <select value={status} onChange={(e) => setStatus(e.target.value as "no_service" | "late_start")}>
-              <option value="no_service">No service</option>
-              <option value="late_start">Late start</option>
-            </select>
-          </label>
-          {status === "late_start" && (
-            <label style={{ flex: "0 1 8rem" }}>
-              Minutes late
-              <input type="number" min={1} max={240} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
-            </label>
-          )}
-        </div>
-        <label>
-          Notice for families
-          <input value={notice} maxLength={200} onChange={(e) => setNotice(e.target.value)} placeholder="Snow day: no buses" />
-        </label>
-        <p className="muted small">Time zone: {DEFAULT_TIMEZONE}</p>
-        <button type="submit" className="btn btn-primary" disabled={busy || !date} style={{ alignSelf: "flex-start" }}>
-          Save day
-        </button>
-        <Outcome outcome={outcome} />
-      </form>
-    </section>
   );
 }

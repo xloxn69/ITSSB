@@ -105,6 +105,7 @@ const SEED_GUARDED_TABLES = [
   "alerts",
   "notificationJobs",
   "serviceDays",
+  "schoolServiceSettings",
   "maintenanceWindows",
   "auditLog",
   "deviceHealth",
