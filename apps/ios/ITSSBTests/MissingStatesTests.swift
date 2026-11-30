@@ -38,18 +38,22 @@ final class MissingStatesTests: XCTestCase {
     private func ready(runId: String = "run_1", assignmentId: String = "a_1", state: RunState = .active,
                        etaMadeAt: TimeInterval?) -> RunSnapshot {
         let eta = etaMadeAt.map {
-            RunEta(arrivalAt: Date(timeIntervalSince1970: 1_400), generatedAt: Date(timeIntervalSince1970: $0),
+            RunEta(arrivalAt: Date(timeIntervalSince1970: 1_300), generatedAt: Date(timeIntervalSince1970: $0),
                    validUntil: Date(timeIntervalSince1970: $0 + 60), algorithmVersion: "baseline-v1",
-                   sourceEventId: "ev_1")
+                   sourceEventId: "5fe2a60d-7c11-45b9-995d-f50192adea42")
         }
         let run = TrackedRun(runId: runId, state: state, liveRevision: 1, busLabel: "Bus 12", lastDeviceContactAt: nil,
-                             gpsStatus: .valid, position: nil, assignedStop: PreviewFixtures.stop, eta: eta)
+                             gpsStatus: .valid, position: PreviewFixtures.position(capturedSecondsAgo: 0,
+                                 now: Date(timeIntervalSince1970: 1_000)),
+                             assignedStop: AssignedStop(stopId: "s1", label: "Oak & Pine",
+                                                       coordinate: PreviewFixtures.stop.coordinate, status: .upcoming),
+                             eta: eta)
         return .ready(assignmentId: assignmentId, routeVersionId: "rv_1", run: run, clock: .deviceOnly,
                       notices: .none)
     }
 
     private func currency(_ snapshot: RunSnapshot?, failed: Bool = false) -> AlertCurrency {
-        AlertCurrency.make(alert: alert, snapshot: snapshot, failed: failed)
+        AlertCurrency.make(alert: alert, snapshot: snapshot, failed: failed, now: Date(timeIntervalSince1970: 1_035))
     }
 
     func testAlertIsNeverCurrentWithoutTheLiveRun() {
@@ -79,13 +83,13 @@ final class MissingStatesTests: XCTestCase {
         let model = AlertDetailViewModel(alert: alert, tracking: source)
         model.start()
         _ = await eventually { source.runContinuation("a_1") != nil }
-        XCTAssertEqual(model.currency, .checking)
+        XCTAssertEqual(model.currency(at: Date(timeIntervalSince1970: 1_035)), .checking)
         source.runContinuation("a_1")?.yield(ready(etaMadeAt: 1_000))
-        let latest = await eventually { model.currency == .latest }
+        let latest = await eventually { model.currency(at: Date(timeIntervalSince1970: 1_035)) == .latest }
         XCTAssertTrue(latest)
         source.runContinuation("a_1")?.yield(.noActiveRun(assignmentId: "a_1", routeVersionId: "rv_1",
                                                           clock: .deviceOnly, notices: .none))
-        let ended = await eventually { model.currency == .tripEnded }
+        let ended = await eventually { model.currency(at: Date(timeIntervalSince1970: 1_035)) == .tripEnded }
         XCTAssertTrue(ended, "a run that ends while the detail is open is shown as ended")
         model.stop()
     }
@@ -245,16 +249,17 @@ final class MissingStatesTests: XCTestCase {
         _ = await eventually { source.runContinuation("a_1") != nil && source.connectionSubscriptionCount == 1 }
         source.setConnected(true)
         source.runContinuation("a_1")?.yield(ready(etaMadeAt: 1_000))
-        let latest = await eventually { model.currency == .latest }
+        let latest = await eventually { model.currency(at: Date(timeIntervalSince1970: 1_035)) == .latest }
         XCTAssertTrue(latest)
 
         source.setConnected(false)
-        let unconfirmed = await eventually { model.currency == .unconfirmed }
+        let unconfirmed = await eventually { model.currency(at: Date(timeIntervalSince1970: 1_035)) == .unconfirmed }
         XCTAssertTrue(unconfirmed, "a silent subscription can't vouch for the trip")
 
         model.stop()
         model.start()
-        XCTAssertEqual(model.currency, .checking, "a restart doesn't reuse the old answer")
+        XCTAssertEqual(model.currency(at: Date(timeIntervalSince1970: 1_035)), .checking,
+                       "a restart doesn't reuse the old answer")
         model.stop()
     }
 

@@ -104,6 +104,37 @@ struct StatusCopy: Equatable {
                           age: nil, systemImage: "bus", tone: .unknown)
     }
 
+    /// A disconnected no-trip answer is history, including a known cancellation.
+    /// `receivedAt` is a recorded phone receipt, never a guessed server check time.
+    static func noTrip(_ notices: TripNotices, connectionLost: Bool, receivedAt: Date?,
+                       timeZone: TimeZone = .current) -> StatusCopy {
+        guard connectionLost else { return noTrip(notices, timeZone: timeZone) }
+        let original = noTrip(notices, timeZone: timeZone)
+        let known: String
+        switch notices.endedRun?.state {
+        case .cancelled?:
+            known = notices.endedRun?.replacementPending == true
+                ? "The school cancelled this trip and had arranged a replacement bus."
+                : "The school cancelled this trip."
+        case .completed?: known = "This trip was reported completed."
+        case nil:
+            known = notices.serviceNotice.map { "Last school notice (\($0.serviceDate)): \($0.notice)" }
+                ?? "No trip was running at the last update."
+        }
+        var receiptStyle = Date.FormatStyle(date: .abbreviated, time: .shortened)
+        receiptStyle.timeZone = timeZone
+        let received = receivedAt.map {
+            "Last received on this phone: \($0.formatted(receiptStyle))"
+        } ?? "Last receipt time unavailable"
+        let originalTime = notices.endedRun.flatMap { ended in
+            original.age.map { "\($0) (\(ended.serviceDate))" }
+        }
+        return StatusCopy(title: notices.endedRun == nil ? "Can't confirm right now" : original.title,
+                          detail: known + " Current trip updates can't be confirmed. Reconnecting…",
+                          age: [originalTime, received].compactMap { $0 }.joined(separator: " · "),
+                          systemImage: "wifi.slash", tone: .offline)
+    }
+
     /// "No service today", "Starts 20 minutes late today".
     static func noticeTitle(_ notice: ServiceNotice) -> String {
         switch notice.kind {
