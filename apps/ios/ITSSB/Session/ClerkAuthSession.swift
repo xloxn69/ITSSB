@@ -9,6 +9,7 @@ protocol ClerkBackend: AnyObject {
     func waitUntilLoaded(timeout: Duration) async -> Bool
     var hasActiveSession: Bool { get }
     var accountLabel: String? { get }
+    var accountId: String? { get }
     /// Starts an email-code sign-in, or a sign-up when the address is new, and sends the code.
     func startEmailCode(_ email: String) async throws
     func resendEmailCode() async throws
@@ -62,6 +63,7 @@ final class ClerkAuthSession: AuthSession {
     }
 
     var accountLabel: String? { backend.accountLabel }
+    var accountId: String? { backend.accountId }
 
     func restore() async throws -> Bool {
         guard await backend.waitUntilLoaded(timeout: Self.loadTimeout) else { throw AuthError.network }

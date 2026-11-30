@@ -98,7 +98,8 @@ enum PreviewScreens {
         case .joinSent, .joinUnconfirmed:
             DrivenJoin(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"), name: "Alex Fictional")
         case .joinRefused: DrivenJoin(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"), name: "Refuse Example")
-        case .linkSent: DrivenLink(model: LinkStudentViewModel(source: source, initialCode: "MMMM-NNNN-PPPP-QQQQ-RRRR"))
+        case .linkSent, .linkUnconfirmed:
+            DrivenLink(model: LinkStudentViewModel(source: source, initialCode: "MMMM-NNNN-PPPP-QQQQ-RRRR"))
         case .checkInRoute:
             CheckInView(model: CheckInViewModel(source: source,
                                                 assignment: OwnAssignment(id: "demo_assignment_001",
@@ -123,7 +124,7 @@ private struct DrivenJoin: View {
     let name: String
 
     var body: some View {
-        JoinRouteView(model: model).task {
+        JoinRouteView(model: model, checksInitialCode: false).task {
             await model.checkCode()
             model.studentName = name
             model.address = "12 Fictional Lane"

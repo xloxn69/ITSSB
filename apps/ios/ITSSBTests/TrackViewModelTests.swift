@@ -229,13 +229,14 @@ final class TrackViewModelTests: XCTestCase {
         XCTAssertNil(model.pendingAssignmentId)
     }
 
-    func testATapForAnAssignmentThePersonCantTrackIsDropped() async {
+    func testATapForAnUnavailableAssignmentNeverOpensAnotherChild() async {
         let source = MockLiveRunSource()
         let model = await started(source)
         model.open(assignmentId: "someone_else")
         source.assignmentsContinuation?.yield(.ready([alex]))
-        _ = await eventually { model.selectedAssignmentId != nil }
-        XCTAssertEqual(model.selectedAssignmentId, "a_alex")
+        _ = await eventually { model.state == .accessUnavailable }
+        XCTAssertEqual(model.state, .accessUnavailable)
+        XCTAssertNil(model.selectedAssignmentId)
         XCTAssertNil(model.pendingAssignmentId)
     }
 

@@ -7,6 +7,7 @@ private final class FakeClerk: ClerkBackend {
     var loads = true
     var hasActiveSession = false
     var accountLabel: String? { hasActiveSession ? "sam.example@example.com" : nil }
+    var accountId: String? { hasActiveSession ? "fictional-account" : nil }
     var verifyCreatesSession = true
     var appleCreatesSession = true
     var startError: AuthError?

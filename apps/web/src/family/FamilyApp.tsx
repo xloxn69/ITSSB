@@ -38,6 +38,10 @@ export function FamilyApp({ source, track }: { source: FamilySource; track: Reac
     return taken;
   });
   const [page, setPage] = useState<Page | null>(() => linked?.page ?? currentPage());
+  const [visited, setVisited] = useState<ReadonlySet<Page>>(() => new Set(page ? [page] : []));
+  useEffect(() => {
+    if (page) setVisited((previous) => previous.has(page) ? previous : new Set([...previous, page]));
+  }, [page]);
   useEffect(() => {
     const onChange = () => setPage(currentPage());
     window.addEventListener("hashchange", onChange);
@@ -48,8 +52,12 @@ export function FamilyApp({ source, track }: { source: FamilySource; track: Reac
     <div className="stack">
       <FamilyActions />
       {page === null && track}
-      {page === "join" && <JoinPage source={source} initialCode={code} />}
-      {page === "link" && <LinkPage source={source} initialCode={code} />}
+      {visited.has("join") && <div hidden={page !== "join"}>
+        <JoinPage source={source} initialCode={linked?.page === "join" ? linked.code : ""} />
+      </div>}
+      {visited.has("link") && <div hidden={page !== "link"}>
+        <LinkPage source={source} initialCode={linked?.page === "link" ? linked.code : ""} />
+      </div>}
       {page === "checkin" && <CheckInPage source={source} initialCode={code} />}
       {page === "requests" && <RequestsPage source={source} />}
       {page === "join-staff" && <StaffInvitePage source={source} />}

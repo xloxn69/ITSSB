@@ -212,6 +212,10 @@ struct AccountView: View {
 
     enum AccountScreen: Hashable { case display, profile, linkStudent, requests }
 
+    var linkStudentModel: LinkStudentViewModel? {
+        enrollment.flatMap { session.guardianLinkModel(source: $0) }
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             List {
@@ -283,7 +287,7 @@ struct AccountView: View {
                 case .display: DisplaySettingsView()
                 case .profile: ProfileView(profile: ProfileStore(account: session.accountLabel))
                 case .linkStudent:
-                    if let enrollment { LinkStudentView(model: LinkStudentViewModel(source: enrollment)) }
+                    if let model = linkStudentModel { LinkStudentView(model: model) }
                 case .requests:
                     if let enrollment { RequestsView(model: RequestsViewModel(source: enrollment)) }
                 }

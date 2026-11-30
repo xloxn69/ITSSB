@@ -13,7 +13,9 @@ enum AlertCurrency: Equatable {
     case tripEnded
     /// The same trip is running and has a newer estimate, made at this time.
     case superseded(newerEstimateAt: Date)
-    /// The same trip is running and its estimate is the one this alert used.
+    /// The stored estimate has expired on the verified server clock.
+    case expired
+    /// The same trip is running and this estimate is still admitted by Track.
     case latest
     /// The same trip is running but has no estimate right now.
     case tripRunningNoEstimate
@@ -22,7 +24,8 @@ enum AlertCurrency: Equatable {
 
     /// `snapshot` is the latest `tracking:myRun` for the alert's assignment, nil while loading.
     static func make(alert: AlertItem, snapshot: RunSnapshot?, failed: Bool,
-                     connectionLost: Bool = false) -> AlertCurrency {
+                     connectionLost: Bool = false, now: Date = .now,
+                     monotonicNow: ContinuousClock.Instant = .now) -> AlertCurrency {
         if failed { return .unknown }
         // A silent subscription can't show the trip has since ended (docs/06 I25).
         if connectionLost { return .unconfirmed }
@@ -31,19 +34,31 @@ enum AlertCurrency: Equatable {
             return .checking
         case .accessUnavailable:
             return .unknown
-        case .noActiveRun:
-            return .tripEnded
-        case let .ready(assignmentId, _, run, _, _):
+        case .noActiveRun(let assignmentId, _, _, _):
+            return assignmentId == alert.assignmentId ? .tripEnded : .unknown
+        case let .ready(assignmentId, _, run, clock, _):
             guard assignmentId == alert.assignmentId else { return .unknown }
             // `myRun` only reports an active run; any other run or state means this one is over.
             guard run.runId == alert.runId, run.state == .active else { return .tripEnded }
-            guard let eta = run.eta else { return .tripRunningNoEstimate }
-            // Wire times are whole milliseconds; allow for Date rounding.
-            if eta.generatedAt.timeIntervalSince(alert.predictionGeneratedAt) > 0.001 {
-                return .superseded(newerEstimateAt: eta.generatedAt)
-            }
-            return .latest
+            return runningCurrency(alert: alert, run: run, clock: clock, now: now, monotonicNow: monotonicNow)
         }
+    }
+
+    private static func runningCurrency(alert: AlertItem, run: TrackedRun, clock: ServerClock, now: Date,
+                                        monotonicNow: ContinuousClock.Instant) -> AlertCurrency {
+        guard let eta = run.eta else { return .tripRunningNoEstimate }
+        if clock.isVerified, clock.ageClock(at: now, monotonicNow: monotonicNow) >= eta.validUntil {
+            return .expired
+        }
+        guard EtaPresentation.make(run: run, clock: clock, now: now,
+                                   monotonicNow: monotonicNow) != nil else { return .tripRunningNoEstimate }
+        // Wire times are whole milliseconds; allow for Date rounding.
+        if eta.generatedAt.timeIntervalSince(alert.predictionGeneratedAt) > 0.001 {
+            return .superseded(newerEstimateAt: eta.generatedAt)
+        }
+        guard abs(eta.generatedAt.timeIntervalSince(alert.predictionGeneratedAt)) <= 0.001,
+              abs(eta.arrivalAt.timeIntervalSince(alert.predictedArrivalAt)) <= 0.001 else { return .unknown }
+        return .latest
     }
 }
 
@@ -65,8 +80,11 @@ final class AlertDetailViewModel {
         self.tracking = tracking
     }
 
-    var currency: AlertCurrency {
-        AlertCurrency.make(alert: alert, snapshot: snapshot, failed: failed, connectionLost: connectionLost)
+    var currency: AlertCurrency { currency(at: .now) }
+
+    func currency(at now: Date, monotonicNow: ContinuousClock.Instant = .now) -> AlertCurrency {
+        AlertCurrency.make(alert: alert, snapshot: snapshot, failed: failed,
+                           connectionLost: connectionLost, now: now, monotonicNow: monotonicNow)
     }
 
     func start() {
@@ -121,9 +139,16 @@ struct AlertDetailView: View {
         let alert = model.alert
         List {
             Section {
-                CurrencyNotice(currency: model.currency)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    CurrencyNotice(currency: model.currency(at: timeline.date))
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                Button("View current trip") {
+                    guard assignment?.assignmentId == alert.assignmentId else { return }
+                    NotificationRouter.shared.requestedAssignmentId = alert.assignmentId
+                }
+                .disabled(assignment?.assignmentId != alert.assignmentId)
             }
             Section("Trip") {
                 if let assignment {
@@ -167,7 +192,8 @@ private struct CurrencyNotice: View {
         case .unknown: "Couldn't check this trip"
         case .tripEnded: "This trip has ended"
         case .superseded: "There's a newer estimate"
-        case .latest: "This is the trip's latest estimate"
+        case .latest: "This estimate is still valid"
+        case .expired: "This estimate has expired"
         case .tripRunningNoEstimate: "No current estimate"
         case .unconfirmed: "Can't confirm right now"
         }
@@ -181,8 +207,11 @@ private struct CurrencyNotice: View {
         case .superseded(let newer):
             "This alert is out of date. Track shows the estimate made at "
                 + "\(StatusCopy.capturedTime(newer, timeZone: .current))."
-        case .latest: "The trip is still running. Track shows how old the estimate is now."
-        case .tripRunningNoEstimate: "The trip is still running, but there's no estimate right now. See Track."
+        case .latest: "The current trip still supports this estimate. Arrival times can change."
+        case .expired:
+            "This was an earlier estimate for this trip. It is no longer valid. View the current trip for updates."
+        case .tripRunningNoEstimate:
+            "This alert is historical. The current location, GPS, stop or time cannot support an estimate right now."
         case .unconfirmed: "Your phone lost its connection, so this trip's status can't be checked. Reconnecting…"
         }
     }
@@ -193,7 +222,7 @@ private struct CurrencyNotice: View {
         case .unknown: "questionmark.circle"
         case .unconfirmed: "wifi.slash"
         case .tripEnded: "flag.checkered"
-        case .superseded, .tripRunningNoEstimate: "clock.arrow.circlepath"
+        case .superseded, .expired, .tripRunningNoEstimate: "clock.arrow.circlepath"
         case .latest: "checkmark.circle"
         }
     }
@@ -201,7 +230,7 @@ private struct CurrencyNotice: View {
     private var tone: StatusTone {
         switch currency {
         case .latest: .fresh
-        case .superseded, .tripRunningNoEstimate: .aging
+        case .superseded, .expired, .tripRunningNoEstimate: .aging
         case .unconfirmed: .offline
         case .checking, .unknown, .tripEnded: .unknown
         }

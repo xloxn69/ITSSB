@@ -65,7 +65,7 @@ Show only eligible choices. If geocoding is ambiguous, allow correction or an au
 
 ### Step 5 — Submit once
 
-Submit through the proposed `enrollment:request` function with a stable `requestId`, invitation reference, private details, and chosen stop. Reuse that identity after a timeout. A double tap should not create several enrollment requests.
+Submit through the proposed `enrollment:request` function with a stable `requestId`, invitation reference, private details, and chosen stop. Before sending, freeze that identity and the exact payload in session memory. Reuse both after a timeout, whether the first call reached the server or not. Lock the code and private-detail controls while sending or awaiting confirmation, explain why, and offer **Retry sending this request**. A double tap should not create several enrollment requests. Keep the pending command through ordinary in-app navigation; never persist the sensitive draft in generic storage. A definitive refusal permits corrections as a new command with a new identity; an accepted receipt ends the submission.
 
 The server records the request and returns the applicable outcome. **Request sent** means the backend accepted the request. A local unsent form should say it is still waiting, not pretend that staff have it.
 
@@ -80,6 +80,8 @@ The assignment records route, direction, stop, effective dates, and status. The 
 A guardian starts from the dashboard's **Link a student** flow. Use a school-approved invitation or verification process. Do not expose a searchable list of students or accept a known name/student identifier as sufficient proof of a relationship.
 
 The relationship has its own status and audit history. Pending linking shows a limited result. Approval allows the specific student's authorized transportation data. Revocation stops future protected reads and future alert delivery for that relationship.
+
+Guardian-link submissions use the same immutable retry rule as enrollment: capture the request identity, code and guardian name before sending, lock edits until an uncertain result is reconciled, and retry that exact command.
 
 A guardian with multiple students can switch contexts, but each query rechecks the selected relationship. The backend should not return every child's information and depend on a client filter. When a relationship changes, the app cancels obsolete subscriptions and clears known restricted state. Offline caches remain subject to limited lifetime because they cannot detect new remote changes immediately.
 

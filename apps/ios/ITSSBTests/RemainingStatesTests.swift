@@ -68,7 +68,7 @@ private final class GatedEnrollmentSource: EnrollmentSource, @unchecked Sendable
 final class RemainingStatesTests: XCTestCase {
     // MARK: A07 recovery after stop_not_eligible
 
-    func testStopRefusalRecoversByEditingAndResendingWithTheSameIdentity() async {
+    func testStopRefusalRecoversByEditingAndSendingANewCommand() async {
         let source = GatedEnrollmentSource(answers: [
             .refused(code: "stop_not_eligible", message: "That stop isn't one of this route's approved stops."),
             .sent
@@ -88,7 +88,9 @@ final class RemainingStatesTests: XCTestCase {
         XCTAssertTrue(model.canSend)
         await model.send()
         XCTAssertEqual(model.outcome, .sent)
-        XCTAssertEqual(source.sentRequestIds, ["req-7", "req-7"], "a refused request isn't stored, so it is reused")
+        XCTAssertEqual(source.sentRequestIds.count, 2)
+        XCTAssertEqual(source.sentRequestIds.first, "req-7")
+        XCTAssertNotEqual(source.sentRequestIds.last, "req-7", "edited details form a new command after refusal")
         XCTAssertEqual(source.sentStopIds, ["s_retired", nil], "\"school chooses\" sends no stop")
     }
 

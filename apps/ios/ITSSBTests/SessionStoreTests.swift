@@ -6,6 +6,7 @@ import XCTest
 private final class StubAuth: AuthSession {
     var isConfigured = true
     var accountLabel: String? { "sam.example@example.com" }
+    var accountId: String? { "fictional-account" }
     var restoreResult: Result<Bool, AuthError> = .success(false)
     var sendError: AuthError?
     var verifyError: AuthError?

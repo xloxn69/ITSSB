@@ -126,19 +126,24 @@ struct TrackView: View {
                 }
             }
         case let .noActiveRun(context, clock):
-            // Re-derived so yesterday's status leaves the screen when its day ends.
+            // Online facts expire with their day; disconnected facts stay clearly historical.
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let notices = context.notices.current(at: clock.ageClock(at: timeline.date))
-                TripSheet(context: context, picker: picker, copy: StatusCopy.noTrip(notices),
+                let notices = model.connectionLost ? context.notices
+                    : context.notices.current(at: clock.ageClock(at: timeline.date))
+                TripSheet(context: context, picker: picker,
+                          copy: StatusCopy.noTrip(notices, connectionLost: model.connectionLost,
+                                                  receivedAt: context.receivedAt),
                           stopLabel: context.assignment.stopLabel,
                           // The notice is the title when nothing ended; otherwise it sits below.
-                          notice: notices.endedRun == nil ? nil : notices.serviceNotice)
+                          notice: notices.endedRun == nil ? nil : notices.serviceNotice,
+                          noticeIsHistorical: model.connectionLost)
             }
         case .accessUnavailable:
             SheetMessage {
                 EmptyStateView("Tracking not available", symbol: AppSymbols.noAccess,
                                detail: "This account isn't linked to an approved route, or that access was removed. "
-                                   + "Your school can approve or restore it.")
+                                   + "Your school can approve or restore it.",
+                               action: ("Reload approved trips", { model.retry() }))
             }
         case .sessionExpired:
             SheetMessage {
@@ -162,12 +167,9 @@ struct TrackView: View {
     }
 }
 
-// MARK: Sheet content
-
 /// A state with no trip to show: its message at the top of the sheet, scrolling if it outgrows it.
 private struct SheetMessage<Content: View>: View {
     @ViewBuilder let content: Content
-
     var body: some View {
         ScrollView {
             content
@@ -190,11 +192,11 @@ private struct TripSheet: View {
     var progress: String?
     /// Today's service-calendar notice from the school, when it isn't the title.
     var notice: ServiceNotice?
+    var noticeIsHistorical = false
     var delay: String?
     var checkIn: CheckInEntry = .none
     var onCheckIn: () -> Void = {}
     @Environment(\.sheetIsCollapsed) private var collapsed
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
@@ -231,8 +233,9 @@ private struct TripSheet: View {
                 }
             }
             if let notice {
-                SheetTile(symbol: AppSymbols.notice, label: "From your school") {
-                    Text(StatusCopy.noticeTitle(notice))
+                SheetTile(symbol: AppSymbols.notice,
+                          label: noticeIsHistorical ? "Last school notice" : "From your school") {
+                    Text(noticeIsHistorical ? "Notice for \(notice.serviceDate)" : StatusCopy.noticeTitle(notice))
                         .font(AppFonts.headline)
                         .foregroundStyle(AppColors.textPrimary)
                     Text(notice.notice)
@@ -302,7 +305,6 @@ private struct SheetTile<Content: View>: View {
     var symbol: String?
     var label: String?
     @ViewBuilder let content: Content
-
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
             if let label, let symbol {
