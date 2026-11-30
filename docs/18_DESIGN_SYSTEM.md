@@ -158,13 +158,13 @@ navigation. It rests at three heights:
 |---|---|---|
 | Collapsed | The Track header (student · route, status, age) and the tab bar, with `sheetInset` above and below the header. Sized from the measured header, so it fits any text size, and never lower than `sheetCollapsedMinimum` | Framed above it |
 | Medium (default for Track) | The trip's tiles: detail, estimate, school notice, stop, check-in | Framed in the top half |
-| Large (default for other tabs) | A full tab | Hidden |
+| Large (required for My Route and Alerts) | A full task page; enrollment destinations use compact navigation titles | Hidden |
 
 Follow is an icon-only native navigation-toolbar item above the map, so iOS
 26 supplies its Liquid Glass and earlier systems use their native toolbar.
 Account opens from the top-right person icon as a dismissible sheet; it is
 not a tab. When the trip sheet covers the map, the same account action stays
-reachable at its top right. The three bottom tabs are Track, My Route and Alerts.
+reachable at its top right. The three bottom tabs are Track, My Route and Alerts. Switching from Track to My Route or Alerts expands to large, and those task pages cannot be collapsed. Track retains its three sheet heights. Changing tabs keeps form and navigation state mounted.
 
 The trip's facts sit in sheet tiles (`.cardStyle()` blocks with a symbol and
 label), not in cards floating over the map. Only the bus chip and the Follow

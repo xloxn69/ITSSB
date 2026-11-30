@@ -161,7 +161,7 @@ struct SignedInTabs: View {
                     AccountView(session: session, onClose: { showsAccount = false },
                                 assignments: track.assignments, enrollment: enrollment)
                 }
-                .presentationDetents(Set([SheetStop.collapsed, .medium, .large].map(detent)),
+                .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
                 .presentationDragIndicator(.visible)
@@ -173,6 +173,9 @@ struct SignedInTabs: View {
                     let detent = max(height - screenBottomInset, AppSpacing.sheetCollapsedMinimum)
                     if abs(detent - collapsedHeight) > AppStroke.hairline { collapsedHeight = detent }
                 }
+        }
+        .onChange(of: tab) { _, selected in
+            if selected != .track { stop = .large }
         }
         .onAppear { track.start() }
         .onDisappear { track.stop() }
@@ -254,6 +257,9 @@ struct SignedInTabs: View {
         .accessibilityLabel("Account")
         .accessibilityHint("Opens your account and settings")
     }
+
+    /// Only Track uses a contextual map sheet; forms and lists keep their full height.
+    private var sheetStops: [SheetStop] { tab == .track ? [.collapsed, .medium, .large] : [.large] }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {
         stop.detent(collapsedHeight: collapsedHeight)
