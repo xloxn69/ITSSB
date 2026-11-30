@@ -5,7 +5,6 @@ import XCTest
 final class FamilyAccessUITests: XCTestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
         let app = launch(variant: "empty")
-        defer { app.terminate() }
         app.buttons["Join a route"].tap()
         XCTAssertTrue(app.navigationBars["Join a route"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["Route invitation code"].exists)
@@ -15,7 +14,6 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testGuardianCanOpenStudentLinkDirectlyFromTrack() {
         let app = launch(variant: "empty")
-        defer { app.terminate() }
         app.buttons["Link a student"].tap()
         XCTAssertTrue(app.navigationBars["Link a student"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["Guardian invitation code"].exists)
@@ -28,7 +26,6 @@ final class FamilyAccessUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 10))
         capture("first-use-pending-after-relaunch", app: app)
         app.buttons["View my requests"].tap()
@@ -39,7 +36,6 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testRequestFailureDoesNotClaimNoRequestsAndCanRecover() {
         let app = launch(variant: "requestsRetry")
-        defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["Couldn't check your requests"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["View my requests"].exists)
         app.buttons["Try requests again"].tap()
@@ -50,9 +46,11 @@ final class FamilyAccessUITests: XCTestCase {
     private func launch(variant: String) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "accessUnavailable", "-ITSSBEnrollmentVariant", variant]
         app.launch()
-        XCTAssertTrue(app.scrollViews["family-access-setup"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Join a route"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Join a route"].isHittable)
         return app
     }
 
