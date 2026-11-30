@@ -147,7 +147,7 @@ final class TrackViewModel {
         if assignments.contains(where: { $0.assignmentId == assignmentId }) {
             pendingAssignmentId = nil
             if assignmentId != selectedAssignmentId { beginSelection(assignmentId) }
-        } else if assignments.isEmpty {
+        } else if assignments.isEmpty && state != .noApprovedTrips {
             pendingAssignmentId = assignmentId
         } else {
             // A specific trip request must never silently open another child's trip.

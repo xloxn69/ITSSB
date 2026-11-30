@@ -57,4 +57,19 @@ final class FamilyAccessTests: XCTestCase {
         XCTAssertTrue(model.requestedTripUnavailable)
         XCTAssertEqual(source.runSubscriptionCount, 0)
     }
+
+    func testNotificationAfterConfirmedEmptyAssignmentsImmediatelyShowsMissingTrip() async {
+        let source = MockLiveRunSource()
+        let model = await started(source)
+        defer { model.stop() }
+        source.assignmentsContinuation?.yield(.ready([]))
+        let setup = await eventually { model.state == .noApprovedTrips }
+        XCTAssertTrue(setup)
+        model.open(assignmentId: "removed_assignment")
+        XCTAssertEqual(model.state, .accessUnavailable)
+        XCTAssertTrue(model.requestedTripUnavailable)
+        XCTAssertNil(model.selectedAssignmentId)
+        XCTAssertNil(model.pendingAssignmentId)
+        XCTAssertEqual(source.runSubscriptionCount, 0)
+    }
 }
