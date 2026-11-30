@@ -123,63 +123,6 @@ final class LinkStudentViewModel {
     }
 }
 
-/// I17 → I18 for one of the student's own assignments.
-@MainActor @Observable
-final class CheckInViewModel {
-    enum TripState: Equatable {
-        case loading
-        case failed
-        case ready(TripCheckIn)
-    }
-
-    var codeText = ""
-    private(set) var trip: TripState = .loading
-    private(set) var sending = false
-    private(set) var outcome: CommandOutcome?
-    let requestId: String
-    let assignment: OwnAssignment
-    private let source: any EnrollmentSource
-
-    init(source: any EnrollmentSource, assignment: OwnAssignment, requestId: String = UUID().uuidString) {
-        self.source = source
-        self.assignment = assignment
-        self.requestId = requestId
-    }
-
-    /// The record to show: the server's answer to this scan, else the stored one.
-    var record: CheckInRecord? {
-        if case let .recorded(record, _) = outcome { return record }
-        if case let .ready(trip) = trip { return trip.record }
-        return nil
-    }
-
-    func watch() async {
-        do {
-            for try await value in source.tripCheckIn(assignmentId: assignment.id) { trip = .ready(value) }
-        } catch {
-            trip = .failed
-        }
-    }
-
-    /// Sends one scan. Ignored while a scan is in flight, so repeated camera
-    /// frames can't send repeated check-ins.
-    func submit(scanned text: String) async {
-        guard !sending, case let .ready(current) = trip, let runId = current.runId,
-              let token = ScopedToken.parse(text, purpose: .tripCheckIn, allowedHosts: EnrollmentLinks.allowedHosts)
-        else {
-            if !sending { outcome = .problem(.invalid) }
-            return
-        }
-        sending = true
-        defer { sending = false }
-        do {
-            outcome = try await source.recordCheckIn(requestId: requestId, token: token, runId: runId)
-        } catch {
-            outcome = .unconfirmed
-        }
-    }
-}
-
 /// Lists the account's own enrollment and guardian requests.
 @MainActor @Observable
 final class RequestsViewModel {

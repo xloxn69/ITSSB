@@ -73,6 +73,16 @@ struct CheckInRecord: Sendable, Equatable {
     let boarded: Bool
     let source: CheckInSource
     let recordedAt: Date
+    /// Server acceptance time orders corrections, including actions captured offline.
+    let receivedAt: Date?
+
+    init(id: String, boarded: Bool, source: CheckInSource, recordedAt: Date, receivedAt: Date? = nil) {
+        self.id = id
+        self.boarded = boarded
+        self.source = source
+        self.recordedAt = recordedAt
+        self.receivedAt = receivedAt
+    }
 }
 
 enum CommandOutcome: Sendable, Equatable {
