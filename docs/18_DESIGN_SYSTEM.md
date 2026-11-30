@@ -164,7 +164,7 @@ Follow is an icon-only native navigation-toolbar item above the map, so iOS
 26 supplies its Liquid Glass and earlier systems use their native toolbar.
 Account opens from the top-right person icon as a dismissible sheet; it is
 not a tab. When the trip sheet covers the map, the same account action stays
-reachable at its top right. The three bottom tabs are Track, My Route and Alerts. Switching from Track to My Route or Alerts expands to large, and those task pages cannot be collapsed. Track retains its three sheet heights. Changing tabs keeps form and navigation state mounted.
+reachable at its top right. The three bottom tabs are Track, My Route and Alerts. Switching from Track to My Route or Alerts expands to large, and those task pages cannot be collapsed. Track retains its three sheet heights and measures the navigation bar when sizing its smallest height. The tab bar reserves layout space below every page, so the final list row remains reachable above it. Changing tabs keeps form and navigation state mounted.
 
 The trip's facts sit in sheet tiles (`.cardStyle()` blocks with a symbol and
 label), not in cards floating over the map. Only the bus chip and the Follow
