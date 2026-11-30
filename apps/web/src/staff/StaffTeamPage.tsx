@@ -1,5 +1,6 @@
-import { formatToken, type ListStaffInvitationsResult, type ListStaffAccessResult, type StaffInvitationSummary } from "@itssb/contracts";
+import { type ListStaffInvitationsResult, type ListStaffAccessResult, type StaffInvitationSummary } from "@itssb/contracts";
 import { useState } from "react";
+import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StaffAccessDirectory } from "./StaffAccessDirectory";
 import { dateTime, invitationState } from "./format";
 import type { StaffSource } from "./source";
@@ -18,6 +19,7 @@ export function StaffTeamPage({ source }: { source: StaffSource }) {
   const { state } = useStaffQuery<Ready<ListStaffInvitationsResult>>(source, "staffInvitations:list");
   const { busy, outcome, last, act } = useMutation(source);
   const [name, setName] = useState("");
+  const [issuedFor, setIssuedFor] = useState("");
   const [days, setDays] = useState("3");
   return (
     <div className="stack">
@@ -33,6 +35,7 @@ export function StaffTeamPage({ source }: { source: StaffSource }) {
           className="row"
           onSubmit={(e) => {
             e.preventDefault();
+            setIssuedFor(name.trim());
             void act("staffInvitations:create", { displayName: name, ttlMs: Number(days) * DAY }, "Invitation created.");
           }}
         >
@@ -52,7 +55,7 @@ export function StaffTeamPage({ source }: { source: StaffSource }) {
             Create code
           </button>
         </form>
-        <CreatedStaffCode raw={last} />
+        <CreatedInvitationHandoff raw={last} purpose="staff" scope={issuedFor} />
         <Outcome outcome={outcome} />
       </section>
       <section className="card stack">
@@ -84,21 +87,6 @@ export function StaffTeamPage({ source }: { source: StaffSource }) {
         </Loaded>
       </section>
       </>}</Loaded>
-    </div>
-  );
-}
-
-function CreatedStaffCode({ raw }: { raw: unknown }) {
-  const created = raw as { status?: unknown; token?: unknown; expiresAtMs?: unknown } | null;
-  if (created?.status !== "created" || typeof created.token !== "string" || typeof created.expiresAtMs !== "number") return null;
-  return (
-    <div className="card stack secret-panel" style={{ gap: "var(--space-xs)" }} role="status">
-      <p className="muted small">Copy this now. It won&apos;t be shown again.</p>
-      <p className="code-display">{formatToken(created.token)}</p>
-      <p className="muted small">
-        They sign in on this website with their own email, choose &quot;Join as staff&quot;, and enter the code. Expires{" "}
-        {dateTime(created.expiresAtMs)}.
-      </p>
     </div>
   );
 }
