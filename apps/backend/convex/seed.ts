@@ -82,6 +82,7 @@ const SEED_GUARDED_TABLES = [
   "users",
   "devices",
   "runs",
+  "runRoster",
   "driverGrants",
   "telemetryEvents",
   "liveState",
