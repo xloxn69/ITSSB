@@ -10,6 +10,7 @@ import {
   type MyGuardianLinkRequestsResult,
   type PreviewInvitationResult,
   parseScannedToken,
+  type RecordCheckInArgs,
   type RequestStatus,
   type TokenPurpose,
 } from "@itssb/contracts";
@@ -17,6 +18,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DIRECTION_LABEL, dateTime } from "../staff/format";
 import { type CommandView, checkInLine, clearsOnEdit, commandView, enrollmentRequestArgs, TOKEN_PROBLEM_TEXT } from "./enrollmentModel";
 import type { FamilyArgs, FamilyQueryName, FamilySource } from "./familySource";
+import { currentCheckInRecord } from "./checkInModel";
 
 /**
  * Family enrollment, guardian linking and trip check-in on the web
@@ -127,11 +129,13 @@ function CodeField({
   label,
   initial,
   onCode,
+  disabled = false,
 }: {
   purpose: TokenPurpose;
   label: string;
   initial: string;
   onCode: (token: string | null) => void;
+  disabled?: boolean;
 }) {
   const [text, setText] = useState(initial);
   const token = text.trim() ? parseScannedToken(text, purpose, [location.host]) : null;
@@ -140,6 +144,7 @@ function CodeField({
     <label>
       {label}
       <input
+        disabled={disabled}
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder="ABCD-EFGH-JKMN-PQRS-TVWX"
@@ -480,12 +485,8 @@ function AssignmentCheckIn({
   initialCode: string;
 }) {
   const trip = useFamilyQuery<AssignmentCheckInResult>(source, "checkIns:forAssignment", { assignmentId });
-  const [token, setToken] = useState<string | null>(null);
-  // Refused scans are not stored, so one identity serves every attempt here;
-  // a lost response is reconciled by resending it.
-  const [requestId] = useRequestId();
-  const { busy, view, send } = useCommand(source);
-
+  const lastRun = useRef<string | null | undefined>(undefined);
+  const seedCode = useRef(initialCode);
   if (trip.kind === "loading") return <Card title={`${routeLabel}: checking your trip…`} busy />;
   if (trip.kind === "failed" || trip.value.status !== "ready") {
     return (
@@ -494,9 +495,64 @@ function AssignmentCheckIn({
       </Card>
     );
   }
-  const { runId, checkIn } = trip.value;
-  const recorded = view?.kind === "sent" ? view.checkIn : checkIn;
-  const submit = (code: string | null) => runId && code && void send("checkIns:record", { requestId, token: code, runId });
+  if (lastRun.current !== undefined && lastRun.current !== trip.value.runId) seedCode.current = "";
+  lastRun.current = trip.value.runId;
+  return <RunCheckIn key={JSON.stringify([assignmentId, trip.value.runId])} source={source}
+    routeLabel={routeLabel} initialCode={seedCode.current} trip={trip.value} />;
+}
+
+/** Transient commands belong to exactly one assignment/run lifetime. */
+function RunCheckIn({ source, routeLabel, initialCode, trip }: {
+  source: FamilySource;
+  routeLabel: string;
+  initialCode: string;
+  trip: Extract<AssignmentCheckInResult, { status: "ready" }>;
+}) {
+  const { runId, checkIn } = trip;
+  const [token, setToken] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<CommandView | null>(null);
+  const pending = useRef<RecordCheckInArgs | null>(null);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const receipt = view?.kind === "sent" ? view.checkIn : null;
+  // Capture time can be earlier for an offline correction. Acceptance time
+  // orders records; the subscription is authoritative when times are equal.
+  const recorded = currentCheckInRecord(checkIn, receipt);
+  const unresolved = busy || view?.kind === "unconfirmed";
+
+  async function retryPendingSubmission() {
+    const command = pending.current;
+    if (!command || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    let result: CommandView;
+    try {
+      result = commandView(await source.mutate("checkIns:record", { ...command }));
+    } catch {
+      result = { kind: "unconfirmed" };
+    }
+    if (!mounted.current || pending.current !== command) return;
+    inFlight.current = false;
+    setBusy(false);
+    setView(result);
+    if (result.kind !== "unconfirmed") pending.current = null;
+  }
+
+  function submit(text: string | null) {
+    if (!runId || pending.current || inFlight.current || recorded) return;
+    const code = text && parseScannedToken(text, "trip_check_in", [location.host]);
+    if (!code) {
+      setView({ kind: "token_problem", problem: "invalid" });
+      return;
+    }
+    pending.current = { requestId: crypto.randomUUID(), token: code, runId };
+    void retryPendingSubmission();
+  }
 
   return (
     <section className="card stack">
@@ -509,25 +565,27 @@ function AssignmentCheckIn({
             <span className={`dot tone-${recorded.status === "boarded" ? "fresh" : "aging"}`} aria-hidden />
             <span>{checkInLine(recorded, time)}</span>
           </p>
-          {view?.kind === "sent" && view.status === "already_recorded" && (
-            <p className="muted small">You were already checked in on this trip. Nothing new was added.</p>
+          {view?.kind === "sent" && view.status === "already_recorded" && view.checkIn?.checkInId === recorded.checkInId && (
+            <p className="muted small">A check-in record already existed for this trip. Nothing new was added.</p>
           )}
-          <p className="muted small">This records your scan. It doesn't prove who got on the bus.</p>
+          <p className="muted small">This is a check-in record. It doesn't prove who got on the bus.</p>
         </>
       ) : (
         <>
           <p className="muted">Scan the check-in code on the bus screen, or type it.</p>
-          <CameraScan
-            onCode={(text) => {
-              const code = parseScannedToken(text, "trip_check_in", [location.host]);
-              if (code && !busy) submit(code);
-            }}
-          />
-          <CodeField purpose="trip_check_in" label="Check-in code" initial={initialCode} onCode={setToken} />
-          <button type="button" className="btn btn-primary" disabled={busy || !token} onClick={() => submit(token)}>
+          <CameraScan disabled={unresolved} onCode={(text) => {
+            if (pending.current || inFlight.current) return;
+            if (!parseScannedToken(text, "trip_check_in", [location.host])) {
+              setView({ kind: "refused", code: "invalid_scan", message: "Use the check-in code on the bus. Scan again, or type that code below." });
+              return;
+            }
+            submit(text);
+          }} />
+          <CodeField purpose="trip_check_in" label="Check-in code" initial={initialCode} onCode={setToken} disabled={unresolved} />
+          <button type="button" className="btn btn-primary" disabled={unresolved || !token} onClick={() => submit(token)}>
             {busy ? "Checking in…" : "Check in"}
           </button>
-          {view && view.kind !== "sent" && <Problem view={view} onRetry={() => submit(token)} />}
+          {view && view.kind !== "sent" && <Problem view={view} onRetry={() => void retryPendingSubmission()} />}
           <p className="muted small">No phone or no connection? The driver can record you.</p>
         </>
       )}
@@ -540,7 +598,7 @@ function AssignmentCheckIn({
  * (Chrome on Android). It stops after the first read, so repeated frames
  * can't send repeated check-ins.
  */
-function CameraScan({ onCode }: { onCode: (text: string) => void }) {
+function CameraScan({ onCode, disabled = false }: { onCode: (text: string) => void; disabled?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const latest = useRef(onCode);
   latest.current = onCode;
@@ -549,7 +607,7 @@ function CameraScan({ onCode }: { onCode: (text: string) => void }) {
   const Detector = (globalThis as { BarcodeDetector?: new (o: { formats: string[] }) => { detect(v: HTMLVideoElement): Promise<{ rawValue: string }[]> } })
     .BarcodeDetector;
   useEffect(() => {
-    if (!on || !Detector) return;
+    if (!on || !Detector || disabled) return;
     let stream: MediaStream | null = null;
     let stopped = false;
     const detector = new Detector({ formats: ["qr_code"] });
@@ -579,7 +637,7 @@ function CameraScan({ onCode }: { onCode: (text: string) => void }) {
       stopped = true;
       for (const track of stream?.getTracks() ?? []) track.stop();
     };
-  }, [on, Detector]);
+  }, [on, Detector, disabled]);
   if (!Detector) return null;
   return (
     <div className="stack">
@@ -591,7 +649,7 @@ function CameraScan({ onCode }: { onCode: (text: string) => void }) {
           </button>
         </>
       ) : (
-        <button type="button" className="btn" onClick={() => setOn(true)}>
+        <button type="button" className="btn" disabled={disabled} onClick={() => setOn(true)}>
           Scan with camera
         </button>
       )}
