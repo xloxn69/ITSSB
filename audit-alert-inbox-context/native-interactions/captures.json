@@ -1,0 +1,18 @@
+[
+  {
+    "file": "audit-alert-inbox-context/native-interactions/exact-afternoon-trip.png",
+    "sha256": "700772a639730799593a13fcc416ead18336e8019a3d0fb18b092cd5e2453bb4"
+  },
+  {
+    "file": "audit-alert-inbox-context/native-interactions/read-after-relaunch.png",
+    "sha256": "a27f0f0e50f0ca095e4101ec832374a25db9cec35a4ffcfb46e9f584d88885fb"
+  },
+  {
+    "file": "audit-alert-inbox-context/native-interactions/selected-detail.png",
+    "sha256": "acd624c27620728bec7616a470e5c89989ff74efb01922a1480a1dc354978c57"
+  },
+  {
+    "file": "audit-alert-inbox-context/native-interactions/unread-inbox.png",
+    "sha256": "c684bd36b58414006606e76624e1d0d9fc538da610495540874f1b4a8d55e294"
+  }
+]
