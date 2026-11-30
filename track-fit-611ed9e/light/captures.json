@@ -1,0 +1,89 @@
+{
+  "fictional": true,
+  "captures": [
+    {
+      "file": "trackFit-eta-collapsed-light.png",
+      "sha256": "159973623ca6cbeefdf19b5df1185b94516fd1c86a163eb2c29bc0c8b9bbc1b4"
+    },
+    {
+      "file": "trackFit-eta-large-light.png",
+      "sha256": "4287f044d93f50eb136b37bf205a9b8c042afddbd5923ec3296ea2b4b386d5ad"
+    },
+    {
+      "file": "trackFit-eta-medium-light.png",
+      "sha256": "fc387ecdb3d20e4c1345327d20a32f14f11209e0f55aaa8da51fa6dcb4c261fa"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-collapsed-light.png",
+      "sha256": "3462467659456b6af68c10f422053342ea428c927c7c221a64e070367ac1bc57"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-large-light.png",
+      "sha256": "7470c88beca3680e3a43327c94472d2dcf9a70ad4924d1de4674fa59a2172fd0"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-medium-light.png",
+      "sha256": "8aada2a33f59c2b6a14f2bb57705261cb990e6000736f89416afc89eeeb8eda3"
+    },
+    {
+      "file": "trackFit-largeText-collapsed-light.png",
+      "sha256": "4fd8b21708492053332f750d9f196e6014dfd3398d6a75284e870eb0125cce87"
+    },
+    {
+      "file": "trackFit-largeText-large-light.png",
+      "sha256": "32b86bbe96c0d0cbdb26c408a6737460f47756109c0f2e1e0619ac09711298c1"
+    },
+    {
+      "file": "trackFit-largeText-medium-light.png",
+      "sha256": "e2fc679a138af0118b45bf4d03c81de490d89bb8aab1c99e2838259b089d9f56"
+    },
+    {
+      "file": "trackFit-noActiveRun-collapsed-light.png",
+      "sha256": "e7fd764c8db37883a242b6a68839231d07b41f913993faed25536de97a158fb4"
+    },
+    {
+      "file": "trackFit-noActiveRun-large-light.png",
+      "sha256": "eac2fabdab951ecd8c57f36f8f971320b1f17e46a5e49c1cc8677a343df9451c"
+    },
+    {
+      "file": "trackFit-noActiveRun-medium-light.png",
+      "sha256": "c3e0f35cb15d1d92bf7507bbd66eb4bb996915810e802873ea0374eecab37527"
+    },
+    {
+      "file": "trackFit-offRoute-large-light.png",
+      "sha256": "d4f9f2728a1034049c313c7d7492d74a1e12b6c0663252573c4af4b49bb9a81a"
+    },
+    {
+      "file": "trackFit-stale-collapsed-light.png",
+      "sha256": "d42b098a859a8c6b0aa0ccef2acc3dc7be342c0a04d063ee46ee2ccca86b25b2"
+    },
+    {
+      "file": "trackFit-stale-large-light.png",
+      "sha256": "3fa3528d9339bf424f6775e23b8ae6b6d564b8917fa8cc9b01d18d698bd61b57"
+    },
+    {
+      "file": "trackFit-stale-medium-light.png",
+      "sha256": "17a3a5d935aa73c64bf18918fb70c74298e8a8c8cccecc852abb92ac09a8fff7"
+    },
+    {
+      "file": "loading-light.png",
+      "sha256": "1c174ad7fd79605d7f14acce6e5d9a13bc7188bffae655cf6b6df51a0e39b3a3"
+    },
+    {
+      "file": "failed-light.png",
+      "sha256": "f94e6ab5deb809e06475e0a7a101362abde3730e904b431947cbb4bb25436786"
+    },
+    {
+      "file": "accessUnavailable-light.png",
+      "sha256": "01bf681ddf5f4d6fd7fcc6e5670a3b433d02f077849a8385ce6a36427304b6ca"
+    },
+    {
+      "file": "sessionExpired-light.png",
+      "sha256": "cdfe054b2883e56d1833e191c7e261bc0a8362e86f5276c50614dcdb5448bfe0"
+    },
+    {
+      "file": "guardians-light.png",
+      "sha256": "b7c89a4aab9a0650e2129aac3e8bd769e6e99aa87bc37b222f3ab7a0a51e91e9"
+    }
+  ]
+}
