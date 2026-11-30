@@ -5,6 +5,7 @@ import SwiftUI
 /// I17 entry: the student's own approved routes. Guardians see why they can't check in.
 struct CheckInListView: View {
     let source: any EnrollmentSource
+    @Environment(\.tabIsActive) private var tabIsActive
     @State private var state: LoadState = .loading
 
     enum LoadState: Equatable {
@@ -38,11 +39,16 @@ struct CheckInListView: View {
             }
         }
         .navigationTitle("Check in")
-        .task {
+        .task(id: tabIsActive) {
+            guard tabIsActive else { return }
+            state = .loading
             do {
-                for try await own in source.ownAssignments() { state = .ready(own) }
+                for try await own in source.ownAssignments() {
+                    guard !Task.isCancelled else { return }
+                    state = .ready(own)
+                }
             } catch {
-                state = .failed
+                if !Task.isCancelled { state = .failed }
             }
         }
     }
@@ -55,6 +61,7 @@ struct CheckInView: View {
     private let scannerDriver: () -> any ScannerDriver
     @State private var wantsManualEntry = false
     @FocusState private var manualEntryFocused: Bool
+    @Environment(\.tabIsActive) private var tabIsActive
     @Environment(\.scenePhase) private var scenePhase
 
     /// Own this model for one navigation destination; callers create a destination per assignment.
@@ -95,15 +102,22 @@ struct CheckInView: View {
         .crosswalkList()
         .navigationTitle(model.assignment.routeLabel)
         .navigationBarTitleDisplayMode(.inline)
+        // Keep the run identity current until this destination is popped, including while hidden.
         .task { await model.watch() }
-        .onAppear { cameraEntry.appear() }
+        .onChange(of: tabIsActive, initial: true) { _, active in
+            if active { cameraEntry.appear() } else {
+                manualEntryFocused = false
+                wantsManualEntry = false
+                cameraEntry.disappear()
+            }
+        }
         .onDisappear { cameraEntry.disappear() }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             // Leaving the app stops the camera (docs/06 §10).
             case .background: cameraEntry.cancel()
             // Back from Settings: the camera choice may have changed.
-            case .active: cameraEntry.refresh()
+            case .active: if tabIsActive { cameraEntry.refresh() }
             default: break
             }
         }

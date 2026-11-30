@@ -93,6 +93,7 @@ struct SignedInTabs: View {
     let session: SessionStore
     @State private var tab: AppTab
     @State private var showsAccount = false
+    @State private var tabRefresh = 0
     @State private var track: TrackViewModel
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
@@ -234,6 +235,7 @@ struct SignedInTabs: View {
                           showsTripChoices: $showsTripChoices,
                           enrollment: enrollment, onSignIn: onSignIn)
                     .environment(\.sheetNavigationHeight, navigationHeight)
+                    .environment(\.tabIsActive, pageIsActive(.track))
                     .opacity(tab == .track ? 1 : 0)
                     .allowsHitTesting(tab == .track)
                     .accessibilityHidden(tab != .track)
@@ -248,22 +250,32 @@ struct SignedInTabs: View {
                         ComingSoon(title: "My Route")
                     }
                 }
+                .environment(\.tabIsActive, pageIsActive(.route))
                 .opacity(tab == .route ? 1 : 0)
                 .allowsHitTesting(tab == .route)
                 .accessibilityHidden(tab != .route)
                 AlertsView(tracking: source, notifications: notifications, registrar: registrar)
+                    .environment(\.tabIsActive, pageIsActive(.alerts))
                     .opacity(tab == .alerts ? 1 : 0)
                     .allowsHitTesting(tab == .alerts)
                     .accessibilityHidden(tab != .alerts)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A sibling reserves real space even for nested navigation scroll views.
-            SheetTabBar(selection: $tab)
+            SheetTabBar(selection: Binding(get: { tab }, set: { selected in
+                if selected == tab { tabRefresh += 1 }
+                tab = selected
+            }))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { navigationHeight = $0 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // brandText, not brand: the selected tab and every link stay readable (6.65:1).
         .tint(AppColors.brandText)
+        .environment(\.tabRefresh, tabRefresh)
+    }
+
+    private func pageIsActive(_ page: AppTab) -> Bool {
+        tab == page && scenePhase != .background && !showsAccount
     }
 
     @ViewBuilder private var selectedRouteControl: some View {

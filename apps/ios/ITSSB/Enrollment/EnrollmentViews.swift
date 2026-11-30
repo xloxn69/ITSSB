@@ -110,6 +110,8 @@ struct LinkStudentView: View {
     var onViewTrips: (() -> Void)?
     var camera: CameraPermission = .system
     var scannerDriver: () -> any ScannerDriver = { CameraCapture() }
+    @FocusState private var nameFocused: Bool
+    @Environment(\.tabIsActive) private var tabIsActive
 
     var body: some View {
         Form {
@@ -140,6 +142,7 @@ struct LinkStudentView: View {
                 .onChange(of: model.codeText) { model.edited() }
                 Section("Your name") {
                     TextField("Your name", text: $model.guardianName).textContentType(.name)
+                        .focused($nameFocused)
                 }
                 .disabled(model.fieldsLocked)
                 .onChange(of: model.guardianName) { model.edited() }
@@ -171,5 +174,6 @@ struct LinkStudentView: View {
         }
         .crosswalkList()
         .navigationTitle("Link a student")
+        .onChange(of: tabIsActive) { if !tabIsActive { nameFocused = false } }
     }
 }

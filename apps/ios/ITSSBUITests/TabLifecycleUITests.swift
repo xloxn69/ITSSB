@@ -1,0 +1,138 @@
+import XCTest
+
+/// Installed-page acceptance with fictional reads and drafts, without real sign-in or mutations.
+@MainActor
+final class TabLifecycleUITests: XCTestCase {
+    func testReturningToFailedAlertsRecoversWithoutResettingOtherTabs() {
+        let app = launch(["-ITSSBScenario", "inboxLoadFailure"])
+        defer { app.terminate() }
+        select("alerts", app: app)
+        XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
+        select("route", app: app)
+        XCTAssertTrue(app.buttons["Route actions"].waitForExistence(timeout: 10))
+        select("alerts", app: app)
+        XCTAssertTrue(app.staticTexts["No alerts yet"].waitForExistence(timeout: 10))
+        capture("tabs-alerts-recovered", app: app)
+    }
+
+    func testReselectingFailedAlertsRecoversInPlace() {
+        let app = launch(["-ITSSBScenario", "inboxLoadFailure", "-ITSSBTab", "alerts"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
+        select("alerts", app: app)
+        XCTAssertTrue(app.staticTexts["No alerts yet"].waitForExistence(timeout: 10))
+    }
+
+    func testTabSwitchKeepsGuardianDraftAndDismissesItsKeyboard() {
+        let app = launch(["-ITSSBEnrollmentScreen", "linkScan", "-ITSSBEnrollmentVariant", "cameraDenied"])
+        defer { app.terminate() }
+        let code = app.textFields["Guardian invitation code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        select("alerts", app: app)
+        assertKeyboardHidden(app)
+        XCTAssertFalse(code.exists, "An offscreen form must be absent from accessibility traversal")
+        XCTAssertTrue(app.buttons["tab-alerts"].isSelected)
+        select("route", app: app)
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        XCTAssertEqual(code.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
+        assertKeyboardHidden(app)
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        capture("tabs-retained-guardian-draft", app: app)
+    }
+
+    func testAlertDetailNavigationSurvivesTabSwitchAndRevalidation() {
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        addTeardownBlock { app.terminate() }
+        let namespace = UUID().uuidString
+        app.launchEnvironment["ITSSB_INBOX_FIXTURE_NAMESPACE"] = namespace
+        app.launchArguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
+        app.launch()
+        let row = app.buttons["inbox-alert-inbox_0_inbox_sam_pm_\(namespace)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(app.buttons["View current trip"].waitForExistence(timeout: 10))
+        select("route", app: app)
+        select("alerts", app: app)
+        XCTAssertTrue(app.buttons["View current trip"].waitForExistence(timeout: 10))
+        let route = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Route 4", "Route 4")).firstMatch
+        XCTAssertTrue(route.exists)
+        capture("tabs-retained-alert-detail", app: app)
+    }
+
+    func testApprovedStopNavigationSurvivesTabSwitch() {
+        let app = launch(["-ITSSBEnrollmentScreen", "home"])
+        defer { app.terminate() }
+        let stop = app.buttons["approved-stop-details"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        stop.tap()
+        XCTAssertTrue(app.buttons["Walking directions in Maps"].waitForExistence(timeout: 10))
+        select("alerts", app: app)
+        select("route", app: app)
+        XCTAssertTrue(app.buttons["Walking directions in Maps"].waitForExistence(timeout: 10))
+        capture("tabs-retained-approved-stop", app: app)
+    }
+
+    func testAccountDismissalKeepsTheGuardianDraft() {
+        let app = launch(["-ITSSBEnrollmentScreen", "linkScan", "-ITSSBEnrollmentVariant", "cameraDenied"])
+        defer { app.terminate() }
+        let field = app.textFields["Guardian invitation code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
+        let account = app.buttons["sheet-account"]
+        XCTAssertTrue(account.isHittable)
+        account.tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
+        assertKeyboardHidden(app)
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        capture("tabs-account-return-draft", app: app)
+    }
+
+    func testBackgroundReturnRecoversAlerts() {
+        let app = launch(["-ITSSBScenario", "inboxLoadFailure", "-ITSSBTab", "alerts"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.staticTexts["No alerts yet"].waitForExistence(timeout: 10))
+        capture("tabs-alerts-after-background", app: app)
+    }
+
+    private func launch(_ arguments: [String]) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
+        app.launchArguments = arguments
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-track"].waitForExistence(timeout: 15))
+        return app
+    }
+
+    private func select(_ tab: String, app: XCUIApplication) {
+        let button = app.buttons["tab-\(tab)"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertTrue(button.isHittable)
+        button.tap()
+    }
+
+    private func assertKeyboardHidden(_ app: XCUIApplication) {
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                               object: app.keyboards.firstMatch)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed)
+    }
+
+    private func capture(_ name: String, app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

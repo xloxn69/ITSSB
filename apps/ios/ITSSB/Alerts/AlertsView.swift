@@ -12,6 +12,8 @@ struct AlertsView: View {
     @State private var path: [String] = []
     @State private var readMarks = AlertReadMarks()
     @State private var section = AlertSection.activity
+    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabRefresh) private var tabRefresh
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
@@ -45,22 +47,36 @@ struct AlertsView: View {
                                         tracking: tracking, childLabel: ChildTrips.groups(model.assignments).first {
                                             $0.trips.contains { $0.assignmentId == alert.assignmentId }
                                         }?.label)
-                            .onAppear { readMarks.markRead(alertId) }
+                            .onChange(of: tabIsActive, initial: true) { _, active in
+                                if active { readMarks.markRead(alertId) }
+                            }
+                    } else {
+                        if model.state == .loading {
+                            ProgressView("Checking this alert…")
+                        } else {
+                            FitOrScroll {
+                                EmptyStateView("Alert unavailable", symbol: AppSymbols.noAccess,
+                                               detail: "Return to Alerts to check the latest available entries.")
+                            }
+                        }
                     }
                 }
         }
         #if DEBUG
         // `-ITSSBOpen alert` opens the first alert (I21), for screenshots.
+        .onAppear {
+            if DebugLaunch.opens == "missingAlert" { path = ["fictional_missing_alert"] }
+        }
         .onChange(of: model.alerts.first?.alertId) { _, id in
             if DebugLaunch.opens == "alert", path.isEmpty, let id { path = [id] }
         }
         #endif
-        .onAppear { model.start() }
+        .onChange(of: tabIsActive, initial: true) { _, active in model.setVisible(active) }
+        .onChange(of: tabRefresh) { if tabIsActive, model.needsRecovery { model.reload() } }
         .onDisappear { model.stop() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, model.needsRecovery { model.reload() }
+            if tabIsActive, phase == .active, model.needsRecovery { model.reload() }
         }
-        .task { await registrar?.refresh() }
     }
 
     @ViewBuilder

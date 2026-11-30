@@ -12,6 +12,7 @@ struct InvitationCodeInput: View {
     @State private var problem = false
     @State private var wantsManualEntry = false
     @FocusState private var manualFocused: Bool
+    @Environment(\.tabIsActive) private var tabIsActive
     @Environment(\.scenePhase) private var scenePhase
 
     init(purpose: ScopedToken.Purpose, codeText: Binding<String>, locked: Bool,
@@ -57,7 +58,13 @@ struct InvitationCodeInput: View {
             }
         }
         .disabled(locked)
-        .onAppear { cameraEntry.appear() }
+        .onChange(of: tabIsActive, initial: true) { _, active in
+            if active { cameraEntry.appear() } else {
+                manualFocused = false
+                wantsManualEntry = false
+                cameraEntry.disappear()
+            }
+        }
         .task {
             #if DEBUG
             if DebugLaunch.opens == "invitationCamera" { await cameraEntry.open { !locked } }
@@ -68,7 +75,7 @@ struct InvitationCodeInput: View {
         .onChange(of: codeText) { problem = false }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { cameraEntry.cancel() }
-            if phase == .active { cameraEntry.refresh() }
+            if tabIsActive, phase == .active { cameraEntry.refresh() }
         }
         .sheet(isPresented: $cameraEntry.isPresented, onDismiss: {
             if wantsManualEntry { manualFocused = true; wantsManualEntry = false }
