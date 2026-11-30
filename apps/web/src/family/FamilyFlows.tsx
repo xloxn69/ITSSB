@@ -702,20 +702,23 @@ function CameraScan({ onCode, disabled = false }: { onCode: (text: string) => vo
   );
 }
 
-/** Shown on the tracking page when there is nothing approved yet. */
-export function FamilyActions() {
+/** Persistent destinations on every family page, including recovery states. */
+export function FamilyActions({ currentPage = null }: { currentPage?: string | null }) {
   return (
     <nav className="switcher" aria-label="Family actions">
-      <a className="chip" href="#/join">
+      <a className="chip" href="#/" aria-current={currentPage === null ? "page" : undefined}>
+        Track
+      </a>
+      <a className="chip" href="#/join" aria-current={currentPage === "join" ? "page" : undefined}>
         Join a route
       </a>
-      <a className="chip" href="#/link">
+      <a className="chip" href="#/link" aria-current={currentPage === "link" ? "page" : undefined}>
         Link a student
       </a>
-      <a className="chip" href="#/checkin">
+      <a className="chip" href="#/checkin" aria-current={currentPage === "checkin" ? "page" : undefined}>
         Check in
       </a>
-      <a className="chip" href="#/requests">
+      <a className="chip" href="#/requests" aria-current={currentPage === "requests" ? "page" : undefined}>
         My requests
       </a>
     </nav>

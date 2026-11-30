@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { buildInfo, environmentLabel } from "./build";
 
 const build = buildInfo();
@@ -7,10 +7,17 @@ const buildTitle = `Release ${build.release ?? "unstamped"}, commit ${build.revi
 
 /** Top bar and page frame shared by every screen. */
 export function Shell({ right, children }: { right?: ReactNode; children: ReactNode }) {
+  const destination = () => location.hash.startsWith("#/staff") ? "#/staff/routes" : "#/";
+  const [home, setHome] = useState(destination);
+  useEffect(() => {
+    const onChange = () => setHome(destination());
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
   return (
     <>
       <header className="topbar">
-        <span className="brand">
+        <a className="brand" href={home} aria-label="ITSSB home">
           <i className="brand-mark" aria-hidden />
           ITSSB
           {envLabel ? (
@@ -18,7 +25,7 @@ export function Shell({ right, children }: { right?: ReactNode; children: ReactN
               {envLabel}
             </span>
           ) : null}
-        </span>
+        </a>
         <div className="row">{right}</div>
       </header>
       <main className="shell">{children}</main>
