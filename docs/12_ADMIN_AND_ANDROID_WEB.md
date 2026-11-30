@@ -17,6 +17,8 @@ Use a maintained web stack that the implementer can support, such as React with 
 
 Recommended boundaries are family views, staff views, shared authentication, domain data adapters, common status components, and an API/repository layer. Keep the backend query names and response semantics aligned with [08_DATA_CONTRACTS_AND_API.md](08_DATA_CONTRACTS_AND_API.md).
 
+After sign-in at the default URL, resolve active staff access through the existing server-authorized routes query: staff open their workspace; other accounts open family tracking. Explicit staff, family and purpose-specific invitation links keep their destination through sign-in. Accounts with active staff access can switch between **Staff workspace** and **Family trips**; family selection and unfinished Join/Link forms remain mounted across that switch. Unanswered school-student commands belong to the signed-in session, so hiding staff forms during a failed or denied access check cannot replace their retry identities. They remain inaccessible until staff access returns. Sign-out discards both workspaces and these commands. Staff pages and forms stay unmounted until staff access is confirmed, and a later denial or read failure removes them. An unavailable access check offers retry and an explicit family destination rather than guessing that the account lacks staff access. These are navigation decisions; the server continues to authorize every read and write independently.
+
 Native SwiftUI views cannot simply be copied into an Android browser. Share contracts, permission rules, copy, and acceptance cases across the clients; implement platform-appropriate views separately.
 
 ## 3. Staff workflows

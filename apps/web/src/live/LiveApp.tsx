@@ -8,11 +8,13 @@ import { TrackPage } from "../family/TrackPage";
 import { Shell } from "../Shell";
 import { convexStaffSource } from "../staff/convexStaffSource";
 import { StaffApp } from "../staff/StaffApp";
+import type { StudentRecordCommands } from "../staff/studentRecordCommand";
 import { TrackStore } from "../tracking/store";
 import type { LiveConfig } from "./config";
 import { convexSource } from "./convexSource";
 import { SignInFlow, type SignInLike, type SignUpLike, sessionGate } from "./signInFlow";
 import { SignInScreen } from "./SignInScreen";
+import { WorkspaceRouter } from "./WorkspaceRouter";
 
 /**
  * Signed-in app: Clerk proves identity through our own sign-in screen
@@ -131,16 +133,13 @@ function ClerkSignIn() {
   return <SignInScreen flow={flow} />;
 }
 
-/** `#/staff/…` opens the staff console; the server still checks the staff role on every call. */
-function SignedIn({ client, onSignIn }: { client: ConvexReactClient; onSignIn: () => void }) {
-  const [staff, setStaff] = useState(() => location.hash.startsWith("#/staff"));
-  useEffect(() => {
-    const onChange = () => setStaff(location.hash.startsWith("#/staff"));
-    window.addEventListener("hashchange", onChange);
-    return () => window.removeEventListener("hashchange", onChange);
-  }, []);
+/** Resolve the default workspace without replacing an explicit staff, family or invitation destination. */
+export function SignedIn({ client, onSignIn }: { client: ConvexReactClient; onSignIn: () => void }) {
   const staffSource = useMemo(() => convexStaffSource(client), [client]);
-  return staff ? <StaffApp source={staffSource} /> : <SignedInTrack client={client} onSignIn={onSignIn} />;
+  const [studentCommands] = useState<StudentRecordCommands>(() => new Map());
+  return <WorkspaceRouter source={staffSource}
+    staff={<StaffApp source={staffSource} commands={studentCommands} />}
+    family={<SignedInTrack client={client} onSignIn={onSignIn} />} />;
 }
 
 function SignedInTrack({ client, onSignIn }: { client: ConvexReactClient; onSignIn: () => void }) {

@@ -3,7 +3,7 @@ import type { StaffArgs, StaffSource } from "./source";
 type Submission = { name: "students:createAndAssign" | "students:assign"; args: StaffArgs; summary: string };
 type Snapshot = { submission: Submission | null; busy: boolean; answer: unknown; resolved: boolean };
 
-/** Owned by the signed-in staff surface, so navigation cannot discard an unanswered command. */
+/** Retained for the signed-in session, so navigation or a failed access read cannot discard an unanswered command. */
 export class StudentRecordCommand {
   private snapshot: Snapshot = { submission: null, busy: false, answer: null, resolved: false };
   private listeners = new Set<() => void>();
