@@ -1,0 +1,178 @@
+[
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-boot-change-dark.png",
+    "sha256": "a9c5f75770e584490775c3ad4f72c1ccedac0390cc198f39680a04ff4238872e"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-boot-change-light.png",
+    "sha256": "965fea5c1d2147c19cbba167652c2fb39e2113b41d3f56a069b3d78dca55f624"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-driver-change-dark.png",
+    "sha256": "1f87c2904d13e694390cdcf21e59414f339eafcd7844218d8a8f54563b50a2b2"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-driver-change-light.png",
+    "sha256": "54effe21f4e1a2b4885ffc6ad2d0c44640351a2626025a48d2db145a7cf066cc"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-insert-before-dark.png",
+    "sha256": "c3a3aff4ef559ac98f41913a156c0deb0f6f5428840812455157b71fbf8e010b"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-insert-before-light.png",
+    "sha256": "0600d5ae7cc19f483db54ff67104e566d164ed43e80cdbab66578b3a5f7c8b82"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-insert-between-dark.png",
+    "sha256": "470795185c9ef326d9c8f9a4f05981b771fa0b7e923233363d3e0e6ec63ee6f8"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-insert-between-light.png",
+    "sha256": "724cb1a1fa3da12743121f2ee30c5a8813b010067612ea575dda0757a64dcc6e"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-lock-dark.png",
+    "sha256": "193bd3cdeda2140183bffb41435407fd1357ec2e88a3748859c227ce304c0f6a"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-lock-light.png",
+    "sha256": "a62f8718572403f0ef97cf6b591a79da2b70353732eacf9802166979ca852be6"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-motion-dark.png",
+    "sha256": "9637c3ea2717c00259d26fd0accf1d10e601d8f6aca4653ecd647991409c74d3"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-motion-light.png",
+    "sha256": "87e87539f11587d2e6c05447abfdbe900320cb73815e22c70b7bc5982da7c3bd"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-pending-target-dark.png",
+    "sha256": "137329ef2f969b644b1ee3d1b3bcb1d2fbedb063aa4beab0351a2ad338b507da"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-pending-target-light.png",
+    "sha256": "feaf09901368aec900c58995af95f4fea6427f61f9adce8845a492bd1a4b82db"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-poll-dark.png",
+    "sha256": "7c8f0fd5cbd0bde16937453e108d56965f98060f170a954e13385a7c37ccd9a6"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-poll-light.png",
+    "sha256": "5bbd0113aed8b7b990886c9a33fd212572d0237c7fc82696e179563a68e62c9c"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-remove-before-dark.png",
+    "sha256": "5c4a67a8b5b0014fe8101f52ca4b8deb3b1895a69eb2f4de059a9b52fe5a7d46"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-remove-before-light.png",
+    "sha256": "6250e6da2d443b7165de39b76f62bfc5d5700e1034694e95a94b53f8a4aabce4"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-remove-target-dark.png",
+    "sha256": "64b80d644e61de66786910dce2a63c6adb14c9d113f736bb57db5c613af97323"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-remove-target-light.png",
+    "sha256": "17476b7ae7acfa9aa62d0f79823acaeba3418410d500dda5cdba57d010541ff3"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-run-change-dark.png",
+    "sha256": "a9c5f75770e584490775c3ad4f72c1ccedac0390cc198f39680a04ff4238872e"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/mouse-run-change-light.png",
+    "sha256": "965fea5c1d2147c19cbba167652c2fb39e2113b41d3f56a069b3d78dca55f624"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-boot-change-dark.png",
+    "sha256": "5c22092c9bde49e09962699a48e18a88a9ab95c5faf2486cb58903697ddc340a"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-boot-change-light.png",
+    "sha256": "10bc6ad5183e86755e9654f38904d8e78c71800d85e212f038cb65979cce5d61"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-driver-change-dark.png",
+    "sha256": "ee2426c48072c00266c3d09622eed724dca7df44f6c8ee4bf31c05c602d6c708"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-driver-change-light.png",
+    "sha256": "9c4aeb0c7fa8f6357131e17fd800263c2fc41e641cc3f5bd985abde4408c64b9"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-insert-before-dark.png",
+    "sha256": "c3a3aff4ef559ac98f41913a156c0deb0f6f5428840812455157b71fbf8e010b"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-insert-before-light.png",
+    "sha256": "0600d5ae7cc19f483db54ff67104e566d164ed43e80cdbab66578b3a5f7c8b82"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-insert-between-dark.png",
+    "sha256": "47258a535c6bcd0fbec0dd75f2afc7f13b41acf1c579cd9657ce30a49b93f634"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-insert-between-light.png",
+    "sha256": "28307a708372df68d2da18f100af30a7b9edc7f8127808de6085b26c5299c950"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-lock-dark.png",
+    "sha256": "193bd3cdeda2140183bffb41435407fd1357ec2e88a3748859c227ce304c0f6a"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-lock-light.png",
+    "sha256": "a62f8718572403f0ef97cf6b591a79da2b70353732eacf9802166979ca852be6"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-motion-dark.png",
+    "sha256": "9637c3ea2717c00259d26fd0accf1d10e601d8f6aca4653ecd647991409c74d3"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-motion-light.png",
+    "sha256": "87e87539f11587d2e6c05447abfdbe900320cb73815e22c70b7bc5982da7c3bd"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-pending-target-dark.png",
+    "sha256": "18ad754bcbd9d74f07948e2a73076487609e2646fb6eb70f558dabc9dff361bb"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-pending-target-light.png",
+    "sha256": "ff881a3c30b72c2c3cc300d4a38f27220c0e4d44bd23d0e3bb99535f35e71ce7"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-poll-dark.png",
+    "sha256": "7c8f0fd5cbd0bde16937453e108d56965f98060f170a954e13385a7c37ccd9a6"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-poll-light.png",
+    "sha256": "5bbd0113aed8b7b990886c9a33fd212572d0237c7fc82696e179563a68e62c9c"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-remove-before-dark.png",
+    "sha256": "5c4a67a8b5b0014fe8101f52ca4b8deb3b1895a69eb2f4de059a9b52fe5a7d46"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-remove-before-light.png",
+    "sha256": "6250e6da2d443b7165de39b76f62bfc5d5700e1034694e95a94b53f8a4aabce4"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-remove-target-dark.png",
+    "sha256": "ce079f69669c0c02be67adbdf574325e376d54898538714ff2e4ca552a96a73c"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-remove-target-light.png",
+    "sha256": "38cb0cf9487c3580a6cc3f16929f328dd91a7ad339680b545dc34a13e52becd5"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-run-change-dark.png",
+    "sha256": "5c22092c9bde49e09962699a48e18a88a9ab95c5faf2486cb58903697ddc340a"
+  },
+  {
+    "file": "audit-driver-roster-interaction/current/touch-run-change-light.png",
+    "sha256": "10bc6ad5183e86755e9654f38904d8e78c71800d85e212f038cb65979cce5d61"
+  }
+]
