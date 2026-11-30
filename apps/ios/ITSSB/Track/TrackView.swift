@@ -45,6 +45,7 @@ struct TrackView: View {
     let model: TrackViewModel
     let source: any LiveRunSource
     @Binding var showsDashboard: Bool
+    @Binding var showsTripChoices: Bool
     /// For the student's own check-in from the trip (I12, I16). Nil hides it.
     let enrollment: (any EnrollmentSource)?
     let onSignIn: () -> Void
@@ -59,7 +60,14 @@ struct TrackView: View {
 
     var body: some View {
         Group {
-            if showsDashboard, model.dashboardAvailable {
+            if showsTripChoices, !model.assignments.isEmpty {
+                ApprovedTripChoicesView(assignments: model.assignments) { id in
+                    guard model.assignments.contains(where: { $0.assignmentId == id }) else { return }
+                    model.select(assignmentId: id)
+                    showsTripChoices = false
+                    showsDashboard = false
+                }
+            } else if showsDashboard, model.dashboardAvailable {
                 GuardianDashboardView(source: source, assignments: model.assignments) { id in
                     model.select(assignmentId: id)
                     showsDashboard = false

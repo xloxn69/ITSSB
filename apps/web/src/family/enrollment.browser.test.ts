@@ -98,6 +98,8 @@ let url: string;
 beforeAll(async () => {
   server = await createServer({
     configFile: new URL("../../vite.config.ts", import.meta.url).pathname,
+    cacheDir: "node_modules/.vite-enrollment-recovery",
+    optimizeDeps: { noDiscovery: true, include: ["react", "react-dom/client", "react/jsx-dev-runtime", "convex/server"] },
     server: { host: "127.0.0.1", port: 0 },
     plugins: [{ name: "enrollment-test", resolveId: (id) => id === "/enrollment-test.tsx" ? id : undefined,
       load: (id) => id === "/enrollment-test.tsx" ? harness : undefined,

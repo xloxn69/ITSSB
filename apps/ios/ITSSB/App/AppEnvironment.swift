@@ -90,7 +90,7 @@ struct AppEnvironment {
             let variant = value(after: "-ITSSBEnrollmentVariant", in: arguments)
                 .flatMap(PreviewEnrollmentSource.Variant.init(rawValue:)) ?? .normal
             return AppEnvironment(session: SessionStore(auth: PreviewAuthSession()),
-                                  source: PreviewLiveRunSource(scenario: .live),
+                                  source: PreviewLiveRunSource(scenario: scenario(from: arguments) ?? .live),
                                   notifications: PreviewNotificationSource(scenario: .live), initialTab: .route,
                                   enrollment: PreviewEnrollmentSource(variant: variant), enrollmentScreen: screen)
         }

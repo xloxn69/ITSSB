@@ -72,6 +72,8 @@ Late starts and special-day service belong in the service exceptions or schedule
 
 The first responsive family site should provide sign-in, approved assignments, tracking, stop details, alerts, enrollment, guardian linking, eligible check-in, and account management. Use the same meanings as the iPhone app for fresh/stale data, pending actions, accepted check-in, and completed/cancelled runs.
 
+**My requests** shows server-provided submission dates, school status and decision reasons. A failed list offers **Try again**, which restarts both reads without sending a new application. Empty history links to route and guardian code entry. Approved records lead to choosing an approved trip; request history has no assignment IDs and must not guess a child's trip from a display name. School-help details belong to the selected request only, remain selectable if copying fails, and are shared through the family's usual school contact; no school contact directory or approval deadline is invented.
+
 For camera scanning, provide an explicit user action, explain the permission, and keep a compatible manual invitation-code alternative. A trip check-in fallback must preserve authorization and the distinction between pending and accepted records. Students without phones use the authorized staff procedure.
 
 A browser tab may be hidden, suspended, or closed. Do not promise that a web page remains a continuous background tracking process. A visible live subscription and a notification delivery channel are separate features. Validate browser notifications on the actual supported devices before promising parity with iOS.

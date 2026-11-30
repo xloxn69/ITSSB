@@ -208,6 +208,8 @@ Provide manual invitation entry if camera permission is unavailable. **Implement
 
 I06 privately collects name/address and eligible stop choice. Keep geocoding, eligibility, and staff approval separate. A guardian invitation links an approved relationship; it cannot be replaced with a public student search. Full rules are in [09](09_ENROLLMENT_QR_AND_ATTENDANCE.md).
 
+An accepted enrollment or guardian-link receipt opens **My requests**, keeping the exact submitted command and its duplicate-send guards. Request history shows the server's submission date, status and decision reason. Failed or finished subscriptions offer **Try again**, restart on foreground return after failure, and ignore superseded answers; retrying history sends no enrollment command. Empty history offers available code-entry actions. Approved records offer **Choose an approved trip**: request history does not contain assignment IDs, so the app never matches a child by display name or guesses a trip. School-help disclosure offers the selected request's details through the system share sheet; families choose their school's usual contact themselves because no school contact directory is configured. Sharing changes no request and promises no approval deadline.
+
 ## 11. Permissions and capabilities
 
 | Feature | Configure/request | Denial behavior |

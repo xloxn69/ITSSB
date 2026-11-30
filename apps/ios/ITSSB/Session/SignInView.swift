@@ -207,6 +207,7 @@ struct AccountView: View {
     var onClose: (() -> Void)?
     var assignments: [AssignmentSummary] = []
     var enrollment: (any EnrollmentSource)?
+    var onViewTrips: (() -> Void)?
     @State private var confirmingSignOut = false
     @State private var path: [AccountScreen] = AccountView.initialPath
 
@@ -287,9 +288,10 @@ struct AccountView: View {
                 case .display: DisplaySettingsView()
                 case .profile: ProfileView(profile: ProfileStore(account: session.accountLabel))
                 case .linkStudent:
-                    if let model = linkStudentModel { LinkStudentView(model: model) }
+                    if let model = linkStudentModel { LinkStudentView(model: model, onViewTrips: onViewTrips) }
                 case .requests:
-                    if let enrollment { RequestsView(model: RequestsViewModel(source: enrollment)) }
+                    if let enrollment { RequestsView(model: RequestsViewModel(source: enrollment),
+                                     onLink: { path.append(.linkStudent) }, onViewTrips: onViewTrips) }
                 }
             }
             .confirmationDialog("Sign out of ITSSB?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
