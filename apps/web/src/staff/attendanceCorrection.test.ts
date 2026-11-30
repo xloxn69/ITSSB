@@ -12,7 +12,8 @@ const accepted = {
   checkIn: { checkInId: "fictional-correction", status: "not_boarded", source: "staff_correction", recordedAtMs: 1000, receivedAtMs: 1000 },
 };
 function fixture(mutate: StaffSource["mutate"]): StaffSource {
-  return { watch: () => () => {}, mutate, act: async () => { throw new Error("Unexpected action"); } };
+  return { serverTime: async () => { throw new Error("Unexpected time check"); },
+    watch: () => () => {}, mutate, act: async () => { throw new Error("Unexpected action"); } };
 }
 
 describe("office correction submission", () => {

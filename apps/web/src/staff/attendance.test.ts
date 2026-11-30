@@ -13,6 +13,7 @@ vi.mock("./ui", async (importOriginal) => ({
 }));
 
 const source: StaffSource = {
+  serverTime: async () => { throw new Error("Unexpected time check"); },
   watch: () => () => {},
   mutate: async () => { throw new Error("Unexpected mutation"); },
   act: async () => { throw new Error("Unexpected action"); },

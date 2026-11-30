@@ -68,6 +68,8 @@ export type StaffActionName =
   | "staffInvitations:create";
 
 export interface StaffSource {
+  /** Existing uncached server-time endpoint; query timestamps alone cannot confirm expiry. */
+  serverTime(): Promise<number>;
   watch(
     name: StaffQueryName,
     args: Record<string, string>,
