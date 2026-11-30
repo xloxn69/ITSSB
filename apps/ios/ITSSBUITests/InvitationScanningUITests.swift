@@ -1,0 +1,98 @@
+import XCTest
+
+/// Fictional capture drivers exercise the real camera sheet and invitation forms.
+@MainActor
+final class InvitationScanningUITests: XCTestCase {
+    func testRouteScanFillsDraftAndRequiresReview() {
+        let app = launch("joinScan", variant: "cameraRouteInvitation")
+        defer { app.terminate() }
+        app.buttons["Scan route invitation"].tap()
+        let field = app.textFields["Route invitation code"]
+        expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "I'm a student")).firstMatch.tap()
+        app.buttons["Check code"].tap()
+        XCTAssertTrue(app.staticTexts["Route 17 Morning"].waitForExistence(timeout: 5))
+        capture("invitation-route-reviewed", app: app)
+    }
+
+    func testGuardianScanFillsDraftWithoutSending() {
+        let app = launch("linkScan", variant: "cameraGuardianInvitation")
+        defer { app.terminate() }
+        app.buttons["Scan guardian invitation"].tap()
+        let field = app.textFields["Guardian invitation code"]
+        expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        XCTAssertFalse(app.buttons["Send link request"].isEnabled)
+        capture("invitation-guardian-draft", app: app)
+    }
+
+    func testWrongPurposeAndMalformedScansKeepTheDraftUnchanged() {
+        for (screen, variant, title, fieldName) in [
+            ("joinScan", "cameraGuardianInvitation", "Scan route invitation", "Route invitation code"),
+            ("linkScan", "cameraRouteInvitation", "Scan guardian invitation", "Guardian invitation code"),
+            ("joinScan", "cameraMalformedInvitation", "Scan route invitation", "Route invitation code")
+        ] {
+            let app = launch(screen, variant: variant)
+            let field = app.textFields[fieldName]
+            field.tap()
+            field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
+            app.buttons[title].tap()
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
+                                                               "That isn't a supported")).firstMatch
+                .waitForExistence(timeout: 5))
+            XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
+            XCTAssertFalse(app.staticTexts["Request sent"].exists)
+            capture("invitation-rejected-\(screen)-\(variant)", app: app)
+            app.terminate()
+        }
+    }
+
+    func testDeniedCameraKeepsManualGuardianEntryAvailable() {
+        let app = launch("linkScan", variant: "cameraDenied")
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["Open Settings"].exists)
+        XCTAssertFalse(app.buttons["Scan guardian invitation"].exists)
+        let field = app.textFields["Guardian invitation code"]
+        field.tap()
+        field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
+        XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
+        capture("invitation-denied-manual", app: app)
+    }
+
+    func testScannerKeepsManualEscapeAtLargestText() {
+        let app = launch("linkScan", variant: "cameraReady", largeText: true)
+        defer { app.terminate() }
+        app.buttons["Scan guardian invitation"].tap()
+        let manual = app.buttons["Enter code"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        if !manual.isHittable { app.swipeUp() }
+        XCTAssertTrue(manual.isHittable)
+        capture("invitation-scanner-large-text", app: app)
+        manual.tap()
+        XCTAssertTrue(app.textFields["Guardian invitation code"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    private func launch(_ screen: String, variant: String, largeText: Bool = false) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ITSSBEnrollmentScreen", screen, "-ITSSBEnrollmentVariant", variant]
+        if largeText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch()
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label ENDSWITH %@", "invitation code"))
+            .firstMatch.waitForExistence(timeout: 15))
+        return app
+    }
+
+    private func capture(_ name: String, app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

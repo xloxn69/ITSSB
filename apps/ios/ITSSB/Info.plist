@@ -28,8 +28,10 @@
 	<string>$(ITSSB_ENVIRONMENT)</string>
 	<key>ITSSBSourceRevision</key>
 	<string>$(ITSSB_SOURCE_REVISION)</string>
+	<key>InvitationLinkHosts</key>
+	<string>$(ITSSB_INVITATION_LINK_HOSTS)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>ITSSB uses the camera to scan the check-in code shown on your bus.</string>
+	<string>ITSSB uses the camera to scan school invitations and the check-in code shown on your bus.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
