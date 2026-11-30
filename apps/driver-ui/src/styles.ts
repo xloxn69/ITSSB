@@ -107,7 +107,7 @@ p { margin: 0; }
 .drive { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-lg); align-items: start; }
 .drive .checks { grid-template-columns: 1fr; }
 .big { font-size: var(--font-size-large-title); font-weight: var(--font-weight-bold); line-height: 1.15; }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--space-xs) var(--space-lg); font-size: var(--font-size-callout); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--space-xs) var(--space-lg); font-size: var(--font-size-callout); margin: 0; }
 .kv dt { color: var(--color-text-secondary); }
 .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
 .banner { border-radius: var(--radius-md); padding: var(--space-md) var(--space-lg);
@@ -193,8 +193,10 @@ button.field.active { border-color: var(--color-brand); }
 .tile.lv-problem { background: var(--color-status-stale-wash); border-color: var(--color-status-stale); }
 .tile .head { display: flex; align-items: center; gap: var(--space-sm); font-size: var(--driver-font-callout); font-weight: var(--font-weight-semibold); }
 .tile .v { font-size: var(--driver-font-glance); font-weight: var(--font-weight-bold); line-height: 1.1; }
+.glance:has(> .tile:nth-child(5)) .v { font-size: var(--driver-font-title); }
 .tile .d { font-size: var(--driver-font-min); line-height: 1.25; }
 .drive-notes { display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-md); }
+.drive-notes .card { padding: var(--space-md); font-size: var(--driver-font-callout); line-height: 1.25; }
 .empty { display: grid; justify-items: start; gap: var(--space-md); padding: var(--space-xl); }
 /* Cockpit layout follows the bus display reference, with real device state only. */
 .icon { width: var(--space-xxl); height: var(--space-xxl); flex: none; }
@@ -299,8 +301,10 @@ button.field.active { border-color: var(--color-brand); }
 .map-stop { align-items: center; }
 .leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
 .student-form .card { padding: var(--space-md); gap: var(--space-xs); }
-.student-form .field { padding: var(--space-sm); }
-.student-form .split > .card { font-size: var(--driver-font-callout); }
+.student-form .field { padding: var(--space-sm); font-size: var(--driver-font-callout); line-height: 1.25; }
+.student-form .split > .card { font-size: var(--driver-font-callout); line-height: 1.25; }
+.student-form .confirm .row { display: grid; grid-template-columns: 1fr 2fr; gap: var(--space-md); }
+.student-form .confirm .row .btn { padding-inline: var(--space-sm); min-width: 0; white-space: normal; margin-left: 0; }
 .report-reasons { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-lg); }
 .report-delay { display: grid; gap: var(--space-md); }
 .report-minutes { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); }

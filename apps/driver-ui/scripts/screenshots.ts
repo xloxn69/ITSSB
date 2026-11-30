@@ -82,6 +82,7 @@ try {
     for (const state of STATES) {
       await page.goto(`http://localhost:${port}/gallery.html?state=${state}`);
       await page.waitForSelector("body[data-ready=true]");
+      if (process.env.SCREENSHOT_FONT) await page.addStyleTag({ content: `:root { --font-family: ${process.env.SCREENSHOT_FONT}; }` });
       async function capture(suffix = ""): Promise<void> {
         await page.screenshot({ path: join(outDir, `driver-${state}${suffix}-${colorScheme}.png`), fullPage: true });
         captures++;
