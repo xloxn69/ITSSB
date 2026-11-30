@@ -1,0 +1,50 @@
+[
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/configured-dark.png",
+    "sha256": "0de8bfc7ee3244a69d4c1d22ee27919e27942823f69749fae0ab98a5103569d7"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/configured-light.png",
+    "sha256": "8786bbdf97239c597ee27dc9432b2300d1fdc086bbdcaa0805c9d79dd3357531"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/lost-dark.png",
+    "sha256": "575314126801ac1ea32e828499d3d4ac9f2f87289c1d717771d3b9fa9f11bf46"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/lost-light.png",
+    "sha256": "af6e881adf4238967e061195e64c5bfa6d02849c738a3e280c364e5c75f61c8a"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/maximum-dark.png",
+    "sha256": "ef068453587e60fc4f0a97efe6d070b4c58a7803fb993231a30c8a188994a1d1"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/maximum-light.png",
+    "sha256": "9e21834a2b30f74bcb65b6c5b82080c3f2c605fb9864fdafdf2287c860364a31"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/restarted-dark.png",
+    "sha256": "51d7c16a29db2d7919dd17073e68c833400ddc49b11d51a1bd9576978f8a53bb"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/restarted-light.png",
+    "sha256": "953a39127768c6389567259e6ae9bc83ca73f3713064c4458575b9c7be244656"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/restored-dark.png",
+    "sha256": "2a3ef46c13382948c69dd8b252d9fa59a6729ccde4d052dbb9a40e650e4f8a2b"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/restored-light.png",
+    "sha256": "a772bd257c58c988beaaab3139e79ef3e7123b5ff6f1f120ab1c8eac222a958b"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/unicode-dark.png",
+    "sha256": "e4ce7edb22186b7a34f6459761b16b84e1ed2977a3b07d381aabb3f7acb3712c"
+  },
+  {
+    "file": "audit-driver-gps-recovery/unicode-fit/unicode-light.png",
+    "sha256": "94234bf996250f4ab33caece6e2a78593b84513acf9a2c0df94f648902445f53"
+  }
+]
