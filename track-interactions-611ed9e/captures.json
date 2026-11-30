@@ -1,0 +1,41 @@
+{
+  "fictional": true,
+  "captures": [
+    {
+      "file": "track-fit-accessibility-account-sign-out.png",
+      "sha256": "cf83e1a64cd1c16a9d1ac152349a581630964b5d6b137e06354fbc69d7a9052f"
+    },
+    {
+      "file": "track-fit-accessibility-expanded-account.png",
+      "sha256": "bc417ce238396920ab5d30a551b9fe108e6239e5289963621064b07b09639f9f"
+    },
+    {
+      "file": "track-fit-accessibility-notification-account-sign-out.png",
+      "sha256": "b1bc0353683cb171236e162699c13dcb0a8594073da8cb9ee9454411190bc1dc"
+    },
+    {
+      "file": "track-fit-accessibility-notification-account.png",
+      "sha256": "9b44e7202ab4dc646b5e247a79d3de3317ef07142a6e79fc97c3d92ec6a3bae2"
+    },
+    {
+      "file": "track-fit-collapsed.png",
+      "sha256": "312b01f6369105809ea3df529721a903556689efc5b200ad48d57dc332c282b9"
+    },
+    {
+      "file": "track-fit-content-scrolled.png",
+      "sha256": "39982aec9d98bf8a0ed71a0f33085b83ce1468cd7946fbdc14c3107657161963"
+    },
+    {
+      "file": "track-fit-large.png",
+      "sha256": "58f1a152ef768d5cc7886e2dd8a0e58a45f5c1451e7a08e3b2dd67f013366adf"
+    },
+    {
+      "file": "track-fit-medium.png",
+      "sha256": "e363d526b890dd26adfd33bf10a586d811acf44cfcff9ba04c43a118d0e62e99"
+    },
+    {
+      "file": "track-fit-scrolled-then-collapsed.png",
+      "sha256": "d77afea5d1039ae9b12151b64f914826ce2d97c68e0dc7977cc6f6e30456c485"
+    }
+  ]
+}
