@@ -1,5 +1,20 @@
 import Foundation
 
+/// Additive device correction contract; family check-in commands remain separate.
+struct DeviceAttendanceCorrectionDTO: Codable {
+    let schemaVersion: Int
+    let requestId: String
+    let driverOperatingGrant: String
+    let capturedAtMs: Double
+    let type: String
+    let assignmentId: String
+    let runId: String
+    let status: String
+    let correctsCheckInId: String
+    let reason: String
+    let expectedCurrentCheckInId: String?
+}
+
 /// Device-only HTTP contract. Family screens use their own authorized queries.
 struct DeviceRosterStudentDTO: Decodable {
     let assignmentId: String

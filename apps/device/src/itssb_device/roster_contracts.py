@@ -170,6 +170,7 @@ class RosterAction:
     captured_at_ms: int
     assignment_id: str
     fields: tuple[tuple[str, Any], ...] = ()
+    expected_current_check_in_id: str | None = None
 
     def to_wire(self, driver_operating_grant: str) -> dict[str, Any]:
         body: dict[str, Any] = {
@@ -181,6 +182,8 @@ class RosterAction:
             "assignmentId": self.assignment_id,
         }
         body.update(dict(self.fields))
+        if self.expected_current_check_in_id is not None:
+            body["expectedCurrentCheckInId"] = self.expected_current_check_in_id
         return body
 
 

@@ -411,6 +411,38 @@ describe("driver roster actions", () => {
     expect(res.body).toMatchObject({ status: "rejected", code: "run_not_authorized" });
   });
 
+  it("a guarded quick correction refuses a newer record instead of replacing it", async () => {
+    const { t, runA, a1 } = await setup();
+    const scanned = (await scan(t, STUDENT_1, runA)) as { checkIn: { checkInId: string } };
+    const initial = scanned.checkIn.checkInId;
+    const newer = await post(t, "/device/v1/roster-actions", SECRET_A, {
+      ...action("correctAttendance", { runId: runA, assignmentId: a1, status: "not_boarded", correctsCheckInId: initial, reason: "Office checked" }, "office-before-undo"),
+      capturedAtMs: Date.now() - 1000,
+    });
+    expect(newer.body).toMatchObject({ status: "accepted" });
+    const command = action("correctAttendance", { runId: runA, assignmentId: a1, status: "boarded", correctsCheckInId: initial,
+      expectedCurrentCheckInId: initial, reason: "Recorded the wrong attendance" }, "guarded-undo-request");
+    const refused = await post(t, "/device/v1/roster-actions", SECRET_A, command);
+    expect(refused.body).toMatchObject({ status: "rejected", code: "correction_target_invalid" });
+    expect((await post(t, "/device/v1/roster-actions", SECRET_A, command)).body).toMatchObject({ status: "rejected", code: "correction_target_invalid" });
+    const view = await as(t, STAFF).query(api.checkIns.runAttendance, { runId: runA });
+    expect((view as { students: { current: { status: string } | null }[] }).students.filter(s => s.current).map(s => s.current?.status)).toEqual(["not_boarded"]);
+  });
+
+  it("a guarded correction appends once while keeping the original record", async () => {
+    const { t, runA, a1 } = await setup();
+    const scanned = (await scan(t, STUDENT_1, runA)) as { checkIn: { checkInId: string } };
+    const target = scanned.checkIn.checkInId;
+    const command = action("correctAttendance", { runId: runA, assignmentId: a1, status: "not_boarded", correctsCheckInId: target,
+      expectedCurrentCheckInId: target, reason: "Recorded the wrong attendance" }, "guarded-accepted-request");
+    const first = await post(t, "/device/v1/roster-actions", SECRET_A, command);
+    expect(first.body).toMatchObject({ status: "accepted", checkIn: { source: "staff_correction", status: "not_boarded" } });
+    expect((await post(t, "/device/v1/roster-actions", SECRET_A, command)).body).toMatchObject({ status: first.body.status, checkIn: first.body.checkIn });
+    const history = await t.run(ctx => ctx.db.query("checkIns").collect());
+    expect(history).toHaveLength(2);
+    expect(history.some(row => row._id === target)).toBe(true);
+  });
+
   it("an older queued correction does not override a newer one", async () => {
     const { t, runA, a1 } = await setup();
     const scanned = (await scan(t, STUDENT_1, runA)) as { checkIn: { checkInId: string } };

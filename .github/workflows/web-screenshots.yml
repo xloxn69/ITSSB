@@ -102,6 +102,9 @@ jobs:
       - name: Driver roster polling and press targets
         working-directory: apps/driver-ui
         run: ROSTER_SCREENSHOTS=build/screenshots bun scripts/roster-interaction-smoke.ts
+      - name: Driver roster workload and guarded corrections
+        working-directory: apps/driver-ui
+        run: ROSTER_WORKLOAD_SCREENSHOTS=build/screenshots-roster bun scripts/roster-workload-smoke.ts
       - name: Driver text entry and polling safety
         working-directory: apps/driver-ui
         run: TEXT_ENTRY_SCREENSHOTS=build/screenshots bun scripts/text-entry-smoke.ts
@@ -136,5 +139,6 @@ jobs:
             apps/driver-ui/build/screenshots-wide/*.png
             apps/driver-ui/build/screenshots-navigation/*.png
             apps/driver-ui/build/screenshots-preparation/*.png
+            apps/driver-ui/build/screenshots-roster/*.png
             apps/driver-ui/build/screenshots-revisions/*.png
           retention-days: 30

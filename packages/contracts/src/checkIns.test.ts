@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { guardedDriverCorrection } from "./checkInFixtures.js";
 import { validateRosterAction } from "./checkIns.js";
 import { checkInFixtureFiles, rosterActionRecordAttendance, rosterActionRemoveAssignment } from "./checkInFixtures.js";
 import checkIns_record_accepted from "../fixtures/checkIns.record.accepted.json" with { type: "json" };
@@ -15,6 +16,7 @@ import rosterAction_recordAttendance_request from "../fixtures/rosterAction.reco
 import rosterAction_removeAssignment_request from "../fixtures/rosterAction.removeAssignment.request.json" with { type: "json" };
 import rosterAction_accepted from "../fixtures/rosterAction.accepted.json" with { type: "json" };
 import rosterAction_rejected from "../fixtures/rosterAction.rejected.json" with { type: "json" };
+import rosterAction_guarded from "../fixtures/rosterAction.guardedCorrection.request.json" with { type: "json" };
 
 import checkIns_runAttendance_legacy from "../fixtures/checkIns.runAttendance.legacy.json" with { type: "json" };
 import checkIns_recentRuns_mixed from "../fixtures/checkIns.recentRuns.mixed.json" with { type: "json" };
@@ -25,6 +27,7 @@ import staffCorrect_accepted from "../fixtures/checkIns.staffCorrect.accepted.js
 import staff_trip_page from "../fixtures/checkIns.tripPage.ready.json" with { type: "json" };
 
 const JSON_FILES = {
+  "rosterAction.guardedCorrection.request": rosterAction_guarded,
   "routeRoster.response": routeRoster_response,
   "checkIns.tripPage.ready": staff_trip_page,
   "checkIns.staffCorrect.request": staffCorrect_request,
@@ -68,5 +71,17 @@ describe("validateRosterAction", () => {
     ["seat too long", { type: "setSeatNote", seatLabel: "x".repeat(13), driverNote: null }],
   ])("rejects %s", (_n, overrides) => {
     expect(validateRosterAction({ ...rosterActionRecordAttendance, ...overrides }).ok).toBe(false);
+  });
+});
+
+
+describe("guarded quick correction", () => {
+  it("accepts the optional guard and older corrections without it", () => {
+    expect(validateRosterAction(guardedDriverCorrection).ok).toBe(true);
+    const { expectedCurrentCheckInId: _guard, ...older } = guardedDriverCorrection;
+    expect(validateRosterAction(older).ok).toBe(true);
+  });
+  it.each([null, 42, "", "another_check_in"])("refuses an invalid or mismatched guard %s", guard => {
+    expect(validateRosterAction({ ...guardedDriverCorrection, expectedCurrentCheckInId: guard }).ok).toBe(false);
   });
 });

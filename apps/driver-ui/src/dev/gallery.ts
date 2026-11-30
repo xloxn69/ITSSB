@@ -171,6 +171,7 @@ const noop: StudentController = {
   chooseQr: () => {},
   openStudent: () => {},
   record: () => {},
+  undoTap: () => {},
   saveSeatNote: () => {},
   correct: () => {},
   remove: () => {},

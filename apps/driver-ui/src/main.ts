@@ -20,7 +20,7 @@ import {
 } from "./flows.js";
 import { type ActionId, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed } from "./screens.js";
 import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
-import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController } from "./studentViews.js";
+import { correctionView, detailView, emptyStudentUi, qrView, rosterView, undoRecord, type StudentController } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
 import { emptyPreparation, preparationView, type PreparationController } from "./preparation.js";
@@ -243,6 +243,7 @@ const ctl: Controller & Nav = {
       return;
     }
     if (id === "showStudents") {
+      sui.rosterPanel = "list";
       this.go("D17");
       void loadRoster().then(render);
       return;
@@ -486,13 +487,16 @@ function qrDue(now: number): boolean {
 }
 
 async function loadRoster(): Promise<void> {
+  const state = sui;
   try {
     const r = await api.roster();
+    if (sui !== state || r.runId !== snapshot?.run?.runId) return;
     sui.roster = r;
     sui.rosterAt = performance.now();
     sui.rosterError = null;
     sui.orphanActions = [];
   } catch (err) {
+    if (sui !== state) return;
     if (err instanceof ApiError) {
       // Refused, locked, or nothing cached: show no roster at all.
       sui.roster = null;
@@ -505,8 +509,9 @@ async function loadRoster(): Promise<void> {
   }
 }
 
-function studentAction(key: string, body: Record<string, unknown>, after?: () => void): void {
+function studentAction(key: string, body: Record<string, unknown>, after?: (action: RosterAction) => void): void {
   if (sui.busy) return;
+  const state = sui;
   sui.busy = true;
   sui.message = { kind: "pending", text: "Saving on this device…" };
   render();
@@ -514,6 +519,7 @@ function studentAction(key: string, body: Record<string, unknown>, after?: () =>
     .rosterAction({ requestId: ids.for(key), ...body })
     .then((r) => {
       ids.answered(key);
+      if (sui !== state) return;
       const msg = { kind: "pending" as const, text: `Saved on this device. ${syncLabel(r.action)}.` };
       sui.message = msg;
       setTimeout(() => {
@@ -522,16 +528,22 @@ function studentAction(key: string, body: Record<string, unknown>, after?: () =>
           render();
         }
       }, 5_000);
-      after?.();
+      after?.(r.action);
     })
     .catch((err: unknown) => {
       if (!noAnswer(err)) ids.answered(key);
+      if (sui !== state) return;
+      if (!noAnswer(err) && body.expectedCurrentCheckInId !== undefined) {
+        sui.lastTap = null;
+        sui.rosterPanel = "list";
+      }
       sui.message = {
         kind: "problem",
         text: err instanceof ApiError ? err.message : "No answer from the device. Tap again to retry the same change.",
       };
     })
     .finally(() => {
+      if (sui !== state) return;
       sui.busy = false;
       void loadRoster().then(render);
     });
@@ -540,8 +552,10 @@ function studentAction(key: string, body: Record<string, unknown>, after?: () =>
 // ── D14 stop and D20 delay report ───────────────────────────────────
 
 async function loadStop(): Promise<void> {
+  const state = sui;
   try {
     const s = await api.stop();
+    if (sui !== state || s.runId !== snapshot?.run?.runId) return;
     stop = s;
     stopAt = performance.now();
     stopError = null;
@@ -550,6 +564,7 @@ async function loadStop(): Promise<void> {
     sui.rosterAt = stopAt;
     sui.rosterError = null;
   } catch (err) {
+    if (sui !== state) return;
     if (err instanceof ApiError) {
       stop = null; // refused or nothing cached: show no names at all
       stopError = err.message;
@@ -583,6 +598,10 @@ const stopCtl: StopController & ReportController = {
     ctl.action("showQr");
   },
   openStudents() {
+    const current = stop?.nearStop;
+    sui.currentStop = current ? { stopId: current.stopId, label: current.label } : null;
+    sui.query = { stopId: current?.stopId ?? null, search: "", filter: "all" };
+    clearPages();
     ctl.action("showStudents");
   },
   setReport(patch) {
@@ -631,6 +650,7 @@ const sctl: StudentController = {
     ctl.go(screen);
   },
   setStudents(patch) {
+    if (patch.query && JSON.stringify(patch.query) !== JSON.stringify(sui.query)) clearPages();
     Object.assign(sui, patch);
     render();
   },
@@ -650,6 +670,8 @@ const sctl: StudentController = {
     const row = sui.roster ? rosterRows(sui.roster).find((r) => r.assignmentId === assignmentId) : undefined;
     Object.assign(sui, {
       assignmentId,
+      editingStudent: false,
+      historyOpen: false,
       seat: row?.seatLabel ?? "",
       note: row?.driverNote ?? "",
       field: "seat",
@@ -659,7 +681,29 @@ const sctl: StudentController = {
     this.go("D18");
   },
   record(assignmentId: string, status: AttendanceStatus) {
-    studentAction(`record:${assignmentId}:${status}`, { type: "recordAttendance", assignmentId, status });
+    if (sui.busy) return;
+    const row = sui.roster ? rosterRows(sui.roster).find(r => r.assignmentId === assignmentId) : null;
+    if (!row?.onRoster || row.checkIn || row.attendancePending) return;
+    const key = `record:${snapshot?.run?.runId}:${assignmentId}:${status}`;
+    sui.lastTap = { requestId: ids.for(key), assignmentId, name: row.name, status, at: performance.now() };
+    studentAction(key, { type: "recordAttendance", assignmentId, status });
+  },
+  undoTap() {
+    const tap = sui.lastTap;
+    if (!tap || sui.busy) return;
+    if (!tap.correction) {
+      const row = undoRecord(sui, performance.now());
+      if (!row?.checkIn) return;
+      tap.correction = { requestId: crypto.randomUUID(), expectedCurrentCheckInId: row.checkIn.checkInId,
+        status: tap.status === "boarded" ? "not_boarded" : "boarded" };
+    }
+    const command = tap.correction;
+    studentAction(`undo:${command.requestId}`, { requestId: command.requestId, type: "correctAttendance",
+      assignmentId: tap.assignmentId, status: command.status, reason: "Recorded the wrong attendance",
+      expectedCurrentCheckInId: command.expectedCurrentCheckInId }, () => {
+      sui.lastTap = null;
+      sui.rosterPanel = "list";
+    });
   },
   saveSeatNote() {
     const id = sui.assignmentId;
@@ -883,6 +927,8 @@ async function poll(): Promise<void> {
       library.reset();
       if (shown === "D06" && snapshot.session?.unlocked) void refreshDrafts();
       mapContext = context; clearPages(); mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
+      sui = emptyStudentUi();
+      stop = null; stopAt = null; stopError = null;
     }
     void loadLiveMap();
     // Keep the open draft current while recording (every few seconds).

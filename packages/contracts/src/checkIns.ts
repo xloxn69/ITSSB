@@ -207,6 +207,8 @@ export interface CorrectAttendanceAction extends RosterActionBase {
   status: AttendanceStatus;
   /** The record being corrected; kept, never erased. */
   correctsCheckInId: string;
+  /** Optional compare-before-correct guard for a quick correction of a specific tap. */
+  expectedCurrentCheckInId?: string;
   reason: string;
 }
 
@@ -310,6 +312,10 @@ export function validateRosterAction(body: unknown): Checked<RosterAction> {
       if (!runOk || !status(b.status)) return { ok: false, message: "Bad runId or status." };
       if (typeof b.correctsCheckInId !== "string" || !ID.test(b.correctsCheckInId)) {
         return { ok: false, message: "Bad correctsCheckInId." };
+      }
+      if (b.expectedCurrentCheckInId !== undefined &&
+          (typeof b.expectedCurrentCheckInId !== "string" || !ID.test(b.expectedCurrentCheckInId) || b.expectedCurrentCheckInId !== b.correctsCheckInId)) {
+        return { ok: false, message: "Bad expectedCurrentCheckInId." };
       }
       if (!optText(b.reason, MAX_DRIVER_NOTE_LENGTH) || b.reason === null) return { ok: false, message: "A reason is required." };
       break;
