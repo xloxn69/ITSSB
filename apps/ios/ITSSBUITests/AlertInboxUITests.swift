@@ -3,9 +3,10 @@ import XCTest
 /// Installed-app interaction acceptance with fictional siblings and two trip directions.
 @MainActor
 final class AlertInboxUITests: XCTestCase {
-    func testExactTripAndReadMarkSurviveRelaunch() {
+    func testAlertOpensItsExactTrip() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        defer { app.terminate() }
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
         let namespace = UUID().uuidString
         app.launchEnvironment["ITSSB_INBOX_FIXTURE_NAMESPACE"] = namespace
@@ -15,10 +16,11 @@ final class AlertInboxUITests: XCTestCase {
         let alertId = "inbox-alert-inbox_0_inbox_sam_pm_\(namespace)"
         let row = app.buttons[alertId]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
-        XCTAssertTrue(row.label.contains("Sam Example"))
-        XCTAssertTrue(row.label.contains("From school"))
-        XCTAssertTrue(row.label.contains("Route 4"))
-        XCTAssertTrue(row.label.contains("Unread"))
+        let label = row.label
+        XCTAssertTrue(label.contains("Sam Example"))
+        XCTAssertTrue(label.contains("From school"))
+        XCTAssertTrue(label.contains("Route 4"))
+        XCTAssertTrue(label.contains("Unread"))
         capture("inbox-before-open", app: app)
         row.tap()
 
@@ -33,14 +35,32 @@ final class AlertInboxUITests: XCTestCase {
             .matching(identifier: "tracking-assignment-inbox_sam_pm").firstMatch
         XCTAssertTrue(selected.waitForExistence(timeout: 10))
         capture("inbox-exact-trip", app: app)
+    }
+
+    func testReadMarkSurvivesRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        defer { app.terminate() }
+        let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
+        let namespace = UUID().uuidString
+        app.launchEnvironment["ITSSB_INBOX_FIXTURE_NAMESPACE"] = namespace
+        app.launchArguments = arguments
+        app.launch()
+        let alertId = "inbox-alert-inbox_0_inbox_sam_pm_\(namespace)"
+        let row = app.buttons[alertId]
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertTrue(row.label.contains("Unread"))
+        row.tap()
+        XCTAssertTrue(app.buttons["View current trip"].waitForExistence(timeout: 10))
 
         app.terminate()
         app.launchArguments = arguments
         app.launch()
         let readRow = app.buttons[alertId]
         XCTAssertTrue(readRow.waitForExistence(timeout: 15))
-        XCTAssertFalse(readRow.label.contains("Unread"))
-        XCTAssertTrue(readRow.label.contains("Read"))
+        let readLabel = readRow.label
+        XCTAssertFalse(readLabel.contains("Unread"))
+        XCTAssertTrue(readLabel.contains("Read"))
         capture("inbox-read-after-relaunch", app: app)
     }
 

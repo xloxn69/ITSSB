@@ -132,6 +132,7 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case loading
     case live
     case eta
+    case offRoute
     case atStop
     case atStopStale
     case atStopOffline
@@ -243,7 +244,20 @@ struct PreviewLiveRunSource: LiveRunSource {
                                           run: PreviewFixtures.certaintyRun(scenario), clock: clock, notices: .none))
             }
         }
+        if scenario == .offRoute { return offRouteRun(assignmentId: assignmentId) }
         return standardRun(assignmentId: assignmentId)
+    }
+
+    private func offRouteRun(assignmentId: String) -> AsyncThrowingStream<RunSnapshot, Error> {
+        Self.stream { continuation in
+            let captured = Date.now.addingTimeInterval(-4)
+            let position = LivePosition(eventId: "fictional-off-route", latitude: 34.20, longitude: -84.10,
+                                        speedMps: nil, headingDegrees: nil, horizontalAccuracyM: nil,
+                                        capturedAt: captured, receivedAt: captured)
+            continuation.yield(.ready(assignmentId: assignmentId,
+                                      routeVersionId: PreviewFixtures.route.routeVersionId,
+                                      run: PreviewFixtures.run(position: position), clock: .deviceOnly, notices: .none))
+        }
     }
 
     private func standardRun(assignmentId: String) -> AsyncThrowingStream<RunSnapshot, Error> {

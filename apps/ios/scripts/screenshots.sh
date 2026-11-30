@@ -57,6 +57,19 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
     shoot "$scenario-collapsed" -ITSSBScenario "$scenario" -ITSSBSheet collapsed
   done
   shoot live-large -ITSSBScenario eta -ITSSBSheet large
+  # Compare the same facts at every height, including warnings and no active trip.
+  for stop in collapsed medium large; do
+    for scenario in eta stale noActiveRun gpsUnavailable; do
+      shoot "trackFit-$scenario-$stop" -ITSSBScenario "$scenario" -ITSSBSheet "$stop"
+    done
+  done
+  shoot trackFit-offRoute-large -ITSSBScenario offRoute -ITSSBSheet large
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  for stop in collapsed medium large; do
+    shoot "trackFit-largeText-$stop" -ITSSBScenario eta -ITSSBSheet "$stop"
+  done
+  xcrun simctl ui "$UDID" content_size large
+
   # The Alerts tab: preference on with one inbox entry, and the default (off, empty).
   shoot alertsTab -ITSSBScenario alerts -ITSSBTab alerts
   shoot alertsTabEmpty -ITSSBScenario live -ITSSBTab alerts

@@ -18,6 +18,8 @@ struct BusMapView: View {
     /// The position's age, for the chip under the marker and for VoiceOver.
     var busAge: TimeInterval?
     var framesApprovedPath = false
+    /// A noninteractive overview inside the full-height trip sheet.
+    var isPreview = false
 
     /// Transient camera state belongs to the map (docs/06 §6).
     @State private var camera: MapCameraPosition = .automatic
@@ -28,12 +30,14 @@ struct BusMapView: View {
     var body: some View {
         map
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { followButton }
+                if !isPreview {
+                    ToolbarItem(placement: .topBarTrailing) { followButton }
+                }
             }
     }
 
     private var map: some View {
-        Map(position: $camera) {
+        Map(position: $camera, interactionModes: isPreview ? [] : .all) {
             if let route, route.path.count > 1 {
                 MapPolyline(coordinates: route.path.map(\.location))
                     .stroke(AppColors.route, style: StrokeStyle(lineWidth: AppSpacing.routeLine,
@@ -59,7 +63,7 @@ struct BusMapView: View {
         }
         // Standard colors, like Apple Maps; no points of interest, so the route, the stop and the bus stand out.
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .mapControls { MapCompass() }
+        .mapControls { if !isPreview { MapCompass() } }
         .onMapCameraChange(frequency: .onEnd) { _ in
             if camera.positionedByUser { following = false }
         }
@@ -68,7 +72,11 @@ struct BusMapView: View {
         .onChange(of: route?.routeVersionId) { frameSelection() }
         .onChange(of: bus != nil) { frameSelection() }
         .onChange(of: bus?.eventId) {
-            if following, let bus { camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500)) }
+            if isPreview {
+                frameSelection()
+            } else if following, let bus {
+                camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
+            }
         }
     }
 
@@ -138,9 +146,8 @@ extension LivePosition {
 enum MapFraming {
     static func selection(route: RouteGeometry?, stop: AssignedStop, bus: LivePosition?,
                           framesApprovedPath: Bool) -> MKMapRect {
-        let coordinates = framesApprovedPath || bus == nil
-            ? (route?.path.map(\.location) ?? []) + [stop.coordinate.location]
-            : [stop.coordinate.location] + (bus.map { [$0.location] } ?? [])
+        let path = framesApprovedPath || bus == nil ? (route?.path.map(\.location) ?? []) : []
+        let coordinates = path + [stop.coordinate.location] + (bus.map { [$0.location] } ?? [])
         return rect(coordinates)
     }
 

@@ -29,25 +29,34 @@ final class InvitationScanningUITests: XCTestCase {
         capture("invitation-guardian-draft", app: app)
     }
 
-    func testWrongPurposeAndMalformedScansKeepTheDraftUnchanged() {
-        for (screen, variant, title, fieldName) in [
-            ("joinScan", "cameraGuardianInvitation", "Scan route invitation", "Route invitation code"),
-            ("linkScan", "cameraRouteInvitation", "Scan guardian invitation", "Guardian invitation code"),
-            ("joinScan", "cameraMalformedInvitation", "Scan route invitation", "Route invitation code")
-        ] {
-            let app = launch(screen, variant: variant)
-            let field = app.textFields[fieldName]
-            field.tap()
-            field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
-            app.buttons[title].tap()
-            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
-                                                               "That isn't a supported")).firstMatch
-                .waitForExistence(timeout: 5))
-            XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
-            XCTAssertFalse(app.staticTexts["Request sent"].exists)
-            capture("invitation-rejected-\(screen)-\(variant)", app: app)
-            app.terminate()
-        }
+    func testGuardianScanKeepsRouteDraftUnchanged() {
+        assertRejectedScan("joinScan", variant: "cameraGuardianInvitation",
+                           title: "Scan route invitation", fieldName: "Route invitation code")
+    }
+
+    func testRouteScanKeepsGuardianDraftUnchanged() {
+        assertRejectedScan("linkScan", variant: "cameraRouteInvitation",
+                           title: "Scan guardian invitation", fieldName: "Guardian invitation code")
+    }
+
+    func testMalformedScanKeepsRouteDraftUnchanged() {
+        assertRejectedScan("joinScan", variant: "cameraMalformedInvitation",
+                           title: "Scan route invitation", fieldName: "Route invitation code")
+    }
+
+    private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldName: String) {
+        let app = launch(screen, variant: variant)
+        defer { app.terminate() }
+        let field = app.textFields[fieldName]
+        field.tap()
+        field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
+        app.buttons[title].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
+                                                           "That isn't a supported")).firstMatch
+            .waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        capture("invitation-rejected-\(screen)-\(variant)", app: app)
     }
 
     func testDeniedCameraKeepsManualGuardianEntryAvailable() {
@@ -84,8 +93,8 @@ final class InvitationScanningUITests: XCTestCase {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
-        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label ENDSWITH %@", "invitation code"))
-            .firstMatch.waitForExistence(timeout: 15))
+        let title = screen == "joinScan" ? "Join a route" : "Link a student"
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
         return app
     }
 
