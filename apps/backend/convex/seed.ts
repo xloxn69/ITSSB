@@ -94,6 +94,7 @@ const SEED_GUARDED_TABLES = [
   "routes",
   "routeDrafts",
   "students",
+  "studentAssignmentRequests",
   "assignments",
   "guardianLinks",
   "scopedTokens",

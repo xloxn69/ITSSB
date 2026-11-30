@@ -16,6 +16,8 @@ export type StaffQueryName =
   | "enrollment:listInvitations"
   | "guardianLinks:listRequests"
   | "students:list"
+  | "students:get"
+  | "students:assignmentOptions"
   | "checkIns:recentRuns"
   | "checkIns:runAttendance"
   | "audit:list"
@@ -26,6 +28,8 @@ export type StaffQueryName =
   | "staffAccess:list";
 
 export type StaffMutationName =
+  | "students:createAndAssign"
+  | "students:assign"
   | "routes:approveDraft"
   | "routes:rejectDraft"
   | "fleet:setBusLabel"

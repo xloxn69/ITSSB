@@ -463,6 +463,10 @@ Types: `packages/contracts/src/enrollment.ts`; fixtures `enrollment.*.json`, `gu
 | `guardianLinks:listRequests` / `approve` / `reject` | staff | `{}` / `{ linkRequestId }` / `{ linkRequestId, reason }` | As enrollment; `approve` returns `guardianLinkId`. |
 | `guardianLinks:revoke` (mutation) | staff | `{ guardianLinkId, reason }` | `revoked`; future tracking reads stop at once. |
 | `students:list` (query) | staff | `{}` | `ready` with `students` (assignments and guardian links; no addresses). |
+| `students:get` (query) | staff | `{ studentId }` | Staff only; `ready` with one current `student` summary (the same assignments/guardian shape as `students:list`), `not_found`, or `access_unavailable`. Independent of the 500-record directory cap. |
+| `students:assignmentOptions` (query) | staff | `{ routeId }` | `ready` with the current `routeVersionId` and approved `stops` (`EligibleStop[]`), or `not_found`. |
+| `students:createAndAssign` (mutation) | staff | `{ requestId, displayName, routeId, routeVersionId, stopId }` | Atomically creates a school child record without an account and its first approved assignment. `accepted` with `studentId` and `assignmentId`, or `refused`. |
+| `students:assign` (mutation) | staff | `{ requestId, studentId, routeId, routeVersionId, stopId }` | Adds an approved assignment to an existing school child record, preserving accounts, guardians, other directions and history. Same result as `createAndAssign`. |
 | `audit:list` (query) | staff | `{ limit? }` | `ready` with the newest `entries` (`actorName`, `action`, `resourceType`, `resourceId`, `result`, `reason`, `source`, `capturedAtMs`). Audit rows never hold tokens or addresses. |
 
 The Pi does not call these functions, so the device models are unaffected; the iOS app decodes the family results with the fixtures above.
@@ -589,6 +593,12 @@ Private enrollment fields belong only in authenticated submissions and appropria
 The shared trip challenge supports multiple legitimate students. Do not invalidate it globally after the first student scans it. Deduplicate the resulting check-in by student/run/phase. A scan result must identify its source as a student claim; staff-confirmed corrections remain distinguishable.
 
 The final invitation domain and universal-link association are deployment decisions. `https://example.invalid/...` can be used in documentation and fixtures; it is not an operational enrollment service.
+
+**School student records.** The four new `students` endpoints above are staff web ↔ backend only. Types and fictional fixtures are in `packages/contracts/src/enrollment.ts` and `enrollmentFixtures.ts`. Python device models and Swift DTOs do not consume these staff APIs; no existing shared response is changed. Existing family/Pi clients keep their current decoders. Staff web fails closed when an older backend lacks these endpoints.
+
+Both writes require active staff access before any read, including receipt replay. `requestId` is scoped to the acting staff account; exact raw details bind both accepted and refused commands. A retry returns the original result, even after the route changes or the assignment is revoked; it is a submission receipt, not current authorization. Changed details under the same identity return `request_id_conflict`. Other refusals are `invalid_details`, `not_found`, `route_changed`, `stop_not_eligible`, and `already_assigned`. The submitted `routeVersionId` must still be the route's current version; the stop must belong to it. No partial child record survives a refusal. A currently approved assignment on the same route version is refused rather than silently moved. The actor and server time are audited without names or addresses in audit detail.
+
+No user, guardian link or attendance event is created by these writes. Staff creates a guardian invitation from the resulting card; redemption and approval keep their existing independent access checks. Adding a child after a trip starts never changes its immutable expected roster. Staff commands and their exact retry details survive section navigation within the mounted staff session; a browser reload or leaving that surface drops local command ownership, so staff should check the list before beginning another creation. This does not claim a verified student account or a future account-claim workflow.
 
 ## 10. Compatibility and contract verification
 

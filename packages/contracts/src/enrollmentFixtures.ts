@@ -119,3 +119,19 @@ export const enrollmentFixtureFiles = {
   "guardianLinks.request.submitted": guardianLinkRequestSubmitted,
   "guardianLinks.myRequests.ready": myGuardianLinkRequestsReady,
 } as const;
+
+/** Staff-only school records; never decoded by installed family or device clients. */
+export const studentAssignmentAccepted = {
+  schemaVersion: 1, status: "accepted", serverNowMs: 1795609085000,
+  studentId: "demo_student_no_account", assignmentId: "demo_school_assignment",
+} as const satisfies import("./enrollment.js").StudentAssignmentResult;
+export const studentAssignmentOptionsReady = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795609085000,
+  routeVersionId: "demo_route_version_003",
+  stops: [{ stopId: "demo_stop_001", label: "Maple Court", sequence: 0, instructions: null }],
+} as const satisfies import("./enrollment.js").StudentAssignmentOptionsResult;
+
+export const schoolStudentReady = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795609085000,
+  student: { studentId: "demo_student_no_account", displayName: "Alex Example", hasOwnAccount: false, assignments: [], guardians: [] },
+} as const satisfies import("./enrollment.js").GetStudentResult;

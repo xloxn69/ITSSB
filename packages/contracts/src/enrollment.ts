@@ -315,6 +315,8 @@ export interface StudentSummary {
   guardians: { guardianLinkId: string; guardianName: string; status: "approved" | "revoked" }[];
 }
 
+export type GetStudentResult = Ready<{ student: StudentSummary }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
+
 export type ListStudentsResult = Ready<{ students: StudentSummary[] }> | AccessUnavailable;
 
 // MARK: Staff: audit
@@ -336,3 +338,24 @@ export interface AuditEntry {
 }
 
 export type ListAuditResult = Ready<{ entries: AuditEntry[] }> | AccessUnavailable;
+
+/** Staff web only. A school record needs neither a phone nor a login. */
+export interface CreateStudentArgs {
+  requestId: string;
+  displayName: string;
+  routeId: string;
+  routeVersionId: string;
+  stopId: string;
+}
+export interface AssignStudentArgs {
+  requestId: string;
+  studentId: string;
+  routeId: string;
+  routeVersionId: string;
+  stopId: string;
+}
+export type StudentAssignmentResult =
+  | (Envelope & { status: "accepted"; studentId: string; assignmentId: string })
+  | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "route_changed" | "stop_not_eligible" | "already_assigned" | "request_id_conflict"; message: string })
+  | AccessUnavailable;
+export type StudentAssignmentOptionsResult = Ready<{ routeVersionId: string; stops: EligibleStop[] }> | (Envelope & { status: "not_found" }) | AccessUnavailable;

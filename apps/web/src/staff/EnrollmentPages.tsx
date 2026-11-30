@@ -4,6 +4,7 @@ import {
   type EnrollmentRequestForReview,
   formatToken,
   type GuardianLinkRequestForReview,
+  type GetStudentResult,
   type ListAuditResult,
   type ListEnrollmentRequestsResult,
   type ListGuardianLinkRequestsResult,
@@ -18,6 +19,8 @@ import {
   TOKEN_LINK_PATHS,
 } from "@itssb/contracts";
 import { useState } from "react";
+import { StudentRecordEntry } from "./StudentRecordForm";
+import type { StudentRecordCommands } from "./studentRecordCommand";
 import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
 import type { StaffSource } from "./source";
@@ -397,11 +400,13 @@ function InvitationRow({
 
 // MARK: Students
 
-export function StudentsPage({ source }: { source: StaffSource }) {
+export function StudentsPage({ source, commands }: { source: StaffSource; commands: StudentRecordCommands }) {
   const { state } = useStaffQuery<Ready<ListStudentsResult>>(source, "students:list");
   return (
     <section className="card stack">
       <h1>Students</h1>
+      <StudentRecordEntry source={source} commands={commands} />
+      <p className="muted small">Showing up to 500 student records. Open a newly saved student from its confirmation.</p>
       <p className="muted small">
         Removing a student from a route ends only that assignment. Their account, other routes, guardians and attendance
         history stay.
@@ -409,11 +414,11 @@ export function StudentsPage({ source }: { source: StaffSource }) {
       <Loaded state={state}>
         {({ students }) =>
           students.length === 0 ? (
-            <Empty text="No students yet. They appear when you approve an enrollment request." />
+            <Empty text="No students yet. Add a school record or approve a student enrollment request." />
           ) : (
             <div className="stack">
               {students.map((s) => (
-                <StudentCard key={s.studentId} source={source} student={s} />
+                <StudentCard key={s.studentId} source={source} student={s} commands={commands} />
               ))}
             </div>
           )
@@ -423,7 +428,16 @@ export function StudentsPage({ source }: { source: StaffSource }) {
   );
 }
 
-function StudentCard({ source, student: s }: { source: StaffSource; student: StudentSummary }) {
+export function StudentPage({ source, commands, studentId }: { source: StaffSource; commands: StudentRecordCommands; studentId: string }) {
+  const { state } = useStaffQuery<Ready<GetStudentResult>>(source, "students:get", { studentId });
+  return <section className="card stack">
+    <h1>Student record</h1>
+    <a className="btn" href="#/staff/students">All students</a>
+    <Loaded state={state}>{({ student }) => <StudentCard key={student.studentId} source={source} student={student} commands={commands} />}</Loaded>
+  </section>;
+}
+
+function StudentCard({ source, student: s, commands }: { source: StaffSource; student: StudentSummary; commands: StudentRecordCommands }) {
   const invite = useMutation(source);
   return (
     <article className="card stack" style={{ gap: "var(--space-sm)" }}>
@@ -437,6 +451,7 @@ function StudentCard({ source, student: s }: { source: StaffSource; student: Stu
       ) : (
         s.assignments.map((a) => <AssignmentRow key={a.assignmentId} source={source} studentName={s.displayName} assignment={a} />)
       )}
+      <StudentRecordEntry source={source} commands={commands} student={s} />
       <h3 className="small">Guardians</h3>
       {s.guardians.length === 0 ? (
         <Empty text="No linked guardians." />
