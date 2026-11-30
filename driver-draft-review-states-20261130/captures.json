@@ -1,0 +1,53 @@
+{
+  "fictional": true,
+  "captures": [
+    {
+      "file": "driver-review-approved-dark.png",
+      "sha256": "9363c21057052eba3f145e5ec0a648cbc3af9779f486f6bb79dc909a563005a3"
+    },
+    {
+      "file": "driver-review-approved-light.png",
+      "sha256": "85307f068aec3e8d7cb910dcd1887a94387e08cbbd18770c0a161962fa14ceb6"
+    },
+    {
+      "file": "driver-review-awaiting-dark.png",
+      "sha256": "8ecb23fd66c5c4f622c987dd9b29a322757720235b9f6a753fdb35ae7f22c9c4"
+    },
+    {
+      "file": "driver-review-awaiting-light.png",
+      "sha256": "0d67f10bdd8136cf7363f9f288e9f9425242e11682277744823accdf3972a882"
+    },
+    {
+      "file": "driver-review-draft-dark.png",
+      "sha256": "92aa57eecf4d45374fe665cddf4d94bc7028a4a3f424b3469e44e5dd80c790ee"
+    },
+    {
+      "file": "driver-review-draft-light.png",
+      "sha256": "b403f6e1c108b3657fd0be654da27a0eecb23c3a2bc3a76a59e1933383595e19"
+    },
+    {
+      "file": "driver-review-pending-dark.png",
+      "sha256": "c15308118e1079ca4193010831f6dd8666f47110578c31120c59828235ddff05"
+    },
+    {
+      "file": "driver-review-pending-light.png",
+      "sha256": "d24f4d578434ee4dafc66f2e3231ea66edb30142fb0d36af8b3e51ca88036e7a"
+    },
+    {
+      "file": "driver-review-refused-dark.png",
+      "sha256": "0ed0266eb8577d213763d3b0d1341fce0069197b630b675ee354dccad375a7c2"
+    },
+    {
+      "file": "driver-review-refused-light.png",
+      "sha256": "ca8bf1e1d79fcd89ceb81f90d0cfd77905c80f3b441fb80f6c14afffe44e9b16"
+    },
+    {
+      "file": "driver-review-rejected-dark.png",
+      "sha256": "c44a4c03ca290ea81292df992d665fb1a7d6375d43c830a23a48bfc74bc49414"
+    },
+    {
+      "file": "driver-review-rejected-light.png",
+      "sha256": "87f56fed38be60db2dfcf8a14d3c47fb2ff03605ded7c24bfe71bbe33c52c34e"
+    }
+  ]
+}

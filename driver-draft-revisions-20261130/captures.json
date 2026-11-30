@@ -1,0 +1,325 @@
+{
+  "fictional": true,
+  "captures": [
+    {
+      "file": "dark-normal-maximum-editable-copy.png",
+      "sha256": "519d4fc8df76ff9e1f51855d50a8b4197defc005af8829297dcf74acdde2a915"
+    },
+    {
+      "file": "dark-normal-maximum-lost-answer.png",
+      "sha256": "c8291d15f26d97524fb5c147ec3ba6e7bcb14bc1f79ab0c7d20a3d59b85823c5"
+    },
+    {
+      "file": "dark-normal-maximum-moving-disabled.png",
+      "sha256": "0950bf847e3aa6b7f2109168e00fda25906b63683b9026c6910610897ea6281d"
+    },
+    {
+      "file": "dark-normal-maximum-new-driver-copy.png",
+      "sha256": "8a403d8b8198249fc91becec6f83620a969853b1e1e501ad4a787ee77044d7f1"
+    },
+    {
+      "file": "dark-normal-maximum-original-frozen-stops.png",
+      "sha256": "6f3dd3a7bba5ee2576ca48bb88c99f91e13fcbfc8cb043808a3322b556a85cfb"
+    },
+    {
+      "file": "dark-normal-maximum-original-retained.png",
+      "sha256": "6b5973d113d688c71ca11a1df2f35b3e78863c2385f0098ddce02f21c3bbc42f"
+    },
+    {
+      "file": "dark-normal-maximum-rejected.png",
+      "sha256": "570b7d59d4f70436527d08dd2767dacdaaadd156dadb5d2a6d2d64ba58380fd1"
+    },
+    {
+      "file": "dark-normal-maximum-renamed-stop.png",
+      "sha256": "25f4eeed614b9213f8deb2a3af99c53dac0607b11ecd8a8b485a975425e523bb"
+    },
+    {
+      "file": "dark-normal-maximum-resubmitted-pending.png",
+      "sha256": "3043d7cb2567b241fb79cb63021966024a872d0cf3b4d2527d5cf1fa55acb119"
+    },
+    {
+      "file": "dark-normal-maximum-retry-refused.png",
+      "sha256": "9726217e487ad5c123bcc281ea16a670a89eaf83e2aca86b62b8333d78868476"
+    },
+    {
+      "file": "dark-normal-standard-editable-copy.png",
+      "sha256": "71ad75788130915c33449309dde4c08db5d33f0307cddda1e1cffb746899fcec"
+    },
+    {
+      "file": "dark-normal-standard-lost-answer.png",
+      "sha256": "613f323e8d6213744b759234fdb86c804a095365e1d276147294340a50662a13"
+    },
+    {
+      "file": "dark-normal-standard-moving-disabled.png",
+      "sha256": "2b70411c110cc602a7a369065c1e32706a79f7ad2680421c5f32a6a29b435524"
+    },
+    {
+      "file": "dark-normal-standard-new-driver-copy.png",
+      "sha256": "4f134f007cff67ca02ed27f9d861dd6b2c318e8c2f8c734e544a070e4bed4aed"
+    },
+    {
+      "file": "dark-normal-standard-original-frozen-stops.png",
+      "sha256": "6f3dd3a7bba5ee2576ca48bb88c99f91e13fcbfc8cb043808a3322b556a85cfb"
+    },
+    {
+      "file": "dark-normal-standard-original-retained.png",
+      "sha256": "3d74637ee86a1e6dcdfa6a579672bc423aae188d1bfaba1931f952151c77d3c5"
+    },
+    {
+      "file": "dark-normal-standard-rejected.png",
+      "sha256": "3cd92ca381fcbaf2d9b036943976411caa78db772ae3dafd42e286188d9070df"
+    },
+    {
+      "file": "dark-normal-standard-renamed-stop.png",
+      "sha256": "25f4eeed614b9213f8deb2a3af99c53dac0607b11ecd8a8b485a975425e523bb"
+    },
+    {
+      "file": "dark-normal-standard-resubmitted-pending.png",
+      "sha256": "92d93761d95d072cd895da2e378838dca9efde31ca1229e69d4fa5baa899443d"
+    },
+    {
+      "file": "dark-normal-standard-retry-refused.png",
+      "sha256": "939ec6c5cba114588290ce4bb1c757aa89048385ac62639aab5ed8738e4cec3e"
+    },
+    {
+      "file": "dark-wide-maximum-editable-copy.png",
+      "sha256": "f32571b2305694c7b52c7cdc2fb3540c0ebce0cb1d45ad674326bb72c75f4950"
+    },
+    {
+      "file": "dark-wide-maximum-lost-answer.png",
+      "sha256": "ac409715137396477d8ab34c9b9bb5455e00c55280adda38448b7ab8fa63029e"
+    },
+    {
+      "file": "dark-wide-maximum-moving-disabled.png",
+      "sha256": "4dc7b5db2f393866148f4c92745f2263db02ce4a3e64076df053d7dbc75c88ec"
+    },
+    {
+      "file": "dark-wide-maximum-new-driver-copy.png",
+      "sha256": "a70938e1e9ceaf72a17d478821f3a7efb6d29ed54e8d8d21546ec0e31a2e7730"
+    },
+    {
+      "file": "dark-wide-maximum-original-frozen-stops.png",
+      "sha256": "15ce5941d62773dd33a525f3957fb92ab7247655f85afebd5da1f292af2a174d"
+    },
+    {
+      "file": "dark-wide-maximum-original-retained.png",
+      "sha256": "9ecc033c1ae7ed70d9078d612b900172a4014e5b73b8de3140bad6eaf099fb5c"
+    },
+    {
+      "file": "dark-wide-maximum-rejected.png",
+      "sha256": "f5d0a89cbf16478557bed414324288302c6251d280318a816eb8946c8e48b1d5"
+    },
+    {
+      "file": "dark-wide-maximum-renamed-stop.png",
+      "sha256": "bb29cdbe84354c01243aaee6c7f8a957f5fe42428acb50ee805f56231e9938b0"
+    },
+    {
+      "file": "dark-wide-maximum-resubmitted-pending.png",
+      "sha256": "6d9db6ca8f29e6cc5679cf998677ef2db4bd7d3e0b162ce7ec58c610a53f5754"
+    },
+    {
+      "file": "dark-wide-maximum-retry-refused.png",
+      "sha256": "6e8b15b23d08082c8b24d6c0aa734442918b3a4bbf31ffe2f7bda39732cc78eb"
+    },
+    {
+      "file": "dark-wide-standard-editable-copy.png",
+      "sha256": "2128ebeecb3b0495e5ab53ea519ce01bff8c07b7565ee022b7093f0baa6b313c"
+    },
+    {
+      "file": "dark-wide-standard-lost-answer.png",
+      "sha256": "da252ed7fb8444ffa072528b773d44dba411a1c9a332f45d94554df47cb3ce04"
+    },
+    {
+      "file": "dark-wide-standard-moving-disabled.png",
+      "sha256": "e2cf35c31fc1109450f2a34a50cb84ae1af8c106430bf9ad9ae09c123d915528"
+    },
+    {
+      "file": "dark-wide-standard-new-driver-copy.png",
+      "sha256": "c5aa1f148b52b68eefcaca40c1756d9de9c9ae0dfaa53752d812a3e8e4447750"
+    },
+    {
+      "file": "dark-wide-standard-original-frozen-stops.png",
+      "sha256": "15ce5941d62773dd33a525f3957fb92ab7247655f85afebd5da1f292af2a174d"
+    },
+    {
+      "file": "dark-wide-standard-original-retained.png",
+      "sha256": "73a433ac623c6af47e7ff9281017b3e3c831934e617881534be3eb85308fd9e2"
+    },
+    {
+      "file": "dark-wide-standard-rejected.png",
+      "sha256": "b3e9f6a995a563bebe3c704172a164b66a0e33617939d038aa957a6ce3c75d0d"
+    },
+    {
+      "file": "dark-wide-standard-renamed-stop.png",
+      "sha256": "bb29cdbe84354c01243aaee6c7f8a957f5fe42428acb50ee805f56231e9938b0"
+    },
+    {
+      "file": "dark-wide-standard-resubmitted-pending.png",
+      "sha256": "27574a77a80ac83a893eb157e2e452a3de337038d2b1745ea7ed196be12cdba0"
+    },
+    {
+      "file": "dark-wide-standard-retry-refused.png",
+      "sha256": "8ca08c055f801aa6845029d5494f140ba65616d77a5bfa1679908df8d5f0b76c"
+    },
+    {
+      "file": "light-normal-maximum-editable-copy.png",
+      "sha256": "619131e752040a2c63c2f11312ccc8a63a45dc8e1708b60b2fe94e665fee13ff"
+    },
+    {
+      "file": "light-normal-maximum-lost-answer.png",
+      "sha256": "99da531789803d2907dbe52f7d612902af776663a5c443b3be2984684f9f2d30"
+    },
+    {
+      "file": "light-normal-maximum-moving-disabled.png",
+      "sha256": "c180140a3b3eb1067b792d9b21e27df010418a77267f61a4c80df72a7c2fae58"
+    },
+    {
+      "file": "light-normal-maximum-new-driver-copy.png",
+      "sha256": "f1822be2c74d077de6aded37315f5270a7d237d089faa8c9da11d0c9dc69d741"
+    },
+    {
+      "file": "light-normal-maximum-original-frozen-stops.png",
+      "sha256": "3b95cfe36614c6c76f1afa25f61c226b20cc6f772ac6b44cee786a55494922d1"
+    },
+    {
+      "file": "light-normal-maximum-original-retained.png",
+      "sha256": "41b918450b09907eaefeb2d28bf22cb10abe06cce5ce02a8e3e870583af4242e"
+    },
+    {
+      "file": "light-normal-maximum-rejected.png",
+      "sha256": "9ab41ca447e65d1cedbf6996563031802db59587201078cb5fb254c21e5b1653"
+    },
+    {
+      "file": "light-normal-maximum-renamed-stop.png",
+      "sha256": "118ce2f80c829984b7b84de17f8264e29a9c917ff24d7df8095559a8aef05b76"
+    },
+    {
+      "file": "light-normal-maximum-resubmitted-pending.png",
+      "sha256": "bc3a026d568c30eca99ada6dd2a29a3da04ab67d83d132db2e18a4377422df51"
+    },
+    {
+      "file": "light-normal-maximum-retry-refused.png",
+      "sha256": "9225edbb7843bb575cb55cdc07ac0515b4344775f2d985646a7ef845d5839111"
+    },
+    {
+      "file": "light-normal-standard-editable-copy.png",
+      "sha256": "bd3ffccbffcb2eb66c0cbb01bd0483e5208eee2a0f400abca8f091ed8b712cef"
+    },
+    {
+      "file": "light-normal-standard-lost-answer.png",
+      "sha256": "cc47ca779bf9d9f23c19b385f0b73a9d7675fcd8f80d742d2202752eec03750e"
+    },
+    {
+      "file": "light-normal-standard-moving-disabled.png",
+      "sha256": "53bfb28864cca409171e5fe5572a1632c0ca55211f89de59768e01f9d6429dfb"
+    },
+    {
+      "file": "light-normal-standard-new-driver-copy.png",
+      "sha256": "d2136ba45c5b466967bb858dd6bc78564a1c8f2cf5d920b1f1f1ea1fa98124f8"
+    },
+    {
+      "file": "light-normal-standard-original-frozen-stops.png",
+      "sha256": "3b95cfe36614c6c76f1afa25f61c226b20cc6f772ac6b44cee786a55494922d1"
+    },
+    {
+      "file": "light-normal-standard-original-retained.png",
+      "sha256": "2c2550a001d752a08fff1822d3ab2ea9ad4399d2f7ac988ed921d745ad136ae4"
+    },
+    {
+      "file": "light-normal-standard-rejected.png",
+      "sha256": "22ff039b432cd383da23ef7aa789ee1f71dc02b28c5c415b578cddb16ed1c75b"
+    },
+    {
+      "file": "light-normal-standard-renamed-stop.png",
+      "sha256": "118ce2f80c829984b7b84de17f8264e29a9c917ff24d7df8095559a8aef05b76"
+    },
+    {
+      "file": "light-normal-standard-resubmitted-pending.png",
+      "sha256": "ace95cb0de5aa07813dc698b649c5095e6da88ca67b8f2ef1a6594249c7e0b79"
+    },
+    {
+      "file": "light-normal-standard-retry-refused.png",
+      "sha256": "d68fcd1407ceb51460b6dc026972554a2bd2f2d2019009e13946cd4b5c87ecc4"
+    },
+    {
+      "file": "light-wide-maximum-editable-copy.png",
+      "sha256": "40405919adc46b6660731f7bf8e8684be3b0c0f069260e2c59f6e993f9500785"
+    },
+    {
+      "file": "light-wide-maximum-lost-answer.png",
+      "sha256": "b732bcc0b946193655670710532b0451ab528f1cbccf02f4e2772d3ae0298484"
+    },
+    {
+      "file": "light-wide-maximum-moving-disabled.png",
+      "sha256": "f100cb277785c8f6028c4af54d9af1330a7f852d4c61ff17c1a35b8db925dfa9"
+    },
+    {
+      "file": "light-wide-maximum-new-driver-copy.png",
+      "sha256": "b9d31416ee3cc0b9e96d16047cd7ac47b54c81a3fb69c280851ecf52e162b8aa"
+    },
+    {
+      "file": "light-wide-maximum-original-frozen-stops.png",
+      "sha256": "79c5d7686071be19a7dc32326aeb7949ec4773d6f920ba7998919f9c5f9c7f7c"
+    },
+    {
+      "file": "light-wide-maximum-original-retained.png",
+      "sha256": "51135336ed0158c2d57750516d4b76e6f01980ef743344e3a6687a2193cd4017"
+    },
+    {
+      "file": "light-wide-maximum-rejected.png",
+      "sha256": "0b25f20044f74aefc59d6e5f0977dd4c7ee345db5f0de4d3a15bfa4293897ae1"
+    },
+    {
+      "file": "light-wide-maximum-renamed-stop.png",
+      "sha256": "0765c931dd0d652b39784e210fb5d4348f59bfcb533d8567b5fac131bb9e8f31"
+    },
+    {
+      "file": "light-wide-maximum-resubmitted-pending.png",
+      "sha256": "c552c62eba2f2da83d560f881b686581cef08825f410c5294091df270d0734fd"
+    },
+    {
+      "file": "light-wide-maximum-retry-refused.png",
+      "sha256": "8f1fe26db7d9c7143d50e18b8173eff14bd2cd5bbbba04e5c459da2ef33dd7c1"
+    },
+    {
+      "file": "light-wide-standard-editable-copy.png",
+      "sha256": "3837627432dfc87de874316ac2af63afff38c1e48402ee23cf27f2f26f337c1c"
+    },
+    {
+      "file": "light-wide-standard-lost-answer.png",
+      "sha256": "72ea73a7da69f5e9dd5b905f6ddf9d6caeaa813d06e2dbd3348bb86fbe50fe65"
+    },
+    {
+      "file": "light-wide-standard-moving-disabled.png",
+      "sha256": "390b506bc353671ac3a4fc1cd37f9e534643508b53ffe28f769c40b080499b2f"
+    },
+    {
+      "file": "light-wide-standard-new-driver-copy.png",
+      "sha256": "2a0c6f02cced6aca16bdf0f00dd06df578555a579a17b0e2d2ee755dba90923c"
+    },
+    {
+      "file": "light-wide-standard-original-frozen-stops.png",
+      "sha256": "79c5d7686071be19a7dc32326aeb7949ec4773d6f920ba7998919f9c5f9c7f7c"
+    },
+    {
+      "file": "light-wide-standard-original-retained.png",
+      "sha256": "908ba573c86c50d830081755333b98f91d15687d5d3c3342b5d6a8477f103ee5"
+    },
+    {
+      "file": "light-wide-standard-rejected.png",
+      "sha256": "ae64284fb17363f1a9c19a152cd2353ce9dac3a69a1a9eb82d114e47c316d7f2"
+    },
+    {
+      "file": "light-wide-standard-renamed-stop.png",
+      "sha256": "0765c931dd0d652b39784e210fb5d4348f59bfcb533d8567b5fac131bb9e8f31"
+    },
+    {
+      "file": "light-wide-standard-resubmitted-pending.png",
+      "sha256": "08de9ccd6ce4ffdeae7003192e9a1606f038c8a5ad959d7ee2bab28419e0477b"
+    },
+    {
+      "file": "light-wide-standard-retry-refused.png",
+      "sha256": "4019013bef502c3d67cff4817398dfec425d6013f43c879808162f26850a318b"
+    }
+  ]
+}
