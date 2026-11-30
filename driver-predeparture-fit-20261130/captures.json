@@ -1,0 +1,90 @@
+[
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-dark.png",
+    "sha256": "74aafdfab4513661258ab907480e1f2545c9dde79eb8ee629d2a5f9bff0040e7"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-light.png",
+    "sha256": "9dcf2649913dde6a9e18627fa9df3c1161cdc62ec790d2e9e95a3dfdaf1d80d8"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-list1-page2-dark.png",
+    "sha256": "123af7a7a8640d0508e327ef597ad7bb334fff61ae60c4d8e2f501a08598a98e"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-list1-page2-light.png",
+    "sha256": "8c0f686c671d62e14a39b3348478d8d51a97297f7098fa13312122becc82d1a3"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-list1-page3-dark.png",
+    "sha256": "ce61817d21ac4572a330991a8db8fdc08f184027aa2297ebc8e4a3ebe0284f64"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-list1-page3-light.png",
+    "sha256": "515cbd43fc843773fee7e7c908bfcb4921e95dea73417952a040e1591824238b"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-recording-dark.png",
+    "sha256": "867f55f64b84957cb96da45279a010a8e2a8d499b048cf8b3bb7be7c315bf4ee"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-recording-light.png",
+    "sha256": "894ca91eb6a00a0934aa1a2396bcd04e5691918107cf3fa5e36b6ae785f69787"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-recording-list1-page2-dark.png",
+    "sha256": "3c30be0c369b1072a1cdc15443f78c418dd4fd921eee90acb8d5c73ac74deb5c"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-recording-list1-page2-light.png",
+    "sha256": "5024fd4d67c4bec74e4b9d14f091558f5c1c63487d1d982513b878e9098be0d6"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-recording-list1-page3-dark.png",
+    "sha256": "3bb7e5eb347719b5832be43234d3bb086af3a7dd4d8a743d9760127a622fb9ff"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-preflight-recording-list1-page3-light.png",
+    "sha256": "86fc7bf5d9bbc938a5d2ca40b2cfe8261d8f53b5876bb1bb1f26dd4d872919d4"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-check-in-dark.png",
+    "sha256": "fe688c75177deee4a4c8f18ec232c96d900c9a934c088a92de68b49f1bd9e334"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-check-in-light.png",
+    "sha256": "8d6cd3e6a5c7ebc2bb04b684118c9c5f700eb47d5c6c486596535de8b2362c0a"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-expired-dark.png",
+    "sha256": "652490f1fd9798c626f65c4c3f95bc28d92b67fc537499b25ef42d9ee5ffc05a"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-expired-light.png",
+    "sha256": "de9c0c50f04e41eede65c950ac0ee068ef4ffd9e5a1f8820bf4d99003f00b40d"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-join-dark.png",
+    "sha256": "be0b0187f32d7d353953006d69994294b0d8bcc80cfd86721b4903ffcaec8d4e"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-join-light.png",
+    "sha256": "11706bcb0741faf03134c9fc21d689756689d792a417482e1c96ff990e52bfe1"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-refresh-failed-dark.png",
+    "sha256": "c7f3708d454be082010256ab03a0ed98e53ed837d6c3c04e0da2317ca8914c49"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-refresh-failed-light.png",
+    "sha256": "8615b9638bc4a51329a64bd557744c7370443a931002f8e13be574f3dd7c6091"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-unavailable-dark.png",
+    "sha256": "76316ee55a02d0d2ea85892107882a8a98e250c3b933f8a0a882fd79a3d51657"
+  },
+  {
+    "file": "driver-predeparture-fit-20261130/driver-qr-unavailable-light.png",
+    "sha256": "44619e651f1731b6c16261aad800c3cc2d829115cd6048cbb6c49c3d0826a86a"
+  }
+]
