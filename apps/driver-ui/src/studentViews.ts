@@ -106,7 +106,7 @@ function header(title: string, back: () => void): HTMLElement {
 
 function button(text: string, onclick: () => void, opts: { primary?: boolean; disabled?: boolean; danger?: boolean } = {}): HTMLElement {
   const cls = opts.danger ? "btn danger" : opts.primary ? "btn primary" : "btn";
-  return h("button", { class: cls, onclick, disabled: opts.disabled ?? false }, text);
+  return h("button", { class: cls, key: text, onclick, disabled: opts.disabled ?? false }, text);
 }
 
 /** A change's sync state; `what` also names the change (in the roster list). */
@@ -226,7 +226,7 @@ export function rosterView(ui: StudentUi, c: StudentController, now: number): HT
         const canRecord = row.onRoster && row.checkIn === null && !row.attendancePending && !row.removal?.startsWith("Removal pending");
         return h(
           "div",
-          { class: `item student${row.onRoster ? "" : " gone"}` },
+          { class: `item student${row.onRoster ? "" : " gone"}`, key: row.assignmentId },
           h(
             "div",
             { class: "who" },

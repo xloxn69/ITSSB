@@ -9,11 +9,12 @@ import { ageNow, ageOfTimestamp, type Observed, serviceAnswering } from "./snaps
 /** Tiny DOM helper: every string goes in as text, never as HTML. */
 export function h(
   tag: string,
-  props: { class?: string; onclick?: () => void; disabled?: boolean; label?: string } = {},
+  props: { class?: string; onclick?: () => void; disabled?: boolean; label?: string; key?: string } = {},
   ...children: (Node | string | null | false)[]
 ): HTMLElement {
   const el = document.createElement(tag);
   if (props.class) el.className = props.class;
+  if (props.key) el.dataset.renderKey = props.key;
   if (props.onclick) el.onclick = props.onclick;
   if (props.disabled !== undefined && el instanceof HTMLButtonElement) el.disabled = props.disabled;
   if (props.label) el.setAttribute("aria-label", props.label);

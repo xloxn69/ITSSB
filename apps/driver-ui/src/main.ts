@@ -25,7 +25,7 @@ import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, s
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
 import { css } from "./styles.js";
 import { clearPages, paginateLists } from "./pagination.js";
-import { reconcile } from "./render.js";
+import { guardPressTargets, reconcile } from "./render.js";
 import { dashboardView, noticesView, diagnosticsView, drivingView, type Nav, offlineView, startupView, statusBar, navigation } from "./views.js";
 
 /**
@@ -686,6 +686,7 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
 function render(): void {
   const app = document.querySelector<HTMLElement>("#app");
   if (!app) return;
+  guardPressTargets(app);
   const o = observed();
   const screen = selectScreen(o, requested);
   if (screen !== shown) {
@@ -760,6 +761,7 @@ function render(): void {
     }
   })();
   view.dataset["screen"] = screen;
+  if (STUDENT_SCREENS.has(screen)) view.dataset.renderKey = mapContext;
   paginateLists(view, `${snapshot?.run?.runId ?? "home"}:${screen}:${sui.assignmentId ?? ""}`, render);
   swap(app, 0, statusBar(o, ctl, deviceNowMs(o)));
   swap(app, 1, view);
