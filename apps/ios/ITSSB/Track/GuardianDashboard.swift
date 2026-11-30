@@ -97,8 +97,10 @@ final class GuardianDashboardModel {
                         guard let self, !Task.isCancelled else { return }
                         if case let .ready(assignmentId, _, _, _, _) = snapshot, assignmentId != id { continue }
                         if case let .noActiveRun(assignmentId, _, _, _) = snapshot, assignmentId != id { continue }
+                        if self.snapshots[id]?.with(clock: .deviceOnly) != snapshot.with(clock: .deviceOnly) {
+                            self.receivedAt[id] = self.now()
+                        }
                         self.snapshots[id] = snapshot
-                        self.receivedAt[id] = self.now()
                         self.failed.remove(id)
                     }
                 } catch {

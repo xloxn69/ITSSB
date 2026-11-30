@@ -122,4 +122,34 @@ final class GuardianDashboardTests: XCTestCase {
         model.stop()
         XCTAssertTrue(model.receivedAt.isEmpty)
     }
+
+    @MainActor
+    func testClockVerificationReplayDoesNotChangeTheTripReceipt() async {
+        let source = MockLiveRunSource()
+        var receipt = now
+        let model = GuardianDashboardModel(source: source, now: { receipt })
+        model.update(assignmentIds: ["a"])
+        let subscribed = await eventually { source.runContinuation("a") != nil }
+        XCTAssertTrue(subscribed)
+        let original = snapshot(notices: .none)
+        source.runContinuation("a")?.yield(original)
+        let first = await eventually { model.snapshots["a"] == original }
+        XCTAssertTrue(first)
+        XCTAssertEqual(model.receivedAt["a"], now)
+
+        receipt = now.addingTimeInterval(60)
+        let replay = original.with(clock: ServerClock(serverNow: receipt, receivedAt: receipt, isVerified: true))
+        source.runContinuation("a")?.yield(replay)
+        let verified = await eventually { model.snapshots["a"] == replay }
+        XCTAssertTrue(verified, "clock changes still reach the presentation")
+        XCTAssertEqual(model.receivedAt["a"], now, "clock verification is not a new trip observation")
+
+        receipt = now.addingTimeInterval(90)
+        let changed = snapshot(notices: ended(pending: true))
+        source.runContinuation("a")?.yield(changed)
+        let updated = await eventually { model.snapshots["a"] == changed }
+        XCTAssertTrue(updated)
+        XCTAssertEqual(model.receivedAt["a"], receipt, "changed trip facts get their own receipt")
+        model.stop()
+    }
 }
