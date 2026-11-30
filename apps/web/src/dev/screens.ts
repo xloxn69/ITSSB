@@ -206,6 +206,19 @@ export const FIXTURE_SCREENS: {
   { name: "staff-attendance", path: "?fixture=staff#/staff/attendance", ready: "table" },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
   { name: "staff-run-attendance", path: "?fixture=staff#/staff/attendance/demo_run_001", ready: "article" },
+  ...["draft", "preview", "saved", "lost", "conflict", "ended", "denied"].map((stage) => ({
+    name: `staff-attendance-correction-${stage}`,
+    path: `?fixture=${["lost", "conflict", "ended", "denied"].includes(stage) ? `staff-correction-${stage}` : "staff"}#/staff/attendance/demo_run_001`,
+    ready: "article",
+    steps: {
+      open: ["article .attendance-correction button >> nth=0"],
+      fill: [[".attendance-correction textarea", "Selected the wrong student."]] as [string, string][],
+      ...(stage !== "draft" ? { click: ".attendance-correction button:has-text('Preview correction')" } : {}),
+    },
+    click: stage === "saved" ? [".attendance-correction button:has-text('Confirm correction')", "article details > summary >> nth=0"]
+      : ["lost", "conflict", "ended", "denied"].includes(stage) ? [".attendance-correction button:has-text('Confirm correction')"] : [],
+    after: stage === "preview" ? ".correction-preview" : stage === "draft" ? ".attendance-correction textarea" : ".attendance-correction [role=status]",
+  })),
   { name: "staff-run-history-cancelled", path: "?fixture=staff#/staff/attendance/demo_run_002", ready: "main ol" },
   { name: "staff-run-history-replacement", path: "?fixture=staff#/staff/attendance/demo_run_003", ready: "main ol" },
   { name: "staff-run-missing", path: "?fixture=staff#/staff/attendance/nope", ready: "main .message h2" },

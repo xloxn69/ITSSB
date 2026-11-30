@@ -20,7 +20,7 @@ import { myRouteReady } from "@itssb/contracts/fixtures";
 import type { StaffActionName, StaffArgs, StaffMutationName, StaffQueryName, StaffSource } from "../staff/source";
 import { enrollmentAct, enrollmentAnswer, enrollmentFixtureState, enrollmentMutate } from "./enrollmentStaffFixtures";
 
-export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading"] as const;
+export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied"] as const;
 export type StaffVariant = (typeof STAFF_VARIANTS)[number];
 
 const MIN = 60_000;
@@ -581,6 +581,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
     }
   }
 
+  let correctionAttempted = false;
   return {
     act: async (name, args) => act(name, args),
     watch(name, args, onValue, onError) {
@@ -598,6 +599,25 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
       };
     },
     mutate: async (name, args) => {
+      if (name === "checkIns:staffCorrect") {
+        if (variant === "staff-correction-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
+        if (!correctionAttempted) {
+          correctionAttempted = true;
+          if (variant === "staff-correction-conflict") {
+            enrollmentMutate(enrollment, name, { ...Object.fromEntries(Object.entries(args).map(([k, v]) => [k, String(v)])), requestId: "fictional-concurrent-correction", reason: "Another office update." });
+            changed();
+          }
+          if (variant === "staff-correction-ended") {
+            const trip = enrollment.runs.find((r) => r.runId === args.runId);
+            if (trip) trip.state = "completed";
+            changed();
+          }
+          if (variant === "staff-correction-lost") {
+            mutate(name, args);
+            throw new Error("Fictional lost response after commit");
+          }
+        }
+      }
       const result = mutate(name, args);
       if (name === "staffAccess:set" && accessAnswerLost) {
         accessAnswerLost = false;

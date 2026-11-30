@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "status": "accepted",
+  "serverNowMs": 1795608900000,
+  "requestId": "fictional-office-command-0001",
+  "checkIn": {
+    "checkInId": "demo_office_correction_001",
+    "status": "not_boarded",
+    "source": "staff_correction",
+    "recordedAtMs": 1795608900000,
+    "receivedAtMs": 1795608900000
+  }
+}

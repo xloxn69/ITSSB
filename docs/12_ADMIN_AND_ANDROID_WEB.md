@@ -31,7 +31,7 @@ Native SwiftUI views cannot simply be copied into an Android browser. Share cont
 | Guardian links | Verify the intended relationship | Evidence/workflow status, scope, revocation action |
 | Service calendar | Maintain operating days, late starts, cancellations | Affected run/service period and family-facing notice |
 | Run supervision | See current permitted runs and their information quality | Position age, GPS/network health, route version, replacement history |
-| Reports and corrections | Review driver reports, proposed changes, and disputed records | Author/source, timestamps, resolution, audit history |
+| Reports and corrections | Review driver reports and append office attendance corrections during active trips, with current same-route approval | Family-status preview, required reason and confirmation; exact-target conflict detection, safe retry, original and correction author/source/times in history |
 | Delivery and maintenance | Inspect alert failures, exports, retention, and restore readiness | Job state, limited diagnostics, authorization and confirmation |
 
 Show operational uncertainty directly. A device that has not reported for several minutes should not appear as a normally moving bus. A GPS-derived possible delay should not be presented as a confirmed mechanical problem.
