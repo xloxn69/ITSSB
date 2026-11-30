@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795608900000,
+  "runs": [
+    {
+      "runId": "demo_run_001",
+      "routeLabel": "Route 17 Morning",
+      "busLabel": "Bus 12",
+      "state": "completed",
+      "startedAtMs": 1795608000000,
+      "endedAtMs": 1795611600000,
+      "expectedRosterAvailable": true,
+      "assignedCount": 3,
+      "boardedCount": 1
+    },
+    {
+      "runId": "demo_run_legacy",
+      "routeLabel": "Route 4 Afternoon",
+      "busLabel": "Bus 7",
+      "state": "completed",
+      "startedAtMs": 1795521600000,
+      "endedAtMs": 1795525200000,
+      "expectedRosterAvailable": false,
+      "assignedCount": 0,
+      "boardedCount": 0
+    }
+  ]
+}

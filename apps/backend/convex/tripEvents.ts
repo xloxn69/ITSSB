@@ -13,6 +13,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { grantForDevice } from "./driverGrants";
 import { stillAuthorized } from "./lib/deviceAuth";
+import { captureRunRoster } from "./lib/attendance";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
 import { stopJobsForRun } from "./notificationJobs";
 import { linkReplacement } from "./runOps";
@@ -194,6 +195,7 @@ async function startRun(
     serviceTimezone: r.serviceTimezone,
     startCapturedAtMs: r.capturedAtMs,
   });
+  await captureRunRoster(ctx, runId, routeVersionId, nowMs);
   await ctx.db.insert("auditLog", {
     actor: { kind: "device", deviceId: device._id },
     action: "runs.start",
