@@ -3,7 +3,7 @@ import XCTest
 
 /// Fictional commands with manually completed replies, including lost replies
 /// before and after acceptance. No network, clock sleeps, or persistent drafts.
-private final class EnrollmentRetrySource: EnrollmentSource, @unchecked Sendable {
+final class EnrollmentRetrySource: EnrollmentSource, @unchecked Sendable {
     enum Submission: Equatable {
         case join(EnrollmentRequestInput)
         case link(requestId: String, token: String, guardianName: String)

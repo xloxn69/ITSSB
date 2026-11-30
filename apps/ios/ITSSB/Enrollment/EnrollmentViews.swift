@@ -13,16 +13,18 @@ enum FamilyScreen: String, Hashable, Sendable {
 /// The approved route and its existing enrollment actions.
 struct FamilyActionsView: View {
     let source: any EnrollmentSource
+    let session: SessionStore
     /// Route geometry for I13. Nil only in previews that don't need it.
     var tracking: (any LiveRunSource)?
     var selectedAssignmentId: String?
     @State private var path: [FamilyScreen]
     @State private var joinModel: JoinRouteViewModel
-    @State private var linkModel: LinkStudentViewModel
 
-    init(source: any EnrollmentSource, tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil,
+    init(source: any EnrollmentSource, session: SessionStore,
+         tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil,
          selectedAssignmentId: String? = nil) {
         self.source = source
+        self.session = session
         self.tracking = tracking
         self.selectedAssignmentId = selectedAssignmentId
         var initial = initialScreen.map { [$0] } ?? []
@@ -31,8 +33,9 @@ struct FamilyActionsView: View {
         #endif
         _path = State(initialValue: initial)
         _joinModel = State(initialValue: JoinRouteViewModel(source: source))
-        _linkModel = State(initialValue: LinkStudentViewModel(source: source))
     }
+
+    var linkStudentModel: LinkStudentViewModel? { session.guardianLinkModel(source: source) }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -79,7 +82,8 @@ struct FamilyActionsView: View {
         case .myRoute:
             if let tracking { MyRouteView(source: tracking, enrollment: source) }
         case .join: JoinRouteView(model: joinModel)
-        case .link: LinkStudentView(model: linkModel)
+        case .link:
+            if let model = linkStudentModel { LinkStudentView(model: model) }
         case .checkIn: CheckInListView(source: source)
         case .requests: RequestsView(model: RequestsViewModel(source: source))
         #if DEBUG
@@ -258,7 +262,7 @@ struct JoinRouteView: View {
 // MARK: Link a student
 
 struct LinkStudentView: View {
-    @State var model: LinkStudentViewModel
+    @Bindable var model: LinkStudentViewModel
 
     var body: some View {
         Form {
