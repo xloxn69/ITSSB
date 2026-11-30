@@ -668,8 +668,9 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
                 r.label,
               ),
             ))),
-        button("Prepare route", () => c.go("D25"), { disabled: ui.routeVersionId === null || ui.busy || o.snapshot?.capabilities?.prepareRoute?.available !== true }),
-        button(pending ? "Resend start" : "Start run", () => c.startRun(), { primary: true, disabled: ui.busy || blockers.length > 0 }),
+        h("div", { class: "row" },
+          button("Prepare route", () => c.go("D25"), { disabled: ui.routeVersionId === null || ui.busy || o.snapshot?.capabilities?.prepareRoute?.available !== true }),
+          button(pending ? "Resend start" : "Start run", () => c.startRun(), { primary: true, disabled: ui.busy || blockers.length > 0 })),
         blockers[0] ? h("span", { class: "muted" }, blockers[0]) : null,
       ),
       h(
