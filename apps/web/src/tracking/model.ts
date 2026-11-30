@@ -139,6 +139,8 @@ export type RouteSnapshot =
 
 export interface AssignmentSummary {
   assignmentId: string;
+  studentId?: string;
+  direction?: "to_school" | "from_school";
   relationship: "self" | "guardian";
   studentDisplayName: string;
   routeLabel: string;

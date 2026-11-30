@@ -104,7 +104,7 @@ final class TrackViewModel {
     /// I10 is shown only with two or more students and nothing blocking: never
     /// over a signed-out, no-access, or failed state, which have their own recovery.
     var dashboardAvailable: Bool {
-        guard assignments.count > 1 else { return false }
+        guard ChildTrips.groups(assignments).count > 1 else { return false }
         switch state {
         case .sessionExpired, .accessUnavailable, .failed: return false
         case .loading, .tracking, .noActiveRun: return true
@@ -132,6 +132,10 @@ final class TrackViewModel {
     private(set) var pendingAssignmentId: String?
     /// An explicit trip request stays scoped until another student or reload is chosen.
     private var requestedAssignmentId: String?
+
+    var requestedTripUnavailable: Bool {
+        requestedAssignmentId != nil && state == .accessUnavailable
+    }
 
     /// Opens a notification's assignment: now if it is loaded, otherwise once
     /// assignments arrive. An ID that isn't one of this person's approved
@@ -186,10 +190,14 @@ final class TrackViewModel {
     private func apply(_ snapshot: AssignmentsSnapshot) {
         switch snapshot {
         case .accessUnavailable(let reason):
+            requestedAssignmentId = requestedAssignmentId ?? selectedAssignmentId
             assignments = []
             clearSelection()
             state = reason == .unauthenticated ? .sessionExpired : .accessUnavailable
         case .ready(let list):
+            if let selected = selectedAssignmentId, !list.contains(where: { $0.assignmentId == selected }) {
+                requestedAssignmentId = selected
+            }
             assignments = list
             let pending = pendingAssignmentId ?? requestedAssignmentId
             pendingAssignmentId = nil
@@ -272,6 +280,7 @@ final class TrackViewModel {
             guard assignmentId == selected else { return }
             state = .noActiveRun(context(assignment, routeVersionId: routeVersionId, notices: notices), clock)
         case .accessUnavailable(let reason):
+            requestedAssignmentId = requestedAssignmentId ?? selectedAssignmentId
             clearSelection()
             state = reason == .unauthenticated ? .sessionExpired : .accessUnavailable
         }

@@ -66,6 +66,8 @@ export const myAssignments = query({
       assignments: v.array(
         v.object({
           assignmentId: v.string(),
+          studentId: v.optional(v.string()),
+          direction: v.optional(v.union(v.literal("to_school"), v.literal("from_school"))),
           relationship: v.union(v.literal("self"), v.literal("guardian")),
           studentDisplayName: v.string(),
           routeLabel: v.string(),
@@ -86,8 +88,11 @@ export const myAssignments = query({
         ctx.db.get(assignment.stopId),
       ]);
       if (!route || !stop) continue;
+      const stableRoute = route.routeId ? await ctx.db.get(route.routeId) : null;
       assignments.push({
         assignmentId: assignment._id,
+        studentId: student._id,
+        ...(stableRoute ? { direction: stableRoute.direction } : {}),
         relationship,
         studentDisplayName: student.displayName,
         routeLabel: route.label,

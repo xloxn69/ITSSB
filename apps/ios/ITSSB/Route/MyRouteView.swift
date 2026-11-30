@@ -6,11 +6,15 @@ import SwiftUI
 struct MyRouteView: View {
     @State private var model: MyRouteViewModel
     var enrollment: (any EnrollmentSource)?
+    var selectedAssignmentId: String?
+    var onSelectAssignment: ((String) -> Void)?
     @State private var showsStop = MyRouteView.opensStop
 
     init(source: any LiveRunSource, enrollment: (any EnrollmentSource)? = nil,
-         selectedAssignmentId: String? = nil) {
+         selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil) {
         self.enrollment = enrollment
+        self.selectedAssignmentId = selectedAssignmentId
+        self.onSelectAssignment = onSelectAssignment
         _model = State(initialValue: MyRouteViewModel(source: source, preferredAssignmentId: selectedAssignmentId))
     }
 
@@ -21,7 +25,11 @@ struct MyRouteView: View {
             .background(AppColors.background)
             // Not stopped on disappear: Stop details is pushed on top and must keep
             // following access. The subscriptions end when this screen is popped.
-            .onAppear { model.startIfNeeded() }
+            .onAppear {
+                if onSelectAssignment != nil { model.prefer(assignmentId: selectedAssignmentId) }
+                model.startIfNeeded()
+            }
+            .onChange(of: selectedAssignmentId) { _, id in model.prefer(assignmentId: id) }
     }
 
     @ViewBuilder private var content: some View {
@@ -33,9 +41,11 @@ struct MyRouteView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
             FitOrScroll {
-                EmptyStateView("No approved route", symbol: AppSymbols.noAccess,
-                               detail: "This account isn't on an approved route yet. "
-                                   + "Join a route, and the school will review it.")
+                EmptyStateView(model.assignments.isEmpty ? "No approved route" : "Choose a current trip",
+                               symbol: AppSymbols.noAccess,
+                               detail: model.assignments.isEmpty
+                                   ? "This account isn't on an approved route yet. Join a route for school review."
+                                   : "Choose a current trip on Track to see its approved route and stop.")
             }
         case .sessionExpired:
             FitOrScroll {
@@ -63,7 +73,8 @@ struct MyRouteView: View {
                     .accessibilityLabel("Map of \(route.routeLabel) and your stop, \(route.assignedStop.label)")
             }
             Section {
-                LabeledContent("Student", value: assignment.studentDisplayName)
+                LabeledContent("Student", value: ChildTrips.label(for: assignment, in: model.assignments))
+                LabeledContent("Direction", value: assignment.directionTitle)
                 LabeledContent("Route", value: route.routeLabel)
                 NavigationLink {
                     StopDetailsView.destination(model: model, stop: route.assignedStop)
@@ -73,6 +84,7 @@ struct MyRouteView: View {
                 if model.assignments.count > 1 {
                     AssignmentPicker(assignments: model.assignments, selected: model.selectedAssignmentId) {
                         model.select(assignmentId: $0)
+                        onSelectAssignment?($0)
                     }
                 }
             }

@@ -21,6 +21,7 @@ import { AlertsPanel } from "./AlertsPanel";
 import { ServiceNoticeContent } from "./ServiceNoticeContent";
 import { RouteDiagram } from "./RouteDiagram";
 import { RouteDetails } from "./RouteDetails";
+import { childTrips, directionTitle, tripTitle } from "../tracking/assignmentChoices";
 
 function useStore(store: TrackStore) {
   // The store replaces `state` on every change, so its identity is the snapshot.
@@ -34,6 +35,8 @@ function useStore(store: TrackStore) {
 export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: () => void }) {
   const state = useStore(store);
   const notice = connectionNotice(state, store.connectionLost);
+  const children = childTrips(store.assignments);
+  const selectedChild = children.find(child => child.trips.some(a => a.assignmentId === store.selectedAssignmentId));
 
   useEffect(() => {
     store.start();
@@ -46,21 +49,30 @@ export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: ()
 
   return (
     <div className="stack">
-      {store.assignments.length > 1 && (
-        <div className="switcher" role="group" aria-label="Choose a student">
-          {store.assignments.map((a) => (
+      {children.length > 1 && (
+        <div className="switcher" role="group" aria-label="Choose a child">
+          {children.map((child) => (
             <button
-              key={a.assignmentId}
+              key={child.key}
               type="button"
               className="chip"
-              aria-pressed={a.assignmentId === store.selectedAssignmentId}
-              onClick={() => store.select(a.assignmentId)}
+              aria-pressed={child.key === selectedChild?.key}
+              onClick={() => store.select(child.trips[0]!.assignmentId)}
             >
-              {a.studentDisplayName}
+              {child.label}
             </button>
           ))}
         </div>
       )}
+      {selectedChild && store.assignments.length > 1 && <div className="stack">
+        <p>{selectedChild.label} · Choose a trip</p>
+        <div className="switcher" role="group" aria-label={`Choose a trip for ${selectedChild.label}`}>
+          {selectedChild.trips.map(a => <button key={a.assignmentId} type="button" className="chip"
+            aria-pressed={a.assignmentId === store.selectedAssignmentId} onClick={() => store.select(a.assignmentId)}>
+            {tripTitle(a, selectedChild.trips)}
+          </button>)}
+        </div>
+      </div>}
       {notice === "banner" && (
         <p className="card status" role="status">
           <span className="dot tone-stale" aria-hidden />
@@ -81,13 +93,18 @@ export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: ()
           case "loading":
             return <Message title="Finding your bus…" detail="Loading your approved trip." busy />;
           case "no_active_run":
-            return <NoTrip context={state.context} clock={state.clock} connectionLost={store.connectionLost} />;
+            return <NoTrip childLabel={selectedChild?.label ?? state.context.assignment.studentDisplayName} context={state.context} clock={state.clock} connectionLost={store.connectionLost} />;
           case "access_unavailable":
             return (
               <Message
-                title="Tracking not available"
-                detail="Your account isn't linked to an approved route. Your school can approve it."
+                title={store.requestedTripUnavailable ? "Trip no longer available" : "Tracking not available"}
+                detail={store.requestedTripUnavailable
+                  ? "This trip is no longer available for your account. Choose your current approved trips."
+                  : "Your account isn't linked to an approved route. Your school can approve it."}
               >
+                {store.requestedTripUnavailable && <button type="button" className="btn" onClick={() => store.retry()}>
+                  Show my current trips
+                </button>}
                 <a className="small" href="#/join-staff">
                   Have a staff invitation code?
                 </a>
@@ -112,6 +129,7 @@ export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: ()
           case "tracking":
             return (
               <Tracking
+                childLabel={selectedChild?.label ?? state.context.assignment.studentDisplayName}
                 context={state.context}
                 run={state.run}
                 clock={state.clock}
@@ -134,20 +152,20 @@ export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: ()
   );
 }
 
-function ContextHeader({ context }: { context: TrackContext }) {
+function ContextHeader({ context, childLabel }: { context: TrackContext; childLabel: string }) {
   const a = context.assignment;
   return (
     <header className="stack" style={{ gap: "var(--space-xs)" }}>
-      <h1>{a.studentDisplayName}</h1>
+      <h1>{childLabel}</h1>
       <p className="muted">
-        {a.routeLabel} · Stop: {a.stopLabel}
+        {directionTitle(a)} · {a.routeLabel} · Stop: {a.stopLabel}
       </p>
     </header>
   );
 }
 
 /** I19/I27: today's cancelled or completed trip, a calendar notice, or no trip. No bus marker. */
-function NoTrip({ context, clock, connectionLost }: { context: TrackContext; clock: ServerClock; connectionLost: boolean }) {
+function NoTrip({ context, clock, connectionLost, childLabel }: { context: TrackContext; clock: ServerClock; connectionLost: boolean; childLabel: string }) {
   const now = useTick();
   const notices = connectionLost ? context.notices : currentNotices(context.notices, clock, now);
   const copy = noTripCopy(notices, undefined, { connectionLost, receivedAtWallMs: context.receivedAtWallMs });
@@ -156,7 +174,7 @@ function NoTrip({ context, clock, connectionLost }: { context: TrackContext; clo
   return (
     <>
       <div id="current-trip" tabIndex={-1}>
-        <ContextHeader context={context} />
+        <ContextHeader context={context} childLabel={childLabel} />
       </div>
       <section className="card message" aria-live="polite" aria-atomic="true">
         <div className="message-icon" aria-hidden>
@@ -181,12 +199,14 @@ function NoticeCard({ notice, historical = false }: { notice: ServiceNotice; his
 }
 
 function Tracking({
+  childLabel,
   context,
   run,
   clock,
   connectionLost,
 }: {
   context: TrackContext;
+  childLabel: string;
   run: TrackedRun;
   clock: ServerClock;
   connectionLost: boolean;
@@ -203,7 +223,7 @@ function Tracking({
   return (
     <>
       <div id="current-trip" tabIndex={-1}>
-        <ContextHeader context={context} />
+        <ContextHeader context={context} childLabel={childLabel} />
       </div>
       <div className="track-grid">
         <div className="card">

@@ -238,6 +238,13 @@ final class TrackViewModelTests: XCTestCase {
         XCTAssertEqual(model.state, .accessUnavailable)
         XCTAssertNil(model.selectedAssignmentId)
         XCTAssertNil(model.pendingAssignmentId)
+        XCTAssertTrue(model.requestedTripUnavailable)
+        XCTAssertTrue(model.assignments.isEmpty)
+        model.retry()
+        _ = await eventually { source.assignmentSubscriptionCount == 2 }
+        source.assignmentsContinuation?.yield(.ready([alex]))
+        _ = await eventually { model.selectedAssignmentId == "a_alex" }
+        XCTAssertFalse(model.requestedTripUnavailable)
     }
 
     /// I25: the phone losing its own connection is its own state, never blamed

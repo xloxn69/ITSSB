@@ -24,6 +24,8 @@ export const myAssignmentsReady: MyAssignmentsResult = {
   assignments: [
     {
       assignmentId: "demo_assignment_001",
+      studentId: "demo_student_001",
+      direction: "to_school",
       relationship: "self",
       studentDisplayName: "Sam Example",
       routeLabel: "Route 17 Morning",

@@ -179,7 +179,12 @@ struct SignedInTabs: View {
         .onChange(of: tab) { _, selected in
             if selected != .track { stop = .large }
         }
-        .onAppear { track.start() }
+        .onAppear {
+            track.start()
+            #if DEBUG
+            if DebugLaunch.opens == "removedTrip" { track.open(assignmentId: "fictional_removed_assignment") }
+            #endif
+        }
         .onDisappear { track.stop() }
         // A tapped notification opens Track for its assignment, with current state.
         // Also runs on first appearance, so a tap that cold-launched the app is kept.
@@ -214,7 +219,8 @@ struct SignedInTabs: View {
                     if let enrollment {
                         FamilyActionsView(source: enrollment, session: session,
                                           tracking: source, initialScreen: enrollmentScreen,
-                                          selectedAssignmentId: track.selectedAssignmentId)
+                                          selectedAssignmentId: track.selectedAssignmentId,
+                                          onSelectAssignment: { track.select(assignmentId: $0) })
                     } else {
                         ComingSoon(title: "My Route")
                     }
@@ -240,20 +246,25 @@ struct SignedInTabs: View {
     @ViewBuilder private var selectedRouteControl: some View {
         if let selected = track.assignments.first(where: { $0.assignmentId == track.selectedAssignmentId }) {
             Menu {
-                ForEach(track.assignments) { assignment in
-                    Button("\(assignment.studentDisplayName) · \(assignment.routeLabel)") {
-                        track.select(assignmentId: assignment.assignmentId)
-                        showsDashboard = false
-                        tab = .track
+                ForEach(ChildTrips.groups(track.assignments)) { child in
+                    Section(child.label) {
+                        ForEach(child.trips) { assignment in
+                            Button(child.tripTitle(assignment)) {
+                                track.select(assignmentId: assignment.assignmentId)
+                                showsDashboard = false
+                                tab = .track
+                            }
+                        }
                     }
                 }
                 Button("View approved route") { tab = .route; stop = .large }
             } label: {
-                Label(selected.routeLabel, systemImage: AppSymbols.routeTab)
+                Label("\(selected.directionTitle) · \(selected.routeLabel)", systemImage: AppSymbols.routeTab)
                     .font(AppFonts.subheadline.weight(.semibold))
                     .lineLimit(1)
             }
-            .accessibilityLabel("Selected route: \(selected.routeLabel), \(selected.studentDisplayName)")
+            .accessibilityLabel("Selected trip: \(ChildTrips.label(for: selected, in: track.assignments))"
+                                 + ", \(selected.tripTitle)")
         }
     }
 

@@ -45,6 +45,8 @@ enum MyAssignmentsDTO: Decodable {
 
 struct AssignmentSummaryDTO: Decodable {
     let assignmentId: String
+    let studentId: String?
+    let direction: String?
     let relationship: String
     let studentDisplayName: String
     let routeLabel: String

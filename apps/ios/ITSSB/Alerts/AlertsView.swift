@@ -33,7 +33,9 @@ struct AlertsView: View {
                     if let alert = model.alerts.first(where: { $0.alertId == alertId }) {
                         AlertDetailView(alert: alert,
                                         assignment: model.assignments.first { $0.assignmentId == alert.assignmentId },
-                                        tracking: tracking)
+                                        tracking: tracking, childLabel: ChildTrips.groups(model.assignments).first {
+                                            $0.trips.contains { $0.assignmentId == alert.assignmentId }
+                                        }?.label)
                             .onAppear { readMarks.markRead(alertId) }
                     }
                 }
@@ -79,14 +81,17 @@ struct AlertsView: View {
                 List {
                     if section == .preferences {
                         if let registrar { PermissionSection(registrar: registrar) }
-                        ForEach(model.assignments) { assignment in
-                            PreferenceSection(
-                                assignment: assignment, preference: model.preferences[assignment.assignmentId],
-                                saving: model.saving.contains(assignment.assignmentId),
-                                failed: model.saveFailed.contains(assignment.assignmentId)) { enabled, minutes in
-                                    Task { await model.save(assignmentId: assignment.assignmentId, enabled: enabled,
-                                                            minutes: minutes) }
-                                }
+                        ForEach(ChildTrips.groups(model.assignments)) { child in
+                            ForEach(child.trips) { assignment in
+                                PreferenceSection(
+                                    contextLabel: "\(child.label) · \(child.tripTitle(assignment))",
+                                    assignment: assignment, preference: model.preferences[assignment.assignmentId],
+                                    saving: model.saving.contains(assignment.assignmentId),
+                                    failed: model.saveFailed.contains(assignment.assignmentId)) { enabled, minutes in
+                                        Task { await model.save(assignmentId: assignment.assignmentId, enabled: enabled,
+                                                                minutes: minutes) }
+                                    }
+                            }
                         }
                     } else {
                         Section("Recent alerts") {
@@ -148,6 +153,7 @@ private struct PermissionSection: View {
 }
 
 private struct PreferenceSection: View {
+    let contextLabel: String
     let assignment: AssignmentSummary
     let preference: NotificationPreference?
     let saving: Bool
@@ -157,7 +163,7 @@ private struct PreferenceSection: View {
     private static let choices = [2, 3, 5, 7, 10, 15]
 
     var body: some View {
-        Section(assignment.studentDisplayName) {
+        Section(contextLabel) {
             if let preference {
                 Toggle("Alert me when the bus is about to reach \(assignment.stopLabel)", isOn: Binding(
                     get: { preference.approachingEnabled },

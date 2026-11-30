@@ -42,6 +42,9 @@ jobs:
       - name: Invitation expiry and clock recovery
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationExpiry.browser.test.ts
+      - name: Family child and trip context
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/tripContext.browser.test.ts
       - name: Enrollment relationships and exact retries
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/enrollment.browser.test.ts src/staff/enrollmentIdentity.browser.test.ts
