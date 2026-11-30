@@ -222,22 +222,25 @@ function Tracking({
                 <p>{copy.detail}</p>
               </div>
               {copy.age && <p className="muted age">{copy.age}</p>}
-              <p aria-live="polite" aria-atomic="true" hidden={!progress}>{progress}</p>
-              {delay && <p className="age"><span aria-live="polite">{delay.description}</span> — {delay.age}</p>}
+              <p className={progress ? undefined : "empty-announcement"} aria-live="polite" aria-atomic="true">{progress}</p>
+              <p className={delay ? "age" : "age empty-announcement"}>
+                <span aria-live="polite" aria-atomic="true">{delay?.description}</span>
+                {delay && <> — {delay.age}</>}
+              </p>
             </div>
           </section>
-          {eta && (
-            <section className="card stack" style={{ gap: "var(--space-xs)" }}>
-              <div className="stack" style={{ gap: "var(--space-xs)" }} aria-live="polite" aria-atomic="true">
+          <section className={eta ? "card stack" : "empty-announcement"} style={{ gap: "var(--space-xs)" }}>
+            <div className="stack" style={{ gap: "var(--space-xs)" }} aria-live="polite" aria-atomic="true">
+              {eta && <>
                 <p className="muted small">Estimated arrival at your stop</p>
                 <h2>{eta.headline}</h2>
                 <p>
                   Around <span className="age">{eta.arrivalText}</span>
                 </p>
-              </div>
-              <p className="muted small age">{eta.madeText}. Estimates can change.</p>
-            </section>
-          )}
+              </>}
+            </div>
+            {eta && <p className="muted small age">{eta.madeText}. Estimates can change.</p>}
+          </section>
           {serviceNotice && <NoticeCard notice={serviceNotice} />}
           <section className="card">
             <dl className="facts">

@@ -35,8 +35,23 @@ const source = {...fixtureSource('live'),
 };
 window.announcementTest = {
   changes:[],
-  reset() { this.changes=[]; },
+  reset() {
+    this.changes=[];
+    this.exposed=[...document.querySelectorAll('[aria-live]')].filter(el=>{
+      for(let current=el;current;current=current.parentElement) {
+        const style=getComputedStyle(current);
+        if(current.hidden || current.getAttribute('aria-hidden')==='true' || style.display==='none' || style.visibility==='hidden')return false;
+      }
+      return true;
+    });
+  },
+  wasExposed(text) {return this.exposed.some(el=>el.isConnected && el.textContent.includes(text));},
   stop(status) {raw={...raw,run:{...raw.run,assignedStop:{...raw.run.assignedStop,status}}};emitRun(raw);},
+  report() {raw={...raw,run:{...raw.run,reportedDelay:{category:'traffic',minutes:10,source:'driver',
+    reportedAtMs:Date.now(),validUntilMs:Date.now()+600000}}};emitRun(raw);},
+  estimate() {raw={...raw,run:{...raw.run,eta:{...original.eta,sourceEventId:raw.run.lastPosition.eventId,
+    generatedAtMs:Date.now(),arrivalAtMs:Date.now()+360000,validUntilMs:Date.now()+60000},
+    assignedStop:{...raw.run.assignedStop,status:'upcoming'}}};emitRun(raw);},
   disconnect() {emitConnection(false);},
   cancel() {raw={schemaVersion:1,status:'no_active_run',serverNowMs:Date.now(),assignmentId,
     routeVersionId:myRunReady.routeVersionId,run:null,serviceNotice:null,
@@ -58,7 +73,10 @@ declare global {
     announcementTest: {
       changes: string[];
       reset(): void;
+      wasExposed(text: string): boolean;
       stop(status: "at_stop" | "passed"): void;
+      report(): void;
+      estimate(): void;
       disconnect(): void;
       cancel(): void;
     };
@@ -147,6 +165,22 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("tracking announcements"
       await page.evaluate(() => window.announcementTest.disconnect());
       await page.getByText("The school cancelled this trip. Current trip updates can't be confirmed. Reconnecting…", { exact: true }).waitFor();
       expect((await page.evaluate(() => window.announcementTest.changes)).at(-1)).toContain("Reconnecting…");
+    } finally { await page.close(); }
+  });
+
+  it.each([
+    ["stop", "Bus reported near your stop."],
+    ["report", "Driver reported a delay"],
+    ["estimate", "Estimated arrival at your stop"],
+  ] as const)("inserts the first %s message into an already exposed live container", async (action, text) => {
+    const page = await open();
+    try {
+      await page.evaluate(action => {
+        if (action === "stop") window.announcementTest.stop("at_stop");
+        else window.announcementTest[action]();
+      }, action);
+      await page.getByText(text, { exact: false }).first().waitFor();
+      expect(await page.evaluate(text => window.announcementTest.wasExposed(text), text)).toBe(true);
     } finally { await page.close(); }
   });
 });

@@ -40,6 +40,8 @@ p { margin: 0; }
 .message-icon { width: var(--space-xxl); height: var(--space-xxl); border-radius: 50%;
   background: var(--color-surface-muted); display: grid; place-items: center; color: var(--color-text-secondary); }
 .status { display: flex; gap: var(--space-md); align-items: flex-start; }
+/* Empty live regions stay exposed before their first message, without reserving layout space. */
+.empty-announcement { position: absolute; }
 .dot { flex: none; width: var(--space-md); height: var(--space-md); border-radius: 50%; margin-top: var(--space-xs); }
 .tone-fresh { background: var(--color-status-fresh); }
 .tone-aging { background: var(--color-status-aging); }
