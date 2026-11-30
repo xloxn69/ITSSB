@@ -122,6 +122,22 @@ Preference saves retain their original request identity and values until acknowl
 
 Record user preferences separately from operating-system permission. A user can want an alert while iOS permission is denied; the app must explain the actual permission state. The in-app alerts inbox remains useful when push is unavailable. Native activity groups by the alert's sent date and identifies the child and currently approved trip. Web activity stays scoped to the selected assignment and shows each sent date before expansion. Both retain full dates for original estimate times, including across midnight; current trip navigation is separate from those historical facts.
 
+### Operational event and channel policy
+
+| Event | Authorized audience | In-app record | Phone push | Open behavior |
+| --- | --- | --- | --- | --- |
+| Bus approaching | Approved student account and approved guardians of that assignment, with approaching enabled | Existing estimate-only inbox | Existing approaching preference, allowed OS permission and active token | Read the assignment's current trip; compare the historical estimate |
+| Trip cancelled (including cancellation while a replacement is planned) | Current approved student account and approved guardians of each assignment approved by the cancellation time | Backend `tripUpdates` fact, independent of approaching preference | Separate `tripUpdatesEnabled` opt-in, allowed OS permission and active token | Read current authorized assignment state, never reopen the cancelled run as live |
+| Replacement trip started | Same authorized assignment audience, only after accepted run start and reciprocal replacement links | Backend `tripUpdates` fact; selecting a bus alone never creates this event | Same separate opt-in and permission checks | Read current authorized trip; a start does not promise a GPS fix, arrival or family receipt |
+| Enrollment/link request approved or rejected | Requesting account only; approval does not bypass present authorization | Planned; existing request history remains authoritative | Not implemented | Request history must resolve its current outcome |
+| Service-day change, reported delay | Approved affected assignments | Planned; current Track state remains authoritative | Not implemented | Recheck service date and current authorized trip |
+
+Trip facts are implemented at the backend/contract boundary. Existing family interfaces still consume approaching entries; new client rows and the trip-update opt-in are separate changes. Web phone push remains unsupported. The optional list and preference preserve old clients: the existing approaching list retains its exact required fields and type, and omitted trip-update preferences are preserved on saves.
+
+A cancellation is a school action; its private reason is never copied into a family alert. A replacement start is the accepted start transaction, not a selected plan or a claim of location quality. Fanout pages at most 20 assignments per mutation and uses a recipient/assignment/run/type identity, so repeated pages and delivery retries cannot create another inbox fact. A fact's date is the state transition time, not the later fanout time.
+
+Operational push jobs expire 30 minutes after that transition. Each claim also requires the run's service date to be today in its recorded service zone, present assignment/guardian access, the separate opt-in, and an active permitted token. Cancellation jobs stop once a replacement is linked or any new active run uses that route. Replacement-start jobs stop when that run ends or its reciprocal replacement link is missing. Historical inbox facts remain separate from current trip state. Opening a phone notification carries only the assignment ID into a fresh authorized read, including on older installed apps.
+
 ## 9. Outbox, delivery, and retries
 
 Persist the alert and a delivery job before contacting APNs. Suggested job states are pending, in progress, provider accepted, retryable failure, permanent failure, and expired. A worker claims a job with a bounded lease/attempt identity so two workers do not intentionally send it simultaneously.
