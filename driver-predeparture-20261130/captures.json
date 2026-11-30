@@ -1,0 +1,389 @@
+{
+  "fictional": true,
+  "captures": [
+    {
+      "file": "light-normal-standard-preflight.png",
+      "sha256": "5c44ec9bbac8e50c8224c5ebd75a183ed3412aa33960e4d9bb12f25401d66217"
+    },
+    {
+      "file": "light-normal-standard-roster.png",
+      "sha256": "5cf220f5e3fd6f07989ec64272954b4982150ad82abef6715a8aca1d81465a3f"
+    },
+    {
+      "file": "light-normal-standard-details.png",
+      "sha256": "d3fd3040d5fb4c9bc98e2ec055b76e2be3730b39ca1a1152845dd80dbf77ff1a"
+    },
+    {
+      "file": "light-normal-standard-loading.png",
+      "sha256": "1191aae3d1f8b02e820c3e33ff749a818552d2e526b4bdf18d6d64bf72479fd6"
+    },
+    {
+      "file": "light-normal-standard-empty.png",
+      "sha256": "f66c6888d0e28532741e1913caa5bf690ba7eb14356a2c4c34f7f93fbeb9f98a"
+    },
+    {
+      "file": "light-normal-standard-cached.png",
+      "sha256": "5b64ae629ccca0099fe0f78b7e11a68e88d5ae8faadca19f18c31ca039d3ef94"
+    },
+    {
+      "file": "light-normal-standard-expired.png",
+      "sha256": "b5dc61ca3b63ad0259c8105de980194584397234806956cc8812b392157a0f02"
+    },
+    {
+      "file": "light-normal-standard-other-direction.png",
+      "sha256": "d9599a59d996f4c8aad7ab600e827c8f120286074df72b60aa6379e8b4c4ccdc"
+    },
+    {
+      "file": "light-normal-standard-enrollment.png",
+      "sha256": "801bf6bddb2a7002fe05f8ef5d9c588e880875c0e0d9a8e658c1a8ad966ace13"
+    },
+    {
+      "file": "light-normal-standard-refused.png",
+      "sha256": "999533af4b60ab49b7ec983773e901c307efbda1fb051ead7045287cbefc7dd7"
+    },
+    {
+      "file": "light-normal-standard-start-offline-roster.png",
+      "sha256": "f7504724b2db949a296dd4f7ad414069f60ead8e9d2827cd101184c5192c3f1b"
+    },
+    {
+      "file": "light-normal-standard-moving.png",
+      "sha256": "ff0c5c3387f5f2fcf9f60e04c5d599c430e837f0e65d0dd40b21951c229cfe48"
+    },
+    {
+      "file": "light-normal-maximum-preflight.png",
+      "sha256": "5c6fff62bc4eb62c8cb586aec7172496bf1d38946031f9c328b416dae483110c"
+    },
+    {
+      "file": "light-normal-maximum-roster.png",
+      "sha256": "b95ef53baf508a4ad279d8ba4cb596523e833080cef46d37bc0281644872511d"
+    },
+    {
+      "file": "light-normal-maximum-details.png",
+      "sha256": "fd551a80162bb649649381bed136756e79bded10dc63f6699d5abdabc264293e"
+    },
+    {
+      "file": "light-normal-maximum-loading.png",
+      "sha256": "a48f051e6e3fb392e4548424f7ec5b18b3cadff39a245b85df345a16fbbc39fa"
+    },
+    {
+      "file": "light-normal-maximum-empty.png",
+      "sha256": "ae4a5a087205e11636405b0f535b3ebc93fc6eb678972f3674b2c3cfe4ff91fa"
+    },
+    {
+      "file": "light-normal-maximum-cached.png",
+      "sha256": "2cf538847f914cabc276de53fd145326d5c595b051916c05298a495baefb6c5f"
+    },
+    {
+      "file": "light-normal-maximum-expired.png",
+      "sha256": "9c1e577cadd2499079b0290a3174c8e286faddba78544b1c20fa432865951443"
+    },
+    {
+      "file": "light-normal-maximum-other-direction.png",
+      "sha256": "18fb68eb54453ef26ddc837a0679d083dedeffe5d3572bc88f0d579e8a8afc6b"
+    },
+    {
+      "file": "light-normal-maximum-enrollment.png",
+      "sha256": "801bf6bddb2a7002fe05f8ef5d9c588e880875c0e0d9a8e658c1a8ad966ace13"
+    },
+    {
+      "file": "light-normal-maximum-refused.png",
+      "sha256": "08162c2ef2a330c6586907698f9bbe161ee93173c39a0f08817f281a2aae413c"
+    },
+    {
+      "file": "light-normal-maximum-start-offline-roster.png",
+      "sha256": "688a2cb3908b8a34a200ddd7980fac223c7dda78ff7bc5bbe6e9bb77c12e68b4"
+    },
+    {
+      "file": "light-normal-maximum-moving.png",
+      "sha256": "ff0c5c3387f5f2fcf9f60e04c5d599c430e837f0e65d0dd40b21951c229cfe48"
+    },
+    {
+      "file": "light-wide-standard-preflight.png",
+      "sha256": "2f2bf3b1dd398c7dd3231a55cbb16861ac4b9513c9d3326f951c4c797910dd07"
+    },
+    {
+      "file": "light-wide-standard-roster.png",
+      "sha256": "2df5117e9ee8bbc3d9ea67f3fe83697894c8827241c3f32abb5cbe65e92cc8a0"
+    },
+    {
+      "file": "light-wide-standard-details.png",
+      "sha256": "170ae451b5677dacbde8955ed48cf5407869c4d678aaf363502947d7fbb65823"
+    },
+    {
+      "file": "light-wide-standard-loading.png",
+      "sha256": "7f7679cf09aebe10707da792556d8a23f3cc6f2c70f2ae4beea53b2181ed26e3"
+    },
+    {
+      "file": "light-wide-standard-empty.png",
+      "sha256": "f5e2a3b76165ffb1fda73a0c896914bf983494be10c0adaea9bfea8384dd9c3b"
+    },
+    {
+      "file": "light-wide-standard-cached.png",
+      "sha256": "84ff215d17faeff3bfb7d44af6f891422a5016d46de0c564726358267ac5a422"
+    },
+    {
+      "file": "light-wide-standard-expired.png",
+      "sha256": "9542baaa4f929d3e80de4faa3df260ccbe856373497147a17ddc0d8c47ef9cdd"
+    },
+    {
+      "file": "light-wide-standard-other-direction.png",
+      "sha256": "528b8049d2791b39924195c6c2cdda655ba2e517263c178cd7206ea822ba00fd"
+    },
+    {
+      "file": "light-wide-standard-enrollment.png",
+      "sha256": "be47e891a8700e47a94bb4b30794f0760ecd15694b9ec09d419b045980463e5c"
+    },
+    {
+      "file": "light-wide-standard-refused.png",
+      "sha256": "659500f96c876dd463606f11178fda68b31a1779d19b2f8615f5b6c0bf168d14"
+    },
+    {
+      "file": "light-wide-standard-start-offline-roster.png",
+      "sha256": "1cbe64d2fdcc389b9aa369570efc75a35296529abe834d891aef499067695ea5"
+    },
+    {
+      "file": "light-wide-standard-moving.png",
+      "sha256": "af17e512e35cf997f82aa2bfd8a7f9443114f7bccffcb7e079baac1fbe5cf28d"
+    },
+    {
+      "file": "light-wide-maximum-preflight.png",
+      "sha256": "04ea6b5d8f1a54de26be78af6cfab89452162216376ccb044dd5803979d799b0"
+    },
+    {
+      "file": "light-wide-maximum-roster.png",
+      "sha256": "903d00a2f8084ac46e5f6bedfd8f2788cfcb3cd9d532bca4411a322e40028dfb"
+    },
+    {
+      "file": "light-wide-maximum-details.png",
+      "sha256": "40337cd048d4df613e2fc3b6b4ff14eaa72f279d5daaf16895120af67c540172"
+    },
+    {
+      "file": "light-wide-maximum-loading.png",
+      "sha256": "5e271a93db52658a0a087260ba0fdd2693e62a929ae98db370f8f4999b9cc544"
+    },
+    {
+      "file": "light-wide-maximum-empty.png",
+      "sha256": "345a09304caef378b9b17bcd9367fa32baa3b1aa5238371c52de09bfc3637f17"
+    },
+    {
+      "file": "light-wide-maximum-cached.png",
+      "sha256": "2920376191701b1504c659902e6f9bf282bfd91ac3cb204f2ae4223454a42a37"
+    },
+    {
+      "file": "light-wide-maximum-expired.png",
+      "sha256": "a923a01c05bf725987892577b71fb8823054d3eab6b9e4e99dcfc2f21e15258c"
+    },
+    {
+      "file": "light-wide-maximum-other-direction.png",
+      "sha256": "fc90d3b54228191ae593aba77c5abdc617db1f16687a763b09227fac37b1d808"
+    },
+    {
+      "file": "light-wide-maximum-enrollment.png",
+      "sha256": "3d3e39de584b0ad02251996ea30144e2b11e079a643c443e3e4f6bd90a322ec9"
+    },
+    {
+      "file": "light-wide-maximum-refused.png",
+      "sha256": "ab57cf269c6bc1a73a8c1d3415f9aebbd5378968df5afef7805068e603b08b90"
+    },
+    {
+      "file": "light-wide-maximum-start-offline-roster.png",
+      "sha256": "6fd84d1f5317f91bbeb1129522dbee3469fa41bd5955cd6cdab1586c85fd9182"
+    },
+    {
+      "file": "light-wide-maximum-moving.png",
+      "sha256": "f8a7babeecbc32206ade956dd1b47c680bbc284cda3606cd187a2d1d2f0e55b2"
+    },
+    {
+      "file": "dark-normal-standard-preflight.png",
+      "sha256": "7d9738026510184efb1c26e352750db3b457240aa993525da4431d08a1f2da62"
+    },
+    {
+      "file": "dark-normal-standard-roster.png",
+      "sha256": "a70d5e3bf05dbde18c74644818cc5734041242e29f1da7d2a71fb91de2dfcc0d"
+    },
+    {
+      "file": "dark-normal-standard-details.png",
+      "sha256": "becf6799ad124f67f5108c0134dc582ec50bf1f83fb1ccca0975502afbc6ca5b"
+    },
+    {
+      "file": "dark-normal-standard-loading.png",
+      "sha256": "eba5cd2577dc6a020ace8b08953e902c8476077118d3c04d20df209a286ff474"
+    },
+    {
+      "file": "dark-normal-standard-empty.png",
+      "sha256": "a2ea3677897062e2ec24849c3fb072c470706d3f209cb5f93aed8a3b32d0d31e"
+    },
+    {
+      "file": "dark-normal-standard-cached.png",
+      "sha256": "9aaa1f9242f4b3a9dd9282b501234031b3528d579a9fb1ba763d306021d5ebc5"
+    },
+    {
+      "file": "dark-normal-standard-expired.png",
+      "sha256": "42017eaa2585b23ca383a845423811873db27fddf36d40174159cf5de2e63549"
+    },
+    {
+      "file": "dark-normal-standard-other-direction.png",
+      "sha256": "f3fdd0e1495e824aa2c536aeac4173cb51eacc2f6e6172d9413a583d93ff7a5c"
+    },
+    {
+      "file": "dark-normal-standard-enrollment.png",
+      "sha256": "0bcda809b505736c3da37c123f760d7bc06c2bd958419cddcd89e57284a94b35"
+    },
+    {
+      "file": "dark-normal-standard-refused.png",
+      "sha256": "7e4044aa1543395814d1800f1a56b4988bf395ad9d701411ec605e5c52e81576"
+    },
+    {
+      "file": "dark-normal-standard-start-offline-roster.png",
+      "sha256": "5d9da8d690f8fb1adc9dcb4b94811ee7de8542e86a0626a527c035faead90ff0"
+    },
+    {
+      "file": "dark-normal-standard-moving.png",
+      "sha256": "81f0e2ec78634914f2c7fe39c6646680aaf17334ee4a3fe4ff7b7fe3cdcce417"
+    },
+    {
+      "file": "dark-normal-maximum-preflight.png",
+      "sha256": "a4d0ba192fee67e9f30b9537bfc1a2c9c91c8ae1ba6f6b22bec66efae5c9f747"
+    },
+    {
+      "file": "dark-normal-maximum-roster.png",
+      "sha256": "473971d75979c050a411c1af5f42342282ab7771c52ccf29d66fcd7a85151823"
+    },
+    {
+      "file": "dark-normal-maximum-details.png",
+      "sha256": "a5eadaee6cfc92358e0758204f96d0b3e21379d4f6636632d5579caca50ad41e"
+    },
+    {
+      "file": "dark-normal-maximum-loading.png",
+      "sha256": "f35c0542b515a95cd62d51566bddb946f01ec84d3a7222228f0f2431d31707f3"
+    },
+    {
+      "file": "dark-normal-maximum-empty.png",
+      "sha256": "e61cf017aaa0f06e19d4b00bfdac8a46ccb015a25554b1e7d6bd37394054cb88"
+    },
+    {
+      "file": "dark-normal-maximum-cached.png",
+      "sha256": "55e181689a7649706f525d080f06c5f5a507906f9271ef5e5cc09aa4aa2928b2"
+    },
+    {
+      "file": "dark-normal-maximum-expired.png",
+      "sha256": "88697b8ef83073879846658e3ce17cefa9970073657fdd2c0ee49d4a63aa4c25"
+    },
+    {
+      "file": "dark-normal-maximum-other-direction.png",
+      "sha256": "54223d6ad0622d2a190dfd1049e4f118b39dea674b276362bb538d6fc1368969"
+    },
+    {
+      "file": "dark-normal-maximum-enrollment.png",
+      "sha256": "0bcda809b505736c3da37c123f760d7bc06c2bd958419cddcd89e57284a94b35"
+    },
+    {
+      "file": "dark-normal-maximum-refused.png",
+      "sha256": "2cde8bc8a38da44e6c8f200396325e69ce9dda71c5471af61ae29106ffe1bdeb"
+    },
+    {
+      "file": "dark-normal-maximum-start-offline-roster.png",
+      "sha256": "e30b71e4a8ff6c46a2460ace2117795a5dc60146549516b97fdfd847544f556b"
+    },
+    {
+      "file": "dark-normal-maximum-moving.png",
+      "sha256": "838e45e15457f13dd21ab97ec0e266ae37b15fd47ac76117bc27f10536e50fab"
+    },
+    {
+      "file": "dark-wide-standard-preflight.png",
+      "sha256": "92904394993b28ac08d94987399652d1e9cee44299d00664ef5c1780c7af7b2a"
+    },
+    {
+      "file": "dark-wide-standard-roster.png",
+      "sha256": "9cd54d1780f74ff7606edda7d650c3a9d5c519882b03de6b75d3c4cca365a7bc"
+    },
+    {
+      "file": "dark-wide-standard-details.png",
+      "sha256": "a80c0fb8a7121468d100978c2c684a9f765b731f45bef3042e31522eb517fb98"
+    },
+    {
+      "file": "dark-wide-standard-loading.png",
+      "sha256": "2b1849d7eb7c4a6b0ecbc19dc8588eb1341f44bf13a08d89f5d1b8b2537b4145"
+    },
+    {
+      "file": "dark-wide-standard-empty.png",
+      "sha256": "9787dff20b7ec4379b67e2c6ab7f138ff3ec58938da888a9ff65748d0fd46b4d"
+    },
+    {
+      "file": "dark-wide-standard-cached.png",
+      "sha256": "451fd657c636cfdc34092f258564f76947bf8d14c1f714ad082dc62c14c8cbc7"
+    },
+    {
+      "file": "dark-wide-standard-expired.png",
+      "sha256": "1428c53abf693b32c6fd39e4df88244dd9ac4a43303f09a58dae4fc8c43a6dc2"
+    },
+    {
+      "file": "dark-wide-standard-other-direction.png",
+      "sha256": "c98e82746bea61abedec264b28cc216abffdd7399c9736310ac74ec23eabfb87"
+    },
+    {
+      "file": "dark-wide-standard-enrollment.png",
+      "sha256": "e6da4191983622847fb39498070079035041ca0a0e2a6f15ede36091320c890f"
+    },
+    {
+      "file": "dark-wide-standard-refused.png",
+      "sha256": "ac2dc2cb83a98612c248eff431b9fd39f79c3b1d987549b46e0092a847568e81"
+    },
+    {
+      "file": "dark-wide-standard-start-offline-roster.png",
+      "sha256": "c72f07133f928d37984101a9184c979558b60a4ea4a4526a0390b64f1af78b9b"
+    },
+    {
+      "file": "dark-wide-standard-moving.png",
+      "sha256": "ce26e88a6a0cc8e2ec9558248b1e54a593b5275ccf229a7670254a48b40f8e3f"
+    },
+    {
+      "file": "dark-wide-maximum-preflight.png",
+      "sha256": "cb6a5ee541c30c3c5e4e11f8587e15ddd9b8a17ed311793cc85dd11f6a10e798"
+    },
+    {
+      "file": "dark-wide-maximum-roster.png",
+      "sha256": "aa3ca7af6627a2496c4b372b7392a5e42eeb1dab69283fa043215c20be60bfab"
+    },
+    {
+      "file": "dark-wide-maximum-details.png",
+      "sha256": "07a4706881d0025498d18836b3d58f88b78d8996482e747501d7a04387f72368"
+    },
+    {
+      "file": "dark-wide-maximum-loading.png",
+      "sha256": "2f9d4798aa6daa50a14552d55d3305fd4c39e82c19a1c4c2c07a8841614d5f8c"
+    },
+    {
+      "file": "dark-wide-maximum-empty.png",
+      "sha256": "5f6cfa632434a9855f8d34956a7456c65e233de879a49aec165bbab681af7189"
+    },
+    {
+      "file": "dark-wide-maximum-cached.png",
+      "sha256": "9291e0259852dddc84ba8b4fa6d93a4b78447668946dec829d22ce630935d796"
+    },
+    {
+      "file": "dark-wide-maximum-expired.png",
+      "sha256": "5b0f660dcb7a2ec21c0a118de9499e401dbc10a5b567a08e213bf5292bde0b79"
+    },
+    {
+      "file": "dark-wide-maximum-other-direction.png",
+      "sha256": "928e25f3f1de39131b43f4509654bb3a5f6ed51c70acdd120f5a5300e2f703ca"
+    },
+    {
+      "file": "dark-wide-maximum-enrollment.png",
+      "sha256": "e6da4191983622847fb39498070079035041ca0a0e2a6f15ede36091320c890f"
+    },
+    {
+      "file": "dark-wide-maximum-refused.png",
+      "sha256": "4d42b67e4cbbe6b91cb979de5b1b55bc92ee737745fb580c809ec6f886ac3fc5"
+    },
+    {
+      "file": "dark-wide-maximum-start-offline-roster.png",
+      "sha256": "2776164b381cccb0e23cb05f32756896676e5a6d9e2d91614c64e8ee8609e0f0"
+    },
+    {
+      "file": "dark-wide-maximum-moving.png",
+      "sha256": "ce26e88a6a0cc8e2ec9558248b1e54a593b5275ccf229a7670254a48b40f8e3f"
+    }
+  ]
+}
