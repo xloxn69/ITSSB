@@ -52,7 +52,16 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testUnprovisionedAccountCanViewItsRequestsWithoutTrackingAccess() {
         let app = launch(variant: "normal")
-        XCTAssertTrue(app.staticTexts["Tracking not available"].exists)
+        let title = app.staticTexts["Tracking not available"]
+        XCTAssertTrue(title.exists)
+        let explanation = app.staticTexts["This account can't access the requested trip. "
+                                          + "Your school can review or restore access."]
+        XCTAssertTrue(explanation.exists)
+        // The explanation must wrap rather than being compressed into the one-line ellipsis seen before.
+        XCTAssertGreaterThan(explanation.frame.height, title.frame.height)
+        XCTAssertGreaterThanOrEqual(explanation.frame.minX, app.frame.minX)
+        XCTAssertLessThanOrEqual(explanation.frame.maxX, app.frame.maxX)
+        XCTAssertLessThanOrEqual(explanation.frame.maxY, app.buttons["View my requests"].frame.minY)
         XCTAssertFalse(app.buttons["Check in"].exists)
         app.buttons["View my requests"].tap()
         XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))

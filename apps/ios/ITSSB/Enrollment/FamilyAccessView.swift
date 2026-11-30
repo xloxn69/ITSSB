@@ -101,6 +101,7 @@ struct TrackAccessUnavailableView: View {
             }
             RequestSchoolHelp(details: "I need help restoring my approved school-bus access.")
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, AppSpacing.screen)
     }
 }
