@@ -1,3 +1,4 @@
+import type { StaffTripPageResult } from "@itssb/contracts";
 import { legacyRunAttendance, mixedRecentRuns } from "@itssb/contracts/fixtures";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -6,6 +7,8 @@ import { AttendancePage, RunAttendancePage } from "./EnrollmentPages";
 import { dateTime } from "./format";
 import { queryState, type StaffSource } from "./source";
 import { useStaffQuery } from "./ui";
+import { useTripHistory } from "./useTripHistory";
+vi.mock("./useTripHistory", () => ({ useTripHistory: vi.fn<typeof useTripHistory>() }));
 
 vi.mock("./ui", async (importOriginal) => ({
   ...await importOriginal<typeof import("./ui")>(),
@@ -20,6 +23,8 @@ const source: StaffSource = {
 };
 
 function receive(value: unknown) {
+  vi.mocked(useTripHistory).mockReturnValue({ state: { kind: "ready", value: value as Extract<StaffTripPageResult, { status: "ready" }> }, filter: "", page: 1,
+    setFilter: () => {}, first: () => {}, previous: () => {}, next: () => {} });
   vi.mocked(useStaffQuery).mockReturnValue({ state: { kind: "ready", value }, receivedAtWallMs: 0 });
 }
 

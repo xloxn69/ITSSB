@@ -358,6 +358,12 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
       return env({ status: "ready", invitations: state.invitations });
     case "students:list":
       return env({ status: "ready", students: state.students });
+    case "checkIns:tripPage": {
+      const matches = state.runs.filter(run => !args.state || run.state === args.state);
+      const offset = Number(args.cursor ?? 0);
+      return env({ status: "ready", runs: matches.slice(offset, offset + 10),
+        nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });
+    }
     case "checkIns:recentRuns":
       return env({ status: "ready", runs: state.runs });
     case "checkIns:runAttendance": {
