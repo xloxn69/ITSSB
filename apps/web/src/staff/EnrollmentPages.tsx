@@ -658,7 +658,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                   : "No attendance records for this trip."} />
               ) : (
                 students.map((s) => (
-                  <AttendanceRow key={s.assignmentId} source={source} runId={run.runId} active={run.runState === "active"} student={s} />
+                  <AttendanceRow key={JSON.stringify([run.runId, s.history[0]?.checkInId ?? s.assignmentId])} source={source} runId={run.runId} active={run.runState === "active"} student={s} />
                 ))
               )}
             </section>
