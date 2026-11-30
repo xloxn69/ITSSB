@@ -8,6 +8,7 @@ const harness = `
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FamilyApp } from '/src/family/FamilyApp.tsx';
+import { useEnrollmentCommand } from '/src/family/useEnrollmentCommand.ts';
 import { installStyles } from '/src/styles.ts';
 installStyles();
 async function update(change) {
@@ -16,6 +17,7 @@ async function update(change) {
   finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
 }
 const calls = [], pending = [], accepted = new Map();
+let probe, savedReset;
 let preview;
 const source = {
   watch(name, args, emit) {
@@ -42,6 +44,16 @@ function commit(index) {
 window.enrollmentTest = {
   calls,
   count: () => accepted.size,
+  probeSend() { return update(() => { void probe.send('guardianLinks:request', (requestId) => ({
+    requestId, token: 'AAAABBBBCCCCDDDDEEEE', guardianName: 'Jordan Guardian'
+  })); }); },
+  probeRetry() { return update(() => { void probe.retry(); }); },
+  async probeReset(saved = false) {
+    let didReset;
+    await update(() => { didReset = saved ? savedReset() : probe.startAnotherRequest(); });
+    return didReset;
+  },
+  saveReset() { savedReset = probe.startAnotherRequest; },
   lose(index, committed) { return update(() => {
     if (committed) commit(index);
     pending[index].reject(new Error('Lost acknowledgement'));
@@ -56,7 +68,10 @@ window.enrollmentTest = {
     code: 'not_eligible', message: 'Ask the school to check these details.', serverNowMs: 1000})); },
   expire() { return update(() => preview({schemaVersion: 1, status: 'token_problem', problem: 'expired', serverNowMs: 1000})); }
 };
-await update(() => createRoot(document.getElementById('root')).render(<main className="shell"><FamilyApp source={source} track={<p>Tracking</p>} /></main>));
+function CommandProbe() { probe = useEnrollmentCommand(source); return null; }
+const params = new URLSearchParams(location.search);
+if (params.has('linked')) history.replaceState(null, '', '/' + params.get('flow') + '?token=AAAA-BBBB-CCCC-DDDD-EEEE');
+await update(() => createRoot(document.getElementById('root')).render(<main className="shell"><CommandProbe /><FamilyApp source={source} track={<p>Tracking</p>} /></main>));
 `;
 
 type Call = { name: string; args: Record<string, string | null> };
@@ -65,6 +80,10 @@ declare global {
     enrollmentTest: {
       calls: Call[];
       count(): number;
+      probeSend(): Promise<void>;
+      probeRetry(): Promise<void>;
+      probeReset(saved?: boolean): Promise<boolean>;
+      saveReset(): void;
       lose(index: number, committed: boolean): Promise<void>;
       accept(index: number): Promise<void>;
       refuse(index: number): Promise<void>;
@@ -98,13 +117,13 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 type Flow = "join" | "link";
 const code = "AAAA-BBBB-CCCC-DDDD-EEEE";
-async function withPage(flow: Flow, test: (page: Page) => Promise<void>) {
+async function withPage(flow: Flow, test: (page: Page) => Promise<void>, linked = false) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(3000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   try {
-    await page.goto(`${url}enrollment-test?flow=${flow}#/${flow}`);
+    await page.goto(`${url}enrollment-test?flow=${flow}${linked ? "&linked=1" : ""}#/${flow}`);
     await page.getByLabel(flow === "join" ? "Route code" : "Guardian code", { exact: true }).fill(code);
     await page.getByLabel(flow === "join" ? "Student's name" : "Your name", { exact: true }).fill("Alex Fictional");
     if (flow === "join") {
@@ -123,11 +142,72 @@ async function capture(page: Page, name: string) {
 }
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("immutable enrollment entry wiring", () => {
+  it("rejects direct and stale reset actions while a command is unresolved", () => withPage("link", async (page) => {
+    expect(await page.evaluate(() => window.enrollmentTest.probeReset())).toBe(false);
+    await page.evaluate(() => window.enrollmentTest.probeSend());
+    expect(await page.evaluate(() => window.enrollmentTest.probeReset())).toBe(false);
+    await page.evaluate(() => window.enrollmentTest.lose(0, false));
+    expect(await page.evaluate(() => window.enrollmentTest.probeReset())).toBe(false);
+    await page.evaluate(() => window.enrollmentTest.probeRetry());
+    await page.evaluate(() => window.enrollmentTest.accept(1));
+    await page.evaluate(() => window.enrollmentTest.saveReset());
+    expect(await page.evaluate(() => window.enrollmentTest.probeReset())).toBe(true);
+    await page.evaluate(() => window.enrollmentTest.probeSend());
+    expect(await page.evaluate(() => window.enrollmentTest.probeReset(true))).toBe(false);
+    await page.evaluate(() => window.enrollmentTest.lose(2, true));
+    expect(await page.evaluate(() => window.enrollmentTest.probeReset(true))).toBe(false);
+    await page.evaluate(() => window.enrollmentTest.probeSend());
+    expect(await page.evaluate(() => window.enrollmentTest.calls.length)).toBe(3);
+    await page.evaluate(() => window.enrollmentTest.probeRetry());
+    const calls = await page.evaluate(() => window.enrollmentTest.calls);
+    expect(calls[1]).toEqual(calls[0]);
+    expect(calls[3]).toEqual(calls[2]);
+    expect(calls[2]?.args.requestId).not.toBe(calls[0]?.args.requestId);
+    await page.evaluate(() => window.enrollmentTest.accept(3));
+    expect(await page.evaluate(() => window.enrollmentTest.count())).toBe(2);
+  }), 15_000);
+
   for (const flow of ["join", "link"] as const) {
+    it(`${flow}: starts a second request only after an accepted receipt`, () => withPage(flow, async (page) => {
+      expect(await page.getByRole("button", { name: "Start another request" }).count()).toBe(0);
+      await send(page, flow).click();
+      expect(await page.getByRole("button", { name: "Start another request" }).count()).toBe(0);
+      await page.evaluate(() => window.enrollmentTest.accept(0));
+      await page.getByRole("heading", { name: "Request sent", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Start another request" }).click();
+      const codeField = page.getByLabel(flow === "join" ? "Route code" : "Guardian code", { exact: true });
+      expect(await codeField.inputValue()).toBe("");
+      expect(await codeField.isEnabled()).toBe(true);
+      await codeField.fill("FFFF-GGGG-HHHH-JJJJ-KKKK");
+      const name = page.getByLabel(flow === "join" ? "Student's name" : "Your name", { exact: true });
+      expect(await name.inputValue()).toBe("");
+      await name.fill("Sam Example");
+      const clearedDetails = flow === "join" ? {
+        address: await page.getByLabel("Home address", { exact: false }).inputValue(),
+        note: await page.getByLabel("Note for the school (optional)").inputValue(),
+        selectedStops: await page.locator('input[type="radio"]:checked').count(),
+      } : { address: "", note: "", selectedStops: 0 };
+      expect(clearedDetails).toEqual({ address: "", note: "", selectedStops: 0 });
+      if (flow === "join") {
+        await page.getByLabel("Home address", { exact: false }).fill("99 Fictional Avenue");
+        await page.getByRole("radio", { name: "Fictional Pine stop" }).check();
+      }
+      await send(page, flow).click();
+      await page.waitForFunction(() => window.enrollmentTest.calls.length === 2);
+      const calls = await page.evaluate(() => window.enrollmentTest.calls);
+      expect(calls[1]?.args.requestId).not.toBe(calls[0]?.args.requestId);
+      expect(calls[1]?.args.token).toBe("FFFFGGGGHHHHJJJJKKKK");
+      expect(calls[1]?.args[flow === "join" ? "studentName" : "guardianName"]).toBe("Sam Example");
+      await page.evaluate(() => window.enrollmentTest.accept(1));
+      await page.getByRole("heading", { name: "Request sent", exact: true }).waitFor();
+      expect(await page.evaluate(() => window.enrollmentTest.count())).toBe(2);
+    }, true), 15_000);
+
     it(`${flow}: a lost acknowledgement cannot replay edited details under the same identity`, () => withPage(flow, async (page) => {
       await send(page, flow).click();
       await page.evaluate(() => window.enrollmentTest.lose(0, true));
       await page.getByRole("heading", { name: "Not confirmed yet" }).waitFor();
+      expect(await page.getByRole("button", { name: "Start another request" }).count()).toBe(0);
       const name = page.getByLabel(flow === "join" ? "Student's name" : "Your name", { exact: true });
       if (await name.isEnabled()) await name.fill("Sam Example");
       if (flow === "join") {

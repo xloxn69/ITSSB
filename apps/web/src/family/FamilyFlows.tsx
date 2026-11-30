@@ -162,12 +162,20 @@ type EnrollmentDraft = { name: string; address: string; stopId: string; note: st
 export function JoinPage({ source, initialCode }: { source: FamilySource; initialCode: string }) {
   const [token, setToken] = useState<string | null>(null);
   const [draft, setDraft] = useState<EnrollmentDraft>({ name: "", address: "", stopId: "", note: "" });
+  const [codeGeneration, setCodeGeneration] = useState(0);
   const command = useEnrollmentCommand(source);
   const preview = useFamilyQuery<PreviewInvitationResult>(source, "enrollment:previewInvitation", token ? { token } : null);
   // The invitation can expire or its query can fail after submission. Keep
   // the reviewed route and mounted form available to reconcile that command.
   const [submittedPreview, setSubmittedPreview] = useState<PreviewInvitationResult | null>(null);
   const result = command.locked ? submittedPreview : preview.kind === "ready" ? preview.value : null;
+  const startAnotherRequest = () => {
+    if (!command.startAnotherRequest()) return;
+    setToken(null);
+    setDraft({ name: "", address: "", stopId: "", note: "" });
+    setSubmittedPreview(null);
+    setCodeGeneration((generation) => generation + 1);
+  };
   return (
     <div className="stack">
       <header className="stack" style={{ gap: "var(--space-xs)" }}>
@@ -175,7 +183,8 @@ export function JoinPage({ source, initialCode }: { source: FamilySource; initia
         <p className="muted">Enter the route code from your school or the bus. You'll see bus tracking after the school approves.</p>
       </header>
       <section className="card stack">
-        <CodeField purpose="route_enrollment" label="Route code" initial={initialCode} onCode={setToken} disabled={command.locked} />
+        <CodeField key={codeGeneration} purpose="route_enrollment" label="Route code"
+          initial={codeGeneration === 0 ? initialCode : ""} onCode={setToken} disabled={command.locked} />
       </section>
       {!command.locked && token && preview.kind === "loading" && <Card title="Checking the code…" busy />}
       {!command.locked && preview.kind === "failed" && (
@@ -184,19 +193,21 @@ export function JoinPage({ source, initialCode }: { source: FamilySource; initia
         </Card>
       )}
       {token && result && <PreviewResult token={token} result={result} command={command} draft={draft} onDraft={setDraft}
-        onSubmitting={() => setSubmittedPreview(result)} />}
+        onSubmitting={() => setSubmittedPreview(result)} onStartAnother={startAnotherRequest} />}
     </div>
   );
 }
 
-function PreviewResult({ token, result, command, draft, onDraft, onSubmitting }: {
+function PreviewResult({ token, result, command, draft, onDraft, onSubmitting, onStartAnother }: {
   token: string; result: PreviewInvitationResult; command: ReturnType<typeof useEnrollmentCommand>;
   draft: EnrollmentDraft; onDraft: (draft: EnrollmentDraft) => void;
   onSubmitting: () => void;
+  onStartAnother: () => void;
 }) {
   if (result.status === "token_problem") return <Problem view={{ kind: "token_problem", problem: result.problem }} />;
   if (result.status === "access_unavailable") return <Problem view={{ kind: "signed_out" }} />;
-  return <RequestForm token={token} preview={result} command={command} draft={draft} onDraft={onDraft} onSubmitting={onSubmitting} />;
+  return <RequestForm token={token} preview={result} command={command} draft={draft} onDraft={onDraft}
+    onSubmitting={onSubmitting} onStartAnother={onStartAnother} />;
 }
 
 function RequestForm({
@@ -206,6 +217,7 @@ function RequestForm({
   draft,
   onDraft,
   onSubmitting,
+  onStartAnother,
 }: {
   command: ReturnType<typeof useEnrollmentCommand>;
   token: string;
@@ -213,6 +225,7 @@ function RequestForm({
   draft: EnrollmentDraft;
   onDraft: (draft: EnrollmentDraft) => void;
   onSubmitting: () => void;
+  onStartAnother: () => void;
 }) {
   // The draft lives only in this page's memory: never in the URL or storage.
   const { name, address, stopId, note } = draft;
@@ -234,6 +247,7 @@ function RequestForm({
         <a className="btn" href="#/requests">
           See my requests
         </a>
+        <button type="button" className="btn" onClick={onStartAnother}>Start another request</button>
       </Card>
     );
   }
@@ -359,6 +373,7 @@ export function RequestsPage({ source }: { source: FamilySource }) {
 export function LinkPage({ source, initialCode }: { source: FamilySource; initialCode: string }) {
   const [token, setToken] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [codeGeneration, setCodeGeneration] = useState(0);
   const command = useEnrollmentCommand(source);
   const { busy, view, locked } = command;
   const submit = () => token && name.trim() && void command.send("guardianLinks:request", (requestId) => ({ requestId, token, guardianName: name }));
@@ -369,6 +384,12 @@ export function LinkPage({ source, initialCode }: { source: FamilySource; initia
         <a className="btn" href="#/requests">
           See my requests
         </a>
+        <button type="button" className="btn" onClick={() => {
+          if (!command.startAnotherRequest()) return;
+          setToken(null);
+          setName("");
+          setCodeGeneration((generation) => generation + 1);
+        }}>Start another request</button>
       </Card>
     );
   }
@@ -386,7 +407,8 @@ export function LinkPage({ source, initialCode }: { source: FamilySource; initia
         <p className="muted">Use the guardian code the school gave you. Each code works once, for one student.</p>
       </header>
       <section className="card stack">
-        <CodeField purpose="guardian_link" label="Guardian code" initial={initialCode} onCode={setToken} disabled={locked} />
+        <CodeField key={codeGeneration} purpose="guardian_link" label="Guardian code"
+          initial={codeGeneration === 0 ? initialCode : ""} onCode={setToken} disabled={locked} />
         <label>
           Your name
           <input disabled={locked} value={name} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => setName(e.target.value)} autoComplete="name" />

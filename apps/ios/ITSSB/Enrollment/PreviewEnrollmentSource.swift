@@ -124,7 +124,7 @@ private struct DrivenJoin: View {
     let name: String
 
     var body: some View {
-        JoinRouteView(model: model).task {
+        JoinRouteView(model: model, checksInitialCode: false).task {
             await model.checkCode()
             model.studentName = name
             model.address = "12 Fictional Lane"

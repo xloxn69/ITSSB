@@ -96,6 +96,21 @@ final class JoinRouteViewModel {
         await send()
     }
 
+    @discardableResult
+    func startAnotherRequest() -> Bool {
+        guard !sending, outcome == .sent else { return false }
+        pending = nil
+        outcome = nil
+        requestId = UUID().uuidString
+        codeText = ""
+        studentName = ""
+        address = ""
+        note = ""
+        stop = nil
+        phase = .enterCode
+        return true
+    }
+
     /// Only a definitive refusal permits a new draft and a new command identity.
     func edited() {
         guard !fieldsLocked, outcome != nil else { return }
@@ -155,6 +170,17 @@ final class LinkStudentViewModel {
     func retryPendingSubmission() async {
         guard canRetry else { return }
         await send()
+    }
+
+    @discardableResult
+    func startAnotherRequest() -> Bool {
+        guard !sending, outcome == .sent else { return false }
+        pending = nil
+        outcome = nil
+        requestId = UUID().uuidString
+        codeText = ""
+        guardianName = ""
+        return true
     }
 
     func edited() {

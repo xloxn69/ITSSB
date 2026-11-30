@@ -241,4 +241,89 @@ final class EnrollmentRetryTests: XCTestCase {
         source.accept(1)
         await next.value
     }
+
+    func testJoinCanStartAnotherRequestOnlyAfterAnAcceptedReceipt() async {
+        let source = EnrollmentRetrySource()
+        let model = await join(source)
+        XCTAssertFalse(model.startAnotherRequest())
+        let first = Task { await model.send() }
+        await waitUntil { source.calls.count == 1 }
+        XCTAssertFalse(model.startAnotherRequest(), "An in-flight command must not be cleared")
+        source.accept(0)
+        await first.value
+        XCTAssertTrue(model.startAnotherRequest())
+        XCTAssertNil(model.outcome)
+        XCTAssertEqual(model.phase, .enterCode)
+        XCTAssertTrue(model.codeText.isEmpty)
+        XCTAssertTrue(model.studentName.isEmpty)
+        XCTAssertTrue(model.address.isEmpty)
+        XCTAssertTrue(model.note.isEmpty)
+        XCTAssertNil(model.stop)
+        XCTAssertFalse(model.fieldsLocked)
+        XCTAssertNotEqual(model.requestId, source.calls[0].requestId)
+
+        model.codeText = otherCode
+        await model.checkCode()
+        model.studentName = "Sam Example"
+        model.address = "99 Fictional Avenue"
+        model.stop = .schoolChooses
+        let second = Task { await model.send() }
+        await waitUntil { source.calls.count == 2 }
+        source.lose(1, afterCommit: true)
+        await second.value
+        let secondId = model.requestId
+        XCTAssertFalse(model.startAnotherRequest(), "An uncertain command must not be cleared")
+        XCTAssertEqual(model.requestId, secondId)
+        XCTAssertEqual(model.codeText, otherCode)
+        XCTAssertEqual(model.outcome, .unconfirmed)
+        XCTAssertTrue(model.fieldsLocked)
+        let retry = Task { await model.retryPendingSubmission() }
+        await waitUntil { source.calls.count == 3 }
+        XCTAssertEqual(source.calls[2], source.calls[1])
+        XCTAssertNotEqual(source.calls[1].requestId, source.calls[0].requestId)
+        source.accept(2)
+        await retry.value
+        XCTAssertEqual(model.outcome, .sent)
+        XCTAssertEqual(source.acceptedCount, 2)
+    }
+
+    func testLinkCanStartAnotherRequestOnlyAfterAnAcceptedReceipt() async {
+        let source = EnrollmentRetrySource()
+        let model = LinkStudentViewModel(source: source, initialCode: code, requestId: "linkA")
+        model.guardianName = "Jordan Guardian"
+        XCTAssertFalse(model.startAnotherRequest())
+        let first = Task { await model.send() }
+        await waitUntil { source.calls.count == 1 }
+        XCTAssertFalse(model.startAnotherRequest(), "An in-flight command must not be cleared")
+        source.accept(0)
+        await first.value
+        XCTAssertTrue(model.startAnotherRequest())
+        XCTAssertNil(model.outcome)
+        XCTAssertTrue(model.codeText.isEmpty)
+        XCTAssertTrue(model.guardianName.isEmpty)
+        XCTAssertFalse(model.fieldsLocked)
+        XCTAssertNotEqual(model.requestId, source.calls[0].requestId)
+
+        model.codeText = otherCode
+        model.guardianName = "Taylor Example"
+        let second = Task { await model.send() }
+        await waitUntil { source.calls.count == 2 }
+        source.lose(1, afterCommit: true)
+        await second.value
+        let secondId = model.requestId
+        XCTAssertFalse(model.startAnotherRequest(), "An uncertain command must not be cleared")
+        XCTAssertEqual(model.requestId, secondId)
+        XCTAssertEqual(model.codeText, otherCode)
+        XCTAssertEqual(model.guardianName, "Taylor Example")
+        XCTAssertEqual(model.outcome, .unconfirmed)
+        XCTAssertTrue(model.fieldsLocked)
+        let retry = Task { await model.retryPendingSubmission() }
+        await waitUntil { source.calls.count == 3 }
+        XCTAssertEqual(source.calls[2], source.calls[1])
+        XCTAssertNotEqual(source.calls[1].requestId, source.calls[0].requestId)
+        source.accept(2)
+        await retry.value
+        XCTAssertEqual(model.outcome, .sent)
+        XCTAssertEqual(source.acceptedCount, 2)
+    }
 }

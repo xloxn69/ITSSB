@@ -93,6 +93,8 @@ struct FamilyActionsView: View {
 
 struct JoinRouteView: View {
     @State var model: JoinRouteViewModel
+    /// Driven previews own their initial lookup and submission in one task.
+    var checksInitialCode = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -116,7 +118,9 @@ struct JoinRouteView: View {
             }
         }
         .navigationTitle("Join a route")
-        .task { if model.parsedCode != nil, model.phase == .enterCode { await model.checkCode() } }
+        .task {
+            if checksInitialCode, model.parsedCode != nil, model.phase == .enterCode { await model.checkCode() }
+        }
     }
 
     private var codeSection: some View {
@@ -245,6 +249,8 @@ struct JoinRouteView: View {
             Text("The school has your request. You'll be able to track the bus once it's approved.")
             Text("Until then, this account can't see the bus.")
                 .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+            Button("Start another request") { model.startAnotherRequest() }
+                .buttonStyle(.secondary)
         }
     }
 }
@@ -260,6 +266,8 @@ struct LinkStudentView: View {
                 Section {
                     Label("Request sent", systemImage: "checkmark.circle").font(AppFonts.headline)
                     Text("The school will check its records. You'll see the student once they approve.")
+                    Button("Start another request") { model.startAnotherRequest() }
+                        .buttonStyle(.secondary)
                 }
             } else {
                 Section {
