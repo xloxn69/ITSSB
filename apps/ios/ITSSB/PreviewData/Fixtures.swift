@@ -139,6 +139,7 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case passed
     case alerts
     case preferenceUncertain, preferenceReconciled, preferenceUnavailable, preferenceLoadFailure, inboxLoadFailure
+    case preferenceRefused, preferenceSaving
     case aging
     case stale
     case awaitingPosition

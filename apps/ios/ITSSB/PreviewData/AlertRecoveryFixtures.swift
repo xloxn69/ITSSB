@@ -18,7 +18,13 @@ struct PreviewAlertRecoverySource: NotificationSource {
     }
     func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
         async throws -> NotificationPreference {
-        try await replies.save(requestId: requestId, id: assignmentId, enabled: enabled,
+        if scenario == .preferenceRefused { throw NotificationError.invalidPreference }
+        if scenario == .preferenceSaving {
+            let waiting = AsyncThrowingStream<NotificationPreference, Error> { _ in }
+            for try await preference in waiting { return preference }
+            throw TrackingError.transport
+        }
+        return try await replies.save(requestId: requestId, id: assignmentId, enabled: enabled,
                                minutes: minutes, reconcile: scenario == .preferenceReconciled)
     }
     func registerDevice(installationId: String, token: String?, environment: PushEnvironment,
