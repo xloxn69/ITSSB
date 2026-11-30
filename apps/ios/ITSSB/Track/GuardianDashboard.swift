@@ -145,16 +145,22 @@ struct GuardianDashboardView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            List(assignments) { assignment in
-                let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
+            List {
+                ForEach(ChildTrips.groups(assignments)) { child in
+                    Section(child.label) {
+                        ForEach(child.trips) { assignment in
+                            let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
                                             failed: model.failed.contains(assignment.assignmentId),
                                             now: timeline.date, connectionLost: model.connectionLost,
                                             receivedAt: model.receivedAt[assignment.assignmentId])
-                Button { onSelect(assignment.assignmentId) } label: {
-                    StudentRow(assignment: assignment, row: row)
+                            Button { onSelect(assignment.assignmentId) } label: {
+                                StudentRow(assignment: assignment, row: row)
+                            }
+                            .tint(AppColors.textPrimary)
+                            .listRowBackground(AppColors.surface)
+                        }
+                    }
                 }
-                .tint(AppColors.textPrimary)
-                .listRowBackground(AppColors.surface)
             }
             // No page background: the sheet's glass shows through, as on the trip.
             .scrollContentBackground(.hidden)
@@ -184,7 +190,7 @@ private struct StudentRow: View {
     var body: some View {
         HStack(spacing: AppSpacing.md) {
             VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                Text(assignment.studentDisplayName)
+                Text(assignment.directionTitle)
                     .font(AppFonts.headline)
                     .foregroundStyle(AppColors.textPrimary)
                 Text("\(assignment.routeLabel) · \(assignment.stopLabel)")

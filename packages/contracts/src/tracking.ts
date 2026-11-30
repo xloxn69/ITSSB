@@ -7,6 +7,7 @@
  */
 import type { GpsStatus, RunState, SCHEMA_VERSION } from "./index.js";
 import type { ReportedDelay } from "./runReports.js";
+import type { RouteDirection } from "./staff.js";
 
 /**
  * Provisional freshness policy (docs/08 §8.1, open decision in docs/17 §5).
@@ -52,6 +53,10 @@ export interface ServerTimeResult {
 
 export interface AssignmentSummary {
   assignmentId: string;
+  /** Stable authorized child identity. Absent on older servers; never infer from a name. */
+  studentId?: string;
+  /** Omitted when a legacy route version has no authoritative direction. */
+  direction?: RouteDirection;
   /** `self` for the student's own assignment, `guardian` for a linked student. */
   relationship: "self" | "guardian";
   studentDisplayName: string;

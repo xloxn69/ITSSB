@@ -230,6 +230,41 @@ describe("tracking.myRoute", () => {
 });
 
 describe("tracking.myAssignments", () => {
+  it("identifies one child's two directions separately from a same-name sibling", async () => {
+    const { t, assignmentId, routeVersionId } = await setup();
+    const ids = await t.run(async ctx => {
+      const first = (await ctx.db.get(assignmentId))!;
+      const morningRoute = await ctx.db.insert("routes", { label: "Same route label", direction: "to_school", createdAtMs: NOW });
+      const homeRoute = await ctx.db.insert("routes", { label: "Same route label", direction: "from_school", createdAtMs: NOW });
+      await ctx.db.patch(routeVersionId, { routeId: morningRoute });
+      const homeVersion = await ctx.db.insert("routeVersions", { label: "Same route label", routeId: homeRoute, path: [] });
+      const homeStop = await ctx.db.insert("stops", { routeVersionId: homeVersion, label: "Oak & Pine", latitude: 34, longitude: -83 });
+      const afternoon = await ctx.db.insert("assignments", { studentId: first.studentId, routeVersionId: homeVersion, stopId: homeStop, status: "approved" });
+      const sibling = await ctx.db.insert("students", { displayName: "Sam Example" });
+      const guardian = (await ctx.db.query("users").withIndex("by_token", q => q.eq("tokenIdentifier", GUARDIAN)).unique())!;
+      await ctx.db.insert("guardianLinks", { guardianUserId: guardian._id, studentId: sibling, status: "approved" });
+      const siblingAssignment = await ctx.db.insert("assignments", { studentId: sibling, routeVersionId, stopId: first.stopId, status: "approved" });
+      return { child: first.studentId, sibling, afternoon, siblingAssignment };
+    });
+    const r = await t.withIdentity({ tokenIdentifier: GUARDIAN }).query(api.tracking.myAssignments, {});
+    expect(r.status).toBe("ready");
+    if (r.status !== "ready") return;
+    expect(r.assignments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ assignmentId, studentId: ids.child, direction: "to_school" }),
+      expect.objectContaining({ assignmentId: ids.afternoon, studentId: ids.child, direction: "from_school" }),
+      expect.objectContaining({ assignmentId: ids.siblingAssignment, studentId: ids.sibling, direction: "to_school" }),
+    ]));
+    expect(await t.withIdentity({ tokenIdentifier: STRANGER }).query(api.tracking.myAssignments, {})).toMatchObject({ assignments: [] });
+  });
+
+  it("leaves direction unknown for a legacy version without a stable route", async () => {
+    const { t, assignmentId } = await setup();
+    const r = await t.withIdentity({ tokenIdentifier: STUDENT }).query(api.tracking.myAssignments, {});
+    if (r.status !== "ready") throw Error("Expected approved assignment");
+    expect(r.assignments[0]).toMatchObject({ assignmentId, studentId: expect.any(String) });
+    expect(r.assignments[0]).not.toHaveProperty("direction");
+  });
+
   it("lists own and linked assignments, and nothing for a stranger", async () => {
     const { t, assignmentId } = await setup();
     const own = await t.withIdentity({ tokenIdentifier: STUDENT }).query(api.tracking.myAssignments, {});

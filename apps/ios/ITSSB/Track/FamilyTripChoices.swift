@@ -1,0 +1,81 @@
+import ITSSBDesignSystem
+import SwiftUI
+
+struct ChildTrips: Identifiable {
+    let id: String
+    var label: String
+    var trips: [AssignmentSummary]
+
+    /// Older answers keep assignments separate; equal names never prove identity.
+    static func groups(_ assignments: [AssignmentSummary]) -> [ChildTrips] {
+        var groups: [String: ChildTrips] = [:]
+        for assignment in assignments {
+            let key = assignment.studentId.map { "student:\($0)" } ?? "assignment:\(assignment.assignmentId)"
+            var group = groups[key] ?? ChildTrips(id: key, label: assignment.studentDisplayName, trips: [])
+            group.trips.append(assignment)
+            groups[key] = group
+        }
+        let ordered = groups.values.sorted { $0.id < $1.id }
+        return ordered.map { group in
+            let sameName = ordered.filter { $0.label == group.label }
+            guard sameName.count > 1, let index = sameName.firstIndex(where: { $0.id == group.id }) else {
+                return group
+            }
+            var named = group
+            named.label += " · School record \(index + 1)"
+            return named
+        }
+    }
+
+    static func label(for assignment: AssignmentSummary, in assignments: [AssignmentSummary]) -> String {
+        groups(assignments).first { child in
+            child.trips.contains { $0.assignmentId == assignment.assignmentId }
+        }?.label ?? assignment.studentDisplayName
+    }
+
+    func tripTitle(_ assignment: AssignmentSummary) -> String {
+        let label = assignment.tripTitle
+        let same = trips.filter { $0.tripTitle == label }.sorted { $0.assignmentId < $1.assignmentId }
+        guard same.count > 1, let index = same.firstIndex(where: { $0.assignmentId == assignment.assignmentId }) else {
+            return label
+        }
+        return "\(label) · Trip \(index + 1)"
+    }
+}
+
+extension AssignmentSummary {
+    var directionTitle: String { direction?.title ?? "Direction unavailable" }
+    var tripTitle: String { "\(directionTitle) · \(routeLabel) · \(stopLabel)" }
+}
+
+struct AssignmentPicker: View {
+    let assignments: [AssignmentSummary]
+    let selected: String?
+    /// Opens the I10 dashboard, when there is one.
+    var onShowAll: (() -> Void)?
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        Menu {
+            let children = ChildTrips.groups(assignments)
+            if children.count > 1, let onShowAll {
+                Button("All students", systemImage: "list.bullet", action: onShowAll)
+            }
+            ForEach(children) { child in
+                Section(child.label) {
+                    ForEach(child.trips) { item in
+                        Button(child.tripTitle(item)) { onSelect(item.assignmentId) }
+                            .disabled(item.assignmentId == selected)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: AppSymbols.students)
+                .font(AppFonts.headline)
+                .frame(width: AppSpacing.touchTarget, height: AppSpacing.touchTarget)
+                .background(AppColors.surfaceMuted, in: .circle)
+        }
+        .accessibilityLabel("Choose child and trip")
+        .tint(AppColors.textPrimary)
+    }
+}

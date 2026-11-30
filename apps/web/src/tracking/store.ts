@@ -96,6 +96,10 @@ export class TrackStore {
   state: TrackState = { kind: "loading" };
   assignments: AssignmentSummary[] = [];
   selectedAssignmentId: string | null = null;
+  private unavailableAssignmentId: string | null = null;
+  get requestedTripUnavailable(): boolean {
+    return this.unavailableAssignmentId !== null && this.state.kind === "access_unavailable";
+  }
   /** True while live updates can't arrive (after a connection existed). */
   connectionLost = false;
 
@@ -159,6 +163,7 @@ export class TrackStore {
     this.connectionLost = false;
     this.clearSelection();
     this.assignments = [];
+    this.unavailableAssignmentId = null;
     // A server-time answer still on its way belongs to the stopped session.
     this.clockGeneration += 1;
     this.verified = null;
@@ -173,6 +178,7 @@ export class TrackStore {
   select(assignmentId: string): void {
     if (assignmentId === this.selectedAssignmentId) return;
     if (!this.assignments.some((a) => a.assignmentId === assignmentId)) return;
+    this.unavailableAssignmentId = null;
     this.beginSelection(assignmentId);
   }
 
@@ -211,12 +217,21 @@ export class TrackStore {
       return;
     }
     if (snapshot.kind === "access_unavailable") {
+      this.unavailableAssignmentId ??= this.selectedAssignmentId;
       this.assignments = [];
       this.clearSelection();
       this.set(snapshot.reason === "unauthenticated" ? { kind: "session_expired" } : { kind: "access_unavailable" });
       return;
     }
     this.assignments = snapshot.assignments;
+    const missingSelection = this.selectedAssignmentId && !this.assignments.some(a => a.assignmentId === this.selectedAssignmentId)
+      ? this.selectedAssignmentId : this.unavailableAssignmentId;
+    if (missingSelection) {
+      this.unavailableAssignmentId = missingSelection;
+      this.clearSelection();
+      this.set({ kind: "access_unavailable" });
+      return;
+    }
     const first = snapshot.assignments[0];
     if (!first) {
       this.clearSelection();
@@ -300,6 +315,7 @@ export class TrackStore {
         return;
       }
       case "access_unavailable":
+        this.unavailableAssignmentId ??= this.selectedAssignmentId;
         this.clearSelection();
         this.set(value.reason === "unauthenticated" ? { kind: "session_expired" } : { kind: "access_unavailable" });
         return;
