@@ -48,6 +48,10 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
                   accessUnavailable sessionExpired failed; do
     shoot "$scenario" -ITSSBScenario "$scenario"
   done
+  for scenario in guardiansCancelled guardiansReplacementPending guardiansCompleted guardiansNoService \
+                  guardiansLateStart guardiansNoFix guardiansOffline guardiansExpiring guardiansEta; do
+    shoot "$scenario" -ITSSBScenario "$scenario" -ITSSBSheet large
+  done
   # The smallest sheet must still show the status and its age (docs/18 §Layout).
   for scenario in live aging stale gpsUnavailable noActiveRun guardians; do
     shoot "$scenario-collapsed" -ITSSBScenario "$scenario" -ITSSBSheet collapsed

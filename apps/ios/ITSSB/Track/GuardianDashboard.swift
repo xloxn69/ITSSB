@@ -11,40 +11,51 @@ struct DashboardRow: Equatable {
     let detail: String?
     let tone: Tone
 
-    static func make(snapshot: RunSnapshot?, failed: Bool, now: Date, connectionLost: Bool = false) -> DashboardRow {
+    static func make(snapshot: RunSnapshot?, failed: Bool, now: Date, connectionLost: Bool = false,
+                     receivedAt: Date? = nil) -> DashboardRow {
         if failed { return DashboardRow(status: "Couldn't load this trip", detail: nil, tone: .unknown) }
-        if connectionLost { return offline(snapshot, now: now) }
-        return online(snapshot, now: now)
-    }
-
-    /// Subscriptions go quiet offline: "no trip" or "running" may no longer be true (I25).
-    private static func offline(_ snapshot: RunSnapshot?, now: Date) -> DashboardRow {
-        let age: String? = if case let .ready(_, _, run, clock, _) = snapshot, let position = run.position {
-            AgeFormatter.updatedText(age: position.age(at: now, clock: clock))
-        } else { nil }
-        return DashboardRow(status: "Can't confirm right now",
-                            detail: age.map { "Reconnecting… \($0)" } ?? "Reconnecting…", tone: .unknown)
-    }
-
-    private static func online(_ snapshot: RunSnapshot?, now: Date) -> DashboardRow {
         switch snapshot {
         case nil:
-            return DashboardRow(status: "Checking…", detail: nil, tone: .unknown)
+            return DashboardRow(status: connectionLost ? "Can't confirm right now" : "Checking…",
+                                detail: connectionLost ? "Reconnecting…" : nil, tone: .unknown)
         case .accessUnavailable:
             return DashboardRow(status: "Not available", detail: "Access to this route was removed.", tone: .unknown)
-        case .noActiveRun:
-            return DashboardRow(status: "No trip right now", detail: nil, tone: .unknown)
-        case let .ready(_, _, run, clock, _):
-            guard let position = run.position else {
-                return DashboardRow(status: "Trip running", detail: "Waiting for the bus's location", tone: .unknown)
+        case let .noActiveRun(_, _, clock, notices):
+            let current = connectionLost ? notices : notices.current(at: clock.ageClock(at: now))
+            let copy = StatusCopy.noTrip(current, connectionLost: connectionLost, receivedAt: receivedAt)
+            let extra = current.endedRun == nil ? nil : current.serviceNotice
+            return row(copy: copy, extra: extra.map {
+                connectionLost ? "Last school notice (\($0.serviceDate)): \($0.notice)"
+                    : "\(StatusCopy.noticeTitle($0)): \($0.notice)"
+            })
+        case let .ready(_, _, run, clock, notices):
+            if connectionLost {
+                let age = run.position.map { AgeFormatter.updatedText(age: $0.age(at: now, clock: clock)) }
+                return DashboardRow(status: "Can't confirm right now",
+                                    detail: ["Reconnecting…", age].compactMap { $0 }.joined(separator: " · "),
+                                    tone: .offline)
             }
-            let updated = AgeFormatter.updatedText(age: position.age(at: now, clock: clock))
-            switch position.freshness(at: now, clock: clock) {
-            case .fresh: return DashboardRow(status: "Trip running", detail: updated, tone: .fresh)
-            case .aging: return DashboardRow(status: "Trip running", detail: updated, tone: .aging)
-            case .stale: return DashboardRow(status: "Last known location", detail: updated, tone: .stale)
+            let presentation = LivePresentation.make(run: run, clock: clock, now: now)
+            let copy = StatusCopy.make(presentation, run: run, clock: clock, now: now)
+            let notice = notices.current(at: clock.ageClock(at: now)).serviceNotice
+            if let notice {
+                return DashboardRow(status: StatusCopy.noticeTitle(notice),
+                                    detail: [notice.notice, copy.title, copy.age]
+                                        .compactMap { $0 }.joined(separator: "\n"),
+                                    tone: .unknown)
             }
+            if let eta = EtaPresentation.make(run: run, clock: clock, now: now) {
+                return DashboardRow(status: "\(eta.headline) to \(run.assignedStop.label)",
+                                    detail: [eta.madeText, copy.age].compactMap { $0 }.joined(separator: " · "),
+                                    tone: copy.tone)
+            }
+            return row(copy: copy)
         }
+    }
+
+    private static func row(copy: StatusCopy, extra: String? = nil) -> DashboardRow {
+        DashboardRow(status: copy.title,
+                     detail: [copy.detail, copy.age, extra].compactMap { $0 }.joined(separator: "\n"), tone: copy.tone)
     }
 }
 
@@ -54,15 +65,18 @@ struct DashboardRow: Equatable {
 final class GuardianDashboardModel {
     private(set) var snapshots: [String: RunSnapshot] = [:]
     private(set) var failed: Set<String> = []
+    private(set) var receivedAt: [String: Date] = [:]
     /// The phone's link dropped after it had one.
     private(set) var connectionLost = false
     @ObservationIgnored private var connectionTask: Task<Void, Never>?
 
     @ObservationIgnored private let source: any LiveRunSource
+    @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
 
-    init(source: any LiveRunSource) {
+    init(source: any LiveRunSource, now: @escaping () -> Date = Date.init) {
         self.source = source
+        self.now = now
     }
 
     /// Starts watching new assignments and stops (and forgets) removed ones.
@@ -73,6 +87,7 @@ final class GuardianDashboardModel {
             task.cancel()
             tasks[id] = nil
             snapshots[id] = nil
+            receivedAt[id] = nil
             failed.remove(id)
         }
         for id in assignmentIds where tasks[id] == nil {
@@ -83,6 +98,7 @@ final class GuardianDashboardModel {
                         if case let .ready(assignmentId, _, _, _, _) = snapshot, assignmentId != id { continue }
                         if case let .noActiveRun(assignmentId, _, _, _) = snapshot, assignmentId != id { continue }
                         self.snapshots[id] = snapshot
+                        self.receivedAt[id] = self.now()
                         self.failed.remove(id)
                     }
                 } catch {
@@ -130,7 +146,8 @@ struct GuardianDashboardView: View {
             List(assignments) { assignment in
                 let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
                                             failed: model.failed.contains(assignment.assignmentId),
-                                            now: timeline.date, connectionLost: model.connectionLost)
+                                            now: timeline.date, connectionLost: model.connectionLost,
+                                            receivedAt: model.receivedAt[assignment.assignmentId])
                 Button { onSelect(assignment.assignmentId) } label: {
                     StudentRow(assignment: assignment, row: row)
                 }
