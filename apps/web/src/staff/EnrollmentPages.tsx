@@ -18,6 +18,7 @@ import {
   TOKEN_LINK_PATHS,
 } from "@itssb/contracts";
 import { useState } from "react";
+import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
 import type { StaffSource } from "./source";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
@@ -696,7 +697,7 @@ function AttendanceRow({
         <span>{recordText(s.current)}</span>
       </p>
       {s.driverNote && <p className="muted small">Driver note: {s.driverNote}</p>}
-      {s.history.length > 1 && (
+      {s.history.length > 0 && (
         <details>
           <summary className="small">History ({s.history.length})</summary>
           <ol className="small" style={{ margin: 0, paddingLeft: "var(--space-xl)" }}>
@@ -720,6 +721,7 @@ function AttendanceRow({
           </button>
         </div>
       )}
+      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.assignmentId} studentName={s.studentDisplayName} current={s.current} active={active} />}
       <Outcome outcome={outcome} />
     </article>
   );

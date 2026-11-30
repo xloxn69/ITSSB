@@ -37,6 +37,7 @@ export type StaffMutationName =
   | "guardianLinks:revoke"
   | "routes:removeAssignment"
   | "checkIns:staffRecord"
+  | "checkIns:staffCorrect"
   | "fleet:scheduleMaintenance"
   | "fleet:cancelMaintenance"
   | "runOps:cancelRun"

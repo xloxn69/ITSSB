@@ -445,9 +445,9 @@ export default defineSchema({
     .index("by_run", ["runId"]),
 
   /**
-   * Idempotency receipts for check-ins and driver roster actions. `scope` is
-   * `user:<id>` or `device:<id>`; the same scope and `requestId` with the
-   * same `fingerprint` returns the stored outcome, a different one conflicts.
+   * Idempotency receipts for check-ins and roster actions. `scope` is
+   * `user:<id>`, `staff-correction:<id>` or `device:<id>`; the same scope,
+   * `requestId` and `fingerprint` return the stored outcome; other content conflicts.
    */
   requestReceipts: defineTable({
     scope: v.string(),

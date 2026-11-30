@@ -408,3 +408,22 @@ export type StaffActionResult =
   | (Envelope & { status: "accepted" | "already_recorded"; checkIn: CheckInRecord | null })
   | (Envelope & { status: "refused"; code: "not_found" | "run_not_active" | "reason_required" | "already_removed" | "correction_target_invalid"; message: string })
   | AccessUnavailable;
+
+/** Office-only command. A submitted identity always keeps its exact payload. */
+export interface StaffAttendanceCorrection {
+  requestId: string;
+  runId: string;
+  assignmentId: string;
+  correctsCheckInId: string;
+  status: AttendanceStatus;
+  reason: string;
+}
+
+export const STAFF_CORRECTION_REFUSALS = [
+  "not_found", "run_not_active", "reason_required", "correction_target_invalid", "invalid_request", "request_id_conflict",
+] as const;
+export type StaffCorrectionRefusal = (typeof STAFF_CORRECTION_REFUSALS)[number];
+export type StaffAttendanceCorrectionResult =
+  | (Envelope & { status: "accepted"; requestId: string; checkIn: CheckInRecord })
+  | (Envelope & { status: "refused"; code: StaffCorrectionRefusal; message: string })
+  | AccessUnavailable;
