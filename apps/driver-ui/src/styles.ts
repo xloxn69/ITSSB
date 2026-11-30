@@ -185,6 +185,10 @@ svg.route .stop-n { fill: var(--color-on-brand); font-size: var(--font-size-capt
 .banner.lv-warn { border-left-color: var(--color-status-aging); background: var(--color-status-aging-wash); }
 
 /* D15-D19: QR codes and the roster */
+.qr-page { display: flex; flex-direction: column; }
+.qr-page > .row { flex-shrink: 0; }
+.qr-page .qr-wrap { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.qr-page .qr-box { height: 100%; max-height: calc(var(--touch-driver-action) * 3); }
 .qr-wrap { display: grid; grid-template-columns: auto 1fr; gap: var(--space-xl); align-items: start; }
 .qr-box { width: calc(var(--touch-driver-action) * 3); height: calc(var(--touch-driver-action) * 3); }
 /* Dark modules on a light field in both themes, so every scanner reads it. */

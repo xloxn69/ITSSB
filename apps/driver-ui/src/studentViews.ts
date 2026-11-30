@@ -167,7 +167,7 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
   })();
   return h(
     "main",
-    { class: "page" },
+    { class: "page qr-page" },
     h(
       "div",
       { class: "row" },

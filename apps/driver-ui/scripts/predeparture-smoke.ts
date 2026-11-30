@@ -33,7 +33,7 @@ try {
   });
   const prefix=`${theme}-${wide?"wide":"normal"}-${maximum?"maximum":"standard"}`;
   async function capture(scenario:string){
-   const issues=await page.evaluate(()=>{const main=document.querySelector("main") as HTMLElement;const errors:string[]=[];if(main.scrollHeight>main.clientHeight+2)errors.push(`page clips ${main.scrollHeight-main.clientHeight}px`);for(const b of main.querySelectorAll("button")){const r=b.getBoundingClientRect();if(r.width<1||r.height<1)continue;if(r.bottom>innerHeight+1||r.left< -1||r.right>innerWidth+1||r.top<0||r.height<79)errors.push(`${b.textContent}: ${JSON.stringify(r.toJSON())}`);}return errors;});
+   const issues=await page.evaluate(()=>{const main=document.querySelector("main") as HTMLElement;const errors:string[]=[];if(main.scrollHeight>main.clientHeight+2)errors.push(`page clips ${main.scrollHeight-main.clientHeight}px`);for(const b of main.querySelectorAll("button, .qr-box, .qr-wrap .card")){const r=b.getBoundingClientRect();if(r.width<1||r.height<1)continue;if(r.bottom>innerHeight+1||r.left< -1||r.right>innerWidth+1||r.top<0||(b.tagName==="BUTTON"&&r.height<79))errors.push(`${b.textContent}: ${JSON.stringify(r.toJSON())}`);}return errors;});
    if(issues.length||errors.length)throw Error(`${prefix}/${scenario}: ${[...issues,...errors].join("; ")}`);
    const file=`${prefix}-${scenario}.png`;await page.screenshot({path:`${out}/${file}`});captures.push(file);
   }
