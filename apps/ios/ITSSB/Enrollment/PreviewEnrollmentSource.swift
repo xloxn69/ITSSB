@@ -6,8 +6,10 @@ import Foundation
 struct PreviewEnrollmentSource: EnrollmentSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
+        case requestsRetry
     }
     var variant: Variant = .normal
+    private let requestRecovery = PreviewRequestRecovery()
 
     static let stops = [
         EligibleStop(id: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner"),
@@ -42,6 +44,9 @@ struct PreviewEnrollmentSource: EnrollmentSource {
     }
 
     func requests() -> AsyncThrowingStream<RequestsSnapshot, Error> {
+        if variant == .offline || (variant == .requestsRetry && requestRecovery.failFirst()) {
+            return AsyncThrowingStream { $0.finish(throwing: URLError(.notConnectedToInternet)) }
+        }
         let now = Date()
         let snapshot = variant == .empty ? RequestsSnapshot(enrollment: [], links: []) : RequestsSnapshot(
             enrollment: [
@@ -85,6 +90,18 @@ struct PreviewEnrollmentSource: EnrollmentSource {
                          alreadyRecorded: false)
     }
 }
+
+/// A controlled first subscription failure, followed by a real snapshot on explicit retry.
+private final class PreviewRequestRecovery: @unchecked Sendable {
+    private let lock = NSLock()
+    private var first = true
+    func failFirst() -> Bool {
+        lock.withLock {
+            defer { first = false }
+            return first
+        }
+    }
+}
 #endif
 
 #if DEBUG
@@ -100,15 +117,18 @@ extension CameraPermission {
 @MainActor
 enum PreviewScreens {
     @ViewBuilder
-    static func view(_ screen: FamilyScreen, source: any EnrollmentSource) -> some View {
+    static func view(_ screen: FamilyScreen, source: any EnrollmentSource,
+                     onViewTrips: (() -> Void)? = nil) -> some View {
         switch screen {
         case .joinForm: JoinRouteView(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinExpired: JoinRouteView(model: join(source, code: "EXPX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinSent, .joinUnconfirmed:
-            DrivenJoin(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"), name: "Alex Fictional")
+            DrivenJoin(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"), name: "Alex Fictional",
+                       onViewTrips: onViewTrips)
         case .joinRefused: DrivenJoin(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"), name: "Refuse Example")
         case .linkSent, .linkUnconfirmed:
-            DrivenLink(model: LinkStudentViewModel(source: source, initialCode: "MMMM-NNNN-PPPP-QQQQ-RRRR"))
+            DrivenLink(model: LinkStudentViewModel(source: source, initialCode: "MMMM-NNNN-PPPP-QQQQ-RRRR"),
+                       onViewTrips: onViewTrips)
         case .checkInRoute:
             CheckInView(model: CheckInViewModel(source: source,
                                                 assignment: OwnAssignment(id: "demo_assignment_001",
@@ -134,9 +154,10 @@ enum PreviewScreens {
 private struct DrivenJoin: View {
     @State var model: JoinRouteViewModel
     let name: String
+    var onViewTrips: (() -> Void)?
 
     var body: some View {
-        JoinRouteView(model: model, checksInitialCode: false).task {
+        JoinRouteView(model: model, onViewTrips: onViewTrips, checksInitialCode: false).task {
             await model.checkCode()
             model.studentName = name
             model.address = "12 Fictional Lane"
@@ -148,9 +169,10 @@ private struct DrivenJoin: View {
 
 private struct DrivenLink: View {
     @State var model: LinkStudentViewModel
+    var onViewTrips: (() -> Void)?
 
     var body: some View {
-        LinkStudentView(model: model).task {
+        LinkStudentView(model: model, onViewTrips: onViewTrips).task {
             model.guardianName = "Jordan Guardian"
             await model.send()
         }

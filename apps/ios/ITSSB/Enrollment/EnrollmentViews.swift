@@ -18,17 +18,20 @@ struct FamilyActionsView: View {
     var tracking: (any LiveRunSource)?
     var selectedAssignmentId: String?
     var onSelectAssignment: ((String) -> Void)?
+    var onViewTrips: (() -> Void)?
     @State private var path: [FamilyScreen]
     @State private var joinModel: JoinRouteViewModel
 
     init(source: any EnrollmentSource, session: SessionStore,
          tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil,
-         selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil) {
+         selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil,
+         onViewTrips: (() -> Void)? = nil) {
         self.source = source
         self.session = session
         self.tracking = tracking
         self.selectedAssignmentId = selectedAssignmentId
         self.onSelectAssignment = onSelectAssignment
+        self.onViewTrips = onViewTrips
         var initial = initialScreen.map { [$0] } ?? []
         #if DEBUG
         if ["myRoute", "stop"].contains(DebugLaunch.opens) { initial = [.myRoute] }
@@ -86,13 +89,14 @@ struct FamilyActionsView: View {
                 MyRouteView(source: tracking, enrollment: source, selectedAssignmentId: selectedAssignmentId,
                             onSelectAssignment: onSelectAssignment)
             }
-        case .join: JoinRouteView(model: joinModel)
+        case .join: JoinRouteView(model: joinModel, onViewTrips: onViewTrips)
         case .link:
-            if let model = linkStudentModel { LinkStudentView(model: model) }
+            if let model = linkStudentModel { LinkStudentView(model: model, onViewTrips: onViewTrips) }
         case .checkIn: CheckInListView(source: source)
-        case .requests: RequestsView(model: RequestsViewModel(source: source))
+        case .requests: RequestsView(model: RequestsViewModel(source: source), onJoin: { path.append(.join) },
+                         onLink: { path.append(.link) }, onViewTrips: onViewTrips)
         #if DEBUG
-        default: PreviewScreens.view(screen, source: source)
+        default: PreviewScreens.view(screen, source: source, onViewTrips: onViewTrips)
         #endif
         }
     }
@@ -102,6 +106,7 @@ struct FamilyActionsView: View {
 
 struct LinkStudentView: View {
     @Bindable var model: LinkStudentViewModel
+    var onViewTrips: (() -> Void)?
 
     var body: some View {
         Form {
@@ -109,6 +114,11 @@ struct LinkStudentView: View {
                 Section {
                     Label("Request sent", systemImage: "checkmark.circle").font(AppFonts.headline)
                     Text("The school will check its records. You'll see the student once they approve.")
+                    Text("My requests shows the submitted date and the school's decision.")
+                        .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+                    NavigationLink("View my requests") {
+                        RequestsView(model: model.makeRequestsModel(), onViewTrips: onViewTrips)
+                    }
                     Button("Start another request") { model.startAnotherRequest() }
                         .buttonStyle(.secondary)
                 }
@@ -158,49 +168,5 @@ struct LinkStudentView: View {
         }
         .crosswalkList()
         .navigationTitle("Link a student")
-    }
-}
-
-// MARK: My requests
-
-struct RequestsView: View {
-    @State var model: RequestsViewModel
-
-    var body: some View {
-        content
-            .navigationTitle("My requests")
-            .task { await model.watch() }
-    }
-
-    @ViewBuilder private var content: some View {
-        switch model.state {
-        case .loading:
-            ProgressView("Loading your requests…").frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .failed:
-            FitOrScroll {
-                EmptyStateView("Couldn't load your requests", symbol: AppSymbols.failed,
-                               detail: "Check your connection. Nothing here is assumed.", tint: AppColors.statusOffline)
-            }
-        case .signedOut:
-            FitOrScroll {
-                EmptyStateView("Signed out", symbol: AppSymbols.signedOut,
-                               detail: "Sign in again to see your requests.")
-            }
-        case .ready(let snapshot) where snapshot.enrollment.isEmpty && snapshot.links.isEmpty:
-            FitOrScroll {
-                EmptyStateView("No requests yet", symbol: "tray",
-                               detail: "Use a route code to join a route, or a guardian code to link a student.")
-            }
-        case .ready(let snapshot):
-            List {
-                if !snapshot.enrollment.isEmpty {
-                    Section("Routes") { ForEach(snapshot.enrollment) { RequestRow(item: $0) } }
-                }
-                if !snapshot.links.isEmpty {
-                    Section("Guardian links") { ForEach(snapshot.links) { LinkRow(item: $0) } }
-                }
-            }
-            .crosswalkList()
-        }
     }
 }

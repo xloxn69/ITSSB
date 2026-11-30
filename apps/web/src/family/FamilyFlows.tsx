@@ -341,16 +341,22 @@ const STATUS_TEXT: Record<RequestStatus, string> = {
 };
 
 export function RequestsPage({ source }: { source: FamilySource }) {
+  const [attempt, setAttempt] = useState(0);
+  return <RequestsContent key={attempt} source={source} retry={() => setAttempt(value => value + 1)} />;
+}
+
+function RequestsContent({ source, retry }: { source: FamilySource; retry: () => void }) {
   const enrollment = useFamilyQuery<MyEnrollmentRequestsResult>(source, "enrollment:myRequests", {});
   const links = useFamilyQuery<MyGuardianLinkRequestsResult>(source, "guardianLinks:myRequests", {});
-  if (enrollment.kind === "loading" || links.kind === "loading") return <Card title="Loading your requests…" busy />;
   if (enrollment.kind === "failed" || links.kind === "failed") {
     return (
       <Card title="Couldn't load your requests">
-        <p className="muted">Check your connection. Nothing here is assumed.</p>
+        <p className="muted">Check your connection. Retrying this list won't send another request.</p>
+        <button type="button" className="btn" onClick={retry}>Try again</button>
       </Card>
     );
   }
+  if (enrollment.kind === "loading" || links.kind === "loading") return <Card title="Loading your requests…" busy />;
   if (enrollment.value.status !== "ready" || links.value.status !== "ready") return <Problem view={{ kind: "signed_out" }} />;
   const routes = enrollment.value.requests;
   const guardian = links.value.requests;
@@ -360,6 +366,7 @@ export function RequestsPage({ source }: { source: FamilySource }) {
       {routes.length === 0 && guardian.length === 0 && (
         <Card title="No requests yet">
           <p className="muted">Use a route code to join a route, or a guardian code to link a student.</p>
+          <div className="row"><a className="btn" href="#/join">Enter a route code</a><a className="btn" href="#/link">Enter a guardian code</a></div>
         </Card>
       )}
       {routes.map((r) => (
@@ -376,10 +383,11 @@ export function RequestsPage({ source }: { source: FamilySource }) {
           {r.status === "pending" && <p className="small">You can't see this bus until the school approves.</p>}
           {r.status === "approved" && (
             <a className="btn" href="#/">
-              Track the bus
+              Choose an approved trip
             </a>
           )}
           {r.decisionReason && <p className="small">School's reason: {r.decisionReason}</p>}
+          <RequestHelp status={r.status} details={`Route request for ${r.studentName}, ${r.routeLabel}. Submitted ${dateTime(r.submittedAtMs)}. Status: ${STATUS_TEXT[r.status]}. ${r.decisionReason ?? ""}`} />
         </section>
       ))}
       {guardian.map((r) => (
@@ -391,10 +399,28 @@ export function RequestsPage({ source }: { source: FamilySource }) {
           <p className="muted small">Guardian link · sent {dateTime(r.submittedAtMs)}</p>
           {r.status === "pending" && <p className="small">The school checks its records before approving.</p>}
           {r.decisionReason && <p className="small">School's reason: {r.decisionReason}</p>}
+          {r.status === "approved" && <a className="btn" href="#/">Choose an approved trip</a>}
+          <RequestHelp status={r.status} details={`Guardian link request${r.studentDisplayName ? ` for ${r.studentDisplayName}` : ""}. Submitted ${dateTime(r.submittedAtMs)}. Status: ${STATUS_TEXT[r.status]}. ${r.decisionReason ?? ""}`} />
         </section>
       ))}
     </div>
   );
+}
+
+function RequestHelp({ status, details }: { status: RequestStatus; details: string }) {
+  const [feedback, setFeedback] = useState("");
+  return <details>
+    <summary>Ask the school for help</summary>
+    {status === "rejected" && <p>Ask the school to review the reason and tell you which details or invitation to use next.</p>}
+    <p>Contact your school's office using its usual phone number, email or family portal. ITSSB doesn't have the school's contact details.</p>
+    <p className="small">{details}</p>
+    <button type="button" className="btn" onClick={async () => {
+      try { await navigator.clipboard.writeText(details); setFeedback("Request details copied."); }
+      catch { setFeedback("Couldn't copy. Select the request details above and copy them manually."); }
+    }}>Copy request details</button>
+    <p className="small" role="status">{feedback}</p>
+    <p className="muted small">Copying doesn't change or resend your request.</p>
+  </details>;
 }
 
 // MARK: Link a student

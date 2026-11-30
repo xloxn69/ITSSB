@@ -46,6 +46,8 @@ final class JoinRouteViewModel {
         self.requestId = requestId
     }
 
+    func makeRequestsModel() -> RequestsViewModel { RequestsViewModel(source: source) }
+
     var parsedCode: String? {
         ScopedToken.parse(codeText, purpose: .routeEnrollment, allowedHosts: EnrollmentLinks.allowedHosts)
     }
@@ -148,6 +150,8 @@ final class LinkStudentViewModel {
         self.requestId = requestId
     }
 
+    func makeRequestsModel() -> RequestsViewModel { RequestsViewModel(source: source) }
+
     var parsedCode: String? {
         ScopedToken.parse(codeText, purpose: .guardianLink, allowedHosts: EnrollmentLinks.allowedHosts)
     }
@@ -194,34 +198,6 @@ final class LinkStudentViewModel {
         guard !fieldsLocked, outcome != nil else { return }
         requestId = UUID().uuidString
         outcome = nil
-    }
-}
-
-/// Lists the account's own enrollment and guardian requests.
-@MainActor @Observable
-final class RequestsViewModel {
-    enum State: Equatable {
-        case loading
-        case failed
-        case signedOut
-        case ready(RequestsSnapshot)
-    }
-
-    private(set) var state: State = .loading
-    private let source: any EnrollmentSource
-
-    init(source: any EnrollmentSource) {
-        self.source = source
-    }
-
-    func watch() async {
-        do {
-            for try await value in source.requests() { state = .ready(value) }
-        } catch let error as EnrollmentAccessError {
-            state = error == .signedOut ? .signedOut : .failed
-        } catch {
-            state = .failed
-        }
     }
 }
 

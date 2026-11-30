@@ -44,6 +44,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("child and trip selectio
   let url: string;
   beforeAll(async () => {
     server = await createServer({ configFile: new URL("../../vite.config.ts", import.meta.url).pathname,
+      cacheDir: "node_modules/.vite-family-trip-context",
+      optimizeDeps: { noDiscovery: true, include: ["react", "react-dom/client", "react/jsx-dev-runtime", "convex/server"] },
       server: { host: "127.0.0.1", port: 0 },
       plugins: [{ name: "trip-context-test", resolveId: id => id === "/trip-context-test.tsx" ? id : undefined,
         load: id => id === "/trip-context-test.tsx" ? harness : undefined,

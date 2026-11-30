@@ -96,6 +96,7 @@ struct SignedInTabs: View {
     @State private var track: TrackViewModel
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
+    @State private var showsTripChoices = false
     @State private var stop: SheetStop
     /// The smallest sheet's detent height, from the Track header's measured size.
     @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
@@ -161,7 +162,10 @@ struct SignedInTabs: View {
                 }
                 .sheet(isPresented: $showsAccount) {
                     AccountView(session: session, onClose: { showsAccount = false },
-                                assignments: track.assignments, enrollment: enrollment)
+                                assignments: track.assignments, enrollment: enrollment, onViewTrips: {
+                                    showsAccount = false
+                                    showApprovedTrips()
+                                })
                 }
                 .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
@@ -193,6 +197,7 @@ struct SignedInTabs: View {
             tab = .track
             if stop == .collapsed { stop = .medium }
             showsDashboard = false
+            showsTripChoices = false
             track.open(assignmentId: id)
             router.requestedAssignmentId = nil
         }
@@ -204,12 +209,20 @@ struct SignedInTabs: View {
         }
     }
 
+    /// Requests do not carry assignment identities: ask the family to choose, never match names.
+    private func showApprovedTrips() {
+        tab = .track
+        stop = .large
+        showsTripChoices = true
+    }
+
     /// The tab's page with our own glass tab bar under it. The system tab view paints an
     /// opaque page inside a sheet, which hides the sheet's glass.
     private var tabs: some View {
         VStack(spacing: 0) {
             ZStack {
                 TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                          showsTripChoices: $showsTripChoices,
                           enrollment: enrollment, onSignIn: onSignIn)
                     .environment(\.sheetNavigationHeight, navigationHeight)
                     .opacity(tab == .track ? 1 : 0)
@@ -220,7 +233,8 @@ struct SignedInTabs: View {
                         FamilyActionsView(source: enrollment, session: session,
                                           tracking: source, initialScreen: enrollmentScreen,
                                           selectedAssignmentId: track.selectedAssignmentId,
-                                          onSelectAssignment: { track.select(assignmentId: $0) })
+                                          onSelectAssignment: { track.select(assignmentId: $0) },
+                                          onViewTrips: showApprovedTrips)
                     } else {
                         ComingSoon(title: "My Route")
                     }
@@ -252,6 +266,7 @@ struct SignedInTabs: View {
                             Button(child.tripTitle(assignment)) {
                                 track.select(assignmentId: assignment.assignmentId)
                                 showsDashboard = false
+                                showsTripChoices = false
                                 tab = .track
                             }
                         }

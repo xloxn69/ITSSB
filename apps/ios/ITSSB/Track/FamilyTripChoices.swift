@@ -79,3 +79,33 @@ struct AssignmentPicker: View {
         .tint(AppColors.textPrimary)
     }
 }
+
+/// A request approval has no assignment ID: always offer an explicit choice, even for one child.
+struct ApprovedTripChoicesView: View {
+    let assignments: [AssignmentSummary]
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Choose the student and direction you want to view. "
+                         + "The school may still be updating your approved trips.")
+                        .font(AppFonts.body)
+                        .foregroundStyle(AppColors.textSecondary)
+                }
+                ForEach(ChildTrips.groups(assignments)) { child in
+                    Section(child.label) {
+                        ForEach(child.trips) { assignment in
+                            Button(child.tripTitle(assignment)) { onSelect(assignment.assignmentId) }
+                                .font(AppFonts.body)
+                        }
+                    }
+                }
+            }
+            .crosswalkList()
+            .navigationTitle("Choose a trip")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}

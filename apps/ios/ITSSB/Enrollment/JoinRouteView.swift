@@ -5,6 +5,7 @@ import SwiftUI
 
 struct JoinRouteView: View {
     @State var model: JoinRouteViewModel
+    var onViewTrips: (() -> Void)?
     /// Driven previews own their initial lookup and submission in one task.
     var checksInitialCode = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -214,6 +215,11 @@ struct JoinRouteView: View {
             Text("The school has your request. You'll be able to track the bus once it's approved.")
             Text("Until then, this account can't see the bus.")
                 .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+            Text("My requests shows the submitted date and the school's decision.")
+                .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+            NavigationLink("View my requests") {
+                RequestsView(model: model.makeRequestsModel(), onViewTrips: onViewTrips)
+            }
             Button("Start another request") { model.startAnotherRequest() }
                 .buttonStyle(.secondary)
         }
