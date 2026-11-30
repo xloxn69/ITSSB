@@ -611,6 +611,16 @@ class DriverApi:
                 return _json(HTTPStatus.OK, summary)
             m = _DRAFT_REVISE.match(path)
             if m:
+
+                def require_revision_driver() -> None:
+                    live = self.sessions.get(session.session_id)
+                    if live is not session or live.driver is not driver:
+                        raise GuardRefused("LOCKED", "Unlock with your driver PIN first.")
+                    self._require_parked()
+
+                # Recheck after waiting for SQLite, including expiry and a
+                # driver locking or switching while this request was queued.
+                db.write_guard = require_revision_driver
                 if db.active_run_id() is not None:
                     return _error(HTTPStatus.CONFLICT, "RUN_ACTIVE", "End the active run first.")
                 return _json(
