@@ -137,9 +137,10 @@ try {
       const pagers = await page.locator(".pager").count();
       for (let list = 0; list < pagers; list++) {
         let n = 1;
-        while (await page.locator(".pager").nth(list).getByRole("button", { name: "Next", exact: true }).isEnabled()) {
+        const next = () => page.locator(".pager").nth(list).getByRole("button", { name: state === "review-library" ? "Next routes" : "Next", exact: true });
+        while (await next().isEnabled()) {
           if (++n > 100) throw Error(`Pagination did not finish: ${state}`);
-          await page.locator(".pager").nth(list).getByRole("button", { name: "Next", exact: true }).click();
+          await next().click();
           await capture(`-list${list + 1}-page${n}`);
         }
       }

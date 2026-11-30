@@ -309,4 +309,9 @@ button.field.active { border-color: var(--color-brand); }
 .report-delay { display: grid; gap: var(--space-md); }
 .report-minutes { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+.draft-library .btn, .draft-library .pill { min-height: calc(var(--touch-driver-control) - var(--space-lg)); }
+.library-filters .btn[aria-pressed="true"] { border-color: var(--color-brand); background: var(--color-surface); }
+.draft-library-rows .item { flex: 1; min-width: 0; }
+.draft-library-rows .row { flex-wrap: nowrap; }
 `;

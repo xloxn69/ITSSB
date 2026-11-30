@@ -84,8 +84,8 @@ for (const scenario of ["lockout", "detail", "detail-recording", "detail-stops",
         recording: draft.status === "recording" ? draft : null,
         capabilities: { recordRoute: { available: true }, submitRoute: { available: true } },
       });
-    } else if (path === "/api/recordings" || path === "/api/recordings/review-status") {
-      body = { drafts: [draft], checked: true, problem: null };
+    } else if (path === "/api/recordings" || path === "/api/recordings/library" || path === "/api/recordings/review-status") {
+      body = { drafts: [{ ...draft, archived: false }], total: 1, nextCursor: null, checked: true, problem: null };
     } else if (path === `/api/recordings/${draft.draftId}`) {
       status = detailStatus;
       body = status === 200 ? draft : { error: status === 404 ? "NOT_FOUND" : status === 403 ? "LOCKED" : "UNAVAILABLE", message: "Fictional read failure" };

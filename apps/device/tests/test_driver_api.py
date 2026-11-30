@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from contextlib import closing
 
 import pytest
 
@@ -505,3 +506,34 @@ def test_d06_page_sessions_opening_reloading_and_closing_never_pause_collection(
     assert status["run"]["runId"] == "demo_run_001"
     assert rec.db.active_run()["nextRunSequence"] == 7
     rec.db.close()
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["filter=invalid", "cursor=not-json", "cursor=%5Btrue,%22x%22%5D", "filter=all&filter=draft"],
+)
+def test_bad_library_input_is_refused(env, query):
+    k = unlocked_parked(env)
+    assert k.get("/api/recordings/library?" + query, expect=400)["error"].startswith("BAD_")
+
+
+def test_library_and_archival_keep_unlock_csrf_and_motion_guards(env):
+    with closing(Database(env.db_path)) as db:
+        from test_draft_library import seed
+
+        ids = seed(db)
+    locked = Kiosk(env.api)
+    assert locked.get("/api/recordings/library?filter=all", expect=403)["error"] == "LOCKED"
+    k = unlocked_parked(env)
+    page = k.get("/api/recordings/library?filter=all")
+    assert page["total"] == 27
+    assert len(page["drafts"]) == 2
+    url = f"/api/recordings/{ids[4]}/archive"
+    k.post(url, {"archived": True}, expect=403, **{"X-ITSSB-CSRF": "wrong"})
+    k.post(url, {"archived": "yes"}, expect=400)
+    env.gps(8)
+    k.post(url, {"archived": True}, expect=409)
+    with closing(Database(env.db_path)) as db:
+        from itssb_device.drafts import Drafts
+
+        assert Drafts(db).library("archived", None)["total"] == 0
