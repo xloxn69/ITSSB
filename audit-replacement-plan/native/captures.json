@@ -1,0 +1,18 @@
+[
+  {
+    "file": "audit-replacement-plan/native/guardiansReplacementPending-dark.png",
+    "sha256": "5daf61dcc900abc9acfff8e072127dcf38c07888d9ab0a8db34d7ca657a78236"
+  },
+  {
+    "file": "audit-replacement-plan/native/guardiansReplacementPending-light.png",
+    "sha256": "d761951d4c4ada043e4b62028ac92c7f27c4982ff4d719f066b9aac151ef30b3"
+  },
+  {
+    "file": "audit-replacement-plan/native/replacementPending-dark.png",
+    "sha256": "9c66312faa43fa27175ff73759354d2c72bbc8626c880008de66f8b13b54a4dd"
+  },
+  {
+    "file": "audit-replacement-plan/native/replacementPending-light.png",
+    "sha256": "f9d3d5beb0c6f980212df266df190908c08482329d5ce74e30af53334a49ce53"
+  }
+]
