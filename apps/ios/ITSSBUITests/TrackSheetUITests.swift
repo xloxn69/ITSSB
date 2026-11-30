@@ -12,8 +12,8 @@ final class TrackSheetUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", height]
         app.launch()
-        let summary = app.descendants(matching: .any)
-            .matching(identifier: "tracking-assignment-demo_assignment_001").firstMatch
+        defer { app.terminate() }
+        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         let trackTab = app.buttons["Track"].firstMatch
         XCTAssertTrue(trackTab.waitForExistence(timeout: 5))
@@ -22,7 +22,7 @@ final class TrackSheetUITests: XCTestCase {
             .firstMatch.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made "))
             .firstMatch.exists)
-        let stop = app.descendants(matching: .any).matching(identifier: "track-stop-detail").firstMatch
+        let stop = app.staticTexts["track-stop-detail"].firstMatch
         if height == "collapsed" {
             XCTAssertFalse(stop.exists)
             XCTAssertFalse(app.buttons["Check in"].exists)
@@ -31,7 +31,6 @@ final class TrackSheetUITests: XCTestCase {
             if height == "medium" { XCTAssertTrue(stop.isHittable) }
         }
         capture("track-fit-\(height)", app: app)
-        app.terminate()
     }
 
     func testCollapsingAfterScrollReturnsToTheSummary() {
@@ -41,12 +40,11 @@ final class TrackSheetUITests: XCTestCase {
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         defer { app.terminate() }
-        let sheet = app.descendants(matching: .any).matching(identifier: "persistent-map-sheet").firstMatch
+        let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
-        let summary = app.descendants(matching: .any)
-            .matching(identifier: "tracking-assignment-demo_assignment_001").firstMatch
+        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        let stop = app.descendants(matching: .any).matching(identifier: "track-stop-detail").firstMatch
+        let stop = app.staticTexts["track-stop-detail"].firstMatch
         let initialStopY = stop.frame.minY
         let scroll = app.scrollViews.firstMatch
         scroll.swipeUp()
@@ -70,11 +68,10 @@ final class TrackSheetUITests: XCTestCase {
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         defer { app.terminate() }
-        let summary = app.descendants(matching: .any)
-            .matching(identifier: "tracking-assignment-demo_assignment_001").firstMatch
+        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         assertSummaryFits(summary, app: app)
-        let stop = app.descendants(matching: .any).matching(identifier: "track-stop-detail").firstMatch
+        let stop = app.staticTexts["track-stop-detail"].firstMatch
         XCTAssertFalse(stop.exists)
         let grabber = app.buttons["Sheet Grabber"].firstMatch
         XCTAssertTrue(grabber.waitForExistence(timeout: 5))
@@ -98,7 +95,7 @@ final class TrackSheetUITests: XCTestCase {
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         defer { app.terminate() }
-        let stop = app.descendants(matching: .any).matching(identifier: "track-stop-detail").firstMatch
+        let stop = app.staticTexts["track-stop-detail"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 15))
         let account = app.buttons["sheet-account"]
         XCTAssertTrue(account.waitForExistence(timeout: 5))
@@ -109,7 +106,7 @@ final class TrackSheetUITests: XCTestCase {
     }
 
     private func assertSummaryFits(_ summary: XCUIElement, app: XCUIApplication) {
-        let sheet = app.descendants(matching: .any).matching(identifier: "persistent-map-sheet").firstMatch
+        let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
         let age = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made ")).firstMatch
         for element in [summary, app.staticTexts["Sam Example"], age] {
             XCTAssertGreaterThan(element.frame.height, 0)

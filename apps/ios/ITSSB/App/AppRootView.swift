@@ -147,6 +147,7 @@ struct SignedInTabs: View {
         }
         .sheet(isPresented: .constant(true)) {
             tabs
+                .accessibilityIdentifier("persistent-map-sheet")
                 // At full height the map toolbar is covered, so keep the same action reachable here.
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if stop == .large {
@@ -166,7 +167,6 @@ struct SignedInTabs: View {
                                     showApprovedTrips()
                                 })
                 }
-                .accessibilityIdentifier("persistent-map-sheet")
                 .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
