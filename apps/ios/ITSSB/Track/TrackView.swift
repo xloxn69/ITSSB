@@ -36,7 +36,7 @@ struct TrackMap: View {
             } else {
                 AppColors.background
             }
-        case .loading, .accessUnavailable, .sessionExpired, .failed:
+        case .loading, .noApprovedTrips, .accessUnavailable, .sessionExpired, .failed:
             AppColors.background
         }
     }
@@ -52,6 +52,7 @@ struct TrackView: View {
     /// For the student's own check-in from the trip (I12, I16). Nil hides it.
     let enrollment: (any EnrollmentSource)?
     let onSignIn: () -> Void
+    var onSetup: ((FamilyScreen) -> Void)?
     @State private var checkingIn = false
     @Environment(\.sheetCollapsedHeight) private var reportCollapsedHeight
     @State private var headerBottom: CGFloat = 0
@@ -149,20 +150,21 @@ struct TrackView: View {
                           notice: notices.endedRun == nil ? nil : notices.serviceNotice,
                           noticeIsHistorical: model.connectionLost)
             }
-        case .accessUnavailable:
-            SheetMessage {
-                EmptyStateView(model.requestedTripUnavailable
-                               ? "Trip no longer available" : "Tracking not available",
-                               symbol: AppSymbols.noAccess,
-                               detail: model.requestedTripUnavailable
-                                   ? "This trip is no longer available for your account. "
-                                     + "Choose your current approved trips."
-                                   : "This account isn't linked to an approved route, or that access was removed. "
-                                   + "Your school can approve or restore it.",
-                               action: (model.requestedTripUnavailable
-                                        ? "Show my current trips" : "Reload approved trips",
-                                        { model.retry() }))
+        case .noApprovedTrips:
+            if let enrollment, let onSetup {
+                FamilyAccessView(model: RequestsViewModel(source: enrollment), onOpen: onSetup,
+                                 onReload: { model.retry() }, onSignIn: onSignIn,
+                                 connectionLost: model.connectionLost)
+            } else {
+                SheetMessage {
+                    EmptyStateView("No approved trips", symbol: AppSymbols.noAccess,
+                                   detail: "Your school needs to approve a route or guardian link "
+                                    + "before tracking starts.",
+                                   action: ("Reload approved trips", { model.retry() }))
+                }
             }
+        case .accessUnavailable:
+            SheetMessage { TrackAccessUnavailableView(model: model) }
         case .sessionExpired:
             SheetMessage {
                 EmptyStateView("You're signed out", symbol: AppSymbols.signedOut,

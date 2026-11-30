@@ -115,7 +115,7 @@ Every trip-related detail preserves the selected child and assignment. Track and
 | I25 | Connection lost or stale position | Preserve explicit last-known age while withholding unsupported current estimates. |
 | I26 | GPS unavailable | Explain the bus's missing fix independently of the phone connection. |
 | I27 | No active trip | No live marker. Show what `tracking:myRun` says about today: "Trip cancelled", with "the school is sending a replacement bus" while a replacement is pending, and fixed wording, never the staff reason. Or show today's calendar notice ("No service today", "Starts 20 minutes late today", with the school's text). Otherwise "No trip right now". A running trip shows today's notice on its status card. Each item disappears when its service day ends. Next scheduled service is not built yet. |
-| I28 | Session or access unavailable | Reauthenticate or explain assignment/relationship loss; clear restricted content. |
+| I28 | Setup, session or access unavailable | An authorized empty assignment list opens setup on Track with Join a route, Link a student and My requests. Live request history distinguishes waiting for the school from unavailable request status; an approved assignment automatically opens its trip. A denied or removed trip stays a separate access explanation with school-help and reload actions, without route data. An expired session asks the person to sign in again. |
 
 **Implemented in the app so far for I01, I13, I14, I21, and I24:**
 - **I01** shows before sign-in only to a signed-out person who hasn't started signing in. It shows once per launch, so "Sign in again" goes straight to the sign-in form.

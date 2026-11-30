@@ -1,0 +1,60 @@
+import XCTest
+@testable import ITSSB
+
+@MainActor
+final class FamilyAccessTests: XCTestCase {
+    private let alex = PreviewFixtures.assignment
+
+    private func started(_ source: MockLiveRunSource) async -> TrackViewModel {
+        let model = TrackViewModel(source: source)
+        model.start()
+        let subscribed = await eventually { source.assignmentsContinuation != nil }
+        XCTAssertTrue(subscribed)
+        return model
+    }
+
+    private func ready(_ assignmentId: String) -> RunSnapshot {
+        .ready(assignmentId: assignmentId, routeVersionId: PreviewFixtures.route.routeVersionId,
+               run: PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 2)),
+               clock: .deviceOnly, notices: .none)
+    }
+
+    func testSchoolApprovalMovesSetupToTheApprovedTrip() async {
+        let source = MockLiveRunSource()
+        let model = await started(source)
+        defer { model.stop() }
+        source.assignmentsContinuation?.yield(.ready([]))
+        let setup = await eventually { model.state == .noApprovedTrips }
+        XCTAssertTrue(setup)
+        source.assignmentsContinuation?.yield(.ready([alex]))
+        let subscribed = await eventually { source.runContinuation(alex.assignmentId) != nil }
+        XCTAssertTrue(subscribed)
+        source.runContinuation(alex.assignmentId)?.yield(ready(alex.assignmentId))
+        let tracking = await eventually { if case .tracking = model.state { return true }; return false }
+        XCTAssertTrue(tracking)
+        XCTAssertEqual(model.selectedAssignmentId, alex.assignmentId)
+    }
+
+    func testDeniedAssignmentsAreNotFirstUseSetup() async {
+        let source = MockLiveRunSource()
+        let model = await started(source)
+        defer { model.stop() }
+        source.assignmentsContinuation?.yield(.accessUnavailable(.notPermitted))
+        let denied = await eventually { model.state == .accessUnavailable }
+        XCTAssertTrue(denied)
+        XCTAssertNil(model.selectedAssignmentId)
+        XCTAssertEqual(source.runSubscriptionCount, 0)
+    }
+
+    func testMissingNotificationTripDoesNotBecomeFirstUseSetup() async {
+        let source = MockLiveRunSource()
+        let model = await started(source)
+        defer { model.stop() }
+        model.open(assignmentId: "removed_assignment")
+        source.assignmentsContinuation?.yield(.ready([]))
+        let denied = await eventually { model.state == .accessUnavailable }
+        XCTAssertTrue(denied)
+        XCTAssertTrue(model.requestedTripUnavailable)
+        XCTAssertEqual(source.runSubscriptionCount, 0)
+    }
+}
