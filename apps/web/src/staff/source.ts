@@ -22,7 +22,8 @@ export type StaffQueryName =
   | "fleet:listMaintenance"
   | "calendar:listDays"
   | "driverGrants:listForStaff"
-  | "staffInvitations:list";
+  | "staffInvitations:list"
+  | "staffAccess:list";
 
 export type StaffMutationName =
   | "routes:approveDraft"
@@ -45,7 +46,8 @@ export type StaffMutationName =
   | "calendar:removeDay"
   | "fleet:addDriver"
   | "driverGrants:revokeForStaff"
-  | "staffInvitations:revoke";
+  | "staffInvitations:revoke"
+  | "staffAccess:set";
 
 export type StaffArgs = Record<string, string | number | string[]>;
 

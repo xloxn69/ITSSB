@@ -1,7 +1,7 @@
 /**
  * Staff console contract (docs/08 §11). Staff web ↔ backend only: the Pi
  * and the iOS app never call these. Every function resolves the caller from
- * the authenticated identity and requires the `staff` role on the server; a
+ * the authenticated identity and requires active `staff` access on the server; a
  * browser path such as `/staff` is not access control (docs/12 §1).
  *
  * Every nullable field is sent explicitly as `null`, never omitted.
@@ -500,7 +500,8 @@ export type RevokeStaffInvitationResult = StaffOpResult<"not_found">;
  * Redeeming by a signed-in person whose identity is not linked to anyone.
  * Unknown, malformed, expired, used, revoked and wrong-purpose codes all
  * answer `invalid_code`, so the answer reveals nothing about the code.
- * A retry by the person who already redeemed it answers `joined` again.
+ * A retry by the person who already redeemed it answers `joined` again while
+ * their staff access remains active; inactive accounts are denied.
  */
 export type RedeemStaffInvitationResult =
   | { schemaVersion: typeof SCHEMA_VERSION; status: "joined"; serverNowMs: number; displayName: string }
@@ -512,3 +513,30 @@ export type RedeemStaffInvitationResult =
       message: string;
     }
   | AccessUnavailable;
+
+// MARK: staffAccess:list, :set (staff web only)
+
+export const STAFF_ACCESS_REFUSAL_CODES = [
+  "invalid_request", "request_id_conflict", "not_found", "reason_required",
+  "confirmation_required", "last_active_staff", "already_in_state",
+] as const;
+export type StaffAccessRefusalCode = (typeof STAFF_ACCESS_REFUSAL_CODES)[number];
+export type SetStaffAccessResult = StaffOpResult<StaffAccessRefusalCode>;
+
+export interface StaffAccessMember {
+  userId: string;
+  displayName: string;
+  access: "active" | "inactive";
+  /** Every active staff member has the same V1 administrative capability. */
+  capability: "all_staff_operations";
+  isCurrentUser: boolean;
+  lastChange: null | {
+    access: "active" | "inactive";
+    actorName: string | null;
+    atMs: number;
+    reason: string | null;
+    source: "staff_web";
+  };
+}
+
+export type ListStaffAccessResult = Ready<{ members: StaffAccessMember[] }> | AccessUnavailable;
