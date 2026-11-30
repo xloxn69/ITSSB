@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { captureRunRoster } from "./lib/attendance";
 import { sha256Hex } from "./lib/deviceAuth";
 import { familyReportedDelay } from "./runReports";
 import schema from "./schema";
@@ -58,6 +59,7 @@ async function setup() {
       startCapturedAtMs: NOW - 30 * MIN,
       driverUserId: driver,
     });
+    await captureRunRoster(ctx, run, version, NOW);
     return { driver, deviceA, deviceB, version, otherVersion, run, assignment };
   });
   for (const [grant, deviceId] of [

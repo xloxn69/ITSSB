@@ -75,7 +75,7 @@ describe("state from health", () => {
       observed(snapshot({ outbox: { pending: 12, oldestPendingCapturedAtMs: 1_795_607_880_000 } })),
     );
     expect(q.level).toBe("warn");
-    expect(q.detail).toBe("12 saved on this device, waiting to sync; oldest 2 min ago.");
+    expect(q.detail).toBe("12 locations saved here, awaiting confirmation; oldest 2 min ago. Refused count unknown.");
   });
 
   it("no pending records is not a claim that the server accepted anything", () => {
@@ -83,10 +83,10 @@ describe("state from health", () => {
     expect(q.detail).not.toContain("accepted");
   });
 
-  it("recording is only 'Saving' during an active run", () => {
-    expect(storageIndicator(observed(snapshot())).value).toBe("No run");
+  it("a run alone does not prove storage is checked", () => {
+    expect(storageIndicator(observed(snapshot())).level).toBe("unknown");
     const active = snapshot({ run: { runId: "demo_run_001", state: "active" } });
-    expect(storageIndicator(observed(active)).value).toBe("Saving");
+    expect(storageIndicator(observed(active)).level).toBe("unknown");
   });
 
   it("a recorder fault is shown as not saving", () => {
@@ -137,10 +137,30 @@ describe("D12 storage and queue limits", () => {
     expect(st.value).toBe("Not saving");
   });
 
-  it("an unmeasured or healthy device makes no space claim", () => {
+  it("only measured healthy storage can confirm normal recording", () => {
     const unknown = storage("unknown", "unknown", 0, 0);
-    expect(storageIndicator(observed(snapshot({ run: active, storage: { ...unknown, level: "unknown" } }))).value).toBe("Saving");
+    expect(storageIndicator(observed(snapshot({ run: active, storage: { ...unknown, level: "unknown" } }))).level).toBe("unknown");
     expect(storageIndicator(observed(snapshot({ run: active, storage: storage("ok", "ok", 4_000, 0) }))).value).toBe("Saving");
+  });
+
+  it("does not confirm storage when a healthy queue masks an unknown disk", () => {
+    const partial = storage("unknown", "ok", 0, 0);
+    const o = observed(snapshot({ storage: { ...partial, level: "ok", disk: { ...partial.disk, freeBytes: null } } }));
+    expect(storageIndicator(o).level).toBe("unknown");
+    const active = observed(snapshot({ run: { runId: "demo_run_001", state: "active" }, storage: o.snapshot!.storage! }));
+    expect(storageIndicator(active).level).toBe("unknown");
+  });
+
+  it.each(["warning", "critical"] as const)("keeps a %s queue visible without confirming an unknown disk", (queue) => {
+    const partial = storage("unknown", queue, 0, queue === "critical" ? 50_000 : 10_000);
+    const result = storageIndicator(observed(snapshot({ run: active, storage: {
+      ...partial, disk: { ...partial.disk, freeBytes: null, error: "OSError" },
+    } })));
+    expect(result.level).toBe(queue === "critical" ? "problem" : "warn");
+    expect(result.value).toBe(queue === "critical" ? "Queue critical" : "Queue long");
+    expect(result.detail).toContain("positions waiting to sync");
+    expect(result.detail).toContain("saving is not confirmed");
+    expect(result.detail).not.toContain("Positions still save normally");
   });
 
   it("reduced recording does not block starting a run; a save failure does", () => {
@@ -194,5 +214,32 @@ describe("environmentLabel (docs/14 §2)", () => {
     const dev = snapshot({ process: { version: "0.1.0", bootId: "b", uptimeS: 1, environment: "development" } });
     expect(environmentLabel({ ...observed(dev), pollFailed: true })).toBeNull();
     expect(environmentLabel(observed(dev, 60_000))).toBeNull();
+  });
+});
+
+describe("location queue scope", () => {
+  it("zero waiting with refused locations needs attention, never a success", () => {
+    const q = queueIndicator(observed(snapshot({ outbox: { pending: 0, rejected: 3 } })));
+    expect(q.level).toBe("problem");
+    expect(q.detail).toContain("3 refused");
+  });
+
+  it("an omitted refused count stays unknown even with zero waiting", () => {
+    expect(queueIndicator(observed(snapshot({ outbox: { pending: 0 } }))).level).toBe("unknown");
+  });
+
+  it("a zero location queue cannot clear pending student, report or end records", () => {
+    const variants = [
+      snapshot({ studentChanges: { pending: 1, rejected: [] } }),
+      snapshot({ runReports: [{ requestId: "fictional_report", runId: "demo_run", category: "traffic", minutes: 5, sync: "pending", capturedAtMs: 0, resolvedAtMs: null, attempts: 0, waitingReason: null, problem: null }] }),
+      snapshot({ lastEndedRun: { runId: "demo_run", endedAtMs: 0, endSync: "pending", endError: null, endAttempts: 0, positionsRecorded: 0, positionsWaiting: 0 } }),
+    ];
+    for (const s of variants) {
+      const q = queueIndicator(observed(s));
+      expect(q.label).toBe("Locations to send");
+      expect(q.value).toBe("0 locations");
+      expect(q.detail).not.toContain("Nothing on this device");
+      expect(q.detail).toContain("locations");
+    }
   });
 });

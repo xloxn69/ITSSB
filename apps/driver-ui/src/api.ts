@@ -57,16 +57,58 @@ export interface SessionInfo {
 }
 
 let session: SessionInfo | null = null;
+let sessionRequest: Promise<SessionInfo> | null = null;
+let lockoutDeadline: number | null = null;
+let sessionCheckFailed = false;
+let lastSessionTry = -Infinity;
 
-export async function fetchSession(): Promise<SessionInfo> {
-  const res = await call("/api/session");
-  if (!res.ok) throw new ApiError(res.status, "SESSION", `device service answered HTTP ${res.status}`);
-  session = (await res.json()) as SessionInfo;
-  return session;
+export function fetchSession(): Promise<SessionInfo> {
+  if (sessionRequest) return sessionRequest;
+  lastSessionTry = performance.now();
+  sessionRequest = (async () => {
+    try {
+      const res = await call("/api/session");
+      if (!res.ok) throw new ApiError(res.status, "SESSION", `device service answered HTTP ${res.status}`);
+      session = (await res.json()) as SessionInfo;
+      lockoutDeadline = session.lockoutRemainingS > 0 ? performance.now() + session.lockoutRemainingS * 1_000 : null;
+      sessionCheckFailed = false;
+      return session;
+    } catch (err) {
+      sessionCheckFailed = true;
+      throw err;
+    } finally {
+      sessionRequest = null;
+    }
+  })();
+  return sessionRequest;
 }
 
 export function currentSession(): SessionInfo | null {
   return session;
+}
+
+export interface LockoutState {
+  remainingS: number;
+  checking: boolean;
+  error: string | null;
+}
+
+/** Elapsed browser time never grants access: only a new session answer releases lockout. */
+export function sessionLockout(now = performance.now()): LockoutState {
+  return {
+    remainingS: lockoutDeadline === null ? 0 : Math.max(0, Math.ceil((lockoutDeadline - now) / 1_000)),
+    checking: session === null || (lockoutDeadline !== null && now >= lockoutDeadline) || sessionCheckFailed,
+    error: sessionCheckFailed ? "Could not check PIN lockout. Retrying…" : null,
+  };
+}
+
+/** Called while unlock is visible, including after an unanswered expiry check. */
+export async function refreshExpiredLockout(): Promise<boolean> {
+  if (sessionLockout().checking && performance.now() - lastSessionTry >= 1_000) {
+    await fetchSession();
+    return true;
+  }
+  return false;
 }
 
 /**

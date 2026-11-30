@@ -28,7 +28,7 @@ export function useStaffQuery<T>(source: StaffSource, name: StaffQueryName, args
     return source.watch(
       name,
       JSON.parse(key) as Record<string, string>,
-      (raw) => setReceived({ state: queryState<T>(raw), receivedAtWallMs: Date.now() }),
+      (raw) => setReceived({ state: queryState<T>(raw, name), receivedAtWallMs: Date.now() }),
       () => setReceived({ state: { kind: "failed" }, receivedAtWallMs: Date.now() }),
     );
   }, [source, name, key]);
