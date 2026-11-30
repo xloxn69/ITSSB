@@ -1,0 +1,34 @@
+[
+  {
+    "file": "driver-predeparture-enrollment-repair-20261130/dark-normal-maximum-enrollment-after-ended-trip.png",
+    "sha256": "269f1bcd4df116d91b8e69ff63d120ee42f945e0ff5b03701ebb4aea0e546abc"
+  },
+  {
+    "file": "driver-predeparture-enrollment-repair-20261130/dark-normal-standard-enrollment-after-ended-trip.png",
+    "sha256": "42da1086ed65ad3dd0c83dab3ae6402ac24975445b10dd9f39140125c61425eb"
+  },
+  {
+    "file": "driver-predeparture-enrollment-repair-20261130/dark-wide-maximum-enrollment-after-ended-trip.png",
+    "sha256": "138e96086e37478db6bcfed1621928779caa1609c04d741e2088f13c768d2076"
+  },
+  {
+    "file": "driver-predeparture-enrollment-repair-20261130/dark-wide-standard-enrollment-after-ended-trip.png",
+    "sha256": "31576a6b3b79086e431836b209d6893cefd73c68205465ba867f1447eb445635"
+  },
+  {
+    "file": "driver-predeparture-enrollment-repair-20261130/light-normal-maximum-enrollment-after-ended-trip.png",
+    "sha256": "4a8fb1f47362c138c555e69b4ed63e920f9df7cc8bcd52de7b8b7ba35f114225"
+  },
+  {
+    "file": "driver-predeparture-enrollment-repair-20261130/light-normal-standard-enrollment-after-ended-trip.png",
+    "sha256": "cdfaa21cc2cb71d0a8c9a2be571246f1e8852c9508d054b492d7a65d76239d57"
+  },
+  {
+    "file": "driver-predeparture-enrollment-repair-20261130/light-wide-maximum-enrollment-after-ended-trip.png",
+    "sha256": "950921ad3abf44ac94195e1c94065f8d91cf786456c35a6b6ef4018fc9b1a36d"
+  },
+  {
+    "file": "driver-predeparture-enrollment-repair-20261130/light-wide-standard-enrollment-after-ended-trip.png",
+    "sha256": "9357ae739b9ab59690ec4e841d88ffc9ce00c14661f9416c49b66ca052721c5e"
+  }
+]
