@@ -84,12 +84,24 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
 
+  ITSSBUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ITSSBUITests]
+    dependencies:
+      - target: ITSSB
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ITSSB
+
 schemes:
   ITSSB:
     build:
       targets:
         ITSSB: all
         ITSSBTests: [test]
+        ITSSBUITests: [test]
     test:
-      targets: [ITSSBTests]
+      targets: [ITSSBTests, ITSSBUITests]
       gatherCoverageData: true

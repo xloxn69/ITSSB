@@ -130,6 +130,7 @@ struct AlertsView: View {
                                                                                 assignments: model.assignments),
                                                  calendar: inboxCalendar)
                                     }
+                                    .accessibilityIdentifier("inbox-alert-\(alert.alertId)")
                                 }
                             } header: {
                                 Text(day.date, format: .dateTime.day().month(.wide).year())

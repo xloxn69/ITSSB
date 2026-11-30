@@ -1,6 +1,7 @@
 included:
   - apps/ios/ITSSB
   - apps/ios/ITSSBTests
+  - apps/ios/ITSSBUITests
   - apps/ios/Packages/ITSSBDesignSystem/Sources
   - apps/ios/Packages/ITSSBDesignSystem/Tests
 
