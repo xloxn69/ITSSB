@@ -16,6 +16,7 @@ export const previewInvitationReady: PreviewInvitationResult = {
   schemaVersion: 1,
   status: "ready",
   serverNowMs: 1795608000000,
+  applicantAccount: { displayName: "Jordan Guardian", verifiedEmail: "jordan@example.invalid" },
   routeLabel: "Route 17 Morning",
   direction: "to_school",
   expiresAtMs: 1795694400000,
@@ -54,6 +55,7 @@ export const myEnrollmentRequestsReady: MyEnrollmentRequestsResult = {
   serverNowMs: 1795608000000,
   requests: [
     {
+      relationship: "guardian",
       enrollmentRequestId: "demo_enrollment_request_001",
       routeLabel: "Route 17 Morning",
       direction: "to_school",

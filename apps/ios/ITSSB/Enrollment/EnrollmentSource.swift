@@ -35,10 +35,13 @@ final class ConvexEnrollmentSource: EnrollmentSource, @unchecked Sendable {
     }
 
     func requestEnrollment(_ input: EnrollmentRequestInput) async throws -> CommandOutcome {
-        try await command("enrollment:request", [
+        var args: [String: String?] = [
             "requestId": input.requestId, "token": input.token, "studentName": input.studentName,
             "address": input.address, "stopId": input.stopId, "note": input.note
-        ])
+        ]
+        if let relationship = input.relationship { args["relationship"] = relationship.rawValue }
+        if let applicantName = input.applicantName { args["applicantName"] = applicantName }
+        return try await command("enrollment:request", args)
     }
 
     func requestLink(requestId: String, token: String, guardianName: String) async throws -> CommandOutcome {

@@ -47,6 +47,8 @@ Avoid logging the full token in analytics, request logs, or screenshots. When a 
 
 The applicant completes the configured account verification flow. The iPhone remembers the intended invitation long enough to resume review after sign-in, under a short-lived handling policy. It must validate the invitation again after authentication, because it may have expired during that interval.
 
+Before collecting the child profile, choose **I'm a student joining my route** or **I'm a parent or guardian requesting my child's enrollment**. Guardians who already have a school-issued child code use **Connect to your child** instead. A guardian uses their own sign-in and gives their own name separately. These choices express requested relationships; only school approval grants access. Show available signed-in account context, with explicit unknown/verification wording when claims are unavailable.
+
 ### Step 2 — Review the intended service
 
 Show the route label, morning/afternoon context, school, and a limited explanation of what access is being requested. Do not show the current bus location, route roster, or another family's private data before approval.
@@ -71,7 +73,7 @@ The server records the request and returns the applicable outcome. **Request sen
 
 ### Step 6 — Approve and activate
 
-Where verification is required, staff review the details and create the approved assignment. Previously verified school records may support a more direct approval rule if explicitly designed. Until approved, the user remains in I07 without live tracking access.
+Staff verify the sign-in, child and requested relationship against school records before approval. A declared guardian request cannot be approved as a student's own account. Older requests without declared intent require an explicit verified relationship decision. Staff deliberately select an existing school child through indexed name search (never automatically match by name), or explicitly create a separate record. Guardian approval creates or reapproves the guardian relationship and leaves the child's personal account separate. A student may claim an existing no-account school record after verification, preserving its assignments, guardians and history. Conflicting existing student sign-ins are refused. If the sign-in already owns a child record, staff must explicitly select that record; choosing a separate record is refused rather than silently reusing the child. Existing same-version assignments retain their stop; changing that stop uses a separate reviewed assignment workflow. Until approved, the user remains in I07 without live tracking access.
 
 The assignment records route, direction, stop, effective dates, and status. The active run uses a frozen route version. A future assignment change does not retroactively alter earlier trip history. Once approved and effective, the app refreshes access and opens the appropriate authorized route.
 

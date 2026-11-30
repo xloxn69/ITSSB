@@ -118,6 +118,7 @@ export interface EligibleStop {
  */
 export type PreviewInvitationResult =
   | Ready<{
+      applicantAccount?: EnrollmentApplicantAccount;
       routeLabel: string;
       direction: RouteDirection;
       expiresAtMs: number;
@@ -126,9 +127,17 @@ export type PreviewInvitationResult =
   | (Envelope & { status: "token_problem"; problem: TokenProblem })
   | AccessUnavailable;
 
+/** A request expresses intent; only a verified school decision grants a relationship. */
+export type EnrollmentRelationship = "student" | "guardian";
+export interface EnrollmentApplicantAccount { displayName: string | null; verifiedEmail: string | null }
+
 // MARK: enrollment:request (family)
 
 export interface EnrollmentRequestArgs {
+  /** Omitted by legacy clients; staff must explicitly verify the relationship. */
+  relationship?: EnrollmentRelationship;
+  /** Guardian's own name, distinct from the child. */
+  applicantName?: string;
   /** UUID created once per submission; reused after a timeout or double tap. */
   requestId: string;
   token: string;
@@ -162,6 +171,7 @@ export type EnrollmentRequestResult =
 // MARK: enrollment:myRequests (family)
 
 export interface MyEnrollmentRequest {
+  relationship?: EnrollmentRelationship;
   enrollmentRequestId: string;
   routeLabel: string;
   direction: RouteDirection;
@@ -241,6 +251,10 @@ export type ListInvitationsResult = Ready<{ invitations: InvitationSummary[] }> 
 // MARK: Staff: review
 
 export interface EnrollmentRequestForReview {
+  relationship?: EnrollmentRelationship;
+  approvedRelationship?: EnrollmentRelationship;
+  applicantName?: string;
+  applicantAccount?: EnrollmentApplicantAccount;
   enrollmentRequestId: string;
   routeId: string;
   routeLabel: string;
@@ -318,6 +332,8 @@ export interface StudentSummary {
 export type GetStudentResult = Ready<{ student: StudentSummary }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
 
 export type ListStudentsResult = Ready<{ students: StudentSummary[] }> | AccessUnavailable;
+/** Up to 20 indexed matches; a name never verifies a relationship. */
+export type SearchStudentsResult = Ready<{ students: StudentSummary[]; hasMore: boolean }> | AccessUnavailable;
 
 // MARK: Staff: audit
 

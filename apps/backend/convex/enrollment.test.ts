@@ -147,6 +147,17 @@ async function setup() {
 type T = Awaited<ReturnType<typeof setup>>["t"];
 const as = (t: T, who: string) => t.withIdentity({ tokenIdentifier: who });
 
+async function activeChallenge(t: T, versionId: Id<"routeVersions">, staffId: Id<"users">) {
+  return await t.run(async ctx => {
+      const deviceId = await ctx.db.insert("devices", { label: "Fictional bus", credentialHash: "fake", revoked: false });
+      const activeRunId = await ctx.db.insert("runs", { deviceId, routeVersionId: versionId, state: "active", startRequestId: "fictional-start", startedAtMs: Date.now() });
+      const challengeHash = await hash(CHECKIN_TOKEN);
+      const challenge = await ctx.db.query("scopedTokens").withIndex("by_token_hash", q => q.eq("tokenHash", challengeHash)).unique();
+      await ctx.db.patch(challenge!._id, { runId: activeRunId, issuedByUserId: staffId });
+      return activeRunId;
+    });
+}
+
 function requestArgs(overrides: Record<string, unknown> = {}) {
   return {
     requestId: "c7d0b1a2-0000-4000-8000-000000000001",
@@ -167,6 +178,7 @@ describe("enrollment invitation preview", () => {
       schemaVersion: 1,
       status: "ready",
       serverNowMs: expect.any(Number),
+      applicantAccount: { displayName: null, verifiedEmail: null },
       routeLabel: "Route 17 Morning",
       direction: "to_school",
       expiresAtMs: expect.any(Number),
@@ -350,7 +362,7 @@ describe("staff approval", () => {
   it("approving creates the account link, student, and assignment, then tracking works", async () => {
     const { t, stopB } = await setup();
     const enrollmentRequestId = await submitted(t);
-    const result = await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId, stopId: stopB });
+    const result = await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId, stopId: stopB });
     expect(result).toMatchObject({ status: "approved", assignmentId: expect.any(String), guardianLinkId: null });
 
     const access = await as(t, APPLICANT).query(api.tracking.myAssignments, {});
@@ -373,7 +385,7 @@ describe("staff approval", () => {
     const { t, otherStop } = await setup();
     const enrollmentRequestId = await submitted(t);
     expect(
-      await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId, stopId: otherStop }),
+      await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId, stopId: otherStop }),
     ).toMatchObject({ status: "refused", code: "stop_not_eligible" });
     expect(await t.run((ctx) => ctx.db.query("assignments").collect())).toHaveLength(1);
   });
@@ -381,8 +393,8 @@ describe("staff approval", () => {
   it("refuses to decide twice", async () => {
     const { t, stopA } = await setup();
     const enrollmentRequestId = await submitted(t);
-    await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId, stopId: stopA });
-    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId, stopId: stopA })).toMatchObject({
+    await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId, stopId: stopA });
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId, stopId: stopA })).toMatchObject({
       status: "refused",
       code: "already_decided",
     });
@@ -392,10 +404,10 @@ describe("staff approval", () => {
     expect(await t.run((ctx) => ctx.db.query("assignments").collect())).toHaveLength(2);
   });
 
-  it("reuses the student record for a second route", async () => {
+  it("reuses the explicitly selected student record for a second route", async () => {
     const { t, stopA, otherRouteId, otherStop, staffId } = await setup();
     const first = await submitted(t);
-    await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: first, stopId: stopA });
+    await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId: first, stopId: stopA });
     const otherToken = "3333-4444-5555-6666-7777";
     const otherHash = await hash(otherToken);
     await t.run(async (ctx) => {
@@ -415,7 +427,12 @@ describe("staff approval", () => {
       requestArgs({ requestId: "c7d0b1a2-0000-4000-8000-000000000009", token: otherToken, stopId: otherStop }),
     );
     const second = (r as { enrollmentRequestId: string }).enrollmentRequestId;
-    await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: second, stopId: otherStop });
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId: second, stopId: otherStop })).toMatchObject({ status: "refused", code: "account_conflict" });
+    const own = await t.run(async ctx => {
+      const user = await ctx.db.query("users").withIndex("by_token", q => q.eq("tokenIdentifier", APPLICANT)).unique();
+      return ctx.db.query("students").withIndex("by_user", q => q.eq("userId", user!._id)).unique();
+    });
+    await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId: second, stopId: otherStop, existingStudentId: own!._id });
     const students = await t.run((ctx) => ctx.db.query("students").collect());
     expect(students.filter((s) => s.displayName === "Alex Fictional")).toHaveLength(1);
     const access = await as(t, APPLICANT).query(api.tracking.myAssignments, {});
@@ -425,7 +442,7 @@ describe("staff approval", () => {
   it("refuses when the applicant's sign-in is a staff or driver account", async () => {
     const { t, stopA } = await setup();
     const enrollmentRequestId = await submitted(t, DRIVER, stopA);
-    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId, stopId: stopA })).toMatchObject({
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId, stopId: stopA })).toMatchObject({
       status: "refused",
       code: "account_conflict",
     });
@@ -452,7 +469,7 @@ describe("staff approval", () => {
   it("refuses to attach a differently named student to an account that already has one", async () => {
     const { t, stopA, otherRouteId, otherStop, staffId } = await setup();
     const first = await submitted(t);
-    await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: first, stopId: stopA });
+    await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId: first, stopId: stopA });
     const otherToken = "3333-4444-5555-6666-7777";
     const otherHash = await hash(otherToken);
     await t.run(async (ctx) => {
@@ -473,7 +490,7 @@ describe("staff approval", () => {
       requestArgs({ requestId: "c7d0b1a2-0000-4000-8000-000000000010", token: otherToken, studentName: "Blake Sibling", stopId: otherStop }),
     );
     const second = (r as { enrollmentRequestId: string }).enrollmentRequestId;
-    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: second, stopId: otherStop })).toMatchObject({
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId: second, stopId: otherStop })).toMatchObject({
       status: "refused",
       code: "account_conflict",
     });
@@ -499,7 +516,7 @@ describe("staff approval", () => {
       status: "ready",
       requests: [{ enrollmentRequestId, address: ADDRESS, requestedStopId: stopA, status: "pending" }],
     });
-    await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId, stopId: stopA });
+    await as(t, STAFF).mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId, stopId: stopA });
     const rows = JSON.stringify(await t.run((ctx) => ctx.db.query("auditLog").collect()));
     expect(rows).toContain("enrollment.approve");
     expect(rows).toContain("enrollment.request");
@@ -715,7 +732,7 @@ describe("access denial on every staff enrollment function", () => {
     for (const who of [DRIVER, FAMILY, APPLICANT, GUARDIAN]) {
       const caller = as(t, who);
       for (const result of [
-        await caller.mutation(api.enrollment.approve, { enrollmentRequestId, stopId: stopA }),
+        await caller.mutation(api.enrollment.approve, { relationship: "student", enrollmentRequestId, stopId: stopA }),
         await caller.mutation(api.enrollment.reject, { enrollmentRequestId, reason: "x" }),
         await caller.mutation(api.guardianLinks.approve, { linkRequestId }),
         await caller.mutation(api.guardianLinks.reject, { linkRequestId, reason: "x" }),
@@ -738,4 +755,138 @@ describe("access denial on every staff enrollment function", () => {
     const denials = await t.run((ctx) => ctx.db.query("auditLog").collect());
     expect(denials.some((r) => r.action === "enrollment.approve" && r.result === "denied")).toBe(true);
   });
+});
+
+describe("verified enrollment relationships", () => {
+  it("does not turn an unspecified legacy applicant into a student's own account", async () => {
+    const { t, stopA } = await setup();
+    const legacy = await as(t, APPLICANT).mutation(api.enrollment.request, requestArgs());
+    if (legacy.status !== "submitted") throw Error("Request failed");
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: legacy.enrollmentRequestId, stopId: stopA })).toMatchObject({ status: "refused", code: "account_conflict" });
+    expect(await t.run(ctx => ctx.db.query("students").withIndex("by_user").collect())).toHaveLength(1);
+    expect(await as(t, APPLICANT).query(api.tracking.myAssignments, {})).toMatchObject({ status: "access_unavailable" });
+  });
+
+  it("gives a guardian two children without making the guardian either student", async () => {
+    const { t, stopA, versionId, staffId } = await setup();
+    for (const [index, studentName] of ["Alex Fictional", "Blake Sibling"].entries()) {
+      const result = await as(t, GUARDIAN).mutation(api.enrollment.request, requestArgs({
+        requestId: `c7d0b1a2-0000-4000-8000-00000000000${index + 1}`,
+        relationship: "guardian", applicantName: "Jordan Guardian", studentName,
+      }));
+      if (result.status !== "submitted") throw Error("Request failed");
+      expect(await as(t, STAFF).mutation(api.enrollment.approve, {
+        enrollmentRequestId: result.enrollmentRequestId, stopId: stopA, relationship: "guardian",
+      })).toMatchObject({ status: "approved", guardianLinkId: expect.any(String) });
+    }
+    const user = await t.run(ctx => ctx.db.query("users").withIndex("by_token", q => q.eq("tokenIdentifier", GUARDIAN)).unique());
+    expect(user?.displayName).toBe("Jordan Guardian");
+    expect(await t.run(ctx => ctx.db.query("students").withIndex("by_user", q => q.eq("userId", user!._id)).collect())).toEqual([]);
+    expect(await as(t, GUARDIAN).query(api.tracking.myAssignments, {})).toMatchObject({
+      status: "ready", assignments: [
+        { relationship: "guardian", studentDisplayName: "Alex Fictional" },
+        { relationship: "guardian", studentDisplayName: "Blake Sibling" },
+      ],
+    });
+    const runId = await activeChallenge(t, versionId, staffId);
+    expect(await as(t, GUARDIAN).mutation(api.checkIns.record, { requestId: "c7d0b1a2-0000-4000-8000-000000000020", token: CHECKIN_TOKEN, runId })).toMatchObject({ status: "rejected", code: "not_assigned" });
+    expect(await t.run(ctx => ctx.db.query("checkIns").collect())).toHaveLength(0);
+  });
+
+  it("requires a guardian's own name and fences retries to the declared relationship", async () => {
+    const { t, stopA } = await setup();
+    expect(await as(t, GUARDIAN).mutation(api.enrollment.request, requestArgs({ relationship: "guardian" }))).toMatchObject({ status: "refused", code: "invalid_details" });
+    const args = { ...requestArgs(), relationship: "guardian" as const, applicantName: "Jordan Guardian" };
+    const result = await as(t, GUARDIAN).mutation(api.enrollment.request, args);
+    if (result.status !== "submitted") throw Error("Request failed");
+    expect(await as(t, GUARDIAN).mutation(api.enrollment.request, args)).toMatchObject({ enrollmentRequestId: result.enrollmentRequestId });
+    expect(await as(t, GUARDIAN).mutation(api.enrollment.request, { ...args, relationship: "student" })).toMatchObject({ code: "request_id_conflict" });
+    expect(await as(t, GUARDIAN).mutation(api.enrollment.request, { ...args, applicantName: "Another Guardian" })).toMatchObject({ code: "request_id_conflict" });
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: result.enrollmentRequestId, stopId: stopA, relationship: "student" })).toMatchObject({ status: "refused", code: "account_conflict" });
+    expect(await t.run(ctx => ctx.db.query("guardianLinks").collect())).toHaveLength(0);
+    expect(await t.run(ctx => ctx.db.query("students").collect())).toHaveLength(1);
+  });
+
+  it("attaches a verified student's sign-in to an existing no-account child, preserving family and assignments", async () => {
+    const { t, stopA, studentId, assignmentId, versionId, staffId } = await setup();
+    const link = await as(t, GUARDIAN).mutation(api.guardianLinks.request, { requestId: "c7d0b1a2-0000-4000-8000-000000000021", token: GUARDIAN_TOKEN, guardianName: "Jordan Guardian" });
+    if (link.status !== "submitted") throw Error("Link failed");
+    expect(await as(t, STAFF).mutation(api.guardianLinks.approve, { linkRequestId: link.linkRequestId })).toMatchObject({ status: "approved" });
+    const result = await as(t, APPLICANT).mutation(api.enrollment.request, requestArgs({ relationship: "student", studentName: "Sam Example" }));
+    if (result.status !== "submitted") throw Error("Request failed");
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: result.enrollmentRequestId, stopId: stopA, relationship: "student", existingStudentId: studentId })).toMatchObject({ status: "approved", assignmentId });
+    expect(await t.run(ctx => ctx.db.query("students").collect())).toHaveLength(1);
+    const runId = await activeChallenge(t, versionId, staffId);
+    expect(await as(t, APPLICANT).mutation(api.checkIns.record, { requestId: "c7d0b1a2-0000-4000-8000-000000000022", token: CHECKIN_TOKEN, runId })).toMatchObject({ status: "accepted", checkIn: { source: "student_qr_claim" } });
+    expect(await as(t, APPLICANT).query(api.tracking.myAssignments, {})).toMatchObject({ assignments: [{ relationship: "self", studentDisplayName: "Sam Example" }] });
+    expect(await as(t, GUARDIAN).query(api.tracking.myAssignments, {})).toMatchObject({ assignments: [{ relationship: "guardian", studentDisplayName: "Sam Example" }] });
+  });
+
+  it("never matches a school child automatically by name, and refuses another student's sign-in", async () => {
+    const { t, stopA, studentId } = await setup();
+    const result = await as(t, APPLICANT).mutation(api.enrollment.request, requestArgs({ relationship: "student", studentName: "Sam Example" }));
+    if (result.status !== "submitted") throw Error("Request failed");
+    await t.run(async ctx => {
+      const userId = await ctx.db.insert("users", { tokenIdentifier: OTHER, role: "family", displayName: "Sam Example" });
+      await ctx.db.patch(studentId, { userId });
+    });
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: result.enrollmentRequestId, stopId: stopA, relationship: "student", existingStudentId: studentId })).toMatchObject({ status: "refused", code: "account_conflict" });
+    expect(await as(t, APPLICANT).query(api.tracking.myAssignments, {})).toMatchObject({ status: "access_unavailable" });
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: result.enrollmentRequestId, stopId: stopA, relationship: "student" })).toMatchObject({ status: "approved" });
+    expect(await t.run(ctx => ctx.db.query("students").collect())).toHaveLength(2);
+  });
+
+  it("requires explicit existing-child selection when a student account already owns a child", async () => {
+    const { t, stopA, studentId, assignmentId } = await setup();
+    await t.run(async ctx => {
+      const userId = await ctx.db.query("users").withIndex("by_token", q => q.eq("tokenIdentifier", FAMILY)).unique();
+      await ctx.db.patch(studentId, { userId: userId!._id });
+      await ctx.db.patch(assignmentId, { status: "revoked" });
+      const guardianUserId = await ctx.db.insert("users", { tokenIdentifier: GUARDIAN, role: "family", displayName: "Jordan Guardian" });
+      await ctx.db.insert("guardianLinks", { studentId, guardianUserId, status: "approved" });
+    });
+    const result = await as(t, FAMILY).mutation(api.enrollment.request, requestArgs({ relationship: "student", studentName: "Sam Example" }));
+    if (result.status !== "submitted") throw Error("Request failed");
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, {
+      enrollmentRequestId: result.enrollmentRequestId, stopId: stopA, relationship: "student",
+    })).toMatchObject({ status: "refused", code: "account_conflict" });
+    expect(await t.run(ctx => ctx.db.query("students").collect())).toHaveLength(1);
+    expect(await t.run(ctx => ctx.db.query("assignments").collect())).toHaveLength(1);
+    expect(await as(t, GUARDIAN).query(api.tracking.myAssignments, {})).toMatchObject({ status: "ready", assignments: [] });
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, {
+      enrollmentRequestId: result.enrollmentRequestId, stopId: stopA, relationship: "student", existingStudentId: studentId,
+    })).toMatchObject({ status: "approved" });
+    expect(await as(t, GUARDIAN).query(api.tracking.myAssignments, {})).toMatchObject({ status: "ready", assignments: [{ studentDisplayName: "Sam Example" }] });
+  });
+
+  it("keeps verified account context private and never treats an unverified email as verified", async () => {
+    const { t } = await setup();
+    const identity = t.withIdentity({ tokenIdentifier: APPLICANT, name: "Alex Account", email: "alex@example.invalid", emailVerified: true });
+    const result = await identity.mutation(api.enrollment.request, requestArgs({ relationship: "student" }));
+    if (result.status !== "submitted") throw Error("Request failed");
+    expect(await as(t, STAFF).query(api.enrollment.listRequests, {})).toMatchObject({ requests: [{ applicantAccount: { displayName: "Alex Account", verifiedEmail: "alex@example.invalid" } }] });
+    expect(JSON.stringify(await t.run(ctx => ctx.db.query("auditLog").collect()))).not.toContain("alex@example.invalid");
+    expect(await as(t, OTHER).query(api.enrollment.myRequests, {})).toMatchObject({ requests: [] });
+    expect(await t.withIdentity({ tokenIdentifier: OTHER, email: "unverified@example.invalid", emailVerified: false }).query(api.enrollment.previewInvitation, { token: ROUTE_TOKEN })).toMatchObject({ applicantAccount: { displayName: null, verifiedEmail: null } });
+  });
+
+  it("does not silently change an existing stop when linking a guardian", async () => {
+    const { t, stopB, studentId } = await setup();
+    const result = await as(t, GUARDIAN).mutation(api.enrollment.request, requestArgs({ relationship: "guardian", applicantName: "Jordan Guardian" }));
+    if (result.status !== "submitted") throw Error("Request failed");
+    expect(await as(t, STAFF).mutation(api.enrollment.approve, { enrollmentRequestId: result.enrollmentRequestId, stopId: stopB, relationship: "guardian", existingStudentId: studentId })).toMatchObject({ status: "refused", code: "stop_not_eligible" });
+    expect(await t.run(ctx => ctx.db.query("guardianLinks").collect())).toHaveLength(0);
+  });
+
+  it("searches school records beyond the bounded directory and denies nonstaff callers", async () => {
+    const { t } = await setup();
+    const studentId = await t.run(async ctx => {
+      for (let index = 0; index < 500; index++) await ctx.db.insert("students", { displayName: `Fictional Child ${index}` });
+      return await ctx.db.insert("students", { displayName: "Zora Lastrecord" });
+    });
+    expect(await as(t, STAFF).query(api.students.search, { text: "Zora" })).toMatchObject({ status: "ready", students: [{ studentId, displayName: "Zora Lastrecord" }], hasMore: false });
+    expect(await as(t, STAFF).query(api.students.search, { text: "Fictional" })).toMatchObject({ status: "ready", hasMore: true });
+    for (const who of [APPLICANT, GUARDIAN, DRIVER]) expect(await as(t, who).query(api.students.search, { text: "Zora" })).toMatchObject({ status: "access_unavailable" });
+  });
+
 });

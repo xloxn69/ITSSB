@@ -4,7 +4,9 @@ import Foundation
 
 /// Fictional enrollment answers for previews and screenshots only.
 struct PreviewEnrollmentSource: EnrollmentSource {
-    enum Variant: String, Sendable { case normal, offline, guardian, noTrip, recorded, corrected, empty, cameraDenied }
+    enum Variant: String, Sendable {
+        case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
+    }
     var variant: Variant = .normal
 
     static let stops = [
@@ -12,15 +14,21 @@ struct PreviewEnrollmentSource: EnrollmentSource {
         EligibleStop(id: "demo_stop_002", label: "Maple Court", sequence: 1, instructions: nil)
     ]
 
+    var guardianEnrollment: Bool { variant == .guardian || variant == .guardianOffline }
+
     func preview(token: String) async throws -> PreviewResult {
         if token.hasPrefix("EXP") { return .problem(.expired) }
         if token.hasPrefix("GRD") { return .problem(.wrongPurpose) }
         return .ready(InvitationPreview(routeLabel: "Route 17 Morning", towardSchool: true,
-                                        expiresAt: Date().addingTimeInterval(3 * 86_400), stops: Self.stops))
+                                        expiresAt: Date().addingTimeInterval(3 * 86_400), stops: Self.stops,
+                                        applicantAccount: variant == .noAccountInfo ? nil : EnrollmentApplicantAccount(
+                                            displayName: guardianEnrollment ? "Jordan Guardian" : "Alex Fictional",
+                                            verifiedEmail: guardianEnrollment
+                                                ? "jordan@example.invalid" : "alex@example.invalid")))
     }
 
     func requestEnrollment(_ input: EnrollmentRequestInput) async throws -> CommandOutcome {
-        if variant == .offline { throw URLError(.notConnectedToInternet) }
+        if variant == .offline || variant == .guardianOffline { throw URLError(.notConnectedToInternet) }
         if input.studentName.lowercased().contains("refuse") {
             return .refused(code: "already_requested",
                             message: "A request for this route is already waiting for the school.")
@@ -39,7 +47,8 @@ struct PreviewEnrollmentSource: EnrollmentSource {
             enrollment: [
                 EnrollmentRequestItem(id: "r1", studentName: "Alex Fictional", routeLabel: "Route 17 Morning",
                                       requestedStopLabel: "Oak & Pine", status: .pending,
-                                      submittedAt: now.addingTimeInterval(-1_800), decisionReason: nil),
+                                      submittedAt: now.addingTimeInterval(-1_800), decisionReason: nil,
+                                      relationship: .guardian),
                 EnrollmentRequestItem(id: "r2", studentName: "Alex Fictional", routeLabel: "Route 4 Afternoon",
                                       requestedStopLabel: nil, status: .rejected,
                                       submittedAt: now.addingTimeInterval(-90_000),
@@ -115,7 +124,10 @@ enum PreviewScreens {
     }
 
     private static func join(_ source: any EnrollmentSource, code: String) -> JoinRouteViewModel {
-        JoinRouteViewModel(source: source, initialCode: code)
+        let model = JoinRouteViewModel(source: source, initialCode: code)
+        model.relationship = (source as? PreviewEnrollmentSource)?.guardianEnrollment == true ? .guardian : .student
+        model.applicantName = model.relationship == .guardian ? "Jordan Guardian" : ""
+        return model
     }
 }
 

@@ -125,6 +125,7 @@ async function withPage(flow: Flow, test: (page: Page) => Promise<void>, linked 
   try {
     await page.goto(`${url}enrollment-test?flow=${flow}${linked ? "&linked=1" : ""}#/${flow}`);
     await page.getByLabel(flow === "join" ? "Route code" : "Guardian code", { exact: true }).fill(code);
+    if (flow === "join") await page.getByLabel("I'm a student joining my route", { exact: true }).check();
     await page.getByLabel(flow === "join" ? "Student's name" : "Your name", { exact: true }).fill("Alex Fictional");
     if (flow === "join") {
       await page.getByLabel("Home address", { exact: false }).fill("12 Fictional Lane");
@@ -167,6 +168,27 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("immutable enrollment en
     expect(await page.evaluate(() => window.enrollmentTest.count())).toBe(2);
   }), 15_000);
 
+  it("guardian intent and own name survive an uncertain submission without becoming student access", () => withPage("join", async page => {
+    await page.getByLabel("I'm a parent or guardian requesting my child's enrollment", { exact: true }).check();
+    await page.getByLabel("Your name", { exact: true }).fill("Jordan Guardian");
+    await send(page, "join").click();
+    await page.waitForFunction(() => window.enrollmentTest.calls.length === 1);
+    const first = await page.evaluate(() => window.enrollmentTest.calls[0]);
+    expect(first?.args).toMatchObject({ relationship: "guardian", applicantName: "Jordan Guardian", studentName: "Alex Fictional" });
+    await page.evaluate(() => window.enrollmentTest.lose(0, true));
+    await page.getByRole("heading", { name: "Not confirmed yet" }).waitFor();
+    expect(await page.getByLabel("I'm a student joining my route", { exact: true }).isDisabled()).toBe(true);
+    expect(await page.getByLabel("Your name", { exact: true }).isDisabled()).toBe(true);
+    await page.getByRole("button", { name: "Retry sending this request" }).click();
+    await page.waitForFunction(() => window.enrollmentTest.calls.length === 2);
+    expect(await page.evaluate(() => window.enrollmentTest.calls[1])).toEqual(first);
+    await page.evaluate(() => window.enrollmentTest.accept(1));
+    await page.getByRole("heading", { name: "Request sent", exact: true }).waitFor();
+    expect(await page.getByText(/guardian request for Alex Fictional/).count()).toBe(1);
+    await page.getByRole("button", { name: "Start another request" }).click();
+    expect(await page.locator('input[name="relationship"]:checked').count()).toBe(0);
+  }), 15_000);
+
   for (const flow of ["join", "link"] as const) {
     it(`${flow}: starts a second request only after an accepted receipt`, () => withPage(flow, async (page) => {
       expect(await page.getByRole("button", { name: "Start another request" }).count()).toBe(0);
@@ -179,13 +201,17 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("immutable enrollment en
       expect(await codeField.inputValue()).toBe("");
       expect(await codeField.isEnabled()).toBe(true);
       await codeField.fill("FFFF-GGGG-HHHH-JJJJ-KKKK");
+      expect(await page.locator('input[name="relationship"]:checked').count()).toBe(0);
+      if (flow === "join") {
+        await page.getByLabel("I'm a student joining my route", { exact: true }).check();
+      }
       const name = page.getByLabel(flow === "join" ? "Student's name" : "Your name", { exact: true });
       expect(await name.inputValue()).toBe("");
       await name.fill("Sam Example");
       const clearedDetails = flow === "join" ? {
         address: await page.getByLabel("Home address", { exact: false }).inputValue(),
         note: await page.getByLabel("Note for the school (optional)").inputValue(),
-        selectedStops: await page.locator('input[type="radio"]:checked').count(),
+        selectedStops: await page.locator('input[name="stop"]:checked').count(),
       } : { address: "", note: "", selectedStops: 0 };
       expect(clearedDetails).toEqual({ address: "", note: "", selectedStops: 0 });
       if (flow === "join") {
@@ -261,6 +287,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("immutable enrollment en
       await send(page, flow).click();
       await page.evaluate(() => window.enrollmentTest.refuse(0));
       await page.getByRole("heading", { name: "Not accepted", exact: true }).waitFor();
+      if (flow === "join") await page.getByLabel("I'm a student joining my route", { exact: true }).check();
       await page.getByLabel(flow === "join" ? "Student's name" : "Your name", { exact: true }).fill("Sam Example");
       await page.getByLabel(flow === "join" ? "Route code" : "Guardian code", { exact: true }).fill("FFFF-GGGG-HHHH-JJJJ-KKKK");
       await send(page, flow).click();

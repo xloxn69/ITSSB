@@ -110,10 +110,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family return navigatio
           }
           if (state.endsWith("-sent")) {
             await page.getByLabel(route === "join" ? "Route code" : "Guardian code", { exact: true }).fill("AAAABBBBCCCCDDDDEEEE");
+            if (route === "join") await page.getByLabel("I'm a student joining my route", { exact: true }).check();
             await page.getByLabel(route === "join" ? "Student's name" : "Your name", { exact: true }).fill("Pat Example");
             if (route === "join") {
               await page.getByLabel("Home address", { exact: false }).fill("12 Fictional Lane");
-              await page.getByRole("radio").first().check();
+              await page.locator('input[name="stop"]').first().check();
             }
             await page.getByRole("button", { name: route === "join" ? "Send request" : "Send link request", exact:true }).click();
             await page.getByRole("heading", { name:"Request sent", exact:true }).waitFor();

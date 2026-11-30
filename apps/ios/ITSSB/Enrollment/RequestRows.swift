@@ -7,6 +7,8 @@ struct RequestRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
             RowHeader(name: item.studentName, status: item.status)
+            Text(item.relationship?.title ?? "Relationship awaiting school verification")
+                .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
             Text("\(item.routeLabel) · \(item.requestedStopLabel ?? "Stop chosen by the school")")
                 .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             if item.status == .pending {

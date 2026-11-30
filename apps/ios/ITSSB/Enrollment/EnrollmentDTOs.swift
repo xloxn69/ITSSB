@@ -22,6 +22,7 @@ struct EligibleStopDTO: Decodable {
 /// `enrollment:previewInvitation`.
 struct PreviewInvitationDTO: Decodable {
     let status: String
+    let applicantAccount: EnrollmentApplicantAccount?
     let routeLabel: String?
     let direction: String?
     let expiresAt: ConvexFloatBox?
@@ -30,7 +31,7 @@ struct PreviewInvitationDTO: Decodable {
     let reason: String?
 
     enum CodingKeys: String, CodingKey {
-        case status, routeLabel, direction, stops, problem, reason
+        case status, applicantAccount, routeLabel, direction, stops, problem, reason
         case expiresAt = "expiresAtMs"
     }
 }
@@ -65,6 +66,7 @@ struct CommandResultDTO: Decodable {
 }
 
 struct MyEnrollmentRequestDTO: Decodable {
+    let relationship: String?
     let enrollmentRequestId: String
     let routeLabel: String
     let studentName: String
@@ -117,7 +119,8 @@ enum EnrollmentMapping {
                 stops: stops.map {
                     EligibleStop(id: $0.stopId, label: $0.label, sequence: Int($0.sequence),
                                  instructions: $0.instructions)
-                }.sorted { $0.sequence < $1.sequence }
+                }.sorted { $0.sequence < $1.sequence },
+                applicantAccount: dto.applicantAccount
             ))
         case "token_problem":
             return .problem(TokenProblem(rawValue: dto.problem ?? "") ?? .invalid)
@@ -169,7 +172,8 @@ enum EnrollmentMapping {
                 EnrollmentRequestItem(id: row.enrollmentRequestId, studentName: row.studentName,
                                       routeLabel: row.routeLabel, requestedStopLabel: row.requestedStopLabel,
                                       status: $0, submittedAt: date(row.submittedAtMs),
-                                      decisionReason: row.decisionReason)
+                                      decisionReason: row.decisionReason,
+                                      relationship: row.relationship.flatMap(EnrollmentRelationship.init(rawValue:)))
             }
         }
     }

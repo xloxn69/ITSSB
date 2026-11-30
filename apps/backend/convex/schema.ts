@@ -367,7 +367,7 @@ export default defineSchema({
   students: defineTable({
     displayName: v.string(),
     userId: v.optional(v.id("users")),
-  }).index("by_user", ["userId"]),
+  }).index("by_user", ["userId"]).searchIndex("search_display_name", { searchField: "displayName" }),
 
   /** A staff-approved student → route version → stop relationship (docs/07). */
   assignments: defineTable({
@@ -493,6 +493,11 @@ export default defineSchema({
    */
   enrollmentRequests: defineTable({
     applicantTokenIdentifier: v.string(),
+    relationship: v.optional(v.union(v.literal("student"), v.literal("guardian"))),
+    approvedRelationship: v.optional(v.union(v.literal("student"), v.literal("guardian"))),
+    applicantName: v.optional(v.string()),
+    applicantAccount: v.optional(v.object({ displayName: v.union(v.string(), v.null()), verifiedEmail: v.union(v.string(), v.null()) })),
+    guardianLinkId: v.optional(v.id("guardianLinks")),
     requestId: v.string(),
     invitationId: v.id("scopedTokens"),
     routeId: v.id("routes"),

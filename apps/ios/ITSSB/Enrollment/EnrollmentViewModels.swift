@@ -25,6 +25,8 @@ final class JoinRouteViewModel {
     }
 
     var codeText = ""
+    var relationship: EnrollmentRelationship?
+    var applicantName = ""
     var studentName = ""
     var address = ""
     var note = ""
@@ -50,9 +52,11 @@ final class JoinRouteViewModel {
 
     var canSend: Bool {
         guard case .form = phase, !fieldsLocked, outcome != .sent else { return false }
-        return !studentName.trimmed.isEmpty && !address.trimmed.isEmpty && stop != nil
+        return relationship != nil && (relationship != .guardian || !applicantName.trimmed.isEmpty)
+            && !studentName.trimmed.isEmpty && !address.trimmed.isEmpty && stop != nil
     }
 
+    var submittedRequest: EnrollmentRequestInput? { pending }
     var fieldsLocked: Bool { sending || pending != nil }
     var canRetry: Bool { !sending && pending != nil && outcome == .unconfirmed }
 
@@ -78,7 +82,8 @@ final class JoinRouteViewModel {
             let stopId: String? = if case let .stop(id) = stop { id } else { nil }
             pending = EnrollmentRequestInput(
                 requestId: requestId, token: token, studentName: studentName.trimmed, address: address.trimmed,
-                stopId: stopId, note: note.trimmed.isEmpty ? nil : note.trimmed)
+                stopId: stopId, note: note.trimmed.isEmpty ? nil : note.trimmed,
+                relationship: relationship, applicantName: relationship == .guardian ? applicantName.trimmed : nil)
         }
         guard let pending else { return }
         sending = true
@@ -103,6 +108,8 @@ final class JoinRouteViewModel {
         outcome = nil
         requestId = UUID().uuidString
         codeText = ""
+        relationship = nil
+        applicantName = ""
         studentName = ""
         address = ""
         note = ""

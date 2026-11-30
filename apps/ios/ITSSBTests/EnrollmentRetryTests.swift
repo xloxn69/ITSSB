@@ -86,6 +86,7 @@ final class EnrollmentRetryTests: XCTestCase {
     private func join(_ source: EnrollmentRetrySource) async -> JoinRouteViewModel {
         let model = JoinRouteViewModel(source: source, initialCode: code, requestId: "requestA")
         await model.checkCode()
+        model.relationship = .student
         model.studentName = "Alex Fictional"
         model.address = "12 Fictional Lane"
         model.stop = .stop("stopA")
@@ -264,6 +265,7 @@ final class EnrollmentRetryTests: XCTestCase {
 
         model.codeText = otherCode
         await model.checkCode()
+        model.relationship = .student
         model.studentName = "Sam Example"
         model.address = "99 Fictional Avenue"
         model.stop = .schoolChooses

@@ -1,6 +1,7 @@
 import {
   type AssignmentCheckInResult,
   type EligibleStop,
+  type EnrollmentRelationship,
   MAX_ADDRESS_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_STUDENT_NAME_LENGTH,
@@ -157,11 +158,11 @@ function CodeField({
 
 // MARK: Join a route
 
-type EnrollmentDraft = { name: string; address: string; stopId: string; note: string };
+type EnrollmentDraft = { relationship: EnrollmentRelationship | ""; applicantName: string; name: string; address: string; stopId: string; note: string };
 
 export function JoinPage({ source, initialCode }: { source: FamilySource; initialCode: string }) {
   const [token, setToken] = useState<string | null>(null);
-  const [draft, setDraft] = useState<EnrollmentDraft>({ name: "", address: "", stopId: "", note: "" });
+  const [draft, setDraft] = useState<EnrollmentDraft>({ relationship: "", applicantName: "", name: "", address: "", stopId: "", note: "" });
   const [codeGeneration, setCodeGeneration] = useState(0);
   const command = useEnrollmentCommand(source);
   const preview = useFamilyQuery<PreviewInvitationResult>(source, "enrollment:previewInvitation", token ? { token } : null);
@@ -172,7 +173,7 @@ export function JoinPage({ source, initialCode }: { source: FamilySource; initia
   const startAnotherRequest = () => {
     if (!command.startAnotherRequest()) return;
     setToken(null);
-    setDraft({ name: "", address: "", stopId: "", note: "" });
+    setDraft({ relationship: "", applicantName: "", name: "", address: "", stopId: "", note: "" });
     setSubmittedPreview(null);
     setCodeGeneration((generation) => generation + 1);
   };
@@ -180,8 +181,23 @@ export function JoinPage({ source, initialCode }: { source: FamilySource; initia
     <div className="stack">
       <header className="stack" style={{ gap: "var(--space-xs)" }}>
         <h1>Join a route</h1>
-        <p className="muted">Enter the route code from your school or the bus. You'll see bus tracking after the school approves.</p>
+        <p className="muted">Choose who is requesting access. The school verifies every relationship before bus tracking is available.</p>
       </header>
+      <section className="card stack">
+        <h2>Who is this request for?</h2>
+        <label className="choice">
+          <input type="radio" name="relationship" value="guardian" checked={draft.relationship === "guardian"} disabled={command.locked}
+            onChange={() => { if (!command.locked) { setDraft({ ...draft, relationship: "guardian" }); command.edited(); } }} />
+          <span>I'm a parent or guardian requesting my child's enrollment</span>
+        </label>
+        <label className="choice">
+          <input type="radio" name="relationship" value="student" checked={draft.relationship === "student"} disabled={command.locked}
+            onChange={() => { if (!command.locked) { setDraft({ ...draft, relationship: "student" }); command.edited(); } }} />
+          <span>I'm a student joining my route</span>
+        </label>
+        <a className="btn" href="#/link">Already have a guardian code? Connect to your child</a>
+        <p className="muted small">A guardian uses their own sign-in. Children can have a school record without a phone or personal account.</p>
+      </section>
       <section className="card stack">
         <CodeField key={codeGeneration} purpose="route_enrollment" label="Route code"
           initial={codeGeneration === 0 ? initialCode : ""} onCode={setToken} disabled={command.locked} />
@@ -206,6 +222,7 @@ function PreviewResult({ token, result, command, draft, onDraft, onSubmitting, o
 }) {
   if (result.status === "token_problem") return <Problem view={{ kind: "token_problem", problem: result.problem }} />;
   if (result.status === "access_unavailable") return <Problem view={{ kind: "signed_out" }} />;
+  if (!draft.relationship) return null;
   return <RequestForm token={token} preview={result} command={command} draft={draft} onDraft={onDraft}
     onSubmitting={onSubmitting} onStartAnother={onStartAnother} />;
 }
@@ -228,21 +245,22 @@ function RequestForm({
   onStartAnother: () => void;
 }) {
   // The draft lives only in this page's memory: never in the URL or storage.
-  const { name, address, stopId, note } = draft;
+  const { relationship, applicantName, name, address, stopId, note } = draft;
   const edit = (change: Partial<EnrollmentDraft>) => { if (!command.locked) onDraft({ ...draft, ...change }); };
   const { busy, view, locked } = command;
-  const valid = name.trim() && address.trim() && stopId !== "";
+  const valid = relationship && (relationship !== "guardian" || applicantName.trim()) && name.trim() && address.trim() && stopId !== "";
   const submit = () => {
     if (!valid || locked) return;
     onSubmitting();
     void command.send("enrollment:request", (requestId) =>
-      enrollmentRequestArgs({ requestId, token, studentName: name, address, stopId, note }));
+      enrollmentRequestArgs({ requestId, token, relationship: relationship || undefined,
+        ...(relationship === "guardian" ? { applicantName } : {}), studentName: name, address, stopId, note }));
   };
 
   if (view?.kind === "sent") {
     return (
       <Card title="Request sent">
-        <p>The school has your request for {preview.routeLabel}. You'll be able to track the bus once it's approved.</p>
+        <p>The school has your {relationship === "guardian" ? "guardian" : "student"} request for {name} on {preview.routeLabel} ({DIRECTION_LABEL[preview.direction]}). You'll be able to track the bus once it's approved.</p>
         <p className="muted small">Until then, this account can't see the bus.</p>
         <a className="btn" href="#/requests">
           See my requests
@@ -266,6 +284,16 @@ function RequestForm({
         {preview.routeLabel} <span className="muted">· {DIRECTION_LABEL[preview.direction]}</span>
       </h2>
       <p className="muted small">Code valid until {dateTime(preview.expiresAtMs)}.</p>
+      <div className="stack" style={{ gap: "var(--space-xs)" }}>
+        <p>Signed-in account: {preview.applicantAccount?.displayName ?? "Name unavailable"}</p>
+        <p className="muted small">{preview.applicantAccount?.verifiedEmail
+          ? `Verified email: ${preview.applicantAccount.verifiedEmail}`
+          : "Verified email is unavailable here. The school must verify your identity separately."}</p>
+        <p className="muted small">{relationship === "guardian" ? "Your account will receive guardian access to this child." : relationship === "student" ? "Requesting this student's own account access." : "Choose parent/guardian or student above before sending."}</p>
+      </div>
+      {relationship === "guardian" && <label>Your name
+        <input disabled={locked} value={applicantName} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => edit({ applicantName: e.target.value })} autoComplete="name" />
+      </label>}
       <label>
         Student's name
         <input disabled={locked} value={name} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => edit({ name: e.target.value })} autoComplete="off" />
@@ -340,6 +368,7 @@ export function RequestsPage({ source }: { source: FamilySource }) {
             <h2>{r.studentName}</h2>
             <span className="badge">{STATUS_TEXT[r.status]}</span>
           </div>
+          <p className="muted small">{r.relationship === "guardian" ? "Guardian access" : r.relationship === "student" ? "Student's own account" : "Relationship awaiting school verification"}</p>
           <p className="muted small">
             {r.routeLabel} · {DIRECTION_LABEL[r.direction]} · {r.requestedStopLabel ?? "Stop chosen by the school"} · sent{" "}
             {dateTime(r.submittedAtMs)}

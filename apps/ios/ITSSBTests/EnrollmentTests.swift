@@ -144,6 +144,7 @@ final class EnrollmentViewModelTests: XCTestCase {
         let source = ScriptedSource([.failure(URLError(.timedOut)), .success(.sent)])
         let model = JoinRouteViewModel(source: source, initialCode: "ABCD-EFGH-JKMN-PQRS-TVWX", requestId: "req-1")
         await model.checkCode()
+        model.relationship = .student
         model.studentName = "Alex Fictional"
         model.address = "12 Fictional Lane"
         model.stop = .stop("s1")
@@ -159,6 +160,7 @@ final class EnrollmentViewModelTests: XCTestCase {
         let source = ScriptedSource([])
         let model = JoinRouteViewModel(source: source, initialCode: "ABCD-EFGH-JKMN-PQRS-TVWX")
         await model.checkCode()
+        model.relationship = .student
         model.studentName = "Alex Fictional"
         model.address = "12 Fictional Lane"
         XCTAssertFalse(model.canSend)

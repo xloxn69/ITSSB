@@ -13,7 +13,7 @@ import {
 } from "@itssb/contracts/fixtures";
 import type { FamilyMutationName, FamilyQueryName, FamilySource } from "../family/familySource";
 
-export const FAMILY_FLOW_VARIANTS = ["default", "guardian", "no-trip", "done", "offline", "empty", "loading"] as const;
+export const FAMILY_FLOW_VARIANTS = ["default", "guardian", "account-unknown", "no-trip", "done", "offline", "empty", "loading"] as const;
 export type FamilyFlowVariant = (typeof FAMILY_FLOW_VARIANTS)[number];
 
 const env = (body: object) => ({ schemaVersion: 1, serverNowMs: Date.now(), ...body });
@@ -28,7 +28,10 @@ export function familyFlowSource(variant: FamilyFlowVariant): FamilySource {
         const t = normalizeToken(args.token ?? "") ?? "";
         if (t.startsWith("EXP")) return env({ status: "token_problem", problem: "expired" });
         if (t.startsWith("GRD")) return env({ status: "token_problem", problem: "wrong_purpose" });
-        return { ...previewInvitationReady, serverNowMs: Date.now(), expiresAtMs: Date.now() + 3 * 24 * 3600_000 };
+        return { ...previewInvitationReady,
+          applicantAccount: variant === "account-unknown" ? undefined : variant === "guardian"
+            ? { displayName: "Jordan Guardian", verifiedEmail: "jordan@example.invalid" } : previewInvitationReady.status === "ready" ? previewInvitationReady.applicantAccount : undefined,
+          serverNowMs: Date.now(), expiresAtMs: Date.now() + 3 * 24 * 3600_000 };
       }
       case "enrollment:myRequests":
         return variant === "empty" ? env({ status: "ready", requests: [] }) : myEnrollmentRequestsReady;
