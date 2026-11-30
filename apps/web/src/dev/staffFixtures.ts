@@ -223,6 +223,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         lastChange: { access: "inactive" as const, actorName: "Riley Staff", atMs: Date.now() - dayMs, reason: "Assignment ended", source: "staff_web" as const } },
     ] : []),
   ];
+  const studentReceipts = new Map<string, { payload: string; result: unknown }>();
   const accessReceipts = new Map<string, { payload: string; result: unknown }>();
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -232,6 +233,11 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
   function answer(name: StaffQueryName, args: Record<string, string>): unknown {
     if (variant === "staff-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
     switch (name) {
+      case "students:assignmentOptions": {
+        const route = state.routes.find(r => r.routeId === args.routeId);
+        return route?.currentVersion ? env({ status: "ready", routeVersionId: route.currentVersion.routeVersionId,
+          stops: [{ stopId: `student-stop-${route.routeId}`, label: route.direction === "to_school" ? "Maple Court" : "Cedar Park", sequence: 0, instructions: null }] }) : env({ status: "not_found" });
+      }
       case "routes:list":
         return env({ status: "ready", routes: state.routes });
       case "routes:listDrafts": {
@@ -372,6 +378,27 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
     if (variant === "staff-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
     const d = state.drafts.find((x) => x.draftId === args.draftId);
     switch (name) {
+      case "students:createAndAssign":
+      case "students:assign": {
+        const payload = JSON.stringify([name, raw]);
+        const prior = studentReceipts.get(args.requestId ?? "");
+        if (prior) return prior.payload === payload ? prior.result : refuse("request_id_conflict", "This request was already used with different details.");
+        const route = state.routes.find(r => r.routeId === args.routeId);
+        if (!route?.currentVersion || route.currentVersion.routeVersionId !== args.routeVersionId) return refuse("route_changed", "The approved route changed. Review it before starting a new request.");
+        if (args.stopId !== `student-stop-${route.routeId}`) return refuse("stop_not_eligible", "Choose a current approved stop.");
+        let student = enrollment.students.find(s => s.studentId === args.studentId);
+        if (name === "students:createAndAssign") {
+          student = { studentId: `demo-student-${studentReceipts.size}`, displayName: args.displayName ?? "Student", hasOwnAccount: false, assignments: [], guardians: [] };
+          enrollment.students.push(student);
+        }
+        if (!student) return refuse("not_found", "That student record is no longer available.");
+        if (student.assignments.some(a => a.status === "approved" && a.routeLabel === route.label)) return refuse("already_assigned", "This student already has this route.");
+        const assignmentId = `demo-school-assignment-${studentReceipts.size}`;
+        student.assignments.push({ assignmentId, routeLabel: route.label, direction: route.direction, stopLabel: route.direction === "to_school" ? "Maple Court" : "Cedar Park", status: "approved" });
+        const result = env({ status: "accepted", studentId: student.studentId, assignmentId });
+        studentReceipts.set(args.requestId ?? "", { payload, result });
+        return result;
+      }
       case "routes:approveDraft": {
         if (!d) return refuse("not_found", "That draft doesn't exist.");
         if (d.status === "rejected") return refuse("already_decided", "This draft has already been decided.");

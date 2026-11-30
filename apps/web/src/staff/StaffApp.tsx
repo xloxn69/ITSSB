@@ -38,11 +38,13 @@ import {
   type StaffActionName,
   type StaffSource,
 } from "./source";
+import type { StudentRecordCommands } from "./studentRecordCommand";
 import { StaffTeamPage } from "./StaffTeamPage";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffQuery } from "./ui";
 
 /** Staff console (docs/12 §3–4). The server checks the staff role on every call. */
 export function StaffApp({ source }: { source: StaffSource }) {
+  const [studentCommands] = useState<StudentRecordCommands>(() => new Map());
   const route = useHashRoute();
   const parts = route.split("/").filter(Boolean); // ["staff", page, id?]
   const page = parts[1] ?? "routes";
@@ -81,7 +83,7 @@ export function StaffApp({ source }: { source: StaffSource }) {
       {page === "enrollment" && <EnrollmentPage source={source} />}
       {page === "guardians" && <GuardianLinksPage source={source} />}
       {page === "invitations" && <InvitationsPage source={source} />}
-      {page === "students" && <StudentsPage source={source} />}
+      {page === "students" && <StudentsPage source={source} commands={studentCommands} />}
       {page === "attendance" && !parts[2] && <AttendancePage source={source} />}
       {page === "attendance" && parts[2] && <RunAttendancePage source={source} runId={parts[2]} />}
       {page === "audit" && <AuditPage source={source} />}

@@ -1,6 +1,9 @@
-import { type ListStudentsResult, SCHEMA_VERSION, type StudentSummary } from "@itssb/contracts";
-import { query } from "./_generated/server";
-import { denied, staffCaller } from "./lib/staff";
+import { type AssignStudentArgs, type CreateStudentArgs, type ListStudentsResult, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary } from "@itssb/contracts";
+import { v } from "convex/values";
+import { eligibleStops } from "./enrollment";
+import { boundedText, isRequestId } from "./lib/family";
+import { mutation, type MutationCtx, query } from "./_generated/server";
+import { audit, denied, staffCaller } from "./lib/staff";
 
 /**
  * Staff student list (docs/12): each student's assignments and guardian
@@ -37,4 +40,76 @@ export const list = query({
     students.sort((a, b) => a.displayName.localeCompare(b.displayName));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), students };
   },
+});
+
+/** Only approved, current stops can be selected; caller identity is checked before reading. */
+export const assignmentOptions = query({
+  args: { routeId: v.string() },
+  handler: async (ctx, { routeId }): Promise<StudentAssignmentOptionsResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const id = ctx.db.normalizeId("routes", routeId);
+    const route = id ? await ctx.db.get(id) : null;
+    if (!route?.currentVersionId) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: Date.now() };
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), routeVersionId: route.currentVersionId, stops: await eligibleStops(ctx, route.currentVersionId) };
+  },
+});
+
+type Refusal = Extract<StudentAssignmentResult, { status: "refused" }>;
+function refuse(code: Refusal["code"], message: string): Refusal {
+  return { schemaVersion: SCHEMA_VERSION, status: "refused", serverNowMs: Date.now(), code, message };
+}
+
+async function saveAssignment(ctx: MutationCtx, args: CreateStudentArgs | AssignStudentArgs): Promise<StudentAssignmentResult> {
+  const caller = await staffCaller(ctx);
+  if (!caller.ok) return denied(caller.reason);
+  if (!isRequestId(args.requestId)) return refuse("invalid_details", "This request identity is invalid. Start a new request.");
+  const creating = "displayName" in args;
+  const fingerprint = JSON.stringify(creating
+    ? ["create", args.displayName, args.routeId, args.routeVersionId, args.stopId]
+    : ["assign", args.studentId, args.routeId, args.routeVersionId, args.stopId]);
+  const prior = await ctx.db.query("studentAssignmentRequests").withIndex("by_actor_request", q => q.eq("actorUserId", caller.user._id).eq("requestId", args.requestId)).unique();
+  if (prior) {
+    if (prior.fingerprint !== fingerprint) return refuse("request_id_conflict", "This request was already used with different details. Start a new request.");
+    if (prior.refusal) return { ...refuse(prior.refusal.code as Refusal["code"], prior.refusal.message), serverNowMs: prior.atMs };
+    return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: prior.atMs, studentId: prior.studentId!, assignmentId: prior.assignmentId! };
+  }
+  const reject = async (code: Refusal["code"], message: string) => {
+    const result = refuse(code, message);
+    await ctx.db.insert("studentAssignmentRequests", { actorUserId: caller.user._id, requestId: args.requestId, fingerprint, atMs: result.serverNowMs, refusal: { code, message } });
+    return result;
+  };
+  const displayName = creating ? boundedText(args.displayName, MAX_STUDENT_NAME_LENGTH) : null;
+  if (creating && !displayName) return await reject("invalid_details", "Enter the student's name.");
+  const studentId = creating ? null : ctx.db.normalizeId("students", args.studentId);
+  const student = studentId ? await ctx.db.get(studentId) : null;
+  if (!creating && !student) return await reject("not_found", "That student record is no longer available.");
+  const routeId = ctx.db.normalizeId("routes", args.routeId);
+  const route = routeId ? await ctx.db.get(routeId) : null;
+  if (!route?.currentVersionId || route.currentVersionId !== args.routeVersionId) return await reject("route_changed", "The approved route changed. Review the current route and stop before starting a new request.");
+  const stopId = ctx.db.normalizeId("stops", args.stopId);
+  const stop = stopId ? await ctx.db.get(stopId) : null;
+  if (!stop || stop.routeVersionId !== route.currentVersionId) return await reject("stop_not_eligible", "Choose a stop on this approved route.");
+  if (student) {
+    const assignments = await ctx.db.query("assignments").withIndex("by_student", q => q.eq("studentId", student._id)).collect();
+    if (assignments.some(a => a.status === "approved" && a.routeVersionId === route.currentVersionId)) return await reject("already_assigned", "This student already has an approved assignment on this route. Review their existing assignment.");
+  }
+  const atMs = Date.now();
+  const savedStudentId = student?._id ?? await ctx.db.insert("students", { displayName: displayName! });
+  const assignmentId = await ctx.db.insert("assignments", { studentId: savedStudentId, routeVersionId: route.currentVersionId, stopId: stop._id, status: "approved", approvedByUserId: caller.user._id, approvedAtMs: atMs });
+  await ctx.db.insert("studentAssignmentRequests", { actorUserId: caller.user._id, requestId: args.requestId, fingerprint, atMs, studentId: savedStudentId, assignmentId });
+  await audit(ctx, caller.user, creating ? "student.createAndAssign" : "student.assign", "students", savedStudentId, "allowed", { source: "staff_web" });
+  return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: atMs, studentId: savedStudentId, assignmentId };
+}
+
+/** Creates a child record and its first assignment atomically, without creating any account. */
+export const createAndAssign = mutation({
+  args: { requestId: v.string(), displayName: v.string(), routeId: v.string(), routeVersionId: v.string(), stopId: v.string() },
+  handler: saveAssignment,
+});
+
+/** Adds another direction/route to the same child, preserving all existing relationships. */
+export const assign = mutation({
+  args: { requestId: v.string(), studentId: v.string(), routeId: v.string(), routeVersionId: v.string(), stopId: v.string() },
+  handler: saveAssignment,
 });

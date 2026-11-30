@@ -216,3 +216,11 @@ Before pilot use, demonstrate these cases with fictional records:
 - Apple, QR/camera metadata output: https://developer.apple.com/documentation/avfoundation/avcapturemetadataoutput
 
 The workflow, permission scope, invitation lifetime, review policy, and attendance semantics are I.T.S.S.B. design choices that require implementation. Continue with [backend](07_BACKEND_AND_DATABASE.md), [access control](11_SECURITY_PRIVACY_AND_ACCESS.md), and [acceptance tests](13_TESTING_AND_ACCEPTANCE.md).
+
+## School-created records without student accounts
+
+Staff can add a child from Students by entering their name and selecting an approved route, direction and stop. Saving creates the child record and assignment together, without a placeholder email, user or student login. Check the existing list before creating a child; matching names alone never merge identities. The same card can add another approved route/direction, and its guardian invitation action begins the existing separately approved linking flow. The school decides who receives that invitation; a name search is never a family credential.
+
+After a lost response, the form retains the exact name, route version, stop and request identity and offers Retry same request. Staff section navigation preserves that command. A confirmed acceptance shows a receipt and the current student card; Start another request deliberately begins a new identity. A refusal retains the attempted details for review and requires starting a new request. A changed current route refuses the old attempt, preventing a background revision from silently selecting a different stop. Browser reload recovery is limited to checking existing school records before creating another child.
+
+Children without accounts use the same authorized driver/office attendance fallback as other riders. Guardian approval grants guardian reads only and does not turn the parent's account into the student's own account. Existing trip roster snapshots and attendance provenance remain immutable. A later student account claim requires a separately verified school workflow and is not created by adding an assignment.

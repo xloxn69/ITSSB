@@ -92,6 +92,8 @@ Use names and words as well as status colors. A stale position, pending enrollme
 
 Family tracking announces meaningful status, stop progress, arrival estimate and driver-report changes through polite live regions. Position age, estimate generation age and report age remain readable alongside them but outside those regions, so the one-second freshness clock does not repeatedly announce the card. Browser regressions advance the clock on a mounted page; VoiceOver/NVDA acceptance still requires an actual assistive-technology session.
 
+Staff Students also supports school-created children without phone accounts: create the child and first route/stop atomically, add another route/direction on the same card, then issue a guardian invitation for separate school approval. Unanswered writes keep their exact command across staff section navigation; confirmed receipts require an explicit new request before another creation. The current student card, rather than the receipt, shows current assignments and guardian relationships.
+
 ## 11. Staff audit and support tools
 
 Provide a limited diagnostic view with run IDs, device contact age, queue depth, schema/application version, and delivery/error codes. Do not default to exporting full payloads, private addresses, or authentication tokens.

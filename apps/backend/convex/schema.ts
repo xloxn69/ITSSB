@@ -352,6 +352,17 @@ export default defineSchema({
     .index("by_device_draft", ["recordedByDeviceId", "deviceDraftId"])
     .index("by_device_request", ["recordedByDeviceId", "submitRequestId"]),
 
+  /** Immutable school record/assignment commands, scoped to the acting staff member. */
+  studentAssignmentRequests: defineTable({
+    actorUserId: v.id("users"),
+    requestId: v.string(),
+    fingerprint: v.string(),
+    atMs: v.number(),
+    studentId: v.optional(v.id("students")),
+    assignmentId: v.optional(v.id("assignments")),
+    refusal: v.optional(v.object({ code: v.string(), message: v.string() })),
+  }).index("by_actor_request", ["actorUserId", "requestId"]),
+
   /** A student record. `userId` is the student's own account, if they have one. */
   students: defineTable({
     displayName: v.string(),
