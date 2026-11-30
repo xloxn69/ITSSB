@@ -48,54 +48,21 @@ struct CheckInListView: View {
     }
 }
 
-/// What the scan button can do, from the camera's authorization (docs/13 §7).
-/// A denied camera never leads to a blank scanner sheet.
-enum CameraAccess: Equatable {
-    case ready
-    /// iOS hasn't asked yet; the scan button asks first.
-    case needsRequest
-    /// Denied by the person or restricted on this iPhone: explain, link to Settings.
-    case denied
-    /// No camera (for example the simulator): typed code only.
-    case unavailable
-
-    static func from(_ status: AVAuthorizationStatus, hasCamera: Bool) -> CameraAccess {
-        switch status {
-        case .denied, .restricted: return .denied
-        case _ where !hasCamera: return .unavailable
-        case .authorized: return .ready
-        case .notDetermined: return .needsRequest
-        @unknown default: return .denied
-        }
-    }
-}
-
-/// The camera's permission, injectable so previews and tests never touch the real one.
-struct CameraPermission: Sendable {
-    var status: @Sendable () -> AVAuthorizationStatus
-    var hasCamera: @Sendable () -> Bool
-    var request: @Sendable () async -> Bool
-
-    static let system = CameraPermission(
-        status: { AVCaptureDevice.authorizationStatus(for: .video) },
-        hasCamera: { AVCaptureDevice.default(for: .video) != nil },
-        request: { await AVCaptureDevice.requestAccess(for: .video) })
-
-    var access: CameraAccess { CameraAccess.from(status(), hasCamera: hasCamera()) }
-}
-
 /// I17 → I18 for one route.
 struct CheckInView: View {
     @State private var model: CheckInViewModel
-    var camera: CameraPermission = .system
-    @State private var scanning = false
-    @State private var cameraAccess: CameraAccess?
+    @State private var cameraEntry: CameraEntry
+    private let scannerDriver: () -> any ScannerDriver
+    @State private var wantsManualEntry = false
+    @FocusState private var manualEntryFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
 
     /// Own this model for one navigation destination; callers create a destination per assignment.
-    init(model: CheckInViewModel, camera: CameraPermission = .system) {
+    init(model: CheckInViewModel, camera: CameraPermission = .system,
+         scannerDriver: @escaping () -> any ScannerDriver = { CameraCapture() }) {
         self._model = State(initialValue: model)
-        self.camera = camera
+        self._cameraEntry = State(initialValue: CameraEntry(camera: camera))
+        self.scannerDriver = scannerDriver
     }
 
     var body: some View {
@@ -129,33 +96,30 @@ struct CheckInView: View {
         .navigationTitle(model.assignment.routeLabel)
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.watch() }
-        .onAppear { cameraAccess = camera.access }
+        .onAppear { cameraEntry.appear() }
+        .onDisappear { cameraEntry.disappear() }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             // Leaving the app stops the camera (docs/06 §10).
-            case .background: scanning = false
+            case .background: cameraEntry.cancel()
             // Back from Settings: the camera choice may have changed.
-            case .active: cameraAccess = camera.access
+            case .active: cameraEntry.refresh()
             default: break
             }
         }
-        .onChange(of: model.requestId) { scanning = false }
-        .sheet(isPresented: $scanning) {
-            QRScannerView { text in
-                scanning = false
+        .onChange(of: model.requestId) { cameraEntry.cancel() }
+        .onChange(of: model.canStartSubmission) { _, allowed in if !allowed { cameraEntry.cancel() } }
+        .sheet(isPresented: $cameraEntry.isPresented, onDismiss: {
+            if wantsManualEntry { manualEntryFocused = true; wantsManualEntry = false }
+        }) {
+            QRScannerView(driver: scannerDriver(), onCancel: { cameraEntry.cancel() }, onManual: {
+                wantsManualEntry = true
+                cameraEntry.cancel()
+            }) { text in
+                cameraEntry.cancel()
                 Task { await model.submit(scanned: text) }
             }
-            .ignoresSafeArea()
         }
-    }
-
-    /// Asks iOS first if it hasn't asked yet; opens the scanner only with access.
-    private func openScanner() async {
-        if cameraAccess == .needsRequest {
-            _ = await camera.request()
-            cameraAccess = camera.access
-        }
-        if cameraAccess == .ready { scanning = true }
     }
 
     private func recordedSection(_ record: CheckInRecord) -> some View {
@@ -181,9 +145,9 @@ struct CheckInView: View {
 
     @ViewBuilder private var scanSection: some View {
         Section {
-            switch cameraAccess {
+            switch cameraEntry.access {
             case .ready, .needsRequest:
-                Button { Task { await openScanner() } } label: {
+                Button { Task { await cameraEntry.open { model.canStartSubmission } } } label: {
                     Label("Scan the code on the bus", systemImage: AppSymbols.checkIn)
                 }
                 .buttonStyle(.primary)
@@ -199,13 +163,17 @@ struct CheckInView: View {
                     }
                     .buttonStyle(.secondary)
                 }
-            case .unavailable, nil:
+            case .unavailable:
+                Text("Camera unavailable. Enter the code below, or ask the driver to record you.")
+                    .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+            case nil:
                 EmptyView()
             }
             TextField("Or type the check-in code", text: $model.codeText)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
+                .focused($manualEntryFocused)
                 .disabled(!model.canStartSubmission)
             Button(model.sending ? "Checking in…" : "Check in") {
                 Task { await model.submit(scanned: model.codeText) }
@@ -217,68 +185,6 @@ struct CheckInView: View {
         if let outcome = model.outcome {
             Section {
                 OutcomeNotice(outcome: outcome) { Task { await model.retryPendingSubmission() } }
-            }
-        }
-    }
-}
-
-/// Reads one QR code with the camera, then stops (docs/09 §6 step 4: no
-/// repeated submits from repeated frames).
-struct QRScannerView: UIViewControllerRepresentable {
-    let onCode: (String) -> Void
-
-    func makeUIViewController(context: Context) -> ScannerController {
-        let controller = ScannerController()
-        controller.onCode = onCode
-        return controller
-    }
-
-    func updateUIViewController(_ controller: ScannerController, context: Context) {}
-
-    final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
-        var onCode: ((String) -> Void)?
-        private let session = AVCaptureSession()
-        private var delivered = false
-
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            guard let device = AVCaptureDevice.default(for: .video),
-                  let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return }
-            session.addInput(input)
-            let output = AVCaptureMetadataOutput()
-            guard session.canAddOutput(output) else { return }
-            session.addOutput(output)
-            output.setMetadataObjectsDelegate(self, queue: .main)
-            output.metadataObjectTypes = [.qr]
-            let preview = AVCaptureVideoPreviewLayer(session: session)
-            preview.frame = view.bounds
-            preview.videoGravity = .resizeAspectFill
-            view.layer.addSublayer(preview)
-            let session = session
-            DispatchQueue.global(qos: .userInitiated).async { session.startRunning() }
-            // Never keep the camera running behind a backgrounded app (docs/06 §10).
-            NotificationCenter.default.addObserver(self, selector: #selector(stopCapture),
-                                                   name: UIApplication.didEnterBackgroundNotification, object: nil)
-        }
-
-        @objc private func stopCapture() {
-            let session = session
-            DispatchQueue.global(qos: .userInitiated).async { session.stopRunning() }
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            session.stopRunning()
-        }
-
-        nonisolated func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
-                                        from connection: AVCaptureConnection) {
-            let value = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue
-            MainActor.assumeIsolated {
-                guard !delivered, let value else { return }
-                delivered = true
-                session.stopRunning()
-                onCode?(value)
             }
         }
     }

@@ -7,6 +7,7 @@ struct PreviewEnrollmentSource: EnrollmentSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
         case requestsRetry
+        case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
     }
     var variant: Variant = .normal
     private let requestRecovery = PreviewRequestRecovery()
@@ -133,13 +134,26 @@ enum PreviewScreens {
             CheckInView(model: CheckInViewModel(source: source,
                                                 assignment: OwnAssignment(id: "demo_assignment_001",
                                                                           routeLabel: "Route 17 Morning")),
-                        camera: (source as? PreviewEnrollmentSource)?.variant == .cameraDenied
-                            ? .previewDenied : .system)
+                        camera: camera(source), scannerDriver: {
+                let variant = (source as? PreviewEnrollmentSource)?.variant ?? .normal
+                return variant.usesPreviewCamera ? PreviewScannerDriver(variant: variant) : CameraCapture()
+            })
         case .checkInAccepted:
             DrivenCheckIn(model: CheckInViewModel(source: source,
                                                   assignment: OwnAssignment(id: "demo_assignment_001",
                                                                             routeLabel: "Route 17 Morning")))
         default: EmptyView()
+        }
+    }
+
+    private static func camera(_ source: any EnrollmentSource) -> CameraPermission {
+        switch (source as? PreviewEnrollmentSource)?.variant {
+        case .cameraDenied: .previewDenied
+        case .cameraUnavailable:
+            CameraPermission(status: { .authorized }, hasCamera: { false }, request: { false })
+        case .cameraReady, .cameraPreparing, .cameraFailed, .cameraTorchFailure:
+            CameraPermission(status: { .authorized }, hasCamera: { true }, request: { true })
+        default: .system
         }
     }
 
