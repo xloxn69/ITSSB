@@ -100,8 +100,7 @@ struct SignedInTabs: View {
     @State private var stop: SheetStop
     /// The smallest sheet's detent height, from the Track header's measured size.
     @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
-    /// The screen's bottom safe area (the home indicator), which a fixed-height detent adds on its own.
-    @State private var screenBottomInset: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var navigationHeight: CGFloat = 0
     @State private var foreground = ForegroundRefresh()
     @State private var router = NotificationRouter.shared
@@ -146,7 +145,6 @@ struct SignedInTabs: View {
                 ToolbarItem(placement: .topBarTrailing) { accountButton }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { screenBottomInset = $0 }
         .sheet(isPresented: .constant(true)) {
             tabs
                 // At full height the map toolbar is covered, so keep the same action reachable here.
@@ -176,11 +174,14 @@ struct SignedInTabs: View {
                 .environment(\.sheetIsCollapsed, stop == .collapsed)
                 .environment(\.trackSheetStop, stop)
                 .environment(\.sheetCollapsedHeight) { height in
-                    // A `.height` detent adds the home indicator on its own. Below the minimum, iOS
-                    // lays a lowered sheet out differently and cuts the header, so it never goes lower.
-                    let detent = max(height - screenBottomInset, AppSpacing.sheetCollapsedMinimum)
+                    // The measured content already reserves navigation and its safe area.
+                    // Subtracting the screen inset clips the final age line on a floating sheet.
+                    let detent = max(height, AppSpacing.sheetCollapsedMinimum)
                     if abs(detent - collapsedHeight) > AppStroke.hairline { collapsedHeight = detent }
                 }
+        }
+        .onChange(of: textSize, initial: true) { _, size in
+            if size.isAccessibilitySize, stop == .medium { stop = .large }
         }
         .onChange(of: tab) { _, selected in
             if selected != .track { stop = .large }
@@ -296,10 +297,15 @@ struct SignedInTabs: View {
     }
 
     /// Only Track uses a contextual map sheet; forms and lists keep their full height.
-    private var sheetStops: [SheetStop] { tab == .track ? [.collapsed, .medium, .large] : [.large] }
+    private var sheetStops: [SheetStop] {
+        guard tab == .track else { return [.large] }
+        // The compact summary can be taller than the system's middle stop at large text sizes.
+        return textSize.isAccessibilitySize ? [.collapsed, .large] : [.collapsed, .medium, .large]
+    }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {
-        stop.detent(collapsedHeight: collapsedHeight)
+        if stop == .medium, textSize.isAccessibilitySize { return .large }
+        return stop.detent(collapsedHeight: collapsedHeight)
     }
 
     /// The sheet's stop, read and written as a detent; the collapsed detent follows the measured header.

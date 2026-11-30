@@ -3,33 +3,35 @@ import XCTest
 /// Installed layout checks use the same fictional trip at every sheet height.
 @MainActor
 final class TrackSheetUITests: XCTestCase {
-    func testSummaryAndStopFitAtEveryHeight() {
+    func testCollapsedSummaryFits() { assertFit(at: "collapsed") }
+    func testMediumSummaryAndStopFit() { assertFit(at: "medium") }
+    func testFullSummaryAndStopFit() { assertFit(at: "large") }
+
+    private func assertFit(at height: String) {
         continueAfterFailure = false
         let app = XCUIApplication()
-        for height in ["collapsed", "medium", "large"] {
-            app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", height]
-            app.launch()
-            let summary = app.descendants(matching: .any)
-                .matching(identifier: "tracking-assignment-demo_assignment_001").firstMatch
-            XCTAssertTrue(summary.waitForExistence(timeout: 15))
-            let trackTab = app.buttons["Track"]
-            XCTAssertTrue(trackTab.waitForExistence(timeout: 5))
-            assertSummaryFits(summary, app: app)
-            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated "))
-                .firstMatch.exists)
-            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made "))
-                .firstMatch.exists)
-            let stop = app.descendants(matching: .any).matching(identifier: "track-stop-detail").firstMatch
-            if height == "collapsed" {
-                XCTAssertFalse(stop.exists)
-                XCTAssertFalse(app.buttons["Check in"].exists)
-            } else {
-                XCTAssertTrue(stop.exists)
-                if height == "medium" { XCTAssertTrue(stop.isHittable) }
-            }
-            capture("track-fit-\(height)", app: app)
-            app.terminate()
+        app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", height]
+        app.launch()
+        let summary = app.descendants(matching: .any)
+            .matching(identifier: "tracking-assignment-demo_assignment_001").firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 15))
+        let trackTab = app.buttons["Track"].firstMatch
+        XCTAssertTrue(trackTab.waitForExistence(timeout: 5))
+        assertSummaryFits(summary, app: app)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated "))
+            .firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made "))
+            .firstMatch.exists)
+        let stop = app.descendants(matching: .any).matching(identifier: "track-stop-detail").firstMatch
+        if height == "collapsed" {
+            XCTAssertFalse(stop.exists)
+            XCTAssertFalse(app.buttons["Check in"].exists)
+        } else {
+            XCTAssertTrue(stop.exists)
+            if height == "medium" { XCTAssertTrue(stop.isHittable) }
         }
+        capture("track-fit-\(height)", app: app)
+        app.terminate()
     }
 
     func testCollapsingAfterScrollReturnsToTheSummary() {
@@ -38,6 +40,7 @@ final class TrackSheetUITests: XCTestCase {
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "large",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
+        defer { app.terminate() }
         let sheet = app.descendants(matching: .any).matching(identifier: "persistent-map-sheet").firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         let summary = app.descendants(matching: .any)
@@ -49,7 +52,9 @@ final class TrackSheetUITests: XCTestCase {
         scroll.swipeUp()
         XCTAssertLessThan(stop.frame.minY, initialStopY, "The test must scroll real content before collapsing.")
         capture("track-fit-content-scrolled", app: app)
-        let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        let grabber = app.buttons["Sheet Grabber"].firstMatch
+        XCTAssertTrue(grabber.waitForExistence(timeout: 5))
+        let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
         start.press(forDuration: 0.1, thenDragTo: end)
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: stop)
@@ -67,7 +72,7 @@ final class TrackSheetUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(element.frame.minY, max(sheet.frame.minY, app.frame.minY))
             XCTAssertGreaterThanOrEqual(element.frame.minX, app.frame.minX)
             XCTAssertLessThanOrEqual(element.frame.maxX, app.frame.maxX)
-            XCTAssertLessThanOrEqual(element.frame.maxY, app.buttons["Track"].frame.minY)
+            XCTAssertLessThanOrEqual(element.frame.maxY, app.buttons["Track"].firstMatch.frame.minY)
         }
     }
 

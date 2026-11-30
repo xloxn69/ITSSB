@@ -6,6 +6,7 @@ final class AlertInboxUITests: XCTestCase {
     func testExactTripAndReadMarkSurviveRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        defer { app.terminate() }
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
         let namespace = UUID().uuidString
         app.launchEnvironment["ITSSB_INBOX_FIXTURE_NAMESPACE"] = namespace
