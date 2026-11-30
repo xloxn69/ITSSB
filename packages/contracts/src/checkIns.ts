@@ -362,6 +362,9 @@ export type RunAttendanceResult =
       runState: "scheduled" | "active" | "completed" | "cancelled";
       startedAtMs: number | null;
       students: RunAttendanceStudent[];
+      /** True only with a captured expected roster; false or omitted means unknown.
+       * When false, students contains recorded events only, never inferred members. */
+      expectedRosterAvailable?: boolean;
       /** Driver delay and issue reports on this run, newest first (docs/08 §9.4). */
       reports?: StaffRunReport[];
       /** Start, cancellation, replacement links, end and roster removals, oldest first. */
@@ -379,7 +382,11 @@ export interface RecentRun {
   state: "scheduled" | "active" | "completed" | "cancelled";
   startedAtMs: number | null;
   endedAtMs: number | null;
+  /** Captured expected roster size only when expectedRosterAvailable is true.
+   * With false, 0 is a compatibility placeholder, not a known empty roster. */
   assignedCount: number;
+  /** True only with a captured roster. Missing on older servers: treat as unknown. */
+  expectedRosterAvailable?: boolean;
   boardedCount: number;
 }
 

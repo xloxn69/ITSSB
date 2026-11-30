@@ -45,7 +45,9 @@ export const SOURCE_LABEL: Record<CheckInSource, string> = {
 
 export function recordText(record: CheckInRecord | null): string {
   if (!record) return "Nothing recorded";
-  const what = record.status === "boarded" ? "Boarded" : "Not boarded";
+  const what = record.status === "boarded"
+    ? record.source === "student_qr_claim" ? "Checked in" : "Boarding recorded"
+    : "Recorded as not boarded";
   return `${what} · ${SOURCE_LABEL[record.source]} · ${dateTime(record.recordedAtMs)}`;
 }
 
@@ -582,7 +584,9 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                     </td>
                     <td data-label="Started">{dateTime(r.startedAtMs)}</td>
                     <td data-label="Recorded boarded">
-                      {r.boardedCount} of {r.assignedCount}
+                      {r.expectedRosterAvailable === true
+                        ? `${r.boardedCount} of ${r.assignedCount}`
+                        : `${r.boardedCount} recorded · expected count unavailable`}
                     </td>
                   </tr>
                 ))}
@@ -603,52 +607,62 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
         ← Attendance
       </a>
       <Loaded state={state}>
-        {(run) => (
-          <section className="card stack">
-            <h1>{run.routeLabel}</h1>
-            <p className="muted small">
-              {runStateLabel(run.runState)} · started{" "}
-              {dateTime(run.startedAtMs)}
-            </p>
-            {run.reports && run.reports.length > 0 && (
-              <div className="stack">
-                <h2>Driver reports</h2>
-                {run.reports.map((r) => (
-                  <p key={r.reportId} className="small">
-                    {staffReportText(r)}
-                  </p>
-                ))}
-              </div>
-            )}
-            {run.history && run.history.length > 0 && (
-              <div className="stack">
-                <h2>Run history</h2>
-                <ol className="stack small" style={{ margin: 0, paddingLeft: "var(--space-xl)" }}>
-                  {runHistoryLines(run.history).map((line, i) => (
-                    <li key={i}>
-                      <span className="muted">{dateTime(line.atMs)}</span> · {line.text}
-                      {line.link && (
-                        <div>
-                          <a href={`#/staff/attendance/${encodeURIComponent(line.link.runId)}`}>{line.link.label}</a>
-                        </div>
-                      )}
-                    </li>
+        {(run) => {
+          const students = run.expectedRosterAvailable === true
+            ? run.students
+            : run.students.filter((student) => student.current !== null || student.history.length > 0);
+          return (
+            <section className="card stack">
+              <h1>{run.routeLabel}</h1>
+              <p className="muted small">
+                {runStateLabel(run.runState)} · started{" "}
+                {dateTime(run.startedAtMs)}
+              </p>
+              {run.reports && run.reports.length > 0 && (
+                <div className="stack">
+                  <h2>Driver reports</h2>
+                  {run.reports.map((r) => (
+                    <p key={r.reportId} className="small">
+                      {staffReportText(r)}
+                    </p>
                   ))}
-                </ol>
-                {run.historyTruncated && (
-                  <p className="muted small">Some roster removals during this run may not be listed here. The Audit page has them all.</p>
-                )}
-              </div>
-            )}
-            {run.students.length === 0 ? (
-              <Empty text="No students are assigned to this route." />
-            ) : (
-              run.students.map((s) => (
-                <AttendanceRow key={s.assignmentId} source={source} runId={run.runId} active={run.runState === "active"} student={s} />
-              ))
-            )}
-          </section>
-        )}
+                </div>
+              )}
+              {run.history && run.history.length > 0 && (
+                <div className="stack">
+                  <h2>Run history</h2>
+                  <ol className="stack small" style={{ margin: 0, paddingLeft: "var(--space-xl)" }}>
+                    {runHistoryLines(run.history).map((line, i) => (
+                      <li key={i}>
+                        <span className="muted">{dateTime(line.atMs)}</span> · {line.text}
+                        {line.link && (
+                          <div>
+                            <a href={`#/staff/attendance/${encodeURIComponent(line.link.runId)}`}>{line.link.label}</a>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                  {run.historyTruncated && (
+                    <p className="muted small">Some roster removals during this run may not be listed here. The Audit page has them all.</p>
+                  )}
+                </div>
+              )}
+              {run.expectedRosterAvailable !== true && (
+                <p className="muted small">Expected roster unavailable. Only recorded attendance is shown; historical membership is unknown.</p>
+              )}
+              {students.length === 0 ? (
+                <Empty text={run.expectedRosterAvailable === true
+                  ? "No riders were expected when this trip started."
+                  : "No attendance records for this trip."} />
+              ) : (
+                students.map((s) => (
+                  <AttendanceRow key={s.assignmentId} source={source} runId={run.runId} active={run.runState === "active"} student={s} />
+                ))
+              )}
+            </section>
+          );
+        }}
       </Loaded>
     </div>
   );

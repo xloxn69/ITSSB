@@ -1,0 +1,92 @@
+import { legacyRunAttendance, mixedRecentRuns } from "@itssb/contracts/fixtures";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AttendancePage, RunAttendancePage } from "./EnrollmentPages";
+import { dateTime } from "./format";
+import { queryState, type StaffSource } from "./source";
+import { useStaffQuery } from "./ui";
+
+vi.mock("./ui", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./ui")>(),
+  useStaffQuery: vi.fn<typeof useStaffQuery>(),
+}));
+
+const source: StaffSource = {
+  watch: () => () => {},
+  mutate: async () => { throw new Error("Unexpected mutation"); },
+  act: async () => { throw new Error("Unexpected action"); },
+};
+
+function receive(value: unknown) {
+  vi.mocked(useStaffQuery).mockReturnValue({ state: { kind: "ready", value }, receivedAtWallMs: 0 });
+}
+
+afterEach(() => vi.clearAllMocks());
+
+describe("staff historical attendance rendering", () => {
+  it("keeps mixed trips reachable, shows the captured denominator, and hides the legacy placeholder", () => {
+    receive(mixedRecentRuns);
+    const html = renderToStaticMarkup(createElement(AttendancePage, { source }));
+    expect(html).toContain("1 of 3");
+    expect(html).toContain("0 recorded · expected count unavailable");
+    expect(html).toContain("#/staff/attendance/demo_run_legacy");
+    expect(html).not.toContain("0 of 0");
+  });
+
+  it("treats an older server's missing marker as unknown, even with a nonzero assignedCount", () => {
+    const { expectedRosterAvailable: _marker, ...olderRun } = mixedRecentRuns.runs[0]!;
+    receive({ ...mixedRecentRuns, runs: [{ ...olderRun, assignedCount: 42 }] });
+    const html = renderToStaticMarkup(createElement(AttendancePage, { source }));
+    expect(html).toContain("1 recorded · expected count unavailable");
+    expect(html).not.toContain("of 42");
+  });
+
+  it("shows legacy events, authors, original and correction times without implying known membership", () => {
+    receive(legacyRunAttendance);
+    const html = renderToStaticMarkup(createElement(RunAttendancePage, { source, runId: legacyRunAttendance.runId }));
+    expect(html).toContain("Expected roster unavailable");
+    expect(html).toContain("historical membership is unknown");
+    expect(html).toContain("Sam Example");
+    expect(html).toContain("Checked in · Student QR claim");
+    expect(html).toContain("Recorded as not boarded · Staff correction");
+    expect(html).toContain("Dana Driver");
+    expect(html).toContain("Mistaken scan");
+    expect(html).toContain(dateTime(1795521700000));
+    expect(html).toContain(dateTime(1795521900000));
+    expect(html).not.toContain("No students are assigned");
+  });
+
+  it("a legacy trip without events says no records, and an omitted marker is still unknown", () => {
+    const { expectedRosterAvailable: _marker, ...olderTrip } = legacyRunAttendance;
+    receive({ ...olderTrip, students: [{
+      ...olderTrip.students[0], studentDisplayName: "Unverified Later", current: null, history: [],
+    }] });
+    const html = renderToStaticMarkup(createElement(RunAttendancePage, { source, runId: olderTrip.runId }));
+    expect(html).toContain("Expected roster unavailable");
+    expect(html).toContain("No attendance records for this trip");
+    expect(html).not.toContain("No riders were expected");
+    expect(html).not.toContain("Unverified Later");
+  });
+
+  it("distinguishes a captured empty roster from an unavailable legacy roster", () => {
+    receive({ ...legacyRunAttendance, expectedRosterAvailable: true, students: [] });
+    const html = renderToStaticMarkup(createElement(RunAttendancePage, { source, runId: legacyRunAttendance.runId }));
+    expect(html).toContain("No riders were expected when this trip started");
+    expect(html).not.toContain("Expected roster unavailable");
+  });
+});
+
+describe("staff roster availability validation", () => {
+  it("accepts optional boolean markers and older envelopes", () => {
+    expect(queryState(legacyRunAttendance, "checkIns:runAttendance").kind).toBe("ready");
+    expect(queryState(mixedRecentRuns, "checkIns:recentRuns").kind).toBe("ready");
+    const { expectedRosterAvailable: _marker, ...olderTrip } = legacyRunAttendance;
+    expect(queryState(olderTrip, "checkIns:runAttendance").kind).toBe("ready");
+  });
+
+  it.each(["false", null, 1])("rejects malformed availability %s instead of trusting its denominator", (marker) => {
+    expect(queryState({ ...legacyRunAttendance, expectedRosterAvailable: marker }, "checkIns:runAttendance").kind).toBe("failed");
+    expect(queryState({ ...mixedRecentRuns, runs: [{ ...mixedRecentRuns.runs[0], expectedRosterAvailable: marker }] }, "checkIns:recentRuns").kind).toBe("failed");
+  });
+});

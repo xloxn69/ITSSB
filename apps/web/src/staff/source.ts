@@ -76,15 +76,28 @@ export type QueryState<T> =
   | { kind: "access_unavailable"; reason: AccessUnavailableReason }
   | { kind: "failed" };
 
+function availabilityValid(row: unknown): boolean {
+  if (!row || typeof row !== "object") return false;
+  const marker = (row as Record<string, unknown>).expectedRosterAvailable;
+  return marker === undefined || typeof marker === "boolean";
+}
+
 /**
  * Checks a staff envelope before showing it. A malformed or unexpected
  * answer is a failure, never an empty list.
  */
-export function queryState<T>(raw: unknown): QueryState<T> {
+export function queryState<T>(raw: unknown, name?: StaffQueryName): QueryState<T> {
   if (!raw || typeof raw !== "object") return { kind: "failed" };
   const env = raw as { schemaVersion?: unknown; status?: unknown; reason?: unknown };
   if (env.schemaVersion !== 1) return { kind: "failed" };
-  if (env.status === "ready") return { kind: "ready", value: raw as T };
+  if (env.status === "ready") {
+    const result = raw as Record<string, unknown>;
+    if (name === "checkIns:runAttendance" && !availabilityValid(result)) return { kind: "failed" };
+    if (name === "checkIns:recentRuns" && (!Array.isArray(result.runs) || !result.runs.every(availabilityValid))) {
+      return { kind: "failed" };
+    }
+    return { kind: "ready", value: raw as T };
+  }
   if (env.status === "not_found") return { kind: "not_found" };
   if (env.status === "access_unavailable" && (env.reason === "unauthenticated" || env.reason === "not_permitted")) {
     return { kind: "access_unavailable", reason: env.reason };

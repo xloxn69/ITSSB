@@ -1,5 +1,4 @@
 import type { AttendanceStatus, CheckInRecord, CheckInSource } from "@itssb/contracts";
-import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
@@ -162,10 +161,8 @@ export async function captureRunRoster(
   await ctx.db.patch(runId, { rosterCapturedAtMs: capturedAtMs });
 }
 
-/** Missing history is unknown, never an empty manifest or today's assignments. */
+/** null means unknown legacy membership; [] means a captured empty roster. */
 export async function expectedRoster(ctx: QueryCtx, run: Doc<"runs">) {
-  if (run.rosterCapturedAtMs === undefined) {
-    throw new ConvexError("Historical expected roster unavailable: this trip predates roster capture.");
-  }
+  if (run.rosterCapturedAtMs === undefined) return null;
   return await ctx.db.query("runRoster").withIndex("by_run", (q) => q.eq("runId", run._id)).collect();
 }

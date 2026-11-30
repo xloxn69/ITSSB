@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795608900000,
+  "runId": "demo_run_legacy",
+  "routeLabel": "Route 4 Afternoon",
+  "runState": "completed",
+  "startedAtMs": 1795521600000,
+  "expectedRosterAvailable": false,
+  "students": [
+    {
+      "assignmentId": "demo_assignment_legacy",
+      "studentDisplayName": "Sam Example",
+      "stopLabel": "Maple Court",
+      "seatLabel": null,
+      "driverNote": null,
+      "current": {
+        "checkInId": "demo_correction_legacy",
+        "status": "not_boarded",
+        "source": "staff_correction",
+        "recordedAtMs": 1795521900000,
+        "receivedAtMs": 1795522200000
+      },
+      "history": [
+        {
+          "checkInId": "demo_claim_legacy",
+          "status": "boarded",
+          "source": "student_qr_claim",
+          "recordedAtMs": 1795521700000,
+          "receivedAtMs": 1795521701000,
+          "recordedByName": "Sam Example",
+          "reason": null
+        },
+        {
+          "checkInId": "demo_correction_legacy",
+          "status": "not_boarded",
+          "source": "staff_correction",
+          "recordedAtMs": 1795521900000,
+          "receivedAtMs": 1795522200000,
+          "recordedByName": "Dana Driver",
+          "reason": "Mistaken scan"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "kind": "ended",
+      "atMs": 1795525200000,
+      "driverName": "Dana Driver",
+      "busLabel": "Bus 7"
+    }
+  ]
+}

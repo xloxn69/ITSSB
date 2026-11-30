@@ -498,10 +498,29 @@ are current fallbacks. `boardedCount` counts current `boarded` records with
 latest corrections applied, including student claims, not verified physical
 boarding or occupancy. No check-in source, capture time or receipt time is
 rewritten. The Pi's operational roster continues using current assignments.
-A legacy run with no saved roster causes an explicit query error from
-`runAttendance`, and from `recentRuns` if present in its 30-run window; no
-historical membership or numeric count is fabricated. See docs/09 §6 for the
-boundary, saved data and legacy limitations. Response fields are unchanged.
+Both staff responses add optional `expectedRosterAvailable`: `true` for a
+captured roster, `false` for legacy trips. Omitted on older servers means
+unknown, too. Legacy queries remain `ready`; `runAttendance.students` contains
+only students with recorded events, retaining sources, capture/receipt times,
+corrections and run history. It does not reconstruct expected riders. An empty
+legacy event list means no attendance records, not no expected riders.
+`recentRuns.assignedCount` keeps its required numeric type: `0` when the marker
+is `false` is a compatibility placeholder, not a known empty roster. Clients
+must never show a denominator unless the marker is exactly `true`, regardless
+of the numeric value. `boardedCount` keeps its event-based meaning. Legacy rows
+do not block the list or hide new captured trips. Staff web validates the
+optional marker as a boolean, labels unknown counts/rosters explicitly, and
+shows event rows only when membership is unknown. Existing required keys and
+types are unchanged. See docs/09 §6 for boundary and legacy behavior.
+
+**Consumers of the availability marker.** These are staff-only Convex queries,
+consumed by the TypeScript staff web views. The Python driver models in
+`apps/device/src/itssb_device/roster_contracts.py` decode the separate device
+roster/action HTTP responses, not these staff envelopes. Swift
+`apps/ios/ITSSB/Enrollment/EnrollmentDTOs.swift` decodes family check-in and
+assignment responses, not staff attendance/history. A search of both clients
+found no decoder for either staff query. Their existing check-in record DTOs
+are unchanged; no unused Python or Swift DTO is added.
 
 **Offline driver actions.** The Pi persists each action with its `requestId` and `capturedAtMs` before sending, shows it as pending sync, and retries with the same identity until it receives a result. The backend rechecks authority when it accepts the action:
 - **The grant:** it must belong to this device, must not be revoked, and must still be current when the action arrives: a capture time never overrides an expired or revoked grant (§6). Revocation time is not recorded, so a revoked grant can't prove it was valid at capture. `capturedAtMs` must also fall within the grant's validity (allowing 2 minutes of clock skew before its issue time), no more than 2 minutes in the future and no more than 24 hours old. An action that can't sync before its grant expires is `rejected`; staff record it instead.

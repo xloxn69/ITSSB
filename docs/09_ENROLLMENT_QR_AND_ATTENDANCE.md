@@ -132,14 +132,24 @@ while a driver entry retains its device reference internally.
 
 **Legacy runs:** a run without a saved roster has unknown historical
 membership. The backend does not backfill it from today's assignments,
-approval timestamps or check-ins. Staff `runAttendance` raises an explicit
-historical-roster-unavailable query error; `recentRuns` does the same if any
-of its newest 30 runs lacks a roster. Existing check-ins and audit history
-remain stored unchanged. This conservative error uses existing query failure
-handling. Showing legacy event history alongside an unknown expected count
-needs a separately coordinated client/contract change; the current required
-numeric count cannot express unknown. No migration or production backfill
-is provided.
+approval timestamps or check-ins. Both staff queries remain `ready`:
+`runAttendance` returns only students with recorded events, including their
+current record, full correction history and run history. Event labels use
+current fallback labels, not a claim of historical membership. Legacy trips
+with no events return no student rows, which means no records, not no riders.
+
+Both responses add optional `expectedRosterAvailable`: `true` only for a
+captured roster, `false` for legacy membership. Older servers omit it, which
+clients must also treat as unknown. `recentRuns.assignedCount` stays a required
+number for compatibility; when availability is `false`, its value is `0` as a
+placeholder and **does not mean zero expected riders**. A missing marker also
+makes any numeric denominator untrustworthy. `boardedCount` still counts
+actual current attendance records, with corrections applied. Staff web shows
+the recorded count with “expected count unavailable”, preserves each trip's
+link, and hides all unknown denominators. On a legacy or older-server detail
+response it shows only rows with recorded events and labels the expected
+roster unavailable. New captured trips keep their known counts even when
+listed beside legacy trips. No migration or production backfill is provided.
 
 ## 7. What a check-in proves
 

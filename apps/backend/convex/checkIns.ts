@@ -184,7 +184,7 @@ export const runAttendance = query({
     const students: RunAttendanceStudent[] = [];
     const manifest = await expectedRoster(ctx, run);
     const members = new Map<Id<"students">, Pick<Doc<"runRoster">, "assignmentId" | "studentDisplayName" | "stopLabel" | "seatLabel" | "driverNote">>(
-      manifest.map((entry) => [entry.studentId, entry]),
+      (manifest ?? []).map((entry) => [entry.studentId, entry]),
     );
     // An authorized record for a later enrollment remains an event, but never
     // changes the frozen expected count. Its labels are current fallback labels.
@@ -233,6 +233,7 @@ export const runAttendance = query({
       runState: run.state,
       startedAtMs: run.startedAtMs ?? null,
       students,
+      expectedRosterAvailable: manifest !== null,
       reports: await staffReports(ctx, await reportsForRun(ctx, run._id)),
       ...(await runHistory(ctx, run)),
     };
@@ -264,7 +265,8 @@ export const recentRuns = query({
         state: run.state,
         startedAtMs: run.startedAtMs ?? null,
         endedAtMs: run.endedAtMs ?? null,
-        assignedCount: manifest.length,
+        assignedCount: manifest?.length ?? 0,
+        expectedRosterAvailable: manifest !== null,
         boardedCount: boarded,
       });
     }

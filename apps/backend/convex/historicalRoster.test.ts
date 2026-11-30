@@ -133,22 +133,52 @@ describe("historical expected roster", () => {
     }
     const next = await post(s.t, { ...s.start, requestId: "64869872-aaf9-4e4f-99df-621722bbac07", capturedAtMs: Date.now() });
     expect(next.status).toBe(200);
-    expect(await s.staffClient.query(api.checkIns.runAttendance, { runId: next.body.runId as string })).toMatchObject({ status: "ready", students: [] });
+    expect(await s.staffClient.query(api.checkIns.runAttendance, { runId: next.body.runId as string })).toMatchObject({ status: "ready", expectedRosterAvailable: true, students: [] });
     expect(await s.staffClient.query(api.checkIns.recentRuns, {})).toMatchObject({ runs: [
-      { runId: next.body.runId, assignedCount: 0, boardedCount: 0 },
+      { runId: next.body.runId, expectedRosterAvailable: true, assignedCount: 0, boardedCount: 0 },
       { runId: s.runId, assignedCount: 3, boardedCount: 1 },
     ] });
   });
 
-  it("legacy trips fail explicitly without inventing membership or an assigned count", async () => {
+  it("mixes legacy and captured trips without masking known counts or legacy event provenance", async () => {
     const s = await setup();
-    const legacy = await s.t.run((ctx) => ctx.db.insert("runs", {
-      deviceId: s.device, routeVersionId: s.route, state: "completed", startRequestId: "fictional-legacy",
-      startedAtMs: Date.now() - 86_400_000, endedAtMs: Date.now() - 80_000_000,
-    }));
+    await complete(s);
+    const legacy = await s.t.run(async (ctx) => {
+      const runId = await ctx.db.insert("runs", {
+        deviceId: s.device, routeVersionId: s.route, state: "completed", startRequestId: "fictional-legacy",
+        startedAtMs: Date.now() - 86_400_000, endedAtMs: Date.now() - 80_000_000,
+      });
+      const assignment = await ctx.db.get(s.firstAssignment);
+      if (!assignment) throw new Error("Missing fixture assignment");
+      const claim = await ctx.db.insert("checkIns", {
+        runId, studentId: assignment.studentId, assignmentId: assignment._id, phase: "boarding",
+        status: "boarded", source: "student_qr_claim", recordedByUserId: s.staff,
+        recordedAtMs: 1000, receivedAtMs: 2000,
+      });
+      await ctx.db.insert("checkIns", {
+        runId, studentId: assignment.studentId, assignmentId: assignment._id, phase: "boarding",
+        status: "not_boarded", source: "staff_correction", recordedByUserId: s.staff,
+        correctsCheckInId: claim, reason: "Fictional mistaken scan", recordedAtMs: 3000, receivedAtMs: 4000,
+      });
+      return runId;
+    });
     const before = await s.t.run((ctx) => ctx.db.query("runRoster").collect());
-    await expect(s.staffClient.query(api.checkIns.runAttendance, { runId: legacy })).rejects.toThrow("Historical expected roster unavailable");
-    await expect(s.staffClient.query(api.checkIns.recentRuns, {})).rejects.toThrow("Historical expected roster unavailable");
+    const view = await s.staffClient.query(api.checkIns.runAttendance, { runId: legacy });
+    expect(view).toMatchObject({ status: "ready", expectedRosterAvailable: false, students: [{
+      assignmentId: s.firstAssignment,
+      current: { source: "staff_correction", status: "not_boarded", recordedAtMs: 3000, receivedAtMs: 4000 },
+      history: [
+        { source: "student_qr_claim", recordedAtMs: 1000, receivedAtMs: 2000 },
+        { source: "staff_correction", recordedAtMs: 3000, receivedAtMs: 4000, reason: "Fictional mistaken scan" },
+      ],
+    }] });
+    if (view.status !== "ready") throw new Error("Legacy trip unavailable");
+    expect(view.students).toHaveLength(1);
+    const recent = await s.staffClient.query(api.checkIns.recentRuns, {});
+    expect(recent).toMatchObject({ status: "ready", runs: [
+      { runId: legacy, expectedRosterAvailable: false, assignedCount: 0, boardedCount: 0 },
+      { runId: s.runId, expectedRosterAvailable: true, assignedCount: 3, boardedCount: 1 },
+    ] });
     expect(await s.t.run((ctx) => ctx.db.query("runRoster").collect())).toEqual(before);
     expect((await s.t.run((ctx) => ctx.db.get(legacy)))?.rosterCapturedAtMs).toBeUndefined();
   });
