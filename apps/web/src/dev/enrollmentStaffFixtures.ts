@@ -388,6 +388,14 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
             : [],
       });
     }
+    case "audit:page": {
+      const entries = state.audit.filter(e => (!args.resourceType || e.resourceType === args.resourceType)
+        && (!args.resourceId || e.resourceId === args.resourceId)
+        && (!args.fromDate || e.atMs >= Date.parse(args.fromDate))
+        && (!args.throughDate || e.atMs < Date.parse(args.throughDate) + 86_400_000)).toSorted((a, b) => b.atMs - a.atMs);
+      const offset = Number(args.cursor ?? 0);
+      return env({ status: "ready", entries: entries.slice(offset, offset + 25), nextCursor: offset + 25 < entries.length ? String(offset + 25) : null });
+    }
     case "audit:list":
       return env({ status: "ready", entries: state.audit });
     default:
