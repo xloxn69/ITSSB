@@ -28,3 +28,4 @@ export * from "./checkInFixtures.js";
 export * from "./notificationFixtures.js";
 export * from "./routeDraftFixtures.js";
 export * from "./runReportFixtures.js";
+export * from "./staffAccessFixtures.js";

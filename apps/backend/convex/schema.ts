@@ -33,9 +33,23 @@ export default defineSchema({
     tokenIdentifier: v.string(),
     role,
     displayName: v.string(),
+    /** Missing on legacy accounts means active. Only staffAccess:set changes this. */
+    staffAccessActive: v.optional(v.boolean()),
   })
     .index("by_token", ["tokenIdentifier"])
     .index("by_role", ["role"]),
+
+  /** Immutable access commands and their original answers, scoped to the actor. */
+  staffAccessRequests: defineTable({
+    actorUserId: v.id("users"),
+    requestId: v.string(),
+    userId: v.string(),
+    access: v.union(v.literal("active"), v.literal("inactive")),
+    reason: v.string(),
+    confirmationName: v.string(),
+    atMs: v.number(),
+    refusal: v.optional(v.object({ code: v.string(), message: v.string() })),
+  }).index("by_actor_request", ["actorUserId", "requestId"]),
 
   /**
    * An enrolled Pi. The bearer credential is never stored, only its SHA-256

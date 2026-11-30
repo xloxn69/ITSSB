@@ -35,7 +35,7 @@ export default function DevFixtures() {
         : null;
   const signInFlow = useMemo(() => (signInVariant ? signInFixtureFlow(signInVariant) : null), [signInVariant]);
   const store = useMemo(() => (family ? new TrackStore(fixtureSource(family)) : null), [family]);
-  const staffSource = useMemo(() => (staff ? staffFixtureSource(staff) : null), [staff]);
+  const staffSource = useMemo(() => (staff ? staffFixtureSource(staff, flowVariant === "access-unconfirmed") : null), [staff, flowVariant]);
   return (
     <Shell right={<span className="badge">Fictional data</span>}>
       {signInFlow && <SignInScreen flow={signInFlow} />}

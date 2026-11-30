@@ -12,6 +12,7 @@ import {
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, internalMutation, mutation, query } from "./_generated/server";
+import { hasActiveStaffAccess } from "./lib/authz";
 import { audit, denied, insertAudit, staffCaller } from "./lib/staff";
 import { boundedText, okResult, refusedResult } from "./lib/staffResults";
 import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
@@ -161,8 +162,12 @@ export const redeem = mutation({
       .unique();
 
     // An exact retry by the person who redeemed it: same answer, no second account.
-    if (row?.purpose === PURPOSE && row.usedByTokenIdentifier === me && account?.role === "staff") {
+    if (row?.purpose === PURPOSE && row.usedByTokenIdentifier === me && account && hasActiveStaffAccess(account)) {
       return { schemaVersion: SCHEMA_VERSION, status: "joined", serverNowMs: now(), displayName: account.displayName };
+    }
+    if (account?.role === "staff" && !hasActiveStaffAccess(account)) {
+      await insertAudit(ctx, actor, "staffInvitation.redeem", "users", account._id, "denied", { source: "family_app" });
+      return denied("not_permitted");
     }
     if (account) {
       return deny(undefined, "already_linked", "This sign-in already belongs to an account. Sign in with a different email to join as staff.");
