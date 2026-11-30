@@ -7,12 +7,12 @@ final class AlertInboxUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
-        // An argument-domain override starts this launch unread without changing fixture identities.
-        // markRead writes the persistent domain, which the next launch reads without this override.
-        app.launchArguments = arguments + ["-alerts.readIds", "()"]
+        let namespace = UUID().uuidString
+        app.launchEnvironment["ITSSB_INBOX_FIXTURE_NAMESPACE"] = namespace
+        app.launchArguments = arguments
         app.launch()
 
-        let alertId = "inbox-alert-inbox_0_inbox_sam_pm"
+        let alertId = "inbox-alert-inbox_0_inbox_sam_pm_\(namespace)"
         let row = app.buttons[alertId]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         XCTAssertTrue(row.label.contains("Sam Example"))
