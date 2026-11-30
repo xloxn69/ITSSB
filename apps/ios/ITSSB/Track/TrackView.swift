@@ -164,7 +164,7 @@ struct TrackView: View {
                 }
             }
         case .accessUnavailable:
-            SheetMessage { TrackAccessUnavailableView(model: model) }
+            SheetMessage { TrackAccessUnavailableView(model: model, onOpen: enrollment == nil ? nil : onSetup) }
         case .sessionExpired:
             SheetMessage {
                 EmptyStateView("You're signed out", symbol: AppSymbols.signedOut,

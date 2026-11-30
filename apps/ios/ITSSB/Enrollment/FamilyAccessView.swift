@@ -18,15 +18,7 @@ struct FamilyAccessView: View {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 requestStatus
                 if model.state != .signedOut {
-                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                        Text("Have an invitation?").font(AppFonts.headline)
-                        Button("Join a route") { onOpen(.join) }.buttonStyle(.secondary)
-                        Text("For a student or guardian with a route invitation from the school.")
-                            .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
-                        Button("Link a student") { onOpen(.link) }.buttonStyle(.secondary)
-                        Text("For a parent or guardian with a one-use student code from the school.")
-                            .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
-                    }
+                    FamilyInvitationActions(onOpen: onOpen)
                     Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
                     RequestSchoolHelp(details: "I need help getting approved school-bus access or checking my request.")
                 }
@@ -72,8 +64,25 @@ struct FamilyAccessView: View {
     }
 }
 
+private struct FamilyInvitationActions: View {
+    let onOpen: (FamilyScreen) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text("Have an invitation?").font(AppFonts.headline)
+            Button("Join a route") { onOpen(.join) }.buttonStyle(.secondary)
+            Text("For a student or guardian with a route invitation from the school.")
+                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+            Button("Link a student") { onOpen(.link) }.buttonStyle(.secondary)
+            Text("For a parent or guardian with a one-use student code from the school.")
+                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+        }
+    }
+}
+
 struct TrackAccessUnavailableView: View {
     let model: TrackViewModel
+    var onOpen: ((FamilyScreen) -> Void)?
 
     var body: some View {
         VStack(spacing: AppSpacing.md) {
@@ -86,7 +95,12 @@ struct TrackAccessUnavailableView: View {
                                  + "Your school can review or restore access.",
                            action: (model.requestedTripUnavailable
                                     ? "Show my current trips" : "Reload approved trips", { model.retry() }))
+            if let onOpen {
+                Button("View my requests") { onOpen(.requests) }.buttonStyle(.secondary)
+                FamilyInvitationActions(onOpen: onOpen)
+            }
             RequestSchoolHelp(details: "I need help restoring my approved school-bus access.")
         }
+        .padding(.horizontal, AppSpacing.screen)
     }
 }

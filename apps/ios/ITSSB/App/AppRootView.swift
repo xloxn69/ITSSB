@@ -189,7 +189,7 @@ struct SignedInTabs: View {
             if selected != .track { stop = .large }
         }
         .onChange(of: track.state) { _, state in
-            if state == .noApprovedTrips { stop = .large }
+            if state == .noApprovedTrips || state == .accessUnavailable { stop = .large }
         }
         .onAppear {
             track.start()

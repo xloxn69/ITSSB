@@ -35,11 +35,13 @@ final class FamilyAccessTests: XCTestCase {
         XCTAssertEqual(model.selectedAssignmentId, alex.assignmentId)
     }
 
-    func testDeniedAssignmentsAreNotFirstUseSetup() async {
+    func testUnprovisionedWireResponseKeepsTrackingClosed() async throws {
         let source = MockLiveRunSource()
         let model = await started(source)
         defer { model.stop() }
-        source.assignmentsContinuation?.yield(.accessUnavailable(.notPermitted))
+        let response = Data(#"{"schemaVersion":1,"status":"access_unavailable","reason":"not_permitted"}"#.utf8)
+        let dto = try JSONDecoder().decode(MyAssignmentsDTO.self, from: response)
+        source.assignmentsContinuation?.yield(try DomainMapping.assignments(from: dto))
         let denied = await eventually { model.state == .accessUnavailable }
         XCTAssertTrue(denied)
         XCTAssertNil(model.selectedAssignmentId)

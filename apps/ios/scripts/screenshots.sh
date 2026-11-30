@@ -48,6 +48,8 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
                   accessUnavailable accessDenied sessionExpired failed; do
     shoot "$scenario" -ITSSBScenario "$scenario"
   done
+  shoot firstUseDeniedLargeText -ITSSBScenario accessDenied -ITSSBEnrollmentVariant empty -ITSSBSheet large \
+    -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
   shoot firstUsePending -ITSSBScenario accessUnavailable -ITSSBEnrollmentVariant normal -ITSSBSheet large
   shoot firstUseOffline -ITSSBScenario accessUnavailable -ITSSBEnrollmentVariant offline -ITSSBSheet large
   shoot firstUseLargeText -ITSSBScenario accessUnavailable -ITSSBEnrollmentVariant empty -ITSSBSheet large \
