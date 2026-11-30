@@ -109,8 +109,12 @@ for (const scenario of ["lockout", "detail", "detail-recording", "detail-stops",
     }
   }
   async function openDraft(): Promise<void> {
-    await page.getByRole("button", { name: "Record Route", exact: true }).click();
-    if (draft.status !== "recording") await page.locator(".item").filter({ hasText: draft.name }).click();
+    if (draft.status === "recording") {
+      await page.getByRole("button", { name: "Continue recording", exact: true }).click();
+      return;
+    }
+    await page.getByRole("button", { name: "Saved routes", exact: true }).click();
+    await page.locator(".item").filter({ hasText: draft.name }).click();
   }
   try {
     await page.goto("http://localhost:5184");

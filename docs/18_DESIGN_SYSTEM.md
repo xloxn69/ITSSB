@@ -202,9 +202,16 @@ font or image download.
 
 Home matches the bus cockpit layout: the existing brand banner, compact
 GPS/network/server/sync indicators and local clock above a bus heading,
-parked status, four large action tiles, live map and Home / Route / Messages /
-Settings navigation. Messages opens the existing driver-report flow; it is
-unavailable without an unlocked driver, active run and confirmed safe stop.
+parked status, daily trip actions, live map and Home / Saved routes /
+Report delay / Device navigation. Saved routes opens recordings retained on
+this bus; new recording is secondary inside that library, while an in-progress
+recording keeps a Continue recording action. Device opens diagnostics. Report delay opens the outbound report
+form and visibly names the missing prerequisite while unavailable: an
+unlocked driver, active trip or confirmed safe stop. The bar remains on all
+four destination roots, highlights the current destination, and retains the
+saved-route page and unfinished report choices when returning. Recording,
+student details and confirmation steps use their existing Back controls;
+the moving view keeps its restricted controls.
 Every driver screen fits the 1280×720 panel without scrolling. Long rosters,
 recordings, stops, diagnostics and histories use Previous/Next pages. Reports
 separate reason selection from delay selection and history; detailed student

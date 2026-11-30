@@ -51,8 +51,8 @@ These 24 named screens match the visual atlas. Each screen also owns its loading
 | D02 | Device setup and network | Authorized Wi-Fi, display rotation, brightness, timezone, and other device settings. Protect passwords and restrict disruptive changes to maintenance. |
 | D03 | Pair device with school | Shows a device enrollment code and pending/approved/expired state. Staff associate the device with the intended organization and bus. |
 | D04 | Driver unlock | Shows the identified driver and masked PIN input, switch-driver action, and recovery instructions. Rate-limit failures. |
-| D05 | Driver dashboard | Shows the four primary actions, selected route, direction, bus, run status, and independent health indicators. |
-| D06 | Route library | Lists approved route versions and directions, with draft/review states clearly separated and cache status visible. |
+| D05 | Driver dashboard | Prioritizes Start Route, QR and Students beside the selected route, direction, bus, run status and independent health indicators. An active recording retains Continue recording. |
+| D06 | Saved routes | Lists recordings retained on this bus, with direction, draft/review state and cache status. This is separate from the approved trip choices used when starting a run. |
 | D07 | Record a new route | Names the draft, chooses direction, checks GPS/storage, and explains automatic sampling and stopped-only editing. |
 | D08 | Recording a route | Shows elapsed recording, actual collected path, fix quality, marked stops, and stopped-state Mark Stop/Finish controls. |
 | D09 | Add or edit a stop | Edits stop name, coordinate, order, and instructions; confirms destructive draft changes. |
@@ -181,6 +181,6 @@ Screen organization, module names, action rules, and operating procedures are pr
 
 ### Saved route library
 
-D06 lists the complete on-bus library with two rows per page and an explicit filtered total. Previous/Next fetch bounded pages; status checks refresh the selected page instead of replacing it with the legacy latest-20 response. Filters separate All saved, Needs attention (refused uploads, rejected reviews, or unknown server records), Draft, Waiting (pending upload or staff review, labelled separately on each row), Approved, Not approved and Archived. An active recording keeps a Continue recording action. Read failures offer Retry without claiming the library is empty.
+D06 lists the complete on-bus library with two rows per page and an explicit filtered total. Previous/Next fetch bounded pages; status checks refresh the selected page instead of replacing it with the legacy latest-20 response. A labelled filter picker separates All saved, Needs attention (refused uploads, rejected reviews, or unknown server records), Draft, Waiting (pending upload or staff review, labelled separately on each row), Approved, Not approved and Archived. An active recording keeps a Continue recording action. Read failures offer Retry without claiming the library is empty. Home, Saved routes, Report delay and Device keep their navigation bar on destination roots; editing and confirmation steps keep their Back action.
 
 Archive is an explicit, reversible device-only preference for finished drafts with no unresolved submission. Archived originals are retained indefinitely on this bus, including measured path/stops and exact saved submission commands; there is no automatic deletion or cloud withdrawal. Unresolved work returns to the active library even if its original was archived. Restore returns a recording to All saved. Both actions require an unlocked driver and a confirmed safe stop, rechecked under the SQLite write lock.

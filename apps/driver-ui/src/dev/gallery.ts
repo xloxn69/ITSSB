@@ -388,16 +388,16 @@ const draftCtl: Controller = {
 const reviewState = (): HTMLElement => {
   if (name === "review-library") {
     const libraryUi = draftUi(null);
-    const host = h("div", {});
+    const host = h("div", { class: "gallery-shell has-navigation" });
     let page = 0;
     const draw = () => {
       libraryUi.library.drafts = library.slice(page * 2, page * 2 + 2).map(d => ({ ...d, archived: false }));
       libraryUi.library.previous = Array.from({ length: page }, (_, i) => i === 0 ? null : String(i));
       libraryUi.library.nextCursor = (page + 1) * 2 < library.length ? String(page + 1) : null;
-      host.replaceChildren(libraryView(parkedO, libraryUi, {
+      host.replaceChildren(statusBar(parkedO, coreNav, NOW), libraryView(parkedO, libraryUi, {
         ...draftCtl,
         pageDrafts(next) { page += next ? 1 : -1; draw(); },
-      }));
+      }), navigation(parkedO, "D06", coreNav));
     };
     draw();
     return host;
@@ -478,8 +478,7 @@ const reportStates: Record<string, { ui: ReportUi; reports: RunReport[] }> = {
   },
 };
 const stopNav = { go: () => {}, openQr: () => {}, openStudents: () => {}, setReport: () => {}, sendReport: () => {} };
-const stopScreen = (): HTMLElement => {
-  const parkedRun = observed(
+const stopObservation = () => observed(
     snapshot({
       generatedAtMs: NOW,
       gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 300, lastValidFixAgeMs: 400, lastValidFixCapturedAtMs: NOW - 400, lastValidFixMode: 3 },
@@ -489,6 +488,8 @@ const stopScreen = (): HTMLElement => {
       runReports: reportStates[name]?.reports ?? [],
     }),
   );
+const stopScreen = (): HTMLElement => {
+  const parkedRun = stopObservation();
   const nav = { go: () => {}, action: () => {} };
   const body = name.startsWith("stop")
     ? stopView(stopStates[name] ?? null, null, stopNav, 0)
@@ -542,6 +543,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "service-down": () => observed(null, 0, true),
   "unlock": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false } }),
   "dashboard": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "dashboard-recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions, recording: recordingDraft }),
   "dashboard-long-stale": () => coreObserved["dashboard-active"]!(),
   "dashboard-long-labels": () => coreObserved["dashboard-active"]!(),
   "dashboard-active": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: driver, capabilities: { ...allActions, startRoute: { available: false, reason: "A run is already active." }, recordRoute: { available: false, reason: "End this run before recording a route." } } }),
@@ -623,6 +625,7 @@ const coreScreen = (): HTMLElement => {
     case "unlock":
       return withBar(unlockView(co, coreSession, { ...du, pinDriverId: "demo_driver_001", pin: "12" }, draftCtl));
     case "dashboard":
+    case "dashboard-recording":
     case "dashboard-locked":
     case "dashboard-active":
     case "dashboard-long-labels":
@@ -681,15 +684,16 @@ const buildView = (): HTMLElement => name in coreObserved
       : detailView(ui, noop, "Route 17 Morning");
 function renderGallery(): void {
   const view = buildView();
-  const home = name.startsWith("dashboard"), settings = name.startsWith("diagnostics");
-  const co = name in coreObserved ? coreObserved[name]!() : o;
+  const home = name.startsWith("dashboard"), settings = name.startsWith("diagnostics") || name === "offline";
+  const routes = name === "review-library", report = name.startsWith("report-");
+  const co = name in coreObserved ? coreObserved[name]!() : report ? stopObservation() : o;
   const shell = view.matches(".gallery-shell") ? view : view.matches("main")
     ? h("div", { class: "gallery-shell" }, statusBar(co, coreNav, NOW), view)
     : view;
   shell.classList.add("gallery-shell");
-  if (home || settings) {
+  if (home || settings || routes || report) {
     shell.classList.add("has-navigation");
-    if (!shell.querySelector(".bottom-nav")) shell.append(navigation(co, settings ? "D21" : "D05", coreNav));
+    if (!shell.querySelector(".bottom-nav")) shell.append(navigation(co, settings ? "D21" : routes ? "D06" : report ? "D20" : "D05", coreNav));
   }
   paginateLists(shell, name, renderGallery);
   document.getElementById("app")?.replaceChildren(shell);
