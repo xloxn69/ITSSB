@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any, Literal
+from typing import Any, Literal, NotRequired, TypedDict
 
 FixMode = Literal[2, 3]
 
@@ -49,3 +49,14 @@ class TelemetryEvent:
             "horizontalAccuracyM": f["horizontal_accuracy_m"],
             "fixMode": f["fix_mode"],
         }
+
+
+class ServiceNotice(TypedDict):
+    """School-wide family notice wire shape; the Pi does not create these notices."""
+
+    serviceDate: str
+    timezone: NotRequired[str]
+    status: Literal["no_service", "late_start"]
+    lateStartMinutes: int | None
+    notice: str
+    validUntilMs: int

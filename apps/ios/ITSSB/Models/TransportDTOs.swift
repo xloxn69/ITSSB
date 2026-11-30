@@ -125,6 +125,8 @@ struct EndedRunDTO: Decodable {
 /// Today's service-calendar entry (`serviceNotice`), district-wide.
 struct ServiceNoticeDTO: Decodable {
     let serviceDate: String
+    /// Recorded service zone; absent on older backends.
+    let timezone: String?
     let status: String
     @OptionalConvexFloat var lateStartMinutes: Double?
     let notice: String

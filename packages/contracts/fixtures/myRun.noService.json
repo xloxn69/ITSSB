@@ -8,6 +8,7 @@
   "endedRun": null,
   "serviceNotice": {
     "serviceDate": "2026-11-25",
+    "timezone": "America/New_York",
     "status": "no_service",
     "lateStartMinutes": null,
     "notice": "No buses today: the school is closed for a teacher workday.",

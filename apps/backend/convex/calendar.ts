@@ -2,6 +2,7 @@ import {
   CALENDAR_REFUSAL_CODES,
   type CalendarRefusalCode,
   type CalendarResult,
+  endOfLocalDayMs,
   isValidTimeZone,
   type ListServiceDaysResult,
   localDate,
@@ -33,6 +34,11 @@ export function isCalendarDate(value: string): boolean {
   return d.toISOString().slice(0, 10) === value;
 }
 
+/** Shift a date label in UTC; service-day boundaries are resolved separately in its zone. */
+function shiftDate(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T12:00:00Z`) + days * 24 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
 const nullable = <T extends Parameters<typeof v.union>[0]>(x: T) => v.union(x, v.null());
 
 export const listDays = query({
@@ -42,6 +48,7 @@ export const listDays = query({
       schemaVersion: v.literal(SCHEMA_VERSION),
       status: v.literal("ready"),
       serverNowMs: v.number(),
+      serviceTimezone: v.optional(nullable(v.string())),
       days: v.array(
         v.object({
           serviceDate: v.string(),
@@ -77,7 +84,31 @@ export const listDays = query({
         setAtMs: row.setAtMs,
       });
     }
-    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: nowMs, days };
+    const settings = await ctx.db.query("schoolServiceSettings").withIndex("by_scope", (q) => q.eq("scope", "school")).unique();
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: nowMs, days, serviceTimezone: settings?.serviceTimezone ?? null };
+  },
+});
+
+/** Explicit staff configuration for this deployment's single school. Existing days stay unchanged. */
+export const setServiceTimezone = mutation({
+  args: { timezone: v.string() },
+  returns: result,
+  handler: async (ctx, { timezone }): Promise<CalendarResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) {
+      await audit(ctx, caller.user, "calendar.setServiceTimezone", "schoolServiceSettings", "school", "denied");
+      return denied(caller.reason);
+    }
+    // Intl also accepts numeric offsets on some runtimes; configuration requires a named IANA zone.
+    if (/^[+-]/.test(timezone) || !isValidTimeZone(timezone)) {
+      return refused("invalid_timezone", "Choose a named IANA time zone, such as America/New_York.");
+    }
+    const settings = await ctx.db.query("schoolServiceSettings").withIndex("by_scope", (q) => q.eq("scope", "school")).unique();
+    const row = { scope: "school" as const, serviceTimezone: timezone, setByUserId: caller.user._id, setAtMs: Date.now() };
+    if (settings) await ctx.db.replace(settings._id, row);
+    else await ctx.db.insert("schoolServiceSettings", row);
+    await audit(ctx, caller.user, "calendar.setServiceTimezone", "schoolServiceSettings", "school", "allowed");
+    return ok();
   },
 });
 
@@ -112,6 +143,30 @@ export const setDay = mutation({
     ) {
       return refused("past_date", "Past days can't be changed; they record what was announced.");
     }
+    const settings = await ctx.db.query("schoolServiceSettings").withIndex("by_scope", (q) => q.eq("scope", "school")).unique();
+    if (!settings) return refused("invalid_timezone", "Configure the school's service time zone before saving an exception.");
+    if (args.timezone !== settings.serviceTimezone) {
+      return refused("invalid_timezone", "The time zone must match the school's configured service time zone. Reload the calendar.");
+    }
+    if (existing && existing.timezone !== settings.serviceTimezone) {
+      return refused("invalid_timezone", "This exception keeps its originally announced time zone. Remove it explicitly before creating a replacement in the school zone.");
+    }
+    // Different date labels can overlap after a school-zone change. Every
+    // supported offset is less than 24 hours, so only two neighboring dates
+    // on either side can intersect this interval, including legacy offsets.
+    const startsAtMs = endOfLocalDayMs(shiftDate(args.serviceDate, -1), settings.serviceTimezone);
+    const endsAtMs = endOfLocalDayMs(args.serviceDate, settings.serviceTimezone);
+    const neighbors = await ctx.db.query("serviceDays").withIndex("by_date", (q) =>
+      q.gte("serviceDate", shiftDate(args.serviceDate, -2)).lte("serviceDate", shiftDate(args.serviceDate, 2)),
+    ).collect();
+    for (const neighbor of neighbors) {
+      if (neighbor.serviceDate === args.serviceDate || !isValidTimeZone(neighbor.timezone)) continue;
+      const neighborStart = endOfLocalDayMs(shiftDate(neighbor.serviceDate, -1), neighbor.timezone);
+      const neighborEnd = endOfLocalDayMs(neighbor.serviceDate, neighbor.timezone);
+      if (neighborEnd > nowMs && startsAtMs < neighborEnd && neighborStart < endsAtMs) {
+        return refused("invalid_timezone", `This day overlaps the exception for ${neighbor.serviceDate} (${neighbor.timezone}). Resolve that exception explicitly before saving this day.`);
+      }
+    }
     const notice = boundedText(args.notice, MAX_STAFF_REASON_LENGTH);
     if (!notice) return refused("notice_required", `Write the notice families see, 1 to ${MAX_STAFF_REASON_LENGTH} characters.`);
     const minutes = args.lateStartMinutes;
@@ -124,7 +179,7 @@ export const setDay = mutation({
     }
     const row = {
       serviceDate: args.serviceDate,
-      timezone: args.timezone,
+      timezone: settings.serviceTimezone,
       status: args.status,
       notice,
       setByUserId: caller.user._id,

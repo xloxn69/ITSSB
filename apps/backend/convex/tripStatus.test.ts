@@ -29,6 +29,7 @@ async function setup() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const staffId = await ctx.db.insert("users", { tokenIdentifier: STAFF, role: "staff", displayName: "Riley Staff" });
+    await ctx.db.insert("schoolServiceSettings", { scope: "school", serviceTimezone: TZ, setByUserId: staffId, setAtMs: Date.now() });
     const studentUser = await ctx.db.insert("users", { tokenIdentifier: STUDENT, role: "family", displayName: "Sam" });
     await ctx.db.insert("users", { tokenIdentifier: STRANGER, role: "family", displayName: "Lee" });
     const driver = await ctx.db.insert("users", { tokenIdentifier: "test|driver", role: "driver", displayName: "Dana" });
@@ -288,13 +289,13 @@ describe("D14: service-calendar notices in tracking.myRun", () => {
 });
 
 describe("D14: one bad calendar entry or run never fails tracking.myRun", () => {
-  it("a notice saved with a far numeric offset (+16:00) is shown, with and without a running trip", async () => {
+  it("a legacy notice with a far numeric offset (+16:00) is shown, with and without a running trip", async () => {
     const s = await setup();
     const zone = "+16:00";
     const today = localDate(Date.now(), zone);
-    expect(
-      await s.staff.mutation(api.calendar.setDay, { serviceDate: today, timezone: zone, status: "no_service", notice: "Closed." }),
-    ).toMatchObject({ status: "ok" });
+    await s.t.run((ctx) => ctx.db.insert("serviceDays", {
+      serviceDate: today, timezone: zone, status: "no_service", notice: "Closed.", setByUserId: s.staffId, setAtMs: Date.now(),
+    }));
     const noTrip = await s.student.query(api.tracking.myRun, { assignmentId: s.assignmentId });
     expect(noTrip).toMatchObject({
       status: "no_active_run",

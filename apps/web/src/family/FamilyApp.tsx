@@ -38,9 +38,9 @@ export function FamilyApp({ source, track }: { source: FamilySource; track: Reac
     return taken;
   });
   const [page, setPage] = useState<Page | null>(() => linked?.page ?? currentPage());
-  const [visited, setVisited] = useState<ReadonlySet<Page>>(() => new Set(page ? [page] : []));
+  const [visited, setVisited] = useState<ReadonlySet<Page | null>>(() => new Set([page]));
   useEffect(() => {
-    if (page) setVisited((previous) => previous.has(page) ? previous : new Set([...previous, page]));
+    setVisited((previous) => previous.has(page) ? previous : new Set([...previous, page]));
   }, [page]);
   useEffect(() => {
     const onChange = () => setPage(currentPage());
@@ -50,8 +50,8 @@ export function FamilyApp({ source, track }: { source: FamilySource; track: Reac
   const code = linked && linked.page === page ? linked.code : "";
   return (
     <div className="stack">
-      <FamilyActions />
-      {page === null && track}
+      <FamilyActions currentPage={page} />
+      {visited.has(null) && <div hidden={page !== null}>{track}</div>}
       {visited.has("join") && <div hidden={page !== "join"}>
         <JoinPage source={source} initialCode={linked?.page === "join" ? linked.code : ""} />
       </div>}
