@@ -22,6 +22,14 @@ struct NotificationPreference: Equatable, Sendable {
     let updatedAt: Date?
 }
 
+/// A retained choice keeps the same identity until its save is acknowledged.
+struct AlertPreferenceCommand: Equatable, Sendable {
+    let requestId: String
+    let assignmentId: String
+    let enabled: Bool
+    let minutes: Int
+}
+
 /// The operating system's notification permission, as sent to `notifications:registerDevice`.
 enum PushPermission: String, Equatable, Sendable {
     case authorized, provisional, denied

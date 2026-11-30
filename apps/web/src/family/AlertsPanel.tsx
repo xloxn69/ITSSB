@@ -1,9 +1,8 @@
 import { APPROACHING_MINUTES_MAX, APPROACHING_MINUTES_MIN } from "@itssb/contracts";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { AlertsStore } from "../tracking/alerts";
 import { alertCurrency, alertCurrencyText, type TripNow } from "../tracking/alertDetail";
 import { alertRow, capturedTime } from "../tracking/presentation";
-import type { TrackingSource } from "../tracking/store";
 import { useTick } from "./useTick";
 
 const MINUTE_CHOICES = [2, 3, 5, 7, 10, 15].filter((m) => m >= APPROACHING_MINUTES_MIN && m <= APPROACHING_MINUTES_MAX);
@@ -12,16 +11,24 @@ const MINUTE_CHOICES = [2, 3, 5, 7, 10, 15].filter((m) => m >= APPROACHING_MINUT
  * Approaching-alert preference and the in-app alerts inbox (docs/08 §9.1).
  * The web app gets no push; this list is where web families see alerts.
  */
-export function AlertsPanel({ source, assignmentId, trip }: { source: TrackingSource; assignmentId: string; trip: TripNow }) {
+export function AlertsPanel({ store, assignmentId, trip }: { store: AlertsStore; assignmentId: string; trip: TripNow }) {
   const now = useTick();
-  const store = useMemo(() => new AlertsStore(source), [source]);
   const state = useSyncExternalStore(
     (cb) => store.subscribe(cb),
     () => store.state,
   );
   useEffect(() => {
     store.start(assignmentId);
-    return () => store.stop();
+    const resume = () => {
+      if (document.visibilityState === "visible" && store.state.kind === "failed") store.start(assignmentId);
+    };
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+      store.pause();
+    };
   }, [store, assignmentId]);
 
   if (state.kind === "unavailable") return null;
@@ -29,16 +36,19 @@ export function AlertsPanel({ source, assignmentId, trip }: { source: TrackingSo
     <section className="card stack" aria-labelledby="alerts-heading">
       <h2 id="alerts-heading">Alerts</h2>
       {state.kind === "loading" && <p className="muted" aria-busy>Loading alerts…</p>}
-      {state.kind === "failed" && <p className="muted">Alerts couldn't be loaded. They will show again when the connection returns.</p>}
+      {state.kind === "failed" && <div className="stack"><p className="muted">Alerts couldn't be loaded.</p>
+        <button type="button" className="btn" onClick={() => store.start(assignmentId)}>Try again</button></div>}
       {state.kind === "ready" && (
         <>
+          {state.preferenceUnavailable && <p className="muted">Alert preferences are not available for this trip. Your school may need to restore access.</p>}
+          {!state.preference && !state.preferenceUnavailable && <p className="muted">Loading alert preferences…</p>}
           {state.preference && (
             <div className="stack" style={{ gap: "var(--space-sm)" }}>
               <label className="check-row">
                 <input
                   type="checkbox"
                   checked={state.preference.approachingEnabled}
-                  disabled={state.saving}
+                  disabled={state.pending !== null}
                   onChange={(e) => store.save(e.target.checked, state.preference!.approachingMinutes)}
                 />
                 <span>Alert me when the bus is about to reach my stop</span>
@@ -47,7 +57,7 @@ export function AlertsPanel({ source, assignmentId, trip }: { source: TrackingSo
                 <span className="muted small">How far ahead</span>
                 <select
                   value={state.preference.approachingMinutes}
-                  disabled={state.saving || !state.preference.approachingEnabled}
+                  disabled={state.pending !== null || !state.preference.approachingEnabled}
                   onChange={(e) => store.save(true, Number(e.target.value))}
                 >
                   {[...new Set([...MINUTE_CHOICES, state.preference.approachingMinutes])]
@@ -62,7 +72,17 @@ export function AlertsPanel({ source, assignmentId, trip }: { source: TrackingSo
               <p className="muted small">
                 Alerts appear here once per trip. On the web they are not sent as phone notifications.
               </p>
-              {state.saveFailed && <p className="error-text small">Couldn't save. Your previous choice is still in effect.</p>}
+              {state.pending && <p className="muted small">Requested: {state.pending.approachingEnabled ? `On, about ${state.pending.approachingMinutes} minutes ahead` : "Off"}.
+                Last confirmed: {state.preference.approachingEnabled ? `On, about ${state.preference.approachingMinutes} minutes ahead` : "Off"}.</p>}
+              {state.saveRejected && <p className="error-text small" role="status">Change refused. Check the available choices and try again.</p>}
+              {state.saving && <p role="status">Saving your choice…</p>}
+              {state.saveFailed && !state.saving && <div className="stack" role="status">
+                <p className="error-text small">{state.pending?.approachingEnabled === state.preference.approachingEnabled
+                  && state.pending?.approachingMinutes === state.preference.approachingMinutes
+                  ? "Saved choice updated. The school now reports your requested choice. Retry save to finish before editing again."
+                  : "Save not confirmed. Your change may already be saved. Retry the same change before editing again."}</p>
+                <button type="button" className="btn" onClick={() => store.retry()}>Retry save</button>
+              </div>}
             </div>
           )}
           {state.alerts.length === 0 ? (

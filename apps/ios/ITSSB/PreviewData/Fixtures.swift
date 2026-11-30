@@ -138,6 +138,7 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case atStopNoFix
     case passed
     case alerts
+    case preferenceUncertain, preferenceReconciled, preferenceUnavailable, preferenceLoadFailure, inboxLoadFailure
     case aging
     case stale
     case awaitingPosition
@@ -182,6 +183,8 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case accessUnavailable
     case sessionExpired
     case failed
+
+    var isPreferenceRecovery: Bool { rawValue.hasPrefix("preference") || self == .inboxLoadFailure }
 
     var isGuardianOverview: Bool { rawValue.hasPrefix("guardians") }
 
@@ -323,7 +326,8 @@ struct PreviewNotificationSource: NotificationSource {
         }
     }
 
-    func savePreference(assignmentId: String, enabled: Bool, minutes: Int) async throws -> NotificationPreference {
+    func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
+        async throws -> NotificationPreference {
         NotificationPreference(assignmentId: assignmentId, approachingEnabled: enabled, approachingMinutes: minutes,
                                updatedAt: Date())
     }

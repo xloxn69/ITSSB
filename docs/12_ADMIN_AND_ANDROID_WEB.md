@@ -76,6 +76,8 @@ The first responsive family site should provide sign-in, approved assignments, t
 
 For camera scanning, provide an explicit user action, explain the permission, and keep a compatible manual invitation-code alternative. A trip check-in fallback must preserve authorization and the distinction between pending and accepted records. Students without phones use the authorized staff procedure.
 
+Approaching-alert controls show the last confirmed preference. A lost save response does not prove that the old or requested choice is in effect: show the exact requested change separately, retain its identity across child/trip navigation, and lock editing until **Retry save** receives an acknowledgment. Subscription updates reconcile the shown saved choice, including changes made elsewhere; an older acknowledgment cannot replace a newer subscribed choice. A definite first validation refusal permits a new edit, while a refusal after uncertainty retains the original command. Sign-out and confirmed assignment removal clear protected state. Failed alert reads expose retry and restart on reconnect or foreground return, retaining unanswered writes.
+
 A browser tab may be hidden, suspended, or closed. Do not promise that a web page remains a continuous background tracking process. A visible live subscription and a notification delivery channel are separate features. Validate browser notifications on the actual supported devices before promising parity with iOS.
 
 ## 9. Mapping
