@@ -54,12 +54,21 @@ async function capture(name: string): Promise<void> {
 }
 async function filter(name: string): Promise<void> { await page.getByRole("button", { name, exact: true }).click(); await page.locator(".draft-library-rows .item").first().waitFor(); }
 try {
-  await page.goto("http://localhost:5185"); await page.locator('[data-screen="D05"]').waitFor();
+  await page.goto("http://localhost:5185");
+  if (process.env.SCREENSHOT_FONT) await page.addStyleTag({ content: `:root { --font-family: ${process.env.SCREENSHOT_FONT}; }` });
+  await page.locator('[data-screen="D05"]').waitFor();
   await page.getByRole("button", { name: "Record Route", exact: true }).click();
   const seen = new Set<string>();
   for (let n = 1; n <= 14; n++) {
     await page.getByText(`27 all saved routes · Page ${n}`, { exact: true }).waitFor();
-    for (const name of await page.locator(".item .name").allTextContents()) seen.add(name);
+    // A status poll may clear the page between the header check and reading rows.
+    // Read a populated page atomically rather than counting a loading frame as empty.
+    const names = await page.waitForFunction(count => {
+      const labels = [...document.querySelectorAll(".item .name")].map(el => el.textContent ?? "");
+      return labels.length === count ? labels : null;
+    }, n === 14 ? 1 : 2).then(handle => handle.jsonValue());
+    assert.ok(names);
+    for (const name of names) seen.add(name);
     await capture(`library-page-${n}`);
     if (n < 14) await page.getByRole("button", { name: "Next routes", exact: true }).click();
   }
