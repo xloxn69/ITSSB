@@ -274,6 +274,8 @@ The first-version offline mode continues an already authorized run with its cach
 
 Starting a completely new run offline is outside the initial enabled scope. It would need a separately designed, expiring grant. `allow_new_offline_run=false` is intentional.
 
+Ending a trip checks the signed-in driver's configured route scope against the route saved with that trip's accepted start, before completing it locally or queuing an end. A relief driver authorized for the same route can end it, including offline and after restart. Another route's driver, or a trip with no accepted route metadata, is refused without changing the local trip. Repeated authorized end requests retain the original saved command.
+
 ### Recover after restart
 
 Read the existing run and pending outbox. Start a new collector bootId, retain the runId and next runSequence, reacquire GPS, and recover the driver lock state. Do not invent a completed run or a new run simply because the process restarted.
