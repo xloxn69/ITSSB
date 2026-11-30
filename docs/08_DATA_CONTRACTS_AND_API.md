@@ -489,6 +489,20 @@ The first record for a student, run and `boarding` phase is the logical record; 
 | `checkIns:runAttendance`, `checkIns:recentRuns` (queries) | staff | `{ runId }`, `{}` | Each student's current record and full history (with who recorded it and why), and recent runs with assigned and boarded counts. `runAttendance` also returns `history` (optional; `RunHistoryEvent[]`, oldest first): `started` (driver, bus), `cancelled` (staff name, reason, replacement bus sent), `replaces` / `replaced_by` (the linked run's `runId`, bus and state), `ended` (driver, bus), and `assignment_removed` for each removal from the run's route version made while it was going (student, who, reason, `source`; `atMs` is when it was made, the bus's capture time for a queued driver removal, and `receivedAtMs` when it arrived). Start, end and replacement-start times are the bus's capture times where recorded, else server receipt; the run is "going" between its captured start and its captured end (or the staff cancellation). At most 50 removals are listed; `historyTruncated: true` (optional) says more may exist, and the Audit page has them all. A name the record lacks is `null`. Staff only; the Pi and the iOS app never decode it. |
 | `routes:removeAssignment` (mutation) | staff | `{ requestId, assignmentId, reason }` | `accepted`, or `refused` (`reason_required`, `not_found`, `already_removed`). |
 
+**Historical expected roster.** Staff `runAttendance` uses the immutable
+backend roster captured at first accepted start, and `recentRuns.assignedCount`
+is that roster's size. Saved student/stop/seat/note labels and expected riders
+survive assignment revocation and later enrollment. Attendance events outside
+the roster remain visible but never increase `assignedCount`; their labels
+are current fallbacks. `boardedCount` counts current `boarded` records with
+latest corrections applied, including student claims, not verified physical
+boarding or occupancy. No check-in source, capture time or receipt time is
+rewritten. The Pi's operational roster continues using current assignments.
+A legacy run with no saved roster causes an explicit query error from
+`runAttendance`, and from `recentRuns` if present in its 30-run window; no
+historical membership or numeric count is fabricated. See docs/09 §6 for the
+boundary, saved data and legacy limitations. Response fields are unchanged.
+
 **Offline driver actions.** The Pi persists each action with its `requestId` and `capturedAtMs` before sending, shows it as pending sync, and retries with the same identity until it receives a result. The backend rechecks authority when it accepts the action:
 - **The grant:** it must belong to this device, must not be revoked, and must still be current when the action arrives: a capture time never overrides an expired or revoked grant (§6). Revocation time is not recorded, so a revoked grant can't prove it was valid at capture. `capturedAtMs` must also fall within the grant's validity (allowing 2 minutes of clock skew before its issue time), no more than 2 minutes in the future and no more than 24 hours old. An action that can't sync before its grant expires is `rejected`; staff record it instead.
 - **The assignment:** it must be on a route the grant covers.

@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { captureRunRoster } from "./lib/attendance";
 import { sha256Hex } from "./lib/deviceAuth";
 import schema from "./schema";
 
@@ -111,6 +112,8 @@ async function setup() {
       startedAtMs: now - HOUR,
       driverUserId: driver,
     });
+    await captureRunRoster(ctx, runA, routeA, now);
+    await captureRunRoster(ctx, runB, routeB, now);
     const token = (tokenHash: string, purpose: "trip_check_in" | "route_enrollment", extra: Record<string, unknown>) =>
       ctx.db.insert("scopedTokens", {
         tokenHash,

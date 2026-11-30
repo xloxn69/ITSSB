@@ -1,4 +1,5 @@
 import type { AttendanceStatus, CheckInRecord, CheckInSource } from "@itssb/contracts";
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
@@ -131,4 +132,40 @@ export async function revokeAssignment(
     revokedByUserId: by,
     revokeReason: reason,
   });
+}
+
+/** Called only inside the transaction accepting a new start, after authorization. */
+export async function captureRunRoster(
+  ctx: MutationCtx,
+  runId: Id<"runs">,
+  routeVersionId: Id<"routeVersions">,
+  capturedAtMs: number,
+) {
+  const run = await ctx.db.get(runId);
+  if (!run || run.rosterCapturedAtMs !== undefined) throw new Error("A run roster can only be captured once.");
+  const assignments = await ctx.db.query("assignments")
+    .withIndex("by_route_version", (q) => q.eq("routeVersionId", routeVersionId)).collect();
+  for (const assignment of assignments) {
+    if (assignment.status !== "approved") continue;
+    const student = await ctx.db.get(assignment.studentId);
+    const stop = await ctx.db.get(assignment.stopId);
+    await ctx.db.insert("runRoster", {
+      runId,
+      assignmentId: assignment._id,
+      studentId: assignment.studentId,
+      studentDisplayName: student?.displayName ?? "Student",
+      stopLabel: stop?.label ?? "Stop",
+      ...(assignment.seatLabel !== undefined ? { seatLabel: assignment.seatLabel } : {}),
+      ...(assignment.driverNote !== undefined ? { driverNote: assignment.driverNote } : {}),
+    });
+  }
+  await ctx.db.patch(runId, { rosterCapturedAtMs: capturedAtMs });
+}
+
+/** Missing history is unknown, never an empty manifest or today's assignments. */
+export async function expectedRoster(ctx: QueryCtx, run: Doc<"runs">) {
+  if (run.rosterCapturedAtMs === undefined) {
+    throw new ConvexError("Historical expected roster unavailable: this trip predates roster capture.");
+  }
+  return await ctx.db.query("runRoster").withIndex("by_run", (q) => q.eq("runId", run._id)).collect();
 }
