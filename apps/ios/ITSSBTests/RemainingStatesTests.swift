@@ -172,7 +172,7 @@ final class RemainingStatesTests: XCTestCase {
         XCTAssertEqual(DashboardRow.make(snapshot: .noActiveRun(assignmentId: "a", routeVersionId: "rv",
                                          clock: .deviceOnly, notices: .none),
                                          failed: false, now: now).status, "No trip right now")
-        XCTAssertEqual(DashboardRow.make(snapshot: run(nil), failed: false, now: now).detail,
+        XCTAssertEqual(DashboardRow.make(snapshot: run(nil), failed: false, now: now).status,
                        "Waiting for the bus's location")
         XCTAssertEqual(DashboardRow.make(snapshot: run(5), failed: false, now: now).tone, .fresh)
         let stale = DashboardRow.make(snapshot: run(300), failed: false, now: now)
@@ -229,7 +229,7 @@ final class RemainingStatesTests: XCTestCase {
                                              notices: .none)
         let row = DashboardRow.make(snapshot: noTrip, failed: false, now: Date(), connectionLost: true)
         XCTAssertEqual(row.status, "Can't confirm right now")
-        XCTAssertEqual(row.tone, .unknown)
+        XCTAssertEqual(row.tone, .offline)
 
         let source = MockLiveRunSource()
         let model = GuardianDashboardModel(source: source)

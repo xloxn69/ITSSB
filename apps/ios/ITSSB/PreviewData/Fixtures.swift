@@ -167,16 +167,27 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case lateStart
     /// A guardian with two linked students: one riding, one with no trip (I10).
     case guardians
+    case guardiansCancelled
+    case guardiansReplacementPending
+    case guardiansCompleted
+    case guardiansNoService
+    case guardiansLateStart
+    case guardiansNoFix
+    case guardiansOffline
+    case guardiansExpiring
+    case guardiansEta
     case accessUnavailable
     case sessionExpired
     case failed
+
+    var isGuardianOverview: Bool { rawValue.hasPrefix("guardians") }
 
     var isAlertCertainty: Bool { rawValue.hasPrefix("alert") && self != .alerts }
 
     var isDisconnected: Bool {
         switch self {
         case .offline, .atStopOffline, .noActiveRunOffline, .cancelledOffline,
-             .replacementPendingOffline, .noServiceOffline, .lateStartOffline, .alertOffline: true
+             .replacementPendingOffline, .noServiceOffline, .lateStartOffline, .alertOffline, .guardiansOffline: true
         default: false
         }
     }
@@ -201,13 +212,15 @@ struct PreviewLiveRunSource: LiveRunSource {
             switch scenario {
             case .accessUnavailable: continuation.yield(.ready([]))
             case .sessionExpired: continuation.yield(.accessUnavailable(.unauthenticated))
-            case .guardians: continuation.yield(.ready(PreviewFixtures.guardianAssignments))
+            case _ where scenario.isGuardianOverview:
+                continuation.yield(.ready(PreviewFixtures.guardianAssignments))
             default: continuation.yield(.ready([PreviewFixtures.assignment]))
             }
         }
     }
 
     func run(assignmentId: String) -> AsyncThrowingStream<RunSnapshot, Error> {
+        if let stream = guardianOverviewRun(assignmentId: assignmentId) { return stream }
         if scenario.isAlertCertainty {
             return Self.stream { continuation in
                 var clock = PreviewFixtures.certaintyClock
