@@ -153,8 +153,7 @@ enum PreviewScreens {
             JoinRouteView(model: JoinRouteViewModel(source: source), camera: camera(source),
                           scannerDriver: { scanner(source) })
         case .linkScan:
-            LinkStudentView(model: LinkStudentViewModel(source: source), camera: camera(source),
-                            scannerDriver: { scanner(source) })
+            PreviewLinkDraft(source: source, camera: camera(source), scannerDriver: { scanner(source) })
         case .joinForm: JoinRouteView(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinExpired: JoinRouteView(model: join(source, code: "EXPX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinSent, .joinUnconfirmed:
@@ -202,6 +201,24 @@ enum PreviewScreens {
         model.relationship = (source as? PreviewEnrollmentSource)?.guardianEnrollment == true ? .guardian : .student
         model.applicantName = model.relationship == .guardian ? "Jordan Guardian" : ""
         return model
+    }
+}
+
+/// A preview destination owns the same draft across shell and focus updates.
+private struct PreviewLinkDraft: View {
+    @State private var model: LinkStudentViewModel
+    let camera: CameraPermission
+    let scannerDriver: () -> any ScannerDriver
+
+    init(source: any EnrollmentSource, camera: CameraPermission,
+         scannerDriver: @escaping () -> any ScannerDriver) {
+        _model = State(initialValue: LinkStudentViewModel(source: source))
+        self.camera = camera
+        self.scannerDriver = scannerDriver
+    }
+
+    var body: some View {
+        LinkStudentView(model: model, camera: camera, scannerDriver: scannerDriver)
     }
 }
 

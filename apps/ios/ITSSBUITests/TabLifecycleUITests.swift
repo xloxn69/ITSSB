@@ -4,9 +4,8 @@ import XCTest
 @MainActor
 final class TabLifecycleUITests: XCTestCase {
     func testReturningToFailedAlertsRecoversWithoutResettingOtherTabs() {
-        let app = launch(["-ITSSBScenario", "inboxLoadFailure"])
+        let app = launch(["-ITSSBScenario", "inboxLoadFailure", "-ITSSBTab", "alerts"])
         defer { app.terminate() }
-        select("alerts", app: app)
         XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
         select("route", app: app)
         XCTAssertTrue(app.buttons["Route actions"].waitForExistence(timeout: 10))
@@ -24,17 +23,20 @@ final class TabLifecycleUITests: XCTestCase {
     }
 
     func testTabSwitchKeepsGuardianDraftAndDismissesItsKeyboard() {
-        let app = launch(["-ITSSBEnrollmentScreen", "linkScan", "-ITSSBEnrollmentVariant", "cameraDenied"])
+        let app = launch(["-ITSSBEnrollmentScreen", "link"])
         defer { app.terminate() }
         let code = app.textFields["Guardian invitation code"]
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         code.tap()
         code.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
+        XCTAssertEqual(code.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         select("alerts", app: app)
         assertKeyboardHidden(app)
-        XCTAssertFalse(code.exists, "An offscreen form must be absent from accessibility traversal")
         XCTAssertTrue(app.buttons["tab-alerts"].isSelected)
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: code)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed,
+                       "An offscreen form must be absent from accessibility traversal")
         select("route", app: app)
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         XCTAssertEqual(code.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
@@ -95,14 +97,21 @@ final class TabLifecycleUITests: XCTestCase {
             route.tap()
         } else {
             let checkIn = app.buttons["Check in on the bus"]
+            let route = app.collectionViews.firstMatch
+            XCTAssertTrue(route.waitForExistence(timeout: 10))
+            route.swipeUp()
             XCTAssertTrue(checkIn.waitForExistence(timeout: 10))
+            XCTAssertTrue(checkIn.isHittable)
             checkIn.tap()
         }
         let code = app.textFields["Or type the check-in code"]
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         code.tap()
         code.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
-        app.buttons["Check in"].tap()
+        XCTAssertEqual(code.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
+        let submit = app.buttons["submit-trip-check-in"]
+        XCTAssertTrue(submit.isHittable)
+        submit.tap()
         XCTAssertTrue(app.staticTexts["Not confirmed yet"].waitForExistence(timeout: 10))
         select("alerts", app: app)
         assertKeyboardHidden(app)
@@ -123,12 +132,13 @@ final class TabLifecycleUITests: XCTestCase {
     }
 
     func testAccountDismissalKeepsTheGuardianDraft() {
-        let app = launch(["-ITSSBEnrollmentScreen", "linkScan", "-ITSSBEnrollmentVariant", "cameraDenied"])
+        let app = launch(["-ITSSBEnrollmentScreen", "link"])
         defer { app.terminate() }
         let field = app.textFields["Guardian invitation code"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
+        XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
         let account = app.buttons["sheet-account"]
         XCTAssertTrue(account.isHittable)
         account.tap()

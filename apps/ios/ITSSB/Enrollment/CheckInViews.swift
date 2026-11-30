@@ -195,6 +195,7 @@ struct CheckInView: View {
                 Task { await model.submit(scanned: model.codeText) }
             }
             .disabled(!model.canStartSubmission || model.codeText.trimmed.isEmpty)
+            .accessibilityIdentifier("submit-trip-check-in")
         } footer: {
             Text("No phone or no connection? The driver can record you.")
         }
