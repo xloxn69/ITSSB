@@ -21,6 +21,8 @@ public enum AppSpacing {
     public static let buttonHeight: CGFloat = 52
     /// Height of a small, non-interactive map inside a list (My route, stop details).
     public static let mapPreview: CGFloat = 240
+    /// Minimum live scanner preview height when large text needs scrolling.
+    public static let scannerPreviewMinimum: CGFloat = 160
     /// Diameter of the bus marker on the map.
     public static let busMarker: CGFloat = 40
     /// Diameter of the stop marker on the map.

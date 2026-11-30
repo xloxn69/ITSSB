@@ -96,9 +96,9 @@ The same displayed challenge must support several legitimate students. Do not co
 The phone flow is:
 
 1. Open I17 from the eligible active trip.
-2. Request camera access if needed.
+2. Request camera access if needed. Keep Cancel and Enter code available in the scanner; explain setup or interruption failures and fall back to manual entry or the driver.
 3. Read and parse one expected challenge.
-4. Stop/debounce repeated frames while submitting.
+4. Stop capture before delivering one code, fence late permission/capture callbacks after dismissal, and debounce repeated frames while submitting.
 5. Call the proposed `checkIns:record` with a stable `requestId`, `runId`, and challenge token.
 6. Show I18 only after interpreting the actual result.
 
