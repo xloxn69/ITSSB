@@ -13,6 +13,12 @@ final class AlertsViewModel {
     private(set) var preferences: [String: NotificationPreference] = [:]
     private(set) var saving: Set<String> = []
     private(set) var saveFailed: Set<String> = []
+    private(set) var saveRejected: Set<String> = []
+    private(set) var pending: [String: AlertPreferenceCommand] = [:]
+    private(set) var preferenceUnavailable: Set<String> = []
+    private(set) var preferenceFailed: Set<String> = []
+    @ObservationIgnored private var preferenceGeneration: [String: UUID] = [:]
+    @ObservationIgnored private var access: [String: UUID] = [:]
 
     @ObservationIgnored private let tracking: any LiveRunSource
     @ObservationIgnored private let notifications: any NotificationSource
@@ -28,6 +34,27 @@ final class AlertsViewModel {
 
     func start() {
         stop()
+        watch()
+    }
+
+    var needsRecovery: Bool { state == .failed || !preferenceFailed.isEmpty }
+
+    /// Restart reads without replacing an unanswered write with a new command.
+    func reload() {
+        let held = pending
+        stop()
+        pending = held
+        saveFailed = Set(held.keys)
+        watch()
+    }
+
+    private func watch() {
+        watchAssignments()
+        watchInbox()
+        watchConnection()
+    }
+
+    private func watchAssignments() {
         let current = session
         tasks.append(Task { [weak self, tracking] in
             do {
@@ -35,18 +62,40 @@ final class AlertsViewModel {
                     guard let self, self.session == current else { return }
                     self.apply(snapshot)
                 }
+                if !Task.isCancelled { self?.fail(session: current) }
             } catch {
                 self?.fail(session: current)
             }
         })
+    }
+
+    private func watchInbox() {
+        let current = session
         tasks.append(Task { [weak self, notifications] in
             do {
                 for try await inbox in notifications.alerts() {
                     guard let self, self.session == current else { return }
                     self.apply(inbox: inbox)
                 }
+                if !Task.isCancelled { self?.fail(session: current) }
             } catch {
                 self?.fail(session: current)
+            }
+        })
+    }
+
+    private func watchConnection() {
+        let current = session
+        tasks.append(Task { [weak self, tracking] in
+            var disconnected = false
+            for await connected in tracking.connection() {
+                guard let self, self.session == current else { return }
+                if !connected {
+                    disconnected = true
+                } else if disconnected, self.needsRecovery {
+                    self.reload()
+                    return
+                }
             }
         })
     }
@@ -65,24 +114,66 @@ final class AlertsViewModel {
         preferences = [:]
         saving = []
         saveFailed = []
+        saveRejected = []
+        pending = [:]
+        access = [:]
+        preferenceGeneration = [:]
+        preferenceUnavailable = []
+        preferenceFailed = []
     }
 
-    /// The shown choice changes only when the server confirms it.
+    /// An uncertain save retains its exact command; another edit cannot replace it.
     func save(assignmentId: String, enabled: Bool, minutes: Int) async {
-        guard !saving.contains(assignmentId) else { return }
+        guard !saving.contains(assignmentId), let authorized = access[assignmentId],
+              preferences[assignmentId] != nil else { return }
         let current = session
+        let observed = preferences[assignmentId]
+        let command = pending[assignmentId] ?? AlertPreferenceCommand(
+            requestId: UUID().uuidString.lowercased(), assignmentId: assignmentId, enabled: enabled, minutes: minutes)
+        pending[assignmentId] = command
+        let wasUncertain = saveFailed.contains(assignmentId)
         saving.insert(assignmentId)
-        saveFailed.remove(assignmentId)
+        saveRejected.remove(assignmentId)
         do {
             let saved = try await notifications.savePreference(
-                assignmentId: assignmentId, enabled: enabled, minutes: minutes)
-            guard session == current else { return }
-            preferences[assignmentId] = saved
+                requestId: command.requestId, assignmentId: assignmentId, enabled: command.enabled,
+                minutes: command.minutes)
+            guard session == current, pending[assignmentId] == command else { return }
+            guard access[assignmentId] == authorized, saved.assignmentId == assignmentId else {
+                saveFailed.insert(assignmentId)
+                saving.remove(assignmentId)
+                return
+            }
+            let latest = preferences[assignmentId]
+            if latest == observed || (saved.updatedAt ?? .distantPast) > (latest?.updatedAt ?? .distantPast) {
+                apply(saved)
+            }
+            pending[assignmentId] = nil
+            saveFailed.remove(assignmentId)
         } catch {
-            guard session == current else { return }
-            saveFailed.insert(assignmentId)
+            guard session == current, pending[assignmentId] == command else { return }
+            if (error as? NotificationError) == .invalidPreference, !wasUncertain {
+                pending[assignmentId] = nil
+                saveRejected.insert(assignmentId)
+            } else {
+                saveFailed.insert(assignmentId)
+            }
         }
         saving.remove(assignmentId)
+    }
+
+    func retrySave(assignmentId: String) async {
+        guard let command = pending[assignmentId] else { return }
+        await save(assignmentId: assignmentId, enabled: command.enabled, minutes: command.minutes)
+    }
+
+    private func apply(_ preference: NotificationPreference) {
+        // A delayed receipt cannot replace a newer choice from the live query.
+        let id = preference.assignmentId
+        let receivedAt = preferences[id]?.updatedAt ?? .distantPast
+        if preferences[id] == nil || (preference.updatedAt ?? .distantPast) >= receivedAt {
+            preferences[id] = preference
+        }
     }
 
     private func apply(_ snapshot: AssignmentsSnapshot) {
@@ -111,24 +202,56 @@ final class AlertsViewModel {
     private func setAssignments(_ list: [AssignmentSummary]) {
         assignments = list
         let ids = Set(list.map(\.assignmentId))
+        for id in pending.keys where !ids.contains(id) { pending[id] = nil; saveFailed.remove(id) }
         for (id, task) in preferenceTasks where !ids.contains(id) {
             task.cancel()
             preferenceTasks[id] = nil
             preferences[id] = nil
+            pending[id] = nil
+            access[id] = nil
+            preferenceGeneration[id] = nil
+            saving.remove(id)
+            saveFailed.remove(id)
+            saveRejected.remove(id)
+            preferenceUnavailable.remove(id)
+            preferenceFailed.remove(id)
         }
         for item in list where preferenceTasks[item.assignmentId] == nil {
-            let id = item.assignmentId
-            let current = session
-            preferenceTasks[id] = Task { [weak self, notifications] in
-                do {
-                    for try await preference in notifications.preference(assignmentId: id) {
-                        guard let self, self.session == current else { return }
-                        self.preferences[id] = preference
+            reloadPreference(assignmentId: item.assignmentId)
+        }
+    }
+
+    func reloadPreference(assignmentId id: String) {
+        guard assignments.contains(where: { $0.assignmentId == id }) else { return }
+        preferenceTasks[id]?.cancel()
+        let current = session
+        let authorized = UUID()
+        preferenceGeneration[id] = authorized
+        access[id] = authorized
+        preferenceFailed.remove(id)
+        preferenceTasks[id] = Task { [weak self, notifications] in
+            do {
+                for try await preference in notifications.preference(assignmentId: id) {
+                    guard let self, self.session == current, self.preferenceGeneration[id] == authorized else { return }
+                    if let preference {
+                        guard preference.assignmentId == id else { throw NotificationError.rejected }
+                        if self.access[id] == nil { self.access[id] = UUID() }
+                        self.preferenceUnavailable.remove(id)
+                        self.apply(preference)
+                    } else {
+                        self.access[id] = nil
+                        self.preferences[id] = nil
+                        self.preferenceUnavailable.insert(id)
+                        // Fence a pending mutation while still allowing this query to restore access.
+                        if self.pending[id] != nil { self.saveFailed.insert(id) }
                     }
-                } catch {
-                    guard let self, self.session == current else { return }
-                    self.preferences[id] = nil
                 }
+                guard !Task.isCancelled, let self, self.session == current,
+                      self.preferenceGeneration[id] == authorized else { return }
+                self.preferenceFailed.insert(id)
+            } catch {
+                guard let self, self.session == current, self.preferenceGeneration[id] == authorized else { return }
+                self.preferenceFailed.insert(id)
             }
         }
     }

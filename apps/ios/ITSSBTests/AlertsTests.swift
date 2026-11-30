@@ -22,7 +22,8 @@ private final class RecordingNotificationSource: NotificationSource, @unchecked 
         }
     }
 
-    func savePreference(assignmentId: String, enabled: Bool, minutes: Int) async throws -> NotificationPreference {
+    func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
+        async throws -> NotificationPreference {
         try saveResult.get()
     }
 
@@ -45,7 +46,7 @@ private final class SuspendingSource: NotificationSource, @unchecked Sendable {
     nonisolated func preference(assignmentId: String) -> AsyncThrowingStream<NotificationPreference?, Error> {
         AsyncThrowingStream { $0.yield(nil) }
     }
-    nonisolated func savePreference(assignmentId: String, enabled: Bool, minutes: Int) async throws
+    nonisolated func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int) async throws
         -> NotificationPreference { throw NotificationError.rejected }
     func registerDevice(installationId: String, token: String?, environment: PushEnvironment,
                         permission: PushPermission) async throws -> Bool {
@@ -264,7 +265,8 @@ private final class ScriptedNotificationSource: NotificationSource, @unchecked S
         return stream
     }
 
-    func savePreference(assignmentId: String, enabled: Bool, minutes: Int) async throws -> NotificationPreference {
+    func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
+        async throws -> NotificationPreference {
         try await withCheckedThrowingContinuation { pendingSave = $0 }
     }
 

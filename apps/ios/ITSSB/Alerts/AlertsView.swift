@@ -12,6 +12,7 @@ struct AlertsView: View {
     @State private var path: [String] = []
     @State private var readMarks = AlertReadMarks()
     @State private var section = AlertSection.activity
+    @Environment(\.scenePhase) private var scenePhase
 
     private enum AlertSection: String, CaseIterable {
         case activity = "Activity"
@@ -48,6 +49,9 @@ struct AlertsView: View {
         #endif
         .onAppear { model.start() }
         .onDisappear { model.stop() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, model.needsRecovery { model.reload() }
+        }
         .task { await registrar?.refresh() }
     }
 
@@ -67,8 +71,8 @@ struct AlertsView: View {
         case .failed:
             FitOrScroll {
                 EmptyStateView("Couldn't load alerts", symbol: AppSymbols.failed,
-                               detail: "Check your connection. Alerts will show again when it's back.",
-                               tint: AppColors.statusOffline)
+                               detail: "Check your connection and try again. Any unanswered change is kept for retry.",
+                               tint: AppColors.statusOffline, action: ("Try again", { model.reload() }))
             }
         case .ready:
             VStack(spacing: 0) {
@@ -87,7 +91,14 @@ struct AlertsView: View {
                                     contextLabel: "\(child.label) · \(child.tripTitle(assignment))",
                                     assignment: assignment, preference: model.preferences[assignment.assignmentId],
                                     saving: model.saving.contains(assignment.assignmentId),
-                                    failed: model.saveFailed.contains(assignment.assignmentId)) { enabled, minutes in
+                                    failed: model.saveFailed.contains(assignment.assignmentId),
+                                    rejected: model.saveRejected.contains(assignment.assignmentId),
+                                    pending: model.pending[assignment.assignmentId],
+                                    unavailable: model.preferenceUnavailable.contains(assignment.assignmentId),
+                                    loadFailed: model.preferenceFailed.contains(assignment.assignmentId),
+                                    onRetry: { Task { await model.retrySave(assignmentId: assignment.assignmentId) } },
+                                    onReload: { model.reloadPreference(assignmentId: assignment.assignmentId) }
+                                ) { enabled, minutes in
                                         Task { await model.save(assignmentId: assignment.assignmentId, enabled: enabled,
                                                                 minutes: minutes) }
                                     }
@@ -158,6 +169,12 @@ private struct PreferenceSection: View {
     let preference: NotificationPreference?
     let saving: Bool
     let failed: Bool
+    let rejected: Bool
+    let pending: AlertPreferenceCommand?
+    let unavailable: Bool
+    let loadFailed: Bool
+    let onRetry: () -> Void
+    let onReload: () -> Void
     let onChange: (Bool, Int) -> Void
 
     private static let choices = [2, 3, 5, 7, 10, 15]
@@ -168,7 +185,7 @@ private struct PreferenceSection: View {
                 Toggle("Alert me when the bus is about to reach \(assignment.stopLabel)", isOn: Binding(
                     get: { preference.approachingEnabled },
                     set: { onChange($0, preference.approachingMinutes) }))
-                    .disabled(saving)
+                    .disabled(pending != nil)
                 Picker("How far ahead", selection: Binding(
                     get: { preference.approachingMinutes },
                     set: { onChange(true, $0) })) {
@@ -176,15 +193,44 @@ private struct PreferenceSection: View {
                         Text("About \($0) min").tag($0)
                     }
                 }
-                .disabled(saving || !preference.approachingEnabled)
-                if failed {
-                    Banner("Couldn't save.", message: "Your previous choice is still in effect.", tone: .stale)
+                .disabled(pending != nil || !preference.approachingEnabled)
+                if let pending {
+                    Text("Requested: \(choice(pending.enabled, pending.minutes)). "
+                         + "Last confirmed: \(choice(preference.approachingEnabled, preference.approachingMinutes)).")
+                        .foregroundStyle(AppColors.textSecondary)
                 }
-            } else {
+                if rejected {
+                    Banner("Change refused.", message: "Check the available choices and try again.", tone: .stale)
+                }
+                if saving { ProgressView("Saving your choice…") }
+                if failed && !saving {
+                    let matches = pending?.enabled == preference.approachingEnabled
+                        && pending?.minutes == preference.approachingMinutes
+                    Banner(matches ? "Saved choice updated." : "Save not confirmed.",
+                           message: matches
+                            ? "The school now reports your requested choice. Retry save to finish before editing again."
+                            : "Your change may already be saved. Retry the same change before editing again.",
+                           tone: .stale)
+                    Button("Retry save", action: onRetry).buttonStyle(.secondary)
+                }
+            } else if unavailable {
+                Text("Alert preferences are not available for this trip. Your school may need to restore access.")
+                    .foregroundStyle(AppColors.textSecondary)
+                Button("Try again", action: onReload).buttonStyle(.secondary)
+            } else if !loadFailed {
                 Text("Loading…").foregroundStyle(AppColors.textSecondary)
+            }
+            if loadFailed && !unavailable {
+                Text("Couldn't load the latest choice. Any unanswered change is kept for retry.")
+                    .foregroundStyle(AppColors.textSecondary)
+                Button("Try again", action: onReload).buttonStyle(.secondary)
             }
         }
         .font(AppFonts.callout)
+    }
+
+    private func choice(_ enabled: Bool, _ minutes: Int) -> String {
+        enabled ? "On, about \(minutes) minutes ahead" : "Off"
     }
 }
 

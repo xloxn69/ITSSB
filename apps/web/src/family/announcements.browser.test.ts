@@ -15,7 +15,8 @@ installStyles();
 const anchor = Date.now();
 const assignmentId = myAssignmentsReady.assignments[0].assignmentId;
 const original = myRunReady.run;
-let emitRun, emitConnection;
+let emitRun;
+const connectionListeners = new Set();
 const current = () => ({...myRunReady, serverNowMs:Date.now(), assignmentId,
   run:{...original, lastDeviceContactAtMs:anchor,
     lastPosition:{...original.lastPosition, capturedAtMs:anchor-6000, receivedAtMs:anchor-5000},
@@ -31,7 +32,7 @@ const source = {...fixtureSource('live'),
   assignments(emit) {emit({...myAssignmentsReady,serverNowMs:anchor});return ()=>{};},
   route(id,emit) {emit({...myRouteReady,assignmentId:id,serverNowMs:anchor});return ()=>{};},
   run(id,emit) {emitRun=emit;emit(raw);return ()=>{};},
-  connection(emit) {emitConnection=emit;return ()=>{};},
+  connection(emit) {connectionListeners.add(emit);emit(true);return ()=>connectionListeners.delete(emit);},
 };
 window.announcementTest = {
   changes:[],
@@ -52,7 +53,7 @@ window.announcementTest = {
   estimate() {raw={...raw,run:{...raw.run,eta:{...original.eta,sourceEventId:raw.run.lastPosition.eventId,
     generatedAtMs:Date.now(),arrivalAtMs:Date.now()+360000,validUntilMs:Date.now()+60000},
     assignedStop:{...raw.run.assignedStop,status:'upcoming'}}};emitRun(raw);},
-  disconnect() {emitConnection(false);},
+  disconnect() {for(const emit of connectionListeners)emit(false);},
   cancel() {raw={schemaVersion:1,status:'no_active_run',serverNowMs:Date.now(),assignmentId,
     routeVersionId:myRunReady.routeVersionId,run:null,serviceNotice:null,
     endedRun:{runId:original.runId,state:'cancelled',serviceDate:'2027-01-15',

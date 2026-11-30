@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTick } from "./useTick";
 import {
   capturedTime,
@@ -17,6 +17,7 @@ import type { ServiceNotice, TrackedRun } from "../tracking/model";
 import type { ServerClock } from "../tracking/clock";
 import { reportedDelayView } from "../tracking/delay";
 import { tripNow } from "../tracking/alertDetail";
+import { AlertsStore } from "../tracking/alerts";
 import { AlertsPanel } from "./AlertsPanel";
 import { ServiceNoticeContent } from "./ServiceNoticeContent";
 import { RouteDiagram } from "./RouteDiagram";
@@ -34,6 +35,12 @@ function useStore(store: TrackStore) {
 /** Family tracking (docs/06 I09/I10/I12/I25–I28 on the web). */
 export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: () => void }) {
   const state = useStore(store);
+  const alerts = useMemo(() => new AlertsStore(store.source), [store]);
+  useEffect(() => () => alerts.stop(), [alerts]);
+  useEffect(() => {
+    if (state.kind === "session_expired") alerts.stop();
+    else if (store.assignmentsConfirmed) alerts.retainAssignments(store.assignments.map(a => a.assignmentId));
+  }, [alerts, store.assignments, store.assignmentsConfirmed, state.kind]);
   const notice = connectionNotice(state, store.connectionLost);
   const children = childTrips(store.assignments);
   const selectedChild = children.find(child => child.trips.some(a => a.assignmentId === store.selectedAssignmentId));
@@ -141,7 +148,7 @@ export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: ()
       {(state.kind === "tracking" || state.kind === "no_active_run") && (
         <>
           <AlertsPanel
-            source={store.source}
+            store={alerts}
             assignmentId={state.context.assignment.assignmentId}
             trip={tripNow(state, store.connectionLost)}
           />
