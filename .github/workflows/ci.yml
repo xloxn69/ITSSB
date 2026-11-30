@@ -100,7 +100,15 @@ jobs:
         working-directory: apps/ios/Packages/ITSSBDesignSystem
         run: swift test
 
-      - name: App unit tests (simulator, no signing)
+      - name: App unit and interaction tests (simulator, no signing)
         if: steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request'
         working-directory: apps/ios
         run: xcodegen && bash scripts/test.sh
+
+      - name: Native test results and interaction captures
+        if: always() && (steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results
+          path: apps/ios/build/*.xcresult
+          if-no-files-found: warn

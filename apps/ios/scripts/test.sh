@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the iOS unit tests on a simulator, without code signing.
+# Runs the iOS unit and installed interaction tests on a simulator, without code signing.
 #
 # Test timeouts are on so a hung async test fails by name instead of stalling
 # the whole run. CONVEX_URL points at a closed port and the Clerk key is empty,
@@ -31,10 +31,13 @@ print(next((x["udid"] for k in ios for x in d[k] if x["name"].startswith("iPhone
   DESTINATION="platform=iOS Simulator,id=$UDID"
 fi
 echo "Testing on: $DESTINATION"
+RESULTS="${ITSSB_TEST_RESULTS:-build/TestResults-$(date +%s).xcresult}"
+mkdir -p "$(dirname "$RESULTS")"
 
 xcodebuild test \
   -project ITSSB.xcodeproj \
   -scheme ITSSB \
+  -resultBundlePath "$RESULTS" \
   -destination "$DESTINATION" \
   -parallel-testing-enabled NO \
   -test-timeouts-enabled YES \

@@ -152,17 +152,20 @@ struct AlertDetailView: View {
                 }
                 .disabled(assignment?.assignmentId != alert.assignmentId)
             }
-            Section("Trip") {
+            Section("Current approved trip") {
                 if let assignment {
                     LabeledContent("Student", value: childLabel ?? assignment.studentDisplayName)
                     LabeledContent("Direction", value: assignment.directionTitle)
                     LabeledContent("Route", value: assignment.routeLabel)
+                } else {
+                    Text("Trip details unavailable. This alert keeps its original stop and estimate below.")
+                        .foregroundStyle(AppColors.textSecondary)
                 }
-                LabeledContent("Stop", value: alert.stopLabel)
             }
             Section {
-                LabeledContent("Estimated arrival", value: time(alert.predictedArrivalAt))
-                LabeledContent("Estimate made", value: time(alert.predictionGeneratedAt))
+                LabeledContent("Stop", value: alert.stopLabel)
+                LabeledContent("Estimated arrival", value: dateTime(alert.predictedArrivalAt))
+                LabeledContent("Estimate made", value: dateTime(alert.predictionGeneratedAt))
                 LabeledContent("Alert sent", value: dateTime(alert.createdAt))
             } header: {
                 Text("Estimate when this alert was sent")
@@ -178,7 +181,6 @@ struct AlertDetailView: View {
         .onDisappear { model.stop() }
     }
 
-    private func time(_ date: Date) -> String { StatusCopy.capturedTime(date, timeZone: .current) }
     private func dateTime(_ date: Date) -> String { date.formatted(date: .abbreviated, time: .shortened) }
 }
 

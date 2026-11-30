@@ -120,7 +120,7 @@ Create a logical event identity from recipient, run, assigned stop, and alert ty
 
 Preference saves retain their original request identity and values until acknowledged. A lost response is uncertain even if the server may have committed: clients show the requested choice separately from the last confirmed value, reconcile authoritative subscription updates, and retry the same command before allowing another edit. The existing server retry guard returns the current preference without reversing a more recent choice. Confirmed access removal fences late reads and save receipts. Read-subscription recovery never creates a replacement mutation.
 
-Record user preferences separately from operating-system permission. A user can want an alert while iOS permission is denied; the app must explain the actual permission state. The in-app alerts inbox remains useful when push is unavailable.
+Record user preferences separately from operating-system permission. A user can want an alert while iOS permission is denied; the app must explain the actual permission state. The in-app alerts inbox remains useful when push is unavailable. Native activity groups by the alert's sent date and identifies the child and currently approved trip. Web activity stays scoped to the selected assignment and shows each sent date before expansion. Both retain full dates for original estimate times, including across midnight; current trip navigation is separate from those historical facts.
 
 ## 9. Outbox, delivery, and retries
 

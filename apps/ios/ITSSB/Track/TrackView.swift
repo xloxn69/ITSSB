@@ -314,6 +314,7 @@ private struct StatusHeader: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, AppSpacing.sheetInset)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("tracking-assignment-\(context.assignment.assignmentId)")
     }
 }
 

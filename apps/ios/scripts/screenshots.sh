@@ -60,6 +60,8 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   # The Alerts tab: preference on with one inbox entry, and the default (off, empty).
   shoot alertsTab -ITSSBScenario alerts -ITSSBTab alerts
   shoot alertsTabEmpty -ITSSBScenario live -ITSSBTab alerts
+  shoot inboxContext -ITSSBScenario inboxContext -ITSSBTab alerts
+  shoot inboxContextDetail -ITSSBScenario inboxContext -ITSSBTab alerts -ITSSBOpen alert
   # I21 alert details (a newer estimate exists), I13 route, I14 stop, I24 display.
   shoot alertDetail -ITSSBScenario alerts -ITSSBTab alerts -ITSSBOpen alert
   shoot myRoute -ITSSBEnrollmentScreen home -ITSSBOpen myRoute
