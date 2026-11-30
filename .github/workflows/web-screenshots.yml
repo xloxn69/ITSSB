@@ -36,6 +36,9 @@ jobs:
       - name: Capture
         working-directory: apps/web
         run: bun run screenshots build/screenshots
+      - name: Office correction trip and approval transitions
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/attendance.browser.test.ts
       - name: Driver screen-fit check and screenshots
         working-directory: apps/driver-ui
         run: bun run screenshots build/screenshots

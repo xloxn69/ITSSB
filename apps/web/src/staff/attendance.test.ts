@@ -57,6 +57,17 @@ describe("staff historical attendance rendering", () => {
     expect(html).not.toContain("No students are assigned");
   });
 
+  it("offers correction beside an existing active record and keeps all history reachable, without post-run controls", () => {
+    receive({ ...legacyRunAttendance, runState: "active", expectedRosterAvailable: true });
+    const active = renderToStaticMarkup(createElement(RunAttendancePage, { source, runId: legacyRunAttendance.runId }));
+    expect(active).toContain(">Correct attendance</button>");
+    expect(active).toContain("History (2)");
+    receive(legacyRunAttendance);
+    const ended = renderToStaticMarkup(createElement(RunAttendancePage, { source, runId: legacyRunAttendance.runId }));
+    expect(ended).not.toContain(">Correct attendance</button>");
+    expect(ended).toContain("History (2)");
+  });
+
   it("a legacy trip without events says no records, and an omitted marker is still unknown", () => {
     const { expectedRosterAvailable: _marker, ...olderTrip } = legacyRunAttendance;
     receive({ ...olderTrip, students: [{

@@ -1,5 +1,9 @@
 import {
   type AssignmentCheckInResult,
+  MAX_DRIVER_NOTE_LENGTH,
+  STAFF_CORRECTION_REFUSALS,
+  type StaffAttendanceCorrectionResult,
+  type StaffCorrectionRefusal,
   type CheckInRejection,
   type RecentRun,
   type RecentRunsResult,
@@ -12,9 +16,9 @@ import {
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type QueryCtx, query } from "./_generated/server";
-import { currentCheckIn, currentOf, expectedRoster, historyFor, receiptFor, recordOnce, storeReceipt, toRecord } from "./lib/attendance";
+import { appendCorrection, currentCheckIn, currentOf, expectedRoster, historyFor, receiptFor, recordOnce, storeReceipt, toRecord } from "./lib/attendance";
 import { getTrackableAssignment, getUser, missingUserReason } from "./lib/authz";
-import { isRequestId, tokenProblem } from "./lib/family";
+import { boundedText, isRequestId, tokenProblem } from "./lib/family";
 import { audit, denied, staffCaller } from "./lib/staff";
 import { runHistory } from "./lib/runHistory";
 import { resolveToken } from "./lib/tokens";
@@ -167,6 +171,72 @@ export const staffRecord = mutation({
       await audit(ctx, caller.user, "checkIn.staffRecord", "checkIns", outcome.row._id, "allowed", { source: "staff_web" });
     }
     return { schemaVersion: SCHEMA_VERSION, status: outcome.status, serverNowMs: now(), checkIn: toRecord(outcome.row) };
+  },
+});
+
+/** Office corrections only append on active trips, against the exact current row. */
+export const staffCorrect = mutation({
+  args: {
+    requestId: v.string(), runId: v.string(), assignmentId: v.string(),
+    correctsCheckInId: v.string(), reason: v.string(),
+    status: v.union(v.literal("boarded"), v.literal("not_boarded")),
+  },
+  handler: async (ctx, args): Promise<StaffAttendanceCorrectionResult> => {
+    const refused = (code: StaffCorrectionRefusal, message: string): StaffAttendanceCorrectionResult =>
+      ({ schemaVersion: SCHEMA_VERSION, status: "refused", serverNowMs: now(), code, message });
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) {
+      await audit(ctx, caller.user, "checkIn.correct", "runs", args.runId, "denied");
+      return denied(caller.reason);
+    }
+    if (!isRequestId(args.requestId)) return refused("invalid_request", "Start a new correction and try again.");
+    const scope = `staff-correction:${caller.user._id}`;
+    const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason]);
+    const prior = await receiptFor(ctx, scope, args.requestId);
+    if (prior && prior.fingerprint !== fingerprint) {
+      return refused("request_id_conflict", "This request was already used for different details. Review attendance before starting a new correction.");
+    }
+    const refuseAndRemember = async (code: StaffCorrectionRefusal, message: string) => {
+      await storeReceipt(ctx, { scope, requestId: args.requestId, fingerprint, status: "rejected", code, message });
+      return refused(code, message);
+    };
+    const runId = ctx.db.normalizeId("runs", args.runId);
+    const run = runId ? await ctx.db.get(runId) : null;
+    const assignmentId = ctx.db.normalizeId("assignments", args.assignmentId);
+    const assignment = assignmentId ? await ctx.db.get(assignmentId) : null;
+    // Recheck current authorization even for receipts. Frozen membership alone
+    // is not authority, and a replacement approval may have a different ID.
+    if (!run || !assignment || assignment.routeVersionId !== run.routeVersionId || assignment.status !== "approved") {
+      const message = "That student isn't currently approved for this trip's route.";
+      return prior ? refused("not_found", message) : await refuseAndRemember("not_found", message);
+    }
+    if (prior) {
+      if (prior.status === "accepted" && prior.checkInId) {
+        const row = await ctx.db.get(prior.checkInId);
+        if (row && row.runId === run._id && row.studentId === assignment.studentId) {
+          return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: now(), requestId: args.requestId, checkIn: toRecord(row) };
+        }
+      }
+      if (prior.status === "rejected" && STAFF_CORRECTION_REFUSALS.includes(prior.code as StaffCorrectionRefusal)) {
+        return refused(prior.code as StaffCorrectionRefusal, prior.message ?? "Review attendance before trying again.");
+      }
+      return refused("request_id_conflict", "This request cannot be replayed. Review attendance before starting a new correction.");
+    }
+    // An accepted retry above only reconciles history; it never appends after end.
+    if (run.state !== "active") return await refuseAndRemember("run_not_active", "This trip isn't running. Office corrections are only available during active trips.");
+    const reason = boundedText(args.reason, MAX_DRIVER_NOTE_LENGTH);
+    if (!reason) return await refuseAndRemember("reason_required", `Give a reason between 1 and ${MAX_DRIVER_NOTE_LENGTH} characters.`);
+    const current = await currentCheckIn(ctx, run._id, assignment.studentId);
+    if (!current || current._id !== args.correctsCheckInId) {
+      return await refuseAndRemember("correction_target_invalid", "Attendance changed or the target doesn't match this student. Review the latest record before starting a new correction.");
+    }
+    const row = await appendCorrection(ctx, {
+      run, assignment, corrects: current, status: args.status, reason,
+      recordedByUserId: caller.user._id, recordedAtMs: now(),
+    });
+    await storeReceipt(ctx, { scope, requestId: args.requestId, fingerprint, status: "accepted", checkInId: row._id });
+    await audit(ctx, caller.user, "checkIn.correct", "checkIns", row._id, "allowed", { source: "staff_web", reason });
+    return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: now(), requestId: args.requestId, checkIn: toRecord(row) };
   },
 });
 
