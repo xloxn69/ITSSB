@@ -2,6 +2,7 @@ import {
   CALENDAR_REFUSAL_CODES,
   type CalendarRefusalCode,
   type CalendarResult,
+  endOfLocalDayMs,
   isValidTimeZone,
   type ListServiceDaysResult,
   localDate,
@@ -31,6 +32,11 @@ export function isCalendarDate(value: string): boolean {
   if (!m) return false;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return d.toISOString().slice(0, 10) === value;
+}
+
+/** Shift a date label in UTC; service-day boundaries are resolved separately in its zone. */
+function shiftDate(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T12:00:00Z`) + days * 24 * 60 * 60_000).toISOString().slice(0, 10);
 }
 
 const nullable = <T extends Parameters<typeof v.union>[0]>(x: T) => v.union(x, v.null());
@@ -144,6 +150,22 @@ export const setDay = mutation({
     }
     if (existing && existing.timezone !== settings.serviceTimezone) {
       return refused("invalid_timezone", "This exception keeps its originally announced time zone. Remove it explicitly before creating a replacement in the school zone.");
+    }
+    // Different date labels can overlap after a school-zone change. Every
+    // supported offset is less than 24 hours, so only two neighboring dates
+    // on either side can intersect this interval, including legacy offsets.
+    const startsAtMs = endOfLocalDayMs(shiftDate(args.serviceDate, -1), settings.serviceTimezone);
+    const endsAtMs = endOfLocalDayMs(args.serviceDate, settings.serviceTimezone);
+    const neighbors = await ctx.db.query("serviceDays").withIndex("by_date", (q) =>
+      q.gte("serviceDate", shiftDate(args.serviceDate, -2)).lte("serviceDate", shiftDate(args.serviceDate, 2)),
+    ).collect();
+    for (const neighbor of neighbors) {
+      if (neighbor.serviceDate === args.serviceDate || !isValidTimeZone(neighbor.timezone)) continue;
+      const neighborStart = endOfLocalDayMs(shiftDate(neighbor.serviceDate, -1), neighbor.timezone);
+      const neighborEnd = endOfLocalDayMs(neighbor.serviceDate, neighbor.timezone);
+      if (neighborEnd > nowMs && startsAtMs < neighborEnd && neighborStart < endsAtMs) {
+        return refused("invalid_timezone", `This day overlaps the exception for ${neighbor.serviceDate} (${neighbor.timezone}). Resolve that exception explicitly before saving this day.`);
+      }
     }
     const notice = boundedText(args.notice, MAX_STAFF_REASON_LENGTH);
     if (!notice) return refused("notice_required", `Write the notice families see, 1 to ${MAX_STAFF_REASON_LENGTH} characters.`);

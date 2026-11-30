@@ -76,6 +76,42 @@ describe("school service zone", () => {
   });
 
   it.each([
+    ["America/New_York", "Asia/Tokyo", "2027-03-14", "2027-03-15"],
+    ["Asia/Tokyo", "America/New_York", "2027-03-15", "2027-03-14"],
+    ["America/New_York", "Asia/Tokyo", "2027-11-07", "2027-11-08"],
+    ["-23:00", "Pacific/Kiritimati", "2027-03-14", "2027-03-16"],
+  ])("refuses overlapping legacy service intervals from %s to %s", async (oldZone, newZone, oldDate, newDate) => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.insert("serviceDays", { ...day, serviceDate: oldDate, timezone: oldZone, setByUserId: s.staffId, setAtMs: Date.now() }));
+    await s.staff.mutation(api.calendar.setServiceTimezone, { timezone: newZone });
+    const before = await s.t.run((ctx) => ctx.db.query("serviceDays").collect());
+    expect(await s.staff.mutation(api.calendar.setDay, { ...day, serviceDate: newDate, timezone: newZone, status: "late_start", lateStartMinutes: 20 })).toMatchObject({ status: "refused", code: "invalid_timezone" });
+    expect(await s.t.run((ctx) => ctx.db.query("serviceDays").collect())).toEqual(before);
+    expect(await s.staff.mutation(api.calendar.removeDay, { serviceDate: oldDate })).toMatchObject({ status: "ok" });
+    expect(await s.staff.mutation(api.calendar.setDay, { ...day, serviceDate: newDate, timezone: newZone, status: "late_start", lateStartMinutes: 20 })).toMatchObject({ status: "ok" });
+  });
+
+  it("allows today's notice once an overlapping legacy day has expired, without deleting its history", async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.insert("serviceDays", { ...day, setByUserId: s.staffId, setAtMs: Date.now() }));
+    await s.staff.mutation(api.calendar.setServiceTimezone, { timezone: "Asia/Tokyo" });
+    vi.mocked(Date.now).mockReturnValue(Date.parse("2027-03-15T04:00:00Z"));
+    expect(await s.staff.mutation(api.calendar.removeDay, { serviceDate: day.serviceDate })).toMatchObject({ status: "refused", code: "past_date" });
+    expect(await s.staff.mutation(api.calendar.setDay, { ...day, serviceDate: "2027-03-15", timezone: "Asia/Tokyo" })).toMatchObject({ status: "ok" });
+    expect(await s.t.run((ctx) => ctx.db.query("serviceDays").collect())).toHaveLength(2);
+    expect(await s.family.query(api.tracking.myRun, { assignmentId: s.assignmentId })).toMatchObject({ serviceNotice: { serviceDate: "2027-03-15", timezone: "Asia/Tokyo" } });
+  });
+
+  it("allows adjacent school days that only touch at midnight across DST", async () => {
+    const s = await setup();
+    await s.staff.mutation(api.calendar.setServiceTimezone, { timezone: TZ });
+    for (const serviceDate of ["2027-03-13", "2027-03-14", "2027-03-15"]) {
+      expect(await s.staff.mutation(api.calendar.setDay, { ...day, serviceDate })).toMatchObject({ status: "ok" });
+    }
+    expect(await s.t.run((ctx) => ctx.db.query("serviceDays").collect())).toHaveLength(3);
+  });
+
+  it.each([
     ["2027-03-14", "2027-03-14T05:00:00Z", "2027-03-15T04:00:00Z"],
     ["2027-11-07", "2027-11-07T04:00:00Z", "2027-11-08T05:00:00Z"],
   ])("uses school midnight and DST for %s family visibility and past-day guards", async (serviceDate, starts, ends) => {
