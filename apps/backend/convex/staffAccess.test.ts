@@ -51,6 +51,7 @@ const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][
   ["mutation", "guardianLinks:reject", { linkRequestId: "missing", reason: "Moved" }],
   ["mutation", "guardianLinks:revoke", { guardianLinkId: "missing", reason: "Moved" }],
   ["mutation", "checkIns:staffRecord", { runId: "missing", assignmentId: "missing", status: "boarded" }],
+  ["mutation", "checkIns:staffCorrect", { requestId: "correction", runId: "missing", assignmentId: "missing", correctsCheckInId: "missing", reason: "Office correction", status: "not_boarded" }],
   ["mutation", "runOps:cancelRun", { runId: "missing", reason: "Repair" }],
   ["mutation", "runOps:replaceDevice", { runId: "missing", replacementDeviceId: "missing", reason: "Repair" }],
   ["mutation", "calendar:setDay", { serviceDate: "2027-01-01", timezone: "UTC", status: "no_service", notice: "Holiday" }],
