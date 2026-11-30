@@ -25,11 +25,11 @@ struct BusMapView: View {
     @AppStorage(DisplayPreferenceKey.reduceMapMotion) private var appReduceMotion = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            // A top margin as tall as the control, so the bus and its age are never framed under it.
-            map.safeAreaPadding(.top, bus == nil ? 0 : AppSpacing.touchTarget + AppSpacing.screen)
-            followButton
-        }
+        map
+            .toolbar {
+                // The navigation bar supplies native Liquid Glass on iOS 26 and the system fallback earlier.
+                ToolbarItem(placement: .topBarLeading) { followButton }
+            }
     }
 
     private var map: some View {
@@ -78,11 +78,9 @@ struct BusMapView: View {
                 }
             } label: {
                 Label(isCurrent ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
-                    .labelStyle(MapControlLabelStyle())
             }
-            .buttonStyle(.mapControl)
+            .labelStyle(.iconOnly)
             .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
-            .padding(AppSpacing.screen)
         }
     }
 }
@@ -101,22 +99,6 @@ extension BusMapView {
         if isCurrent { return [busLabel, age.map { "reported \($0)" }].compactMap { $0 }.joined(separator: ", ") }
         return [busLabel, "last known location", age.map { "reported \($0)" }].compactMap { $0 }
             .joined(separator: ", ")
-    }
-}
-
-/// Map controls show their words, or only the icon at accessibility text sizes so they never overlap.
-struct MapControlLabelStyle: LabelStyle {
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    func makeBody(configuration: Configuration) -> some View {
-        if typeSize.isAccessibilitySize {
-            configuration.icon
-        } else {
-            HStack(spacing: AppSpacing.xs) {
-                configuration.icon
-                configuration.title
-            }
-        }
     }
 }
 

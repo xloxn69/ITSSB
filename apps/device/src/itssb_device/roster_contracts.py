@@ -92,6 +92,7 @@ class Roster:
     server_now_ms: int
     # Optional on the wire: an older server sends none.
     stops: tuple[RosterStop, ...] = ()
+    route_map: dict[str, Any] | None = None
 
     @staticmethod
     def from_wire(d: dict[str, Any]) -> Roster:
@@ -101,6 +102,7 @@ class Roster:
             students=tuple(RosterStudent.from_wire(s) for s in d["students"]),
             server_now_ms=int(d["serverNowMs"]),
             stops=tuple(RosterStop.from_wire(s) for s in d.get("stops") or ()),
+            route_map=d.get("routeMap"),
         )
 
 

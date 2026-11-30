@@ -78,6 +78,11 @@ export const qrCodeResponse: QrCodeResponse = {
 export const rosterRequest: RosterRequest = { schemaVersion: 1, driverOperatingGrant: GRANT, runId: "demo_run_001" };
 
 export const rosterResponse: RosterResponse = {
+  routeMap: {
+    busLabel: "Bus 12 (demo)", routeLabel: "Route 17 Morning (demo)",
+    path: [{ latitude: 34.1, longitude: -83.98 }, { latitude: 34.11, longitude: -83.98 }],
+    nextStopId: null, eta: null,
+  },
   schemaVersion: 1,
   runId: "demo_run_001",
   routeVersionId: "demo_route_version_003",

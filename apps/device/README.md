@@ -178,3 +178,15 @@ uv run itssb-device watch
 
 Indoors you will usually see `no usable fix: no fix`. That's correct: the app
 never invents a position. Take it outside with a clear view of the sky.
+
+### Live map read
+
+`GET /api/map` is session-protected and needs an unlocked driver. It is read-only
+and available while moving. It uses only this device's active run and the
+driver's grant; callers cannot choose another run or supply coordinates. The
+response contains route geometry, approved stops, timestamped server progress
+and estimate, and the Pi's GPS measurement with its age. It excludes students,
+check-ins and credentials. Old backends omit geometry. The browser shows an
+aged route cache offline and clears it after a server refusal. Street tiles
+load directly from OpenStreetMap; the viewed area is sent to that provider,
+without device credentials or student details.

@@ -53,3 +53,11 @@ def test_results_say_whether_the_pending_action_is_settled() -> None:
 def test_qr_code_decodes() -> None:
     qr = QrCode.from_wire(load("qrCode.response"))
     assert qr.purpose == "trip_check_in" and qr.link_path == "/checkin"
+
+
+def test_route_map_is_additive_for_older_servers() -> None:
+    wire = load("roster.response")
+    roster = Roster.from_wire(wire)
+    assert roster.route_map["busLabel"] == "Bus 12 (demo)"
+    wire.pop("routeMap")
+    assert Roster.from_wire(wire).route_map is None

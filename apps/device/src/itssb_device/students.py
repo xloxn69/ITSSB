@@ -612,6 +612,8 @@ class StudentDesk:
             # Every approved stop of the run's route (docs/05 D14); an older
             # server sends none.
             "stops": data.get("stops") or [],
+            "routeMap": data.get("routeMap"),
+            "serverNowMs": data.get("serverNowMs"),
             "fetchedAtMs": fetched,
             "ageMs": max(0, now - fetched),
             "stale": stale_reason is not None,

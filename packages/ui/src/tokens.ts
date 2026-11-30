@@ -142,3 +142,29 @@ export function tokensCss(): string {
     `@media (prefers-reduced-motion: reduce) {\n:root {\n  --motion-base: ${motion.fast}ms;\n  --motion-slow: ${motion.fast}ms;\n}\n}`,
   ].join("\n");
 }
+
+
+/** Driver cockpit palette: navy chrome, blue trip action and yellow recording.
+ * Kept separate from family-map colors; both themes use the shared status tones. */
+export const driverColors = {
+  light: {
+    background: "#EDF2FA", surface: "#FFFFFF", surfaceMuted: "#E8EEF7", border: "#C7D3E4",
+    navy: "#172E52", onNavy: "#FFFFFF", navMuted: "#CBD6E8",
+    action: "#205BD6", onAction: "#FFFFFF", actionWash: "#E7EEFD",
+  },
+  dark: {
+    background: "#0D1727", surface: "#172438", surfaceMuted: "#22334B", border: "#425571",
+    navy: "#101F36", onNavy: "#FFFFFF", navMuted: "#CBD6E8",
+    action: "#245FD9", onAction: "#FFFFFF", actionWash: "#203655",
+  },
+} as const;
+
+/** Driver-only geometry; the family clients keep their own layout. */
+export const driverLayout = { header: 104, navigation: 96, actionIcon: 44, brandIcon: 48, panelIcon: 72 } as const;
+
+export function driverTokensCss(): string {
+  const vars = (theme: typeof driverColors.light | typeof driverColors.dark) =>
+    Object.entries(theme).map(([k, v]) => `  --driver-color-${kebab(k)}: ${v};`).join("\n");
+  const layout = Object.entries(driverLayout).map(([k, v]) => `  --driver-${kebab(k)}: ${v}px;`).join("\n");
+  return `:root {\n${vars(driverColors.light)}\n${layout}\n}\n@media (prefers-color-scheme: dark) { :root {\n${vars(driverColors.dark)}\n} }`;
+}

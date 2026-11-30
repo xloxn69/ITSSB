@@ -57,12 +57,33 @@ struct AppRootView: View {
     }
 }
 
-enum AppTab: Hashable {
+enum AppTab: Hashable, CaseIterable {
     case track, route, alerts, account
+
+    /// Account remains a launch destination for older screenshot presets, not a tab.
+    static let navigationTabs: [AppTab] = [.track, .route, .alerts]
+
+    var title: String {
+        switch self {
+        case .track: "Track"
+        case .route: "My Route"
+        case .alerts: "Alerts"
+        case .account: "Account"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .track: AppSymbols.trackTab
+        case .route: AppSymbols.routeTab
+        case .alerts: AppSymbols.alertsTab
+        case .account: AppSymbols.accountTab
+        }
+    }
 }
 
 /// The signed-in shell (docs/06 §5, docs/18 §Layout): the map fills the screen
-/// and a bottom sheet that never closes holds the four V1 tabs. The shell owns
+/// and a bottom sheet that never closes holds the three navigation tabs. The shell owns
 /// tracking, so the map stays truthful (and the bus keeps aging) on every tab.
 struct SignedInTabs: View {
     let source: any LiveRunSource
@@ -70,6 +91,7 @@ struct SignedInTabs: View {
     let registrar: PushRegistrar?
     let session: SessionStore
     @State private var tab: AppTab
+    @State private var showsAccount = false
     @State private var track: TrackViewModel
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
@@ -93,7 +115,8 @@ struct SignedInTabs: View {
         self.notifications = notifications
         self.registrar = registrar
         self.session = session
-        _tab = State(initialValue: initialTab)
+        _tab = State(initialValue: initialTab == .account ? .track : initialTab)
+        _showsAccount = State(initialValue: initialTab == .account)
         _track = State(initialValue: TrackViewModel(source: source))
         // Track opens halfway so the trip's details show; other tabs open full height.
         var stop: SheetStop = initialTab == .track ? .medium : .large
@@ -107,14 +130,35 @@ struct SignedInTabs: View {
     }
 
     var body: some View {
-        GeometryReader { screen in
-            TrackMap(model: track)
-                // Frames the route and the bus above the sheet, never under it.
-                .safeAreaPadding(.bottom, mapInset(screen))
+        NavigationStack {
+            GeometryReader { screen in
+                TrackMap(model: track)
+                    // Frames the route and bus above the sheet; native toolbars reserve the top.
+                    .safeAreaPadding(.bottom, mapInset(screen))
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { accountButton }
+            }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { screenBottomInset = $0 }
         .sheet(isPresented: .constant(true)) {
             tabs
+                // At full height the map toolbar is covered, so keep the same action reachable here.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if stop == .large {
+                        HStack {
+                            Spacer()
+                            accountButton.buttonStyle(.mapControl)
+                        }
+                        .padding(.horizontal, AppSpacing.screen)
+                        .padding(.top, AppSpacing.xs)
+                    }
+                }
+                .sheet(isPresented: $showsAccount) {
+                    AccountView(session: session, onClose: { showsAccount = false })
+                }
                 .presentationDetents(Set([SheetStop.collapsed, .medium, .large].map(detent)),
                                      selection: detentSelection)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
@@ -148,30 +192,37 @@ struct SignedInTabs: View {
         }
     }
 
+    /// The tab's page with our own glass tab bar under it. The system tab view paints an
+    /// opaque page inside a sheet, which hides the sheet's glass.
     private var tabs: some View {
-        TabView(selection: $tab) {
-            TrackView(model: track, source: source, showsDashboard: $showsDashboard,
-                      enrollment: enrollment, onSignIn: onSignIn)
-                .tabItem { Label("Track", systemImage: AppSymbols.trackTab) }
-                .tag(AppTab.track)
-            Group {
+        Group {
+            switch tab {
+            case .track, .account:
+                TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                          enrollment: enrollment, onSignIn: onSignIn)
+            case .route:
                 if let enrollment {
                     FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen)
                 } else {
                     ComingSoon(title: "My Route")
                 }
+            case .alerts:
+                AlertsView(tracking: source, notifications: notifications, registrar: registrar)
             }
-                .tabItem { Label("My Route", systemImage: AppSymbols.routeTab) }
-                .tag(AppTab.route)
-            AlertsView(tracking: source, notifications: notifications, registrar: registrar)
-                .tabItem { Label("Alerts", systemImage: AppSymbols.alertsTab) }
-                .tag(AppTab.alerts)
-            AccountView(session: session)
-                .tabItem { Label("Account", systemImage: AppSymbols.accountTab) }
-                .tag(AppTab.account)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) { SheetTabBar(selection: $tab) }
         // brandText, not brand: the selected tab and every link stay readable (6.65:1).
         .tint(AppColors.brandText)
+    }
+
+    private var accountButton: some View {
+        Button { showsAccount = true } label: {
+            Label("Account", systemImage: AppSymbols.accountTab)
+                .labelStyle(.iconOnly)
+        }
+        .accessibilityLabel("Account")
+        .accessibilityHint("Opens your account and settings")
     }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {

@@ -27,8 +27,9 @@ import type { ScreenId } from "../screens.js";
 import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController, type StudentUi } from "../studentViews.js";
 import { type DeviceQrCode, type RosterAction, type RosterResponse, studentChangeLines } from "../students.js";
 import type { StoragePart } from "../snapshot.js";
-import { dashboardView, diagnosticsView, drivingView, h, offlineView, startupView, statusBar } from "../views.js";
+import { dashboardView, diagnosticsView, drivingView, h, offlineView, startupView, statusBar, navigation } from "../views.js";
 import { emptyReportUi, type ReportUi, reportView, type RunReport, type StopResponse, stopView } from "../stopViews.js";
+import { mountLiveMap, type MapObservation } from "../liveMap.js";
 import { observed, snapshot } from "../testing.js";
 
 const RUN = "demo_run_001";
@@ -545,9 +546,27 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   }),
 };
 const coreNav = { go: () => {}, action: () => {} };
+// Fictional geometry only, exercising the production map renderer.
+const galleryMap: MapObservation = {
+  receivedAt: performance.now(), error: null,
+  data: {
+    runId: name.startsWith("driving") ? RUN : null, generatedAtMs: NOW, serverNowMs: NOW,
+    routeAgeMs: 0, routeStale: name === "driving-offline",
+    routeMap: { busLabel: "Bus 12 (demo)", routeLabel: "Maple Loop (demo)", nextStopId: "s1",
+      path: base.path.map(({latitude, longitude}) => ({latitude, longitude})),
+      eta: { arrivalAtMs: NOW + 180_000, generatedAtMs: NOW, validUntilMs: NOW + 60_000, lowerArrivalAtMs: null, upperArrivalAtMs: null, algorithmVersion: "demo", sourceEventId: "demo_event_001" } },
+    stops: base.stops.map((s, i) => ({stopId: s.stopId, label: s.name, sequence: i, latitude: s.latitude, longitude: s.longitude})),
+    position: name === "driving-no-gps" ? null : {latitude: 34.1024, longitude: -83.98, capturedAtMs: NOW - 400, ageMs: 400, current: true},
+  },
+};
 const coreScreen = (): HTMLElement => {
   const co = coreObserved[name]!();
-  const withBar = (body: HTMLElement) => h("div", {}, statusBar(co, coreNav), body);
+  const withBar = (body: HTMLElement) => {
+    const home = name === "dashboard" || name === "dashboard-locked";
+    const wrapper = h("div", { class: `gallery-shell ${home ? "has-navigation" : ""}` }, statusBar(co, coreNav, NOW), body,
+      home ? navigation(co, "D05", coreNav) : null);
+    return wrapper;
+  };
   const du = draftUi(name === "edit-stops" ? base : null);
   switch (name) {
     case "startup":
@@ -557,7 +576,7 @@ const coreScreen = (): HTMLElement => {
       return withBar(unlockView(co, coreSession, { ...du, pinDriverId: "demo_driver_001", pin: "12" }, draftCtl));
     case "dashboard":
     case "dashboard-locked":
-      return withBar(dashboardView(co, coreNav, [button(name === "dashboard" ? "Lock" : "Unlock")]));
+      return withBar(dashboardView(co, coreNav, [], galleryMap));
     case "record-new":
       return withBar(newRecordingView(co, { ...du, name: "Maple Loop" }, draftCtl));
     case "recording":
@@ -573,7 +592,7 @@ const coreScreen = (): HTMLElement => {
     case "offline":
       return withBar(offlineView(co, coreNav));
     default:
-      return withBar(drivingView(co, coreNav));
+      return withBar(drivingView(co, coreNav, [], galleryMap));
   }
 };
 
@@ -603,6 +622,7 @@ const view = name in coreObserved
       ? correctionView(o, ui, noop)
       : detailView(ui, noop, "Route 17 Morning");
 document.getElementById("app")?.replaceChildren(view);
+if (name in coreObserved) mountLiveMap(view, coreObserved[name]!(), galleryMap, performance.now());
 document.body.dataset.ready = "true";
 
 export const GALLERY_STATES = [

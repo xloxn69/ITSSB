@@ -1,7 +1,7 @@
 # AGENTS.md — ITSSB contributor and agent contract
 
 Rules for anyone changing this repository, people and coding agents alike.
-`CLAUDE.md` imports this file. What the product is lives in
+What the product is lives in
 [`docs/`](docs/README.md); this file says how to work on it: what you own, how
 far you may act, what proof is required, and when you need the owner.
 

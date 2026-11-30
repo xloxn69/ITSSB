@@ -27,7 +27,7 @@ SwiftLint rejects literal colors, paddings and radii outside the package.
    buttons, with ink on top. As text or tint it is `brandText`.
 4. **Yellow means "the bus is here now".** A stale or no-GPS bus marker is grey
    with a badge and a "Last known" chip, never yellow.
-5. **One way to do each thing**: one card, one primary button, one banner, one
+5. **One way to do each thing on each surface**: one card, one primary button, one banner, one
    empty state, one header pattern.
 6. **Text grows.** iOS uses Dynamic Type text styles only; ages and names wrap
    rather than truncate.
@@ -139,7 +139,7 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 | Primary button | `.buttonStyle(.primary)` | `.btn.primary` | Full width, brand fill, ink label |
 | Secondary button | `.buttonStyle(.secondary)` | `.btn` | Surface, hairline, ink label |
 | Destructive | `.buttonStyle(.destructive)` | `.btn.destructive` | Stale-red label, kept apart from other controls |
-| Map control | `.buttonStyle(.mapControl)` | — | 44 pt capsule, floating |
+| Map control | `.buttonStyle(.mapControl)` | — | 44 pt glass circle (raised circle before iOS 26) |
 | Banner | `Banner(title, message:, tone:)` | `.banner.lv-*` | Wash, leading bar, symbol; in reading order, not over the map |
 | Empty / error | `EmptyStateView(title, symbol:, detail:, action:)` | `.empty` | One template for empty, error and no access |
 | Bus marker | `BusMarkerView(tone:)` | — | Yellow for fresh/aging, grey + badge otherwise, double ring |
@@ -151,7 +151,7 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 ### Layout (iOS, signed in)
 
 Map-first with a persistent sheet. The map fills the screen behind
-everything; a bottom sheet that never closes holds the four tabs and their
+everything; a bottom sheet that never closes holds the three tabs and their
 navigation. It rests at three heights:
 
 | Height | Shows | Map |
@@ -160,12 +160,53 @@ navigation. It rests at three heights:
 | Medium (default for Track) | The trip's tiles: detail, estimate, school notice, stop, check-in | Framed in the top half |
 | Large (default for other tabs) | A full tab | Hidden |
 
+Follow is an icon-only native navigation-toolbar item above the map, so iOS
+26 supplies its Liquid Glass and earlier systems use their native toolbar.
+Account opens from the top-right person icon as a dismissible sheet; it is
+not a tab. When the trip sheet covers the map, the same account action stays
+reachable at its top right. The three bottom tabs are Track, My Route and Alerts.
+
 The trip's facts sit in sheet tiles (`.cardStyle()` blocks with a symbol and
 label), not in cards floating over the map. Only the bus chip and the Follow
 control float on the map. The map stays drawn on every tab, so the bus
 marker and its age chip keep their meaning while Alerts or Account is open.
 The map uses Apple's standard colors, untinted, with points of interest
 hidden so the route, stop and bus stand out.
+
+### Driver cockpit
+
+The driver extension (`driverColors`, `driverLayout`, `driverTokensCss()` in
+`packages/ui`) uses navy chrome, a blue Start Route action, yellow Record
+Route, and neutral QR and student actions. It has its own cool surfaces in
+light and dark; the family-map palette stays separate. Status tones keep
+their existing meanings. Disabled actions keep a visible reason, rather than
+using color alone. All vectors are local and the screen works without a
+font or image download.
+
+Home matches the bus cockpit layout: the existing brand banner, compact
+GPS/network/server/sync indicators and local clock above a bus heading,
+parked status, four large action tiles, live map and Home / Route / Messages /
+Settings navigation. Messages opens the existing driver-report flow; it is
+unavailable without an unlocked driver, active run and confirmed safe stop.
+The PIN and detail screens keep their full height and Back control.
+
+The map draws OpenStreetMap street tiles, the approved path in blue, approved
+stops, and the Pi's own GPS position. It never substitutes a route point for
+a missing fix. The position's age keeps advancing locally; after five seconds,
+a failed map update, or a no-fix status, its marker is last-known and grey.
+A no-fix report removes the marker when the next map response arrives. Route
+and GPS layers keep working if street tiles cannot load, with an explicit
+street-tiles-unavailable label. Street tiles require internet and send the
+viewed area to OpenStreetMap; no student data or credential is sent. There is
+no bulk tile download or offline tile cache beyond the browser's normal HTTP cache.
+
+The map is read-only while driving. Local `/api/map` requires the kiosk
+session and an unlocked driver, takes no run/route/coordinate arguments, and
+returns no students, check-ins or credentials. Geometry uses the same
+server-side device/run/grant checks as the roster. A cached route keeps its
+age and is cleared on a known refusal. The server's next stop and estimate
+are displayed only when provided; ETA keeps its generation time and expires
+locally. Details and actions remain subject to the existing parked guards.
 
 On the driver screen, status marks (`.dot`) are filled shapes, ✓ ▲ ✕ ? –, and
 the driving view (D13) leads with GPS, internet, school server and sync tiles

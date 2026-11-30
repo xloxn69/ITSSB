@@ -301,6 +301,7 @@ describe("device roster and QR codes", () => {
     await scan(t, STUDENT_1, runA);
     const res = await post(t, "/device/v1/roster", SECRET_A, { schemaVersion: 1, driverOperatingGrant: GRANT_A, runId: runA });
     expect(res.status).toBe(200);
+    expect(res.body.routeMap).toMatchObject({ busLabel: "School bus", routeLabel: "Route 17 Morning", path: [], nextStopId: null, eta: null });
     const students = res.body.students as { studentDisplayName: string; checkIn: unknown }[];
     expect(students.map((s) => s.studentDisplayName)).toEqual(["Blake Two", "Drew NoPhone", "Alex One"]);
     expect(students.find((s) => s.studentDisplayName === "Alex One")?.checkIn).toMatchObject({ source: "student_qr_claim" });

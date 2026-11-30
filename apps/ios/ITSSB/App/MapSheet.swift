@@ -1,3 +1,4 @@
+import ITSSBDesignSystem
 import SwiftUI
 
 // The map-first layout (docs/18 §Layout): one map fills the screen and a
@@ -51,4 +52,47 @@ enum SheetStop: String {
     /// `-ITSSBSheet collapsed|medium|large`, for screenshots.
     static var launch: SheetStop? { DebugLaunch.value(after: "-ITSSBSheet").flatMap(SheetStop.init(rawValue:)) }
     #endif
+}
+
+/// The sheet's tab bar: the three tabs on one glass capsule, the selected one highlighted.
+struct SheetTabBar: View {
+    @Binding var selection: AppTab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppTab.navigationTabs, id: \.self) { item in
+                let selected = item == selection
+                Button { selection = item } label: {
+                    VStack(spacing: AppSpacing.xxs) {
+                        Image(systemName: item.symbol)
+                            .font(AppFonts.headline)
+                        Text(item.title)
+                            .font(AppFonts.caption.weight(.medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selected ? AppColors.brandText : AppColors.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: AppSpacing.touchTarget)
+                    .padding(.vertical, AppSpacing.xs)
+                    .background {
+                        if selected { Capsule().fill(AppColors.surfaceMuted) }
+                    }
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                // Like the system tab bar: a fixed size, with the large content viewer for big text.
+                .accessibilityShowsLargeContentViewer {
+                    Label(item.title, systemImage: item.symbol)
+                }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .padding(AppSpacing.xs)
+        .glassBackground(AppColors.surfaceRaised, in: .capsule)
+        .padding(.horizontal, AppSpacing.screen)
+        .padding(.bottom, AppSpacing.xs)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+    }
 }

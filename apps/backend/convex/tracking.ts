@@ -367,7 +367,7 @@ function reportedGpsStatus(
  * live position, its validity has not ended, and that position is not stale.
  * Anything else returns null: an old number is never shown as current.
  */
-async function currentEta(
+export async function currentEta(
   ctx: QueryCtx,
   runId: Doc<"runs">["_id"],
   stopId: string,

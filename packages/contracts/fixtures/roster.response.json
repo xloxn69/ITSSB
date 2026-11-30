@@ -53,5 +53,21 @@
       "longitude": -84.0031
     }
   ],
-  "serverNowMs": 1795608400000
+  "serverNowMs": 1795608400000,
+  "routeMap": {
+    "busLabel": "Bus 12 (demo)",
+    "routeLabel": "Route 17 Morning (demo)",
+    "path": [
+      {
+        "latitude": 34.1,
+        "longitude": -83.98
+      },
+      {
+        "latitude": 34.11,
+        "longitude": -83.98
+      }
+    ],
+    "nextStopId": null,
+    "eta": null
+  }
 }

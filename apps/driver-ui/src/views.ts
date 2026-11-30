@@ -1,3 +1,5 @@
+import { mapEta, mapRouteAge, mapProgressStale, type MapObservation } from "./mapState.js";
+import { icon, type IconName } from "./icons.js";
 import { formatAge } from "./format.js";
 import { allIndicators, environmentLabel, formatBytes, type Indicator } from "./indicators.js";
 import { ACTIONS, type ActionId, actionAvailability, parked, type ScreenId } from "./screens.js";
@@ -34,7 +36,7 @@ function runLabel(o: Observed): string {
   return r.state === "active" ? `Run active (${r.runId})` : `Run ${r.state} (${r.runId})`;
 }
 
-export function statusBar(o: Observed, nav: Nav): HTMLElement {
+export function statusBar(o: Observed, nav: Nav, now = Date.now()): HTMLElement {
   const inds = allIndicators(o);
   // Storage joins the bar only when space or the queue needs attention (D12).
   const shown = inds.filter(
@@ -56,10 +58,10 @@ export function statusBar(o: Observed, nav: Nav): HTMLElement {
       h(
         "div",
         { class: "title" },
-        "ITSSB Driver",
-        environmentLabel(o) ? h("span", { class: "env" }, environmentLabel(o)) : null,
+        brandBanner(),
+
       ),
-      h("div", { class: "sub" }, `${runLabel(o)} · ${driver}${parked(o) ? " · Parked" : ""}`),
+      h("div", { class: "sub" }, [environmentLabel(o), driver].filter(Boolean).join(" · ")),
     ),
     service && service.level !== "ok" ? chip(service, () => nav.go("D01")) : null,
     h(
@@ -67,7 +69,12 @@ export function statusBar(o: Observed, nav: Nav): HTMLElement {
       { class: "chips" },
       ...shown.map((i) => chip(i, () => nav.go(i.key === "network" && offline ? "D22" : "D21"))),
     ),
+    h("time", { class: "clock" }, new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(now)),
   );
+}
+
+function brandBanner(): HTMLElement {
+  const img = document.createElement("img"); img.src = "./brand-banner.svg"; img.alt = "I.T.S.S.B."; img.className = "brand-banner"; return img;
 }
 
 function storageAlert(i: Indicator): boolean {
@@ -78,7 +85,7 @@ function chip(i: Indicator, onclick: () => void): HTMLElement {
   return h(
     "button",
     { class: `chip lv-${i.level}`, onclick, label: `${i.label}: ${i.value}` },
-    dot(i.level),
+    icon(i.key === "network" ? "wifi" : i.key === "cloud" ? "cloud" : i.key === "gps" ? "pin" : "device"),
     h("span", {}, h("span", { class: "k" }, i.label), h("span", { class: "v" }, i.value)),
   );
 }
@@ -117,45 +124,76 @@ export function startupView(o: Observed): HTMLElement {
   );
 }
 
-/** D05: driver dashboard with the four original actions. */
-export function dashboardView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = []): HTMLElement {
-  return h(
-    "main",
-    { class: "page" },
-    h(
-      "div",
-      { class: "actions" },
-      ...ACTIONS.map((a) => {
-        const av = actionAvailability(o, a.id);
-        return h(
-          "button",
-          {
-            class: "action",
-            disabled: !av.enabled,
-            onclick: () => nav.action(a.id),
-            label: av.enabled ? a.label : `${a.label}, unavailable: ${av.reason}`,
-          },
-          h("span", { class: "name" }, a.label),
-          av.reason ? h("span", { class: "why" }, av.reason) : null,
-        );
-      }),
-    ),
-    h("div", { class: "row" }, h("button", { class: "btn", onclick: () => nav.go("D21") }, "Diagnostics"), ...extra),
-  );
+/** D05: four large actions beside an honest, local trip overview. */
+export function dashboardView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = [], live?: MapObservation): HTMLElement {
+  const motion = parked(o) ? "Parked" : o.snapshot?.motion?.state === "stopped" ? "Stopped · confirm parked" : "Motion unknown";
+  const actionOrder: ActionId[] = ["startRoute", "recordRoute", "showQr", "showStudents"];
+  const icons: Record<ActionId, IconName> = { startRoute: "play", recordRoute: "pin", showQr: "qr", showStudents: "students" };
+  return h("main", { class: "page cockpit" },
+    h("div", { class: "cockpit-heading" },
+      h("h1", {}, live?.data?.routeMap?.busLabel ?? "School bus"),
+      h("span", { class: `motion-badge ${parked(o) ? "lv-ok" : ""}` }, icon("pin"), motion), ...extra.filter((x) => x?.classList.contains("driver-control"))),
+    h("div", { class: "cockpit-grid" },
+      h("div", { class: "actions" }, ...actionOrder.map((id) => {
+        const a = ACTIONS.find((candidate) => candidate.id === id)!;
+        const av = actionAvailability(o, id);
+        return h("button", {
+          class: `action action-${id}`, disabled: !av.enabled,
+          onclick: () => nav.action(id), label: av.enabled ? a.label : `${a.label}, unavailable: ${av.reason}`,
+        }, icon(icons[id]), h("span", { class: "name" }, a.label),
+        av.reason ? h("span", { class: "why" }, av.reason) : h("span", { class: "why" },
+          id === "startRoute" ? "Choose an approved route" : id === "recordRoute" ? "Save a route for school review" : id === "showQr" ? "Check in for this trip" : "Attendance, seats & notes"));
+      })),
+      routePanel(o, live)),
+    extra.some((x) => x && !x.classList.contains("driver-control")) ? h("div", { class: "home-controls row" }, ...extra.filter((x) => !x?.classList.contains("driver-control"))) : null);
 }
 
-/**
- * D13's next-stop card. Route progress (which stop is next) is computed by
- * the school server and is not sent to the bus, so the screen says so rather
- * than claiming the device has no stops: it has them once the roster loads.
- */
+export function routePanel(o: Observed, live?: MapObservation): HTMLElement {
+  const data = live?.data;
+  const next = data?.stops.find((s) => s.stopId === data.routeMap?.nextStopId);
+  const unlocked = o.snapshot?.session?.unlocked === true;
+  const slot = h("div", { class: "live-map-slot" },
+    h("div", { class: "map-placeholder" }, icon("route"),
+      h("h2", {}, !unlocked ? "Unlock to see the map" : live?.error ? "Map unavailable" : "Waiting for GPS"),
+      h("p", { class: "muted" }, !unlocked ? "Your driver PIN opens the live map." : live?.error ?? "The approved route and real bus position appear here.")));
+  slot.dataset.mapReady = String(unlocked && !!data && (!!data.position || !!data.routeMap?.path.length));
+  const now = performance.now();
+  const stale = live ? mapProgressStale(live, now) : true;
+  const progressAge = live ? mapRouteAge(live, now) : null;
+  return h("aside", { class: "journey-panel" }, slot,
+    h("div", { class: "map-stop" }, h("div", {},
+      h("strong", {}, next ? `${stale ? "Last known next stop: " : ""}${next.label}` : (data?.runId ? "Next stop unavailable" : "No active route")),
+      h("p", { class: "muted" }, data?.routeMap ? `${data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}` : "Start a route to see its stops")),
+      h("span", { class: "eta" }, live ? mapEta(live, performance.now()) : "ETA unavailable")));
+}
+
+/** Navigation changes views only; the existing state machine still enforces motion and access. */
+export function navigation(o: Observed, screen: ScreenId, nav: Nav): HTMLElement {
+  const unlocked = o.snapshot?.session?.unlocked === true;
+  const items: { label: string; icon: IconName; active: boolean; click: () => void }[] = [
+    { label: "Home", icon: "home", active: screen === "D05" || screen === "D13", click: () => nav.go(null) },
+    { label: "Route", icon: "route", active: false, click: () => nav.go("D06") },
+    { label: "Messages", icon: "messages", active: screen === "D20", click: () => nav.go("D20") },
+    { label: "Settings", icon: "settings", active: screen === "D21" || screen === "D22", click: () => nav.go("D21") },
+  ];
+  const el = h("nav", { class: "bottom-nav", label: "Main navigation" }, ...items.map((item) => {
+    const button = h("button", { class: `nav-item ${item.active ? "selected" : ""}`, onclick: item.click }, icon(item.icon), item.label);
+    if (item.active) button.setAttribute("aria-current", "page");
+    // While driving only read-only help remains reachable. Unlock is offered only by the driving view's fresh-stop control.
+    if ((item.icon === "messages" && (!unlocked || !parked(o) || o.snapshot?.run?.state !== "active")) || (screen === "D13" && item.icon !== "home")) (button as HTMLButtonElement).disabled = true;
+    return button;
+  }));
+  return el;
+}
+
+/** Compatibility copy when no map response has arrived yet. */
 export const NEXT_STOP = {
-  title: "Not shown while driving",
-  detail: "Which stop is next is worked out by the school server and is not sent to this screen. Once parked, At this stop shows the stop the bus is near.",
+  title: "Next stop unavailable",
+  detail: "Waiting for the approved route and current progress from the school server. At this stop is available once parked.",
 } as const;
 
 /** D13: driving view. Read-only; no complex control is rendered at all. */
-export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = []): HTMLElement {
+export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = [], live?: MapObservation): HTMLElement {
   const inds = allIndicators(o);
   const pick = (k: Indicator["key"]) => inds.find((i) => i.key === k);
   const motion = o.snapshot?.motion?.state ?? "unknown";
@@ -166,6 +204,7 @@ export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[]
   return h(
     "main",
     { class: "page" },
+    live ? routePanel(o, live) : null,
     // First and largest: GPS, internet, school server and sync, each with its value and its age.
     h(
       "div",

@@ -204,6 +204,7 @@ private struct AppleSignInButton: UIViewRepresentable {
 /// Delete account is not built yet (docs/06 §13).
 struct AccountView: View {
     let session: SessionStore
+    var onClose: (() -> Void)?
     @State private var confirmingSignOut = false
     @State private var path: [AccountScreen] = AccountView.initialPath
 
@@ -243,6 +244,11 @@ struct AccountView: View {
             }
             .crosswalkList()
             .navigationTitle("Account")
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Done", action: onClose) }
+                }
+            }
             .navigationDestination(for: AccountScreen.self) { screen in
                 switch screen {
                 case .display: DisplaySettingsView()

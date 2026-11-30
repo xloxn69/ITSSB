@@ -865,3 +865,51 @@ def test_replaying_another_routes_request_id_reveals_nothing(tmp_path, pin_hash,
     code, body = env.action(requestId=request_id, **intent)  # driver A's change, replayed
     assert (code, body["error"]) == (409, "REQUEST_ID_CONFLICT")
     assert "Example" not in env.last_raw.decode()
+
+
+def test_live_map_is_read_only_while_moving_and_never_returns_students(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    env.latest.set(Fix(T0, 34.1, -83.98, 8.0, 0.0, 6.0, 3), env.mono)
+    status, body = env.get("/api/map")
+    assert status == 200
+    assert body["runId"] == env.run_id
+    assert body["position"]["current"] is True
+    assert body["position"]["capturedAtMs"] == T0
+    assert body["routeMap"] is None  # older backend
+    assert not any(key in body for key in ("students", "actions", "driverOperatingGrant"))
+    assert not any(
+        name in env.last_raw.decode() for name in ("Sam Example", "Blake Example", GRANT)
+    )
+    # The new read does not make attendance available while moving.
+    assert env.get("/api/roster")[0] == 409
+
+
+def test_live_map_ages_fix_and_clears_it_on_no_fix(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    env.mono += 6
+    body = env.get("/api/map")[1]
+    assert body["position"]["current"] is False
+    assert body["position"]["ageMs"] == 6000
+    assert body["position"]["capturedAtMs"] == T0
+    env.latest.lost()
+    assert env.get("/api/map")[1]["position"] is None
+
+
+def test_live_map_refuses_locked_and_other_route_driver(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    assert env.get("/api/map")[0] == 200
+    env.post("/api/session/lock")
+    assert env.get("/api/map")[0] == 403
+    env.post("/api/session/unlock", {"driverId": "drv_other", "pin": PIN})
+    assert env.get("/api/map")[0] == 403
+    assert "position" not in env.get("/api/map")[1]
+
+
+def test_live_map_drops_geometry_after_server_revokes_grant(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    assert env.get("/api/map")[0] == 200
+    backend.grants.pop(GRANT)
+    env.advance(ROSTER_REUSE_MS + 1)
+    status, body = env.get("/api/map")
+    assert status == 403
+    assert "position" not in body and "stops" not in body

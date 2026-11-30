@@ -1,3 +1,4 @@
+import { clearLiveMap, mountLiveMap, type LiveMapResponse, type MapObservation } from "./liveMap.js";
 import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, RequestIds } from "./api.js";
 import {
   cancelledBanner,
@@ -22,7 +23,8 @@ import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type St
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
 import { css } from "./styles.js";
-import { dashboardView, diagnosticsView, drivingView, type Nav, offlineView, startupView, statusBar } from "./views.js";
+import { reconcile } from "./render.js";
+import { dashboardView, diagnosticsView, drivingView, type Nav, offlineView, startupView, statusBar, navigation } from "./views.js";
 
 /**
  * Driver touchscreen shell (docs/05). The device service owns run state,
@@ -70,6 +72,11 @@ let stopAt: number | null = null;
 let stopError: string | null = null;
 /** D20: the report being chosen. Its sync state comes from the snapshot. */
 let rep = emptyReportUi();
+let live: MapObservation = { data: null, receivedAt: 0, error: null };
+let mapLoading = false;
+let mapGeneration = 0;
+let mapContext = "";
+let lastMapTry = -Infinity;
 let qrLoading = false;
 let qrLastTry = -Infinity;
 const QR_RETRY_MS = 5_000;
@@ -229,6 +236,7 @@ const ctl: Controller & Nav = {
   lock() {
     sui = emptyStudentUi();
     stop = null;
+    mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
     void run(null, () => api.lock()).then(() => ctl.go(null));
   },
   confirmParked() {
@@ -585,11 +593,10 @@ const sctl: StudentController = {
 function dashboardControls(o: Observed): (HTMLElement | null)[] {
   const s = o.snapshot?.session;
   if (!s) return [];
-  const lockBtn = document.createElement("button");
-  lockBtn.className = s.unlocked ? "btn" : "btn primary";
-  lockBtn.textContent = s.unlocked ? "Lock" : "Unlock driver";
-  lockBtn.addEventListener("click", () => (s.unlocked ? ctl.lock() : ctl.go("D04")));
-  const extra: (HTMLElement | null)[] = [lockBtn, parkedControl(o, ctl, ui)];
+  const driver = document.createElement("button"); driver.className = "btn driver-control";
+  driver.textContent = s.unlocked ? "Lock driver" : "Unlock driver";
+  driver.addEventListener("click", () => s.unlocked ? ctl.lock() : ctl.go("D04"));
+  const extra: (HTMLElement | null)[] = [driver, !parkedNow(o) ? parkedControl(o, ctl, ui) : null];
   if (s.unlocked && o.snapshot?.run?.state === "active") {
     // The stop screen and delay reports need the bus parked (the device checks too).
     for (const [label, open] of [
@@ -675,7 +682,7 @@ function render(): void {
       case "D12":
         return preflightView(o, currentSession(), ui, ctl);
       case "D13":
-        return drivingView(o, ctl, [parkedControl(o, ctl, ui)]);
+        return drivingView(o, ctl, [parkedControl(o, ctl, ui)], live);
       case "D15":
       case "D16":
         return qrView(o, sui, sctl, performance.now(), routeLabel());
@@ -698,12 +705,17 @@ function render(): void {
       case "D22":
         return offlineView(o, ctl);
       default:
-        return dashboardView(o, ctl, dashboardControls(o));
+        return dashboardView(o, ctl, dashboardControls(o), live);
     }
   })();
   view.dataset["screen"] = screen;
-  swap(app, 0, statusBar(o, ctl));
+  swap(app, 0, statusBar(o, ctl, deviceNowMs(o)));
   swap(app, 1, view);
+  const hasNav = screen === "D05" || screen === "D21" || screen === "D22";
+  app.classList.toggle("has-navigation", hasNav);
+  if (hasNav) swap(app, 2, navigation(o, screen, ctl));
+  else app.children[2]?.remove();
+  mountLiveMap(app, o, live, performance.now());
 }
 
 /**
@@ -713,7 +725,28 @@ function render(): void {
 function swap(app: HTMLElement, index: number, next: HTMLElement): void {
   const current = app.children[index];
   if (current === undefined) app.append(next);
-  else if (current.outerHTML !== next.outerHTML) current.replaceWith(next);
+  else reconcile(current, next);
+}
+
+async function loadLiveMap(): Promise<void> {
+  if (mapLoading || performance.now() - lastMapTry < 1_000) return;
+  if (!snapshot?.session?.unlocked) { live = { data: null, receivedAt: 0, error: null }; clearLiveMap(); return; }
+  mapLoading = true; lastMapTry = performance.now();
+  const generation = mapGeneration;
+  const runId = snapshot.run?.runId ?? null, boot = snapshot.process.bootId, driver = snapshot.session.driverName;
+  const current = () => generation === mapGeneration && snapshot?.session?.unlocked && snapshot.process.bootId === boot &&
+    (snapshot.run?.runId ?? null) === runId && snapshot.session.driverName === driver;
+  try {
+    const response = await fetch("/api/map", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(4_000) });
+    if (!response.ok) {
+      if (current()) live = { data: null, receivedAt: 0, error: response.status === 403 ? "Driver access is unavailable. Unlock again." : "The device could not load this map." };
+      return;
+    }
+    const data = await response.json() as LiveMapResponse;
+    if (current() && data.runId === runId) live = { data, receivedAt: performance.now(), error: null };
+  } catch {
+    if (current()) live.error = "Map update failed. The position below is last known.";
+  } finally { mapLoading = false; render(); }
 }
 
 let polling = false;
@@ -727,6 +760,11 @@ async function poll(): Promise<void> {
     snapshot = await fetchSnapshot();
     receivedAt = performance.now();
     pollFailed = false;
+    const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverName]);
+    if (context !== mapContext) {
+      mapContext = context; mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
+    }
+    void loadLiveMap();
     // Keep the open draft current while recording (every few seconds).
     if (DETAIL_SCREENS.has(shown) && ++polls % 3 === 0) await refreshDetail();
     // Review decisions take minutes; ask about every half minute while shown.

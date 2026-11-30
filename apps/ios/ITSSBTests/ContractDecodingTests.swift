@@ -13,6 +13,16 @@ final class ContractDecodingTests: XCTestCase {
         try DomainMapping.snapshot(from: JSONDecoder().decode(MyRunDTO.self, from: data), receivedAt: received)
     }
 
+    func testDriverRouteMapDecodesAsAnOptionalAdditiveField() throws {
+        struct RosterEnvelope: Decodable { let routeMap: DeviceRouteMapDTO? }
+        let withMap = try ContractFixture.decode(RosterEnvelope.self, "roster.response")
+        XCTAssertEqual(withMap.routeMap?.busLabel, "Bus 12 (demo)")
+        XCTAssertEqual(withMap.routeMap?.path.count, 2)
+        XCTAssertNil(withMap.routeMap?.eta)
+        let oldServer = try JSONDecoder().decode(RosterEnvelope.self, from: Data("{}".utf8))
+        XCTAssertNil(oldServer.routeMap)
+    }
+
     func testReadyRunDecodesEveryField() throws {
         guard case let .ready(assignmentId, routeVersionId, run, clock, _) = try runSnapshot("myRun.ready") else {
             return XCTFail("expected ready")
