@@ -15,9 +15,9 @@ final class AlertCertaintyTests: XCTestCase {
                   createdAt: start, predictedArrivalAt: start.addingTimeInterval(360), predictionGeneratedAt: start)
     }
 
-    private func run(gps: GpsStatus = .valid, state: RunState = .active, validFor: TimeInterval = 60,
-                     stop: StopStatus = .upcoming, capturedAgo: TimeInterval = 0,
-                     sourceEventId: String? = nil) -> TrackedRun {
+    private func trackedRun(gps: GpsStatus = .valid, state: RunState = .active, validFor: TimeInterval = 60,
+                            stop: StopStatus = .upcoming, capturedAgo: TimeInterval = 0,
+                            sourceEventId: String? = nil) -> TrackedRun {
         let position = PreviewFixtures.position(capturedSecondsAgo: capturedAgo, now: start)
         let eta = RunEta(arrivalAt: alert.predictedArrivalAt, generatedAt: start,
                          validUntil: start.addingTimeInterval(validFor), algorithmVersion: "baseline-v1",
@@ -38,37 +38,40 @@ final class AlertCertaintyTests: XCTestCase {
     }
 
     func testExpiresAtValidityBoundaryOnTheSameSnapshotAndClock() {
-        let snapshot = snapshot(run())
+        let snapshot = snapshot(trackedRun())
         XCTAssertEqual(currency(snapshot, elapsed: 59.999), .latest)
         XCTAssertEqual(currency(snapshot, elapsed: 60), .expired)
         XCTAssertEqual(currency(snapshot, elapsed: 600), .expired)
     }
 
     func testEstimateCannotOutliveItsPositionEvenWithExtendedValidity() {
-        let snapshot = snapshot(run(validFor: 600))
+        let snapshot = snapshot(trackedRun(validFor: 600))
         XCTAssertEqual(currency(snapshot, elapsed: 5), .latest)
         XCTAssertEqual(currency(snapshot, elapsed: FreshnessPolicy.staleAfter), .tripRunningNoEstimate)
     }
 
     func testUsesTrackAdmissionForGpsFreshnessStopAndSource() {
-        for run in [run(gps: .noFix), run(gps: .receiverMissing), run(validFor: 600, capturedAgo: 120),
-                    run(stop: .atStop), run(stop: .passed), run(sourceEventId: "another-event")] {
+        let unavailable = [trackedRun(gps: .noFix), trackedRun(gps: .receiverMissing),
+                           trackedRun(validFor: 600, capturedAgo: 120),
+                           trackedRun(stop: .atStop), trackedRun(stop: .passed),
+                           trackedRun(sourceEventId: "another-event")]
+        for run in unavailable {
             XCTAssertNil(EtaPresentation.make(run: run, clock: clock, now: start.addingTimeInterval(5),
                                               monotonicNow: mono.advanced(by: .seconds(5))))
             XCTAssertEqual(currency(snapshot(run)), .tripRunningNoEstimate)
         }
         let unverified = ServerClock(serverNow: start, receivedAt: start)
-        XCTAssertEqual(currency(snapshot(run(), clock: unverified)), .tripRunningNoEstimate)
+        XCTAssertEqual(currency(snapshot(trackedRun(), clock: unverified)), .tripRunningNoEstimate)
     }
 
     func testCannotConfirmOfflineAndDoesNotFollowAnotherAssignmentOrRun() {
-        XCTAssertEqual(currency(snapshot(run()), disconnected: true), .unconfirmed)
-        XCTAssertEqual(currency(snapshot(run(), assignmentId: "other-child")), .unknown)
+        XCTAssertEqual(currency(snapshot(trackedRun()), disconnected: true), .unconfirmed)
+        XCTAssertEqual(currency(snapshot(trackedRun(), assignmentId: "other-child")), .unknown)
         XCTAssertEqual(currency(.noActiveRun(assignmentId: "other-child", routeVersionId: "rv_1",
                                              clock: clock, notices: .none)), .unknown)
-        XCTAssertEqual(currency(snapshot(run(state: .completed))), .tripEnded)
-        XCTAssertEqual(currency(snapshot(run(state: .cancelled))), .tripEnded)
-        let current = run()
+        XCTAssertEqual(currency(snapshot(trackedRun(state: .completed))), .tripEnded)
+        XCTAssertEqual(currency(snapshot(trackedRun(state: .cancelled))), .tripEnded)
+        let current = trackedRun()
         let later = TrackedRun(runId: "later-run", state: .active, liveRevision: 2, busLabel: current.busLabel,
                                lastDeviceContactAt: start, gpsStatus: .valid, position: current.position,
                                assignedStop: current.assignedStop, eta: current.eta)
@@ -123,7 +126,7 @@ extension AlertCertaintyTests {
         defer { model.stop() }
         let subscribed = await settle { source.runContinuation("a_1") != nil }
         XCTAssertTrue(subscribed)
-        source.runContinuation("a_1")?.yield(snapshot(run()))
+        source.runContinuation("a_1")?.yield(snapshot(trackedRun()))
         let received = await settle { model.snapshot != nil }
         XCTAssertTrue(received)
         XCTAssertEqual(model.currency(at: start.addingTimeInterval(59), monotonicNow: mono.advanced(by: .seconds(59))),
@@ -172,7 +175,8 @@ extension AlertCertaintyTests {
         XCTAssertEqual(StatusCopy.noTrip(context.notices, connectionLost: model.connectionLost,
                                          receivedAt: context.receivedAt).title, "Can't confirm right now")
         source.setConnected(true)
-        source.runContinuation(assignment.assignmentId)?.yield(snapshot(run(), assignmentId: assignment.assignmentId))
+        source.runContinuation(assignment.assignmentId)?.yield(
+            snapshot(trackedRun(), assignmentId: assignment.assignmentId))
         let reconciled = await settle {
             if case .tracking = model.state { return !model.connectionLost }; return false
         }
