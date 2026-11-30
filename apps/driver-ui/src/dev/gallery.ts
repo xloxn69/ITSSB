@@ -346,7 +346,8 @@ const draftUi = (detail: DraftDetail | null): UiState => ({
   detailAt: detail ? performance.now() : null,
   detailError: null,
   detailLoading: false,
-  drafts: library,
+  library: { filter: "all", drafts: library.slice(0, 2).map(d => ({ ...d, archived: false })), total: library.length, cursor: null,
+    nextCursor: "fictional_next", previous: [], loading: false, error: null },
   pinDriverId: null,
   pin: "",
   name: "",
@@ -364,6 +365,7 @@ const draftCtl: Controller = {
   lock: () => {},
   confirmParked: () => {},
   openDraft: () => {},
+  filterDrafts: () => {}, pageDrafts: () => {}, refreshDrafts: () => {}, archiveDraft: () => {},
   startRecording: () => {},
   markStop: () => {},
   finish: () => {},
@@ -377,7 +379,22 @@ const draftCtl: Controller = {
   endRun: () => {},
 };
 const reviewState = (): HTMLElement => {
-  if (name === "review-library") return libraryView(parkedO, draftUi(null), draftCtl);
+  if (name === "review-library") {
+    const libraryUi = draftUi(null);
+    const host = h("div", {});
+    let page = 0;
+    const draw = () => {
+      libraryUi.library.drafts = library.slice(page * 2, page * 2 + 2).map(d => ({ ...d, archived: false }));
+      libraryUi.library.previous = Array.from({ length: page }, (_, i) => i === 0 ? null : String(i));
+      libraryUi.library.nextCursor = (page + 1) * 2 < library.length ? String(page + 1) : null;
+      host.replaceChildren(libraryView(parkedO, libraryUi, {
+        ...draftCtl,
+        pageDrafts(next) { page += next ? 1 : -1; draw(); },
+      }));
+    };
+    draw();
+    return host;
+  }
   const d = drafts[name]!;
   const sent = d.submission === "submitted" || d.submission === "approved" || d.submission === "rejected";
   return sent ? awaitingView(parkedO, draftUi(d), draftCtl, NOW) : reviewView(parkedO, draftUi(d), draftCtl, NOW);

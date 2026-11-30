@@ -20,12 +20,14 @@ so every retry carries the same recording.
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import threading
 import time
 import uuid
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -142,6 +144,105 @@ class Drafts:
             "SELECT draft_id FROM route_drafts ORDER BY started_at_ms DESC LIMIT ?", (limit,)
         ).fetchall()
         return [self.summary(r["draft_id"]) for r in rows]
+
+    def library(self, kind: str = "all", cursor: str | None = None) -> dict[str, Any]:
+        """Two rows per screen, with a stable keyset and an honest filtered total.
+
+        Only the selected summaries are expanded. The old list endpoint is
+        retained for older screen assets and review-status compatibility.
+        """
+        filters = {
+            "all": "1",
+            "attention": "state IN ('refused','rejected','unknown')",
+            "draft": "state='not_submitted'",
+            "waiting": "state IN ('pending','submitted')",
+            "approved": "state='approved'",
+            "rejected": "state='rejected'",
+            "archived": "1",
+        }
+        if kind not in filters:
+            raise DraftError("BAD_FILTER", "Choose a saved-route filter.")
+        anchor = None
+        if cursor is not None:
+            with suppress(ValueError):
+                anchor = json.loads(cursor) if len(cursor) <= 256 else None
+            if (
+                not isinstance(anchor, list)
+                or len(anchor) != 2
+                or type(anchor[0]) is not int
+                or not 0 <= anchor[0] <= 2**53 - 1
+                or not isinstance(anchor[1], str)
+                or len(anchor[1]) != 36
+            ):
+                raise DraftError("BAD_CURSOR", "Reload the saved-route library.")
+        relation = (
+            "WITH saved AS (SELECT d.draft_id, d.started_at_ms, d.status, "
+            "d.archived AS saved_archived, "
+            "CASE WHEN s.sync='pending' THEN 'pending' WHEN s.sync='rejected' THEN 'refused' "
+            "WHEN s.review_status='not_found' THEN 'unknown' "
+            "ELSE COALESCE(s.review_status,'not_submitted') END AS state "
+            "FROM route_drafts d LEFT JOIN route_draft_submissions s ON s.rowid=("
+            "SELECT rowid FROM route_draft_submissions WHERE draft_id=d.draft_id "
+            "ORDER BY captured_at_ms DESC, rowid DESC LIMIT 1)), "
+            "library AS (SELECT *, CASE WHEN saved_archived=1 AND status='finished' "
+            "AND state IN ('not_submitted','approved','rejected') "
+            "THEN 1 ELSE 0 END AS archived FROM saved) "
+        )
+        where = (
+            "archived=? AND (? IN ('all','archived') "
+            "OR (?='attention' AND state IN ('refused','rejected','unknown')) "
+            "OR (?='draft' AND state='not_submitted') "
+            "OR (?='waiting' AND state IN ('pending','submitted')) "
+            "OR (?='approved' AND state='approved') "
+            "OR (?='rejected' AND state='rejected'))"
+        )
+        args: list[Any] = [int(kind == "archived"), *([kind] * 6)]
+        total = self.conn.execute(
+            relation + "SELECT COUNT(*) FROM library WHERE " + where,  # noqa: S608 - literal SQL
+            args,
+        ).fetchone()[0]
+        after = " AND (? IS NULL OR (started_at_ms, draft_id) < (?, ?))"
+        args += [anchor[0], *anchor] if anchor is not None else [None, None, None]
+        rows = self.conn.execute(
+            relation  # noqa: S608 - literal SQL; all values are bound
+            + "SELECT * FROM library WHERE "
+            + where
+            + after
+            + " ORDER BY started_at_ms DESC, draft_id DESC LIMIT 3",
+            args,
+        ).fetchall()
+        selected = rows[:2]
+        next_cursor = (
+            json.dumps([selected[-1]["started_at_ms"], selected[-1]["draft_id"]])
+            if len(rows) > 2
+            else None
+        )
+        return {
+            "drafts": [
+                {**self.summary(r["draft_id"]), "archived": bool(r["archived"])} for r in selected
+            ],
+            "total": total,
+            "nextCursor": next_cursor,
+        }
+
+    def set_archived(self, draft_id: str, archived: object) -> None:
+        """A reversible device-only preference; originals stay on disk indefinitely."""
+        if not isinstance(archived, bool):
+            raise DraftError("BAD_ARCHIVED", "Archive choice must be true or false.")
+        with self.db.transaction() as tx:
+            row = self._row(draft_id)
+            if archived and row["status"] == "recording":
+                raise DraftError("RECORDING", "Finish the recording before archiving it.")
+            if archived and submission_view(tx, draft_id)["submission"] in (
+                "pending",
+                "submitted",
+                "refused",
+                "unknown",
+            ):
+                raise DraftError("UNRESOLVED", "Resolve the submission before archiving it.")
+            tx.execute(
+                "UPDATE route_drafts SET archived=? WHERE draft_id=?", (int(archived), draft_id)
+            )
 
     def stops(self, draft_id: str) -> list[dict[str, Any]]:
         rows = self.conn.execute(

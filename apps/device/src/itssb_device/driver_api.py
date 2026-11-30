@@ -35,7 +35,7 @@ from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 from .database import Database, GuardRefused, RunNotActive
@@ -131,6 +131,7 @@ _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _DRAFT = re.compile(rf"^/api/recordings/({_UUID})$")
 _DRAFT_STOPS = re.compile(rf"^/api/recordings/({_UUID})/stops$")
 _DRAFT_STOP = re.compile(rf"^/api/recordings/({_UUID})/stops/({_UUID})$")
+_DRAFT_ARCHIVE = re.compile(rf"^/api/recordings/({_UUID})/archive$")
 _DRAFT_FINISH = re.compile(rf"^/api/recordings/({_UUID})/finish$")
 _DRAFT_SUBMIT = re.compile(rf"^/api/recordings/({_UUID})/submit$")
 _RUN_END = re.compile(r"^/api/runs/([A-Za-z0-9_-]{1,128})/end$")
@@ -395,6 +396,21 @@ class DriverApi:
             return self._stop(session)
         with self._db() as db:
             drafts = Drafts(db)
+            if urlsplit(path).path == "/api/recordings/library":
+                params = parse_qs(urlsplit(path).query, keep_blank_values=True)
+                if any(k not in ("filter", "cursor") or len(v) != 1 for k, v in params.items()):
+                    return _error(
+                        HTTPStatus.BAD_REQUEST, "BAD_QUERY", "Reload the saved-route library."
+                    )
+                try:
+                    return _json(
+                        HTTPStatus.OK,
+                        drafts.library(
+                            params.get("filter", ["all"])[0], params.get("cursor", [None])[0]
+                        ),
+                    )
+                except DraftError as exc:
+                    return _error(HTTPStatus.BAD_REQUEST, exc.code, str(exc))
             if path == "/api/recordings":
                 return _json(HTTPStatus.OK, {"drafts": drafts.list()})
             m = _DRAFT.match(path)
@@ -588,6 +604,10 @@ class DriverApi:
                     self.now_ms(),
                 )
                 return _json(HTTPStatus.OK, summary)
+            m = _DRAFT_ARCHIVE.match(path)
+            if m:
+                drafts.set_archived(m.group(1), data.get("archived"))
+                return _json(HTTPStatus.OK, {"archived": data["archived"]})
             m = _DRAFT_STOPS.match(path)
             if m:
                 fix = self._fresh_fix()

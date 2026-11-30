@@ -316,6 +316,8 @@ Local endpoints. Built ones are marked; the rest are still proposals:
 | `POST /api/session/unlock` | Built. Unlock a provisioned driver with a PIN (scrypt hash, device-wide lockout). |
 | `POST /api/session/lock` | Built. Clear the driver session and hide protected content. |
 | `POST /api/motion/parked` | Built. Driver confirms a safe stop; refused unless a fresh fix shows the bus stopped. |
+| `GET /api/recordings/library?filter=all&cursor=...` | Built. Unlocked driver, two summaries per page, filtered total and opaque `nextCursor` (null at the end). Filters: `all`, `attention`, `draft`, `waiting`, `approved`, `rejected`, `archived`. Newest first with a draft-ID tie breaker; new recordings do not shift older pages. Legacy `GET /api/recordings` still returns the latest 20 for older screen assets. |
+| `POST /api/recordings/{id}/archive` | Built. Parked and unlocked; `{ archived: true/false }` sets a reversible local preference. Only finished, unsubmitted or decided recordings can be archived. Unresolved submissions always remain in the active library, including when a previously archived draft acquires new unresolved work. Paths, stops, command payloads and server review history remain unchanged. No automatic deletion. |
 | `POST /api/recordings` | Built. Begin an authorized route draft recording. |
 | `POST /api/recordings/{id}/stops` | Built. Mark a draft stop at the device's own fix while parked. |
 | `POST /api/recordings/{id}/stops/{stopId}` | Built. Rename, reorder, or remove a draft stop while parked. |

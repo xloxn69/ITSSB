@@ -1,3 +1,4 @@
+import type { DraftFilter, DraftPage } from "./draftLibrary.js";
 import type { DeviceSnapshot, DraftDetail, DraftStop, DraftSummary } from "./snapshot.js";
 import type { RunReport, StopResponse } from "./stopViews.js";
 import type { DeviceQrCode, QrPurpose, RosterAction, RosterResponse } from "./students.js";
@@ -166,6 +167,12 @@ export const api = {
   unlock: (driverId: string, pin: string) => post("/api/session/unlock", { driverId, pin }),
   lock: () => post("/api/session/lock"),
   confirmParked: () => post("/api/motion/parked"),
+  draftPage: (filter: DraftFilter, cursor: string | null) => {
+    const query = new URLSearchParams({ filter });
+    if (cursor !== null) query.set("cursor", cursor);
+    return get<DraftPage>(`/api/recordings/library?${query}`);
+  },
+  archiveDraft: (id: string, archived: boolean) => post<{ archived: boolean }>(`/api/recordings/${id}/archive`, { archived }),
   drafts: () => get<{ drafts: DraftSummary[] }>("/api/recordings"),
   draft: (id: string) => get<DraftDetail>(`/api/recordings/${id}`),
   startRecording: (requestId: string, name: string, direction: string) =>
