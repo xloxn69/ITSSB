@@ -246,16 +246,21 @@ const storageFor = (level: "warning" | "critical"): StoragePart => ({
   disk: { level, freeBytes: level === "critical" ? 95 * MB : 410 * MB, totalBytes: 29_000 * MB, warnFreeBytes: 512 * MB, criticalFreeBytes: 128 * MB, error: null },
   queue: { level: "ok", pending: 184, warnPending: 10_000, criticalPending: 50_000 },
 });
-const storageScreen = (level: "warning" | "critical") => {
+const storageScreen = (level: "warning" | "critical", unknownDisk = false) => {
+  const storage = storageFor(level);
+  if (unknownDisk) {
+    storage.disk = { ...storage.disk, level: "unknown", freeBytes: null, error: "OSError" };
+    storage.queue = { ...storage.queue, level, pending: level === "critical" ? 50_000 : 10_000 };
+  }
   const so = observed(
     snapshot({
       gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 300, lastValidFixAgeMs: 400, lastValidFixCapturedAtMs: NOW - 400, lastValidFixMode: 3 },
       network: { status: "offline", detail: null, lastCheckedAtMs: NOW - 2_000, lastOnlineAtMs: NOW - 900_000 },
       backend: { status: "unreachable", detail: null, lastOkAtMs: NOW - 900_000 },
-      outbox: { pending: 184, acknowledged: 0, rejected: 0, oldestPendingCapturedAtMs: NOW - 900_000 },
+      outbox: { pending: unknownDisk ? storage.queue.pending : 184, acknowledged: 0, rejected: 0, oldestPendingCapturedAtMs: NOW - 900_000 },
       run: { runId: RUN, state: "active" },
       motion: { state: "moving", parked: false },
-      storage: storageFor(level),
+      storage,
       generatedAtMs: NOW,
     }),
   );
@@ -635,8 +640,8 @@ const buildView = (): HTMLElement => name in coreObserved
   ? cancelledSummary(cancelledO)
   : name === "summary-cancelled-after-end"
   ? cancelledSummary(cancelledAfterEndO)
-  : name === "storage-warning" || name === "storage-critical"
-  ? storageScreen(name === "storage-warning" ? "warning" : "critical")
+  : name.startsWith("storage-")
+  ? storageScreen(name.includes("warning") ? "warning" : "critical", name.includes("unknown-disk"))
   : name.startsWith("qr")
   ? qrView(o, ui, noop, NOW, "Route 17 Morning")
   : name.startsWith("roster")

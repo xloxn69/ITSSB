@@ -76,7 +76,7 @@ During initial setup, staff pair the device, associate it with a bus, and author
 
 The first version starts a new run online. This lets the backend verify the assignment and issue the canonical `runId`. A future offline-start feature needs a separately designed, expiring authorization; a cached route by itself does not authorize a new run. Continuing an already authorized run offline is part of V1.
 
-Before starting, D12 must identify a stale roster when freshness is reported. The current local snapshot does not report preflight roster availability or age, so D12 shows **Not downloaded yet** and unknown availability, never a green check. A visible warning or blocked start follows the school's adopted policy; the UI must not pretend the last download is current. Starting uses a stable `requestId` for that logical action. A double tap or timeout retry returns the same run instead of creating a duplicate.
+Before starting, D12 must identify a stale roster when freshness is reported. The current local snapshot does not report preflight roster availability or age, so D12 shows **Not checked before start** and unknown availability, never a green check. A visible warning or blocked start follows the school's adopted policy; the UI must not pretend the last download is current. Starting uses a stable `requestId` for that logical action. A double tap or timeout retry returns the same run instead of creating a duplicate.
 
 Once active, all recording continues automatically. At each stop the driver can use D14 if safely stopped. Ending on D23 records the intended run's completion and produces D24. Switching drivers or buses during a run requires an explicit authorized reassignment, not a local identity edit.
 

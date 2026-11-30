@@ -587,7 +587,7 @@ export function preflightChecks(o: Observed, session: SessionInfo | null): [stri
     : ind(saving, "Space checked. Saving starts with the run.");
   return [
     ["Driver", driverKnown ? "ok" : "unknown", driverKnown ? session.driver!.displayName : "Driver not confirmed."],
-    ["Roster", "unknown", "Not downloaded yet. Availability before start is unknown."],
+    ["Roster", "unknown", "Not checked before start. Roster availability and age are unknown."],
     ["GPS", ...ind(gpsIndicator(o), "Current fix.")],
     ["Internet", ...ind(networkIndicator(o), "Online.")],
     ["School server", ...ind(cloudIndicator(o), "Reached recently; start still needs confirmation.")],

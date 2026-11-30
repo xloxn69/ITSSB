@@ -192,19 +192,22 @@ export function storageIndicator(o: Observed): Indicator {
     return make("storage", "problem", "Not saving", `Positions are not being saved on this device (${fault}).`);
   }
   const st = s.storage;
+  const diskUnknown = !st || st.disk.level === "unknown" || st.disk.freeBytes == null;
   if (st && (st.level === "critical" || st.level === "warning")) {
     const why = storageReasons(st).join(". ");
     if (st.recording === "reduced") {
       return make(
         "storage",
         "problem",
-        "Saving less",
-        `${why}. Saving one position every ${st.reducedIntervalS} s until this clears; nothing waiting to sync is deleted.`,
+        diskUnknown ? "Queue critical" : "Saving less",
+        diskUnknown
+          ? `${why}. Free space unknown; saving is not confirmed. Reduced interval: ${st.reducedIntervalS} s; queued positions are kept.`
+          : `${why}. Saving one position every ${st.reducedIntervalS} s until this clears; nothing waiting to sync is deleted.`,
       );
     }
-    return make("storage", "warn", st.disk.level === "warning" || st.disk.level === "critical" ? "Space low" : "Queue long", `${why}. Positions still save normally.`);
+    return make("storage", "warn", st.disk.level === "warning" || st.disk.level === "critical" ? "Space low" : "Queue long", `${why}. ${diskUnknown ? "Free space could not be checked; saving is not confirmed." : "Positions still save normally."}`);
   }
-  if (!st || st.level === "unknown") {
+  if (!st || st.level === "unknown" || diskUnknown) {
     return make("storage", "unknown", "Unknown", "Storage has not been checked; saving is not confirmed.");
   }
   if (s.run?.state !== "active") {

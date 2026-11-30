@@ -143,6 +143,26 @@ describe("D12 storage and queue limits", () => {
     expect(storageIndicator(observed(snapshot({ run: active, storage: storage("ok", "ok", 4_000, 0) }))).value).toBe("Saving");
   });
 
+  it("does not confirm storage when a healthy queue masks an unknown disk", () => {
+    const partial = storage("unknown", "ok", 0, 0);
+    const o = observed(snapshot({ storage: { ...partial, level: "ok", disk: { ...partial.disk, freeBytes: null } } }));
+    expect(storageIndicator(o).level).toBe("unknown");
+    const active = observed(snapshot({ run: { runId: "demo_run_001", state: "active" }, storage: o.snapshot!.storage! }));
+    expect(storageIndicator(active).level).toBe("unknown");
+  });
+
+  it.each(["warning", "critical"] as const)("keeps a %s queue visible without confirming an unknown disk", (queue) => {
+    const partial = storage("unknown", queue, 0, queue === "critical" ? 50_000 : 10_000);
+    const result = storageIndicator(observed(snapshot({ run: active, storage: {
+      ...partial, disk: { ...partial.disk, freeBytes: null, error: "OSError" },
+    } })));
+    expect(result.level).toBe(queue === "critical" ? "problem" : "warn");
+    expect(result.value).toBe(queue === "critical" ? "Queue critical" : "Queue long");
+    expect(result.detail).toContain("positions waiting to sync");
+    expect(result.detail).toContain("saving is not confirmed");
+    expect(result.detail).not.toContain("Positions still save normally");
+  });
+
   it("reduced recording does not block starting a run; a save failure does", () => {
     const caps = { recordRoute: { available: true }, startRoute: { available: true }, showQr: { available: true }, showStudents: { available: true } };
     const critical = observed(snapshot({ capabilities: caps, storage: storage("critical", "critical", 95, 60_000) }));

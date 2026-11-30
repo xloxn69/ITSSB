@@ -51,6 +51,8 @@ const STATES = [
   "summary-cancelled-after-end",
   "storage-warning",
   "storage-critical",
+  "storage-warning-unknown-disk",
+  "storage-critical-unknown-disk",
   "review-library",
   "review-draft",
   "review-pending",
