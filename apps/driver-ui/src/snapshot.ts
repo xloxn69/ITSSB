@@ -196,6 +196,8 @@ export interface DeviceSnapshot {
     /** Installed release (RELEASE.json), null for a checkout; absent on older device software. */
     release?: { version: string; sourceRevision: string | null } | null;
   };
+  /** Local kiosk guidance only; absent on older service versions. */
+  operatingHelp?: { busLabel: string | null; officeContact: string | null };
   gps: GpsPart;
   network: NetworkPart;
   backend: BackendPart;

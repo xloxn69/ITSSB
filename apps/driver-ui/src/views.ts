@@ -1,3 +1,4 @@
+import { gpsRecovery } from "./gpsRecovery.js";
 import { mapEta, mapRouteAge, mapProgressStale, type MapObservation } from "./mapState.js";
 import { icon, type IconName } from "./icons.js";
 import { formatAge } from "./format.js";
@@ -197,6 +198,7 @@ export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[]
   const inds = allIndicators(o);
   const pick = (k: Indicator["key"]) => inds.find((i) => i.key === k);
   const motion = o.snapshot?.motion?.state ?? "unknown";
+  const recovery = gpsRecovery(o);
   const offline = o.snapshot?.network.status === "offline";
   const shown = [pick("gps"), pick("network"), pick("cloud"), pick("queue"), pick("storage")].filter(
     (i): i is Indicator => i !== undefined && (i.key !== "storage" || storageAlert(i)),
@@ -204,7 +206,15 @@ export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[]
   return h(
     "main",
     { class: "page" },
-    live ? routePanel(o, live) : null,
+    recovery ? h("section", { class: "journey-panel gps-recovery card stack" },
+      h("h2", {}, recovery.title),
+      h("p", {}, recovery.identity),
+      h("p", { class: "muted" }, recovery.fix),
+      h("p", { class: "muted" }, "New usable positions need GPS recovery. Family receipt is not confirmed here; see the saved-location queue separately."),
+      h("h3", {}, "Contact the transport office"),
+      h("p", {}, recovery.office),
+      h("p", { class: "muted" }, recovery.next),
+    ) : live ? routePanel(o, live) : null,
     // First and largest: GPS, internet, school server and sync, each with its value and its age.
     h(
       "div",

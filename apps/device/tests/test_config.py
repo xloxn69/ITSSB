@@ -148,3 +148,19 @@ def test_environment_typo_is_refused_not_guessed(value, tmp_path):
 def test_environment_is_in_the_redacted_view(tmp_path):
     config = load_config({"ITSSB_ENVIRONMENT": "staging"}, env_file=tmp_path / "none.env")
     assert config.redacted()["environment"] == "staging"
+
+
+def test_operating_help_is_optional_and_bounded():
+    cfg = load_config(
+        {"ITSSB_BUS_LABEL": " Example Bus 12 ", "ITSSB_OFFICE_CONTACT": "Dispatch radio 2"}
+    )
+    assert cfg.bus_label == "Example Bus 12"
+    assert cfg.office_contact == "Dispatch radio 2"
+    assert load_config({}).office_contact is None
+    for key, value in [
+        ("ITSSB_BUS_LABEL", "x" * 61),
+        ("ITSSB_OFFICE_CONTACT", "x" * 101),
+        ("ITSSB_OFFICE_CONTACT", "line\nbreak"),
+    ]:
+        with pytest.raises(ConfigError, match=key):
+            load_config({key: value})

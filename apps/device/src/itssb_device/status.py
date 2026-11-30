@@ -69,8 +69,11 @@ class StatusBoard:
         environment: str = "development",
         storage_limits: StorageLimits | None = None,
         system: SystemReader | None = None,
+        bus_label: str | None = None,
+        office_contact: str | None = None,
     ) -> None:
         self.environment = environment
+        self._operating_help = {"busLabel": bus_label, "officeContact": office_contact}
         # Memory, CPU temperature, database size (metrics.py). Read on each
         # snapshot; without a probe every value is null, never a default.
         self._system = system or system_unmeasured
@@ -216,6 +219,7 @@ class StatusBoard:
             return {
                 "schemaVersion": 1,
                 "generatedAtMs": self._now_ms(),
+                "operatingHelp": dict(self._operating_help),
                 "process": {
                     "version": __version__,
                     # Installed release (RELEASE.json), or null for a checkout.

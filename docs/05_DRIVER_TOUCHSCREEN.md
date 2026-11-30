@@ -35,6 +35,8 @@ The operational run states are `scheduled`, `active`, `completed`, and `cancelle
 
 Use a driver-confirmed safely stopped state for complex actions. The **Parked** badge means that the driver has confirmed a safely stopped context and available motion information does not contradict it. It does not mean the device has read the transmission gear. GPS speed alone cannot prove parking; the purchased equipment has no gear or ignition interface.
 
+During GPS loss, D13 keeps the motion lock and replaces the map with read-only recovery guidance: the locally active trip ID, configured bus label/transport-office channel, and the age/time of the last usable fix (or none since restart). Missing contact configuration is explicit. New positions require GPS recovery; queue counts describe saved work separately and never prove family receipt. Stale local-service responses cannot assert an active trip. Stop safely before contacting dispatch; there is no manual motion override.
+
 During motion, show D13. Complex actions stay unavailable. When motion is unknown, do not silently unlock the roster or keyboard. An authorized recovery procedure can resolve the state while safely stopped. Avoid an easy permanent override that defeats the intended protection.
 
 Route recording can continue automatically while driving. Adding a stop, editing a name, changing a note, or reporting an issue happens when safely stopped. The physical screen should be mounted for the approved operating procedure, with usability checked on the actual display.

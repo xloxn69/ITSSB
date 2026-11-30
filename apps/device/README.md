@@ -148,6 +148,7 @@ curl -s http://127.0.0.1:8765/health
 
 | Field | Values | Meaning |
 |---|---|---|
+| `operatingHelp` | `{busLabel, officeContact}`; each nullable | Optional local kiosk guidance from `ITSSB_BUS_LABEL` (60 characters) and `ITSSB_OFFICE_CONTACT` (100 characters); printable public dispatch details only. Not sent in cloud telemetry. Older services may omit it. |
 | `gps.status` | `valid`, `no_fix`, `receiver_missing`, `unknown` | `unknown` = GPSD unreachable, so nothing is known about the receiver |
 | `gps.gpsd` | `connecting`, `connected`, `unreachable` | The GPSD socket itself |
 | `network.status` | `unknown`, `online`, `offline` | Can we reach the backend host at all |
