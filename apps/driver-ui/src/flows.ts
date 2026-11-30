@@ -226,6 +226,16 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
 export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElement {
   const blocked = editBlocked(o);
   const recording = o.snapshot?.recording;
+  const filter = document.createElement("select");
+  filter.className = "btn library-filter";
+  filter.setAttribute("aria-label", "Saved route filter");
+  filter.disabled = ui.busy;
+  for (const [value, label] of Object.entries(DRAFT_FILTERS)) {
+    const option = document.createElement("option");
+    option.value = value; option.textContent = label; option.selected = value === ui.library.filter;
+    filter.append(option);
+  }
+  filter.onchange = event => c.filterDrafts((event.currentTarget as HTMLSelectElement).value as DraftFilter);
   return h(
     "main",
     { class: "page draft-library" },
@@ -234,6 +244,7 @@ export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
       { class: "row" },
       button("Back", () => c.go(null)),
       h("h1", {}, "Saved routes"),
+      filter,
       recording
         ? button("Continue recording", () => c.openDraft(recording), { primary: true })
         : button("Record a new route", () => c.go("D07"), { primary: true, disabled: blocked !== null }),
@@ -241,14 +252,6 @@ export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
       parkedControl(o, c, ui),
     ),
     message(ui),
-    h("div", { class: "row library-filters", label: "Saved route filters" },
-      ...Object.entries(DRAFT_FILTERS).map(([filter, label]) => {
-        const selected = ui.library.filter === filter;
-        const control = button(label, () => c.filterDrafts(filter as DraftFilter), { disabled: ui.busy });
-        control.setAttribute("aria-pressed", String(selected));
-        if (selected) control.classList.add("selected");
-        return control;
-      })),
     h("div", { class: "card" },
       h("p", { class: "muted" }, ui.library.total === null ? "Route recordings saved on this bus."
         : `${ui.library.total} ${DRAFT_FILTERS[ui.library.filter].toLowerCase()} route${ui.library.total === 1 ? "" : "s"} · Page ${ui.library.previous.length + 1}`),

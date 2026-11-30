@@ -106,7 +106,7 @@ try {
         await page.getByRole("button", { name: "Details", exact: true }).click();
         await page.getByRole("button", { name: "Note for drivers", exact: true }).click();
       } else {
-        await page.getByRole("button", { name: "Record Route", exact: true }).click();
+        await page.getByRole("button", { name: "Saved routes", exact: true }).click();
         if (scenario === "rename") {
           await page.locator(".item").filter({ hasText: draft.name }).click();
           await page.getByRole("button", { name: "Edit stops", exact: true }).click();

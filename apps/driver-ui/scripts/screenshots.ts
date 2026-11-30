@@ -15,6 +15,7 @@ const STATES = [
   "service-down",
   "unlock",
   "dashboard",
+  "dashboard-recording",
   "dashboard-locked",
   "dashboard-active",
   "dashboard-long-labels",
@@ -90,6 +91,14 @@ try {
       await page.waitForSelector("body[data-ready=true]");
       if (process.env.SCREENSHOT_FONT) await page.addStyleTag({ content: `:root { --font-family: ${process.env.SCREENSHOT_FONT}; }` });
       async function capture(suffix = ""): Promise<void> {
+        if (state === "review-library") {
+          const shell = page.locator(".gallery-shell");
+          if (await shell.locator(":scope > header.bar").count() !== 1 ||
+              await shell.locator(":scope > .bottom-nav").count() !== 1 ||
+              await shell.getByRole("button", { name: "Saved routes", exact: true }).getAttribute("aria-current") !== "page") {
+            throw Error("Saved-route gallery pages must retain the production banner and selected navigation. Keep the shell while paging.");
+          }
+        }
         await page.screenshot({ path: join(outDir, `driver-${state}${suffix}-${colorScheme}.png`), fullPage: true });
         captures++;
         const overflow = await page.evaluate(() => {
