@@ -313,7 +313,7 @@ struct SignedInTabs: View {
         Binding {
             detent(stop)
         } set: { newValue in
-            stop = [SheetStop.collapsed, .medium, .large].first { detent($0) == newValue } ?? stop
+            stop = sheetStops.first { detent($0) == newValue } ?? stop
         }
     }
 

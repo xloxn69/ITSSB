@@ -63,6 +63,33 @@ final class TrackSheetUITests: XCTestCase {
         capture("track-fit-scrolled-then-collapsed", app: app)
     }
 
+    func testAccessibilityExpansionKeepsAccountReachable() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "collapsed",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        defer { app.terminate() }
+        let summary = app.descendants(matching: .any)
+            .matching(identifier: "tracking-assignment-demo_assignment_001").firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 15))
+        assertSummaryFits(summary, app: app)
+        let stop = app.descendants(matching: .any).matching(identifier: "track-stop-detail").firstMatch
+        XCTAssertFalse(stop.exists)
+        let grabber = app.buttons["Sheet Grabber"].firstMatch
+        XCTAssertTrue(grabber.waitForExistence(timeout: 5))
+        let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        start.press(forDuration: 0.1, thenDragTo: end)
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        let account = app.buttons["Account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        XCTAssertTrue(account.isHittable)
+        capture("track-fit-accessibility-expanded-account", app: app)
+        account.tap()
+        XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 5))
+    }
+
     private func assertSummaryFits(_ summary: XCUIElement, app: XCUIApplication) {
         let sheet = app.descendants(matching: .any).matching(identifier: "persistent-map-sheet").firstMatch
         let age = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made ")).firstMatch
