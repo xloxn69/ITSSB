@@ -110,6 +110,12 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX run_reports_pending ON run_reports(sync, next_attempt_at_ms);
     """,
+    # 10: reversible local library archive; no recording or submission is removed.
+    """
+    ALTER TABLE route_drafts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0
+        CHECK (archived IN (0, 1));
+    CREATE INDEX route_drafts_library ON route_drafts(archived, started_at_ms DESC, draft_id DESC);
+    """,
 ]
 
 # The most recently ended run, by driver end or school cancellation. Runs are

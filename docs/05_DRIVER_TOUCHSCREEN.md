@@ -172,3 +172,9 @@ Continue with [iOS implementation](06_IOS_SWIFT_APP.md), [QR workflows](09_ENROL
 - OWASP, cross-site request forgery prevention: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 
 Screen organization, module names, action rules, and operating procedures are proposed I.T.S.S.B. engineering choices. The source links establish platform behavior; they do not implement these application rules automatically.
+
+### Saved route library
+
+D06 lists the complete on-bus library with two rows per page and an explicit filtered total. Previous/Next fetch bounded pages; status checks refresh the selected page instead of replacing it with the legacy latest-20 response. Filters separate All saved, Needs attention (refused uploads, rejected reviews, or unknown server records), Draft, Waiting (pending upload or staff review, labelled separately on each row), Approved, Not approved and Archived. An active recording keeps a Continue recording action. Read failures offer Retry without claiming the library is empty.
+
+Archive is an explicit, reversible device-only preference for finished drafts with no unresolved submission. Archived originals are retained indefinitely on this bus, including measured path/stops and exact saved submission commands; there is no automatic deletion or cloud withdrawal. Unresolved work returns to the active library even if its original was archived. Restore returns a recording to All saved. Both actions require an unlocked driver and a confirmed safe stop, rechecked under the SQLite write lock.

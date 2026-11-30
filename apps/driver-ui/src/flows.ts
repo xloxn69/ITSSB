@@ -1,3 +1,4 @@
+import { DRAFT_FILTERS, type DraftFilter, type DraftLibraryItem, type DraftLibraryState } from "./draftLibrary.js";
 import type { LockoutState, SessionInfo } from "./api.js";
 import { formatAge, formatDuration } from "./format.js";
 import { cloudIndicator, gpsIndicator, type Indicator, networkIndicator, queueIndicator, storageIndicator } from "./indicators.js";
@@ -17,7 +18,7 @@ export interface UiState {
   detailAt: number | null;
   detailError: string | null;
   detailLoading: boolean;
-  drafts: DraftSummary[] | null;
+  library: DraftLibraryState;
   pinDriverId: string | null;
   pin: string;
   name: string;
@@ -36,6 +37,10 @@ export interface Controller {
   lock(): void;
   confirmParked(): void;
   openDraft(d: DraftSummary): void;
+  filterDrafts(filter: DraftFilter): void;
+  pageDrafts(next: boolean): void;
+  refreshDrafts(): void;
+  archiveDraft(draft: DraftLibraryItem): void;
   startRecording(): void;
   markStop(): void;
   finish(): void;
@@ -222,39 +227,46 @@ export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
   const recording = o.snapshot?.recording;
   return h(
     "main",
-    { class: "page" },
+    { class: "page draft-library" },
     h(
       "div",
       { class: "row" },
       button("Back", () => c.go(null)),
       h("h1", {}, "Saved routes"),
       recording
-        ? button(`Continue recording: ${recording.name}`, () => c.openDraft(recording), { primary: true })
+        ? button("Continue recording", () => c.openDraft(recording), { primary: true })
         : button("Record a new route", () => c.go("D07"), { primary: true, disabled: blocked !== null }),
       blocked && !recording ? h("span", { class: "muted" }, blocked) : null,
       parkedControl(o, c, ui),
     ),
     message(ui),
-    h(
-      "div",
-      { class: "card list" },
-      h("p", { class: "muted" }, "Route recordings saved on this device."),
-      ...(ui.drafts === null
-        ? [h("p", {}, "Loading…")]
-        : ui.drafts.length === 0
-          ? [h("p", {}, "No route drafts recorded on this device.")]
-          : ui.drafts.map((d) =>
-              h(
-                "button",
-                { class: "item", onclick: () => c.openDraft(d) },
-                h("span", { class: "name" }, d.name),
-                h(
-                  "span",
-                  { class: "muted" },
-                  `${DIRECTION_WORDS[d.direction]} · ${d.stopCount} stops · ${submissionLabel(d)}`,
-                ),
-              ),
-            )),
+    h("div", { class: "row library-filters", label: "Saved route filters" },
+      ...Object.entries(DRAFT_FILTERS).map(([filter, label]) => {
+        const selected = ui.library.filter === filter;
+        const control = button(label, () => c.filterDrafts(filter as DraftFilter), { disabled: ui.busy });
+        control.setAttribute("aria-pressed", String(selected));
+        if (selected) control.classList.add("selected");
+        return control;
+      })),
+    h("div", { class: "card" },
+      h("p", { class: "muted" }, ui.library.total === null ? "Route recordings saved on this bus."
+        : `${ui.library.total} ${DRAFT_FILTERS[ui.library.filter].toLowerCase()} route${ui.library.total === 1 ? "" : "s"} · Page ${ui.library.previous.length + 1}`),
+      ui.library.error ? h("div", { class: "row" }, h("p", { class: "check-line lv-problem" }, ui.library.error), button("Retry library", () => c.refreshDrafts())) : null,
+      ui.library.loading ? h("p", {}, "Loading…") : null,
+      h("div", { class: "draft-library-rows" },
+        ...(ui.library.drafts ?? []).map(d => h("div", { class: "row" },
+          h("button", { class: "item", onclick: () => c.openDraft(d) },
+            h("span", { class: "name" }, d.name),
+            h("span", { class: "muted" }, `${DIRECTION_WORDS[d.direction]} · ${d.stopCount} stops · ${submissionLabel(d)}`)),
+          d.archived || (d.status === "finished" && ["not_submitted", "approved", "rejected"].includes(d.submission))
+            ? button(d.archived ? "Restore" : "Archive", () => c.archiveDraft(d), { disabled: ui.busy || blocked !== null }) : null,
+        )),
+        ui.library.drafts?.length === 0 ? h("p", {}, ui.library.total === 0 ? "No routes in this filter." : "No more routes on this page. Use Previous routes.") : null),
+      h("div", { class: "pager" },
+        button("Previous routes", () => c.pageDrafts(false), { disabled: ui.library.loading || ui.library.previous.length === 0 }),
+        button("Refresh library", () => c.refreshDrafts(), { disabled: ui.library.loading }),
+        button("Next routes", () => c.pageDrafts(true), { disabled: ui.library.loading || ui.library.error !== null || ui.library.nextCursor === null })),
+      ui.library.filter === "archived" ? h("p", { class: "muted" }, "Archived routes stay on this bus until restored. Nothing is deleted or withdrawn from school review.") : null,
     ),
   );
 }

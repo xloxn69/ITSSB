@@ -1,3 +1,4 @@
+import { DraftLibrary } from "./draftLibrary.js";
 import { clearLiveMap, mountLiveMap, type LiveMapResponse, type MapObservation } from "./liveMap.js";
 import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, refreshExpiredLockout, RequestIds, sessionLockout } from "./api.js";
 import {
@@ -51,13 +52,15 @@ let showingNotices = false;
 let shown: ScreenId = "D01";
 const ids = new RequestIds();
 
+const library = new DraftLibrary(() => render());
+
 const ui: UiState = {
   draftId: null,
   detail: null,
   detailAt: null,
   detailError: null,
   detailLoading: false,
-  drafts: null,
+  library: library.state,
   pinDriverId: null,
   pin: "",
   name: "",
@@ -138,12 +141,7 @@ function refreshDetail(): Promise<void> {
 }
 
 async function refreshDrafts(): Promise<void> {
-  try {
-    ui.drafts = (await api.drafts()).drafts;
-  } catch (err) {
-    ui.drafts = [];
-    ui.message = { kind: "problem", text: err instanceof ApiError ? err.message : "Could not load drafts." };
-  }
+  await library.reload();
 }
 
 /**
@@ -154,7 +152,7 @@ async function refreshDrafts(): Promise<void> {
 async function refreshReview(asked = false): Promise<void> {
   try {
     const r = await api.reviewStatus();
-    ui.drafts = r.drafts;
+    if (shown === "D06") await refreshDrafts();
     if (ui.draftId) await refreshDetail();
     if (asked) ui.message = r.problem ? { kind: "problem", text: `Couldn't check now: ${r.problem}` } : null;
   } catch (err) {
@@ -212,7 +210,6 @@ const ctl: Controller & Nav = {
       void fetchSession().then(render, render);
     }
     if (screen === "D06") {
-      ui.drafts = null;
       void refreshDrafts()
         .then(render)
         .then(() => refreshReview())
@@ -222,6 +219,14 @@ const ctl: Controller & Nav = {
     if (screen === "D07") ui.name = "";
     if (screen !== null && DETAIL_SCREENS.has(screen)) void refreshDetail().then(render);
     render();
+  },
+  filterDrafts(filter) { void library.filter(filter); },
+  pageDrafts(next) { void library.page(next); },
+  refreshDrafts() { void refreshDrafts(); },
+  archiveDraft(draft) {
+    const archived = !draft.archived;
+    void run(null, () => api.archiveDraft(draft.draftId, archived), archived ? "Archived on this bus. The original is retained." : "Restored to saved routes.")
+      .then(async ok => { if (ok) await refreshDrafts(); render(); });
   },
   action(id: ActionId) {
     if (id === "showQr") {
@@ -815,6 +820,8 @@ async function poll(): Promise<void> {
     pollFailed = false;
     const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverName]);
     if (context !== mapContext) {
+      library.reset();
+      if (shown === "D06" && snapshot.session?.unlocked) void refreshDrafts();
       mapContext = context; clearPages(); mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
     }
     void loadLiveMap();

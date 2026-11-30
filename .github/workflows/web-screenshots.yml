@@ -51,6 +51,12 @@ jobs:
       - name: Driver lockout and draft recovery checks
         working-directory: apps/driver-ui
         run: RECOVERY_SCREENSHOTS=build/screenshots bun scripts/recovery-smoke.ts
+      - name: Complete driver draft library and recovery
+        working-directory: apps/driver-ui
+        run: DRAFT_LIBRARY_SCREENSHOTS=build/screenshots bun scripts/draft-library-smoke.ts
+      - name: Driver draft library with wider fallback fonts
+        working-directory: apps/driver-ui
+        run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' DRAFT_LIBRARY_SCREENSHOTS=build/screenshots-wide bun scripts/draft-library-smoke.ts
       - uses: actions/upload-artifact@v4
         with:
           name: web-screenshots
@@ -59,5 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: driver-screenshots
-          path: apps/driver-ui/build/screenshots/*.png
+          path: |
+            apps/driver-ui/build/screenshots/*.png
+            apps/driver-ui/build/screenshots-wide/*.png
           retention-days: 30
