@@ -24,9 +24,10 @@ final class AlertInboxUITests: XCTestCase {
 
         let currentTrip = app.buttons["View current trip"]
         XCTAssertTrue(currentTrip.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["From school"].exists)
-        XCTAssertTrue(app.staticTexts["Route 4"].exists)
         capture("inbox-opened-detail", app: app)
+        assertDetailContains("Sam Example", app: app)
+        assertDetailContains("From school", app: app)
+        assertDetailContains("Route 4", app: app)
         currentTrip.tap()
         let selected = app.descendants(matching: .any)
             .matching(identifier: "tracking-assignment-inbox_sam_pm").firstMatch
@@ -41,6 +42,14 @@ final class AlertInboxUITests: XCTestCase {
         XCTAssertFalse(readRow.label.contains("Unread"))
         XCTAssertTrue(readRow.label.contains("Read"))
         capture("inbox-read-after-relaunch", app: app)
+    }
+
+    private func assertDetailContains(_ text: String, app: XCUIApplication) {
+        // LabeledContent can expose its value on the combined row instead of a separate StaticText.
+        let matching = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
+        )
+        XCTAssertTrue(matching.firstMatch.exists, "Missing \(text) in alert detail.\n\(app.debugDescription)")
     }
 
     private func capture(_ name: String, app: XCUIApplication) {
