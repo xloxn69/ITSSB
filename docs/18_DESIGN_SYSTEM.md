@@ -176,7 +176,12 @@ hidden so the route, stop and bus stand out.
 The selected route lives in the native map toolbar, with Follow and the Account
 icon beside it. Account opens a sheet rather than a tab. Tracking makes a
 valid arrival estimate the largest value, paired with its generation age;
-no-fix, stale or disconnected states suppress that estimate. The map initially
+no-fix, stale or disconnected states suppress that estimate. Stop proximity
+wording and check-in emphasis use the same verified, connected, fresh
+location policy as the marker. An old at-stop status becomes historical and
+shows the last location update time; it does not imply the bus is still
+there. A neutral student check-in action remains available for an active trip.
+The map initially
 frames the bus and assigned stop with annotation padding. My Route frames the
 approved path and stop, opens directly to the route, and exposes walking
 directions, student check-in and enrollment actions. Alerts separates Activity

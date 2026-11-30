@@ -206,7 +206,7 @@ function Tracking({
   const marker = showsMarker(presentation) ? run.position : null;
   // Only while the bus is live: never while disconnected, stale, or without a GPS fix.
   const eta = !connectionLost && presentation.kind === "live" ? etaView(run, clock, now) : null;
-  const progress = stopProgressText(run);
+  const progress = stopProgressText(run, presentation);
   const { serviceNotice } = currentNotices(context.notices, clock, now);
   const delay = reportedDelayLine(run, clock, now);
   return (

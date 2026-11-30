@@ -63,9 +63,11 @@ final class EtaPresentationTests: XCTestCase {
         XCTAssertNil(eta(try readyRun("run.state", "cancelled"), 5))
         let atStop = try readyRun("run.assignedStop.status", "at_stop")
         XCTAssertNil(eta(atStop, 5))
-        XCTAssertEqual(EtaPresentation.stopProgress(atStop), "The bus is at your stop.")
+        XCTAssertEqual(EtaPresentation.stopProgress(atStop, presentation: .live(.fresh)),
+                       "Bus reported near your stop.")
         let passed = try readyRun("run.assignedStop.status", "passed")
-        XCTAssertEqual(EtaPresentation.stopProgress(passed), "The bus has passed your stop.")
+        XCTAssertEqual(EtaPresentation.stopProgress(passed, presentation: .live(.fresh)),
+                       "The bus has passed your stop.")
     }
 
     func testNeverCountsDownToAFalseArrivingNow() throws {
@@ -77,5 +79,42 @@ final class EtaPresentationTests: XCTestCase {
         let run = try readyRun("run.eta.validUntilMs", 1)
         XCTAssertNil(run.eta)
         XCTAssertNotNil(run.position)
+    }
+
+    func testStopPresenceAndCheckInAgeTogetherWithoutAnotherUpdate() throws {
+        let run = try readyRun("run.assignedStop.status", "at_stop")
+        let mono = ContinuousClock.now
+        let start = run.position!.capturedAt
+        let clock = ServerClock(serverNow: start, receivedAt: start, isVerified: true, monotonicAt: mono)
+        for age in [5.0, FreshnessPolicy.staleAfter] {
+            let now = start.addingTimeInterval(age)
+            let presentation = LivePresentation.make(run: run, clock: clock, now: now,
+                                                     monotonicNow: mono.advanced(by: .seconds(age)))
+            let progress = EtaPresentation.stopProgress(run, presentation: presentation, timeZone: utc)!
+            let entry = CheckInEntry.make(relationship: .self, run: run, presentation: presentation)
+            if age == 5 {
+                XCTAssertEqual(entry, .atStop)
+                XCTAssertEqual(progress, "Bus reported near your stop.")
+            } else {
+                XCTAssertEqual(entry, .available)
+                XCTAssertTrue(progress.contains("Current proximity is unconfirmed."))
+                XCTAssertTrue(progress.contains(StatusCopy.capturedTime(start, timeZone: utc)))
+            }
+        }
+    }
+
+    func testLostConnectionAndUnverifiedTimeNeverEmphasizeArrival() throws {
+        let run = try readyRun("run.assignedStop.status", "at_stop")
+        let mono = ContinuousClock.now
+        let now = run.position!.capturedAt.addingTimeInterval(5)
+        let clock = ServerClock(serverNow: now, receivedAt: now, isVerified: false)
+        let unverified = LivePresentation.make(run: run, clock: clock, now: now, monotonicNow: mono)
+        for presentation in [unverified, LivePresentation.live(.fresh).whileDisconnected(true),
+                             .gpsUnavailable(.noFix), .gpsUnavailable(.receiverMissing), .awaitingFirstPosition] {
+            XCTAssertEqual(CheckInEntry.make(relationship: .self, run: run, presentation: presentation), .available)
+            XCTAssertTrue(EtaPresentation.stopProgress(run, presentation: presentation)!
+                .contains("Current proximity is unconfirmed."))
+        }
+        XCTAssertEqual(CheckInEntry.make(relationship: .guardian, run: run, presentation: .live(.fresh)), .none)
     }
 }

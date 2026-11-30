@@ -27,6 +27,9 @@ export const FIXTURE_SCENARIOS = [
   "live",
   "eta",
   "at-stop",
+  "at-stop-stale",
+  "offline-at-stop",
+  "at-stop-no-fix",
   "passed",
   "aging",
   "stale",
@@ -60,6 +63,7 @@ const AGE_MS: Partial<Record<FixtureScenario, number>> = {
   live: 3_000,
   eta: 3_000,
   "at-stop": 3_000,
+  "at-stop-stale": 6 * 60_000,
   passed: 3_000,
   "two-students": 3_000,
   "late-start-live": 3_000,
@@ -119,8 +123,14 @@ function runFor(scenario: FixtureScenario, assignmentId: string): unknown {
       break;
     }
     case "at-stop":
+    case "at-stop-stale":
+    case "offline-at-stop":
+    case "at-stop-no-fix":
     case "passed":
-      Object.assign(run, { assignedStop: { ...readyRun.run.assignedStop, status: scenario === "at-stop" ? "at_stop" : "passed" } });
+      Object.assign(run, {
+        assignedStop: { ...readyRun.run.assignedStop, status: scenario === "passed" ? "passed" : "at_stop" },
+        ...(scenario === "at-stop-no-fix" ? { gpsStatus: "no_fix", lastDeviceContactAtMs: now } : {}),
+      });
       break;
     case "no-fix":
       Object.assign(run, { gpsStatus: "no_fix", lastDeviceContactAtMs: now - 2_000 });

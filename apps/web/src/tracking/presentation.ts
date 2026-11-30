@@ -243,7 +243,7 @@ export interface EtaView {
  */
 export function etaView(run: TrackedRun, clock: ServerClock, now: Instant, timeZone?: string): EtaView | null {
   const e = run.eta;
-  if (!e || clock.kind !== "verified" || run.state !== "active") return null;
+  if (!e || clock.kind !== "verified" || livePresentation(run, clock, now).kind !== "live") return null;
   if (run.assignedStop.status !== "upcoming" || !run.position) return null;
   if (e.sourceEventId !== run.position.eventId) return null;
   if (positionFreshness(run.position, clock, now) === "stale") return null;
@@ -259,9 +259,13 @@ export function etaView(run: TrackedRun, clock: ServerClock, now: Instant, timeZ
 }
 
 /** Route progress the server inferred from GPS, for the assigned stop. */
-export function stopProgressText(run: TrackedRun): string | null {
+export function stopProgressText(run: TrackedRun, presentation: LivePresentation, timeZone?: string): string | null {
   if (run.state !== "active") return null;
-  if (run.assignedStop.status === "at_stop") return "The bus is at your stop.";
+  if (run.assignedStop.status === "at_stop") {
+    if (presentation.kind === "live" && presentation.freshness === "fresh") return "Bus reported near your stop.";
+    const locationTime = run.position ? ` Location last reported at ${capturedTime(run.position.capturedAtMs, timeZone)}.` : "";
+    return `Last stop status: near your stop. Current proximity is unconfirmed.${locationTime}`;
+  }
   if (run.assignedStop.status === "passed") return "The bus has passed your stop.";
   return null;
 }
