@@ -93,7 +93,7 @@ Static screenshots do not establish retry identity, event ordering or state clea
 | Enrollment | `family/enrollment.browser.test.ts`, `staff/enrollmentIdentity.browser.test.ts` | Unanswered Join/Link details stay immutable; a deliberate second request gets a new identity; guardian and student relationships remain separate |
 | No-phone student | `staff/studentRecords.browser.test.ts` | Create a child, recover the unanswered write, open the saved child, issue a guardian invitation and add another direction |
 | Office correction | `staff/attendance.browser.test.ts` | Preserve an unanswered correction through reapproval; reset across trips; keep its original target when newer events arrive |
-| Child and trip selection | `family/tripContext.browser.test.ts` | Fence delayed results, clear revoked selection and preserve explicit child/trip intent |
+| Child and trip selection | `family/tripContext.browser.test.ts` | Clear removed selection, distinguish same-name children and preserve explicit child/trip intent |
 | Invitations | `staff/invitationExpiry.browser.test.ts`, `staff/invitationHandoff.browser.test.ts` | Expire while mounted, recover server time, preserve purpose through sign-in and clear one-time sharing data |
 
 Run one suite from `apps/web` after installing the dependencies and Playwright Chromium:
@@ -102,7 +102,7 @@ Run one suite from `apps/web` after installing the dependencies and Playwright C
 ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/checkin.browser.test.ts
 ```
 
-Without `ITSSB_BROWSER_TESTS=1`, the ordinary repository test command skips these browser cases. CI enables them explicitly after installing Chromium. Backend suites such as `historicalRoster.test.ts` separately exercise immutable trip rosters and authorization through local mutations. Browser sources and authentication are simulated; camera cleanup uses synthetic streams. Live sign-in, real camera permissions, screen-reader speech and deployed cross-client/device behavior need their own acceptance evidence.
+Without `ITSSB_BROWSER_TESTS=1`, the ordinary repository test command skips these browser cases. CI enables them explicitly after installing Chromium. The store unit test `tracking/tracking.test.ts` separately delivers a previous student's callback after selection changes and checks that it is discarded; the mounted trip-selection suite does not deliver that delayed callback. Backend suites such as `historicalRoster.test.ts` separately exercise immutable trip rosters and authorization through local mutations. Browser sources and authentication are simulated; camera cleanup uses synthetic streams. Live sign-in, real camera permissions, screen-reader speech and deployed cross-client/device behavior need their own acceptance evidence.
 
 ## 7. iPhone-specific acceptance
 
