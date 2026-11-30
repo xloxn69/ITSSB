@@ -194,12 +194,17 @@ struct SignedInTabs: View {
             #endif
         }
         .onDisappear { track.stop() }
+        #if DEBUG
+        .onChange(of: track.selectedAssignmentId) { _, id in
+            if DebugLaunch.opens == "notificationTrip", let id { router.requestedAssignmentId = id }
+        }
+        #endif
         // A tapped notification opens Track for its assignment, with current state.
         // Also runs on first appearance, so a tap that cold-launched the app is kept.
         .task(id: router.requestedAssignmentId) {
             guard let id = router.requestedAssignmentId else { return }
             tab = .track
-            if stop == .collapsed { stop = .medium }
+            if stop == .collapsed { stop = textSize.isAccessibilitySize ? .large : .medium }
             showsDashboard = false
             showsTripChoices = false
             track.open(assignmentId: id)

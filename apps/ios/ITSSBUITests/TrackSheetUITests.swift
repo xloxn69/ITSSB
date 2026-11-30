@@ -90,6 +90,24 @@ final class TrackSheetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 5))
     }
 
+    func testAccessibilityNotificationExpansionKeepsAccountReachable() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "collapsed",
+                               "-ITSSBOpen", "notificationTrip",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        defer { app.terminate() }
+        let stop = app.descendants(matching: .any).matching(identifier: "track-stop-detail").firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 15))
+        let account = app.buttons["sheet-account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        XCTAssertTrue(account.isHittable)
+        capture("track-fit-accessibility-notification-account", app: app)
+        account.tap()
+        XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 5))
+    }
+
     private func assertSummaryFits(_ summary: XCUIElement, app: XCUIApplication) {
         let sheet = app.descendants(matching: .any).matching(identifier: "persistent-map-sheet").firstMatch
         let age = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made ")).firstMatch
