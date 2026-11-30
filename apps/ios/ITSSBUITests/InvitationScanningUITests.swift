@@ -93,8 +93,8 @@ final class InvitationScanningUITests: XCTestCase {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
-        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label ENDSWITH %@", "invitation code"))
-            .firstMatch.waitForExistence(timeout: 15))
+        let title = screen == "joinScan" ? "Join a route" : "Link a student"
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
         return app
     }
 
