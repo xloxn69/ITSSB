@@ -1,9 +1,9 @@
 import type { SessionInfo } from "./api.js";
 import { formatAge, formatDuration } from "./format.js";
-import { cloudIndicator, gpsIndicator, type Indicator, networkIndicator, storageIndicator } from "./indicators.js";
+import { cloudIndicator, gpsIndicator, type Indicator, networkIndicator, queueIndicator, storageIndicator } from "./indicators.js";
 import { routeSvg } from "./routeMap.js";
-import { editBlocked, parked, type ScreenId, unlockOfferedWhileStopped } from "./screens.js";
-import type { DraftDetail, DraftSummary, EndedRun, Observed } from "./snapshot.js";
+import { editBlocked, parked, type ScreenId, unlockOfferedWhileStopped, recordingActive } from "./screens.js";
+import { serviceAnswering, type DraftDetail, type DraftSummary, type EndedRun, type Observed } from "./snapshot.js";
 import { h } from "./views.js";
 
 /**
@@ -556,34 +556,49 @@ function checkRow(label: string, level: string, text: string): HTMLElement {
 }
 
 function ind(i: Indicator, ok: string): [string, string] {
-  return [i.level === "ok" ? "ok" : i.level === "problem" ? "problem" : "warn", i.level === "ok" ? ok : i.detail];
+  return [i.level === "ok" ? "ok" : i.level === "problem" ? "problem" : i.level === "unknown" || i.level === "off" ? "unknown" : "warn", i.level === "ok" ? ok : i.detail];
 }
 
 /** Why Start is disabled, first reason first. */
-export function startBlockers(o: Observed, routeVersionId: string | null): string[] {
+export function startBlockers(o: Observed, routeVersionId: string | null, session?: SessionInfo | null): string[] {
   const cap = o.snapshot?.capabilities?.startRoute;
   const blockers: string[] = [];
   if (cap?.available !== true) blockers.push(cap?.reason ?? "This device cannot start runs.");
   if (routeVersionId === null) blockers.push("Choose a route.");
+  else if (session !== undefined && !session?.routes?.some((r) => r.routeVersionId === routeVersionId)) blockers.push("Choose one of your assigned approved routes.");
+  if (!serviceAnswering(o)) blockers.push("The device service is not answering.");
+  if (o.snapshot?.run?.state === "active") blockers.push("A run is already active.");
+  if (recordingActive(o)) blockers.push("Finish the route recording first.");
+  const start = o.snapshot?.runStart;
+  if (start?.pending && start.routeVersionId !== routeVersionId) blockers.push("Resend the earlier start on its original route.");
   // Only a failing save blocks a start. Low space or a long queue slows
   // recording (D12) but the run still records, so it warns instead.
   if (o.snapshot?.recorder?.fault) blockers.push("This device is not saving positions.");
   return blockers;
 }
 
+/** Each green preflight row must have evidence in the current response. */
+export function preflightChecks(o: Observed, session: SessionInfo | null): [string, string, string][] {
+  const storage = o.snapshot?.storage;
+  const saving = storageIndicator(o);
+  const driverKnown = serviceAnswering(o) && o.snapshot?.session?.unlocked === true && session?.driver != null;
+  const storageCheck = saving.level === "off" && storage?.level === "ok"
+    ? ["ok", "Space checked. Saving starts with the run."]
+    : ind(saving, "Space checked. Saving starts with the run.");
+  return [
+    ["Driver", driverKnown ? "ok" : "unknown", driverKnown ? session.driver!.displayName : "Driver not confirmed."],
+    ["Roster", "unknown", "Not checked before start. Roster availability and age are unknown."],
+    ["GPS", ...ind(gpsIndicator(o), "Current fix.")],
+    ["Internet", ...ind(networkIndicator(o), "Online.")],
+    ["School server", ...ind(cloudIndicator(o), "Reached recently; start still needs confirmation.")],
+    ["Storage", storageCheck[0]!, storageCheck[1]!],
+  ];
+}
+
 export function preflightView(o: Observed, session: SessionInfo | null, ui: UiState, c: Controller): HTMLElement {
   const routes = session?.routes ?? [];
   const pending = o.snapshot?.runStart?.pending === true;
-  const gps = gpsIndicator(o);
-  const net = networkIndicator(o);
-  const cloud = cloudIndicator(o);
-  const storage = storageIndicator(o);
-  const blockers = startBlockers(o, ui.routeVersionId);
-  const [gl, gt] = ind(gps, "Current fix.");
-  const [nl, nt] = ind(net, "Online.");
-  const [cl, ct] = ind(cloud, "Reached recently.");
-  // Before a run the indicator reads "No run" (off): that is not a storage problem.
-  const [sl, st] = storage.level === "off" || storage.level === "unknown" ? ["ok", "Positions will save on this device."] : ind(storage, "Positions will save on this device.");
+  const blockers = startBlockers(o, ui.routeVersionId, session);
   return h(
     "main",
     { class: "page" },
@@ -614,12 +629,7 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
       h(
         "div",
         { class: "card checks" },
-        checkRow("Driver", "ok", session?.driver?.displayName ?? "Unlocked"),
-        checkRow("Roster", "ok", "Loads from the school server once the run starts."),
-        checkRow("GPS", gl, gt),
-        checkRow("Internet", nl, nt),
-        checkRow("School server", cl, ct),
-        checkRow("Storage", sl, st),
+        ...preflightChecks(o, session).map(([label, level, text]) => checkRow(label, level, text)),
       ),
     ),
     h("p", { class: "muted" }, "Starting needs the school server to answer. A new run never starts from this device alone."),
@@ -630,7 +640,8 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
 
 export function endConfirmView(o: Observed, ui: UiState, c: Controller): HTMLElement {
   const run = o.snapshot?.run;
-  const pending = o.snapshot?.outbox.pending ?? null;
+  const positions = positionSummary(null);
+  const queue = queueIndicator(o);
   return h(
     "main",
     { class: "page" },
@@ -640,15 +651,9 @@ export function endConfirmView(o: Observed, ui: UiState, c: Controller): HTMLEle
       "div",
       { class: "card" },
       h("h2", {}, run ? `Run ${run.runId}` : "No active run"),
-      h(
-        "p",
-        {},
-        pending === null
-          ? "The number of positions waiting to sync is unknown."
-          : pending === 0
-            ? "Every saved position has been accepted by the school server."
-            : `${pending} saved ${pending === 1 ? "position is" : "positions are"} still waiting to sync. They stay on this device and send after the end.`,
-      ),
+      checkRow("This trip's locations", positions.level, positions.text),
+      checkRow("All trips on this bus", queue.level, queue.detail),
+      h("p", { class: "muted" }, "The bus queue may include earlier trips. Student changes, reports and trip status have separate confirmation states."),
       h("p", { class: "muted" }, "Ending saves the completion on this device first, then sends it to the school server. Ending the digital run does not confirm that every student has left the bus."),
       h(
         "div",
@@ -695,7 +700,8 @@ export function summaryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
 
 /** The trip summary's rows: label, level, text. */
 export function summaryChecks(e: EndedRun): [string, string, string][] {
-  const positions: [string, string, string] = ["Positions", positionsLevel(e), positionsText(e)];
+  const summary = positionSummary(e);
+  const positions: [string, string, string] = ["Positions", summary.level, summary.text];
   if (e.endedBy === "school") {
     // Nothing was ended or sent from this bus: no "Completed" and no "End synced".
     const cancelled: [string, string, string] = ["Cancelled by the school", "warn", `${cancelledText(e)} Recording stopped on this bus.`];
@@ -708,21 +714,27 @@ export function summaryChecks(e: EndedRun): [string, string, string][] {
       ? ["ok", "Accepted by the school server."]
       : e.endSync === "rejected"
         ? ["problem", `Rejected by the school server (${e.endError ?? "no reason given"}). Kept on this device for review.`]
-        : ["warn", `Waiting to sync. The device resends the same end until the server answers${e.endAttempts ? ` (${e.endAttempts} ${e.endAttempts === 1 ? "try" : "tries"} so far)` : ""}.`];
-  return [["Completed on this device", "ok", `Ended ${clock(e.endedAtMs)}.`], ["End synced", ...sync], positions];
+        : ["warn", `Saved on this bus, awaiting confirmation. The device resends the same end until the server answers${e.endAttempts ? ` (${e.endAttempts} ${e.endAttempts === 1 ? "try" : "tries"} so far)` : ""}.`];
+  return [["Completed on this device", "ok", `Ended ${clock(e.endedAtMs)}.`], ["End confirmation", ...sync], positions];
 }
 
-function positionsLevel(e: EndedRun): string {
-  if ((e.positionsRejected ?? 0) > 0) return "problem";
-  return e.positionsWaiting > 0 ? "warn" : "ok";
+/** Trip totals are available only after end; device-wide outbox totals cannot fill them. */
+export function positionSummary(e: EndedRun | null): { level: string; text: string } {
+  if (!e) return { level: "unknown", text: "Recorded, accepted, waiting and refused totals for this trip are unknown until it ends." };
+  const accounted = e.positionsAccepted !== undefined && e.positionsRejected !== undefined &&
+    e.positionsRecorded === e.positionsAccepted + e.positionsWaiting + e.positionsRejected;
+  const level = (e.positionsRejected ?? 0) > 0 ? "problem" : e.positionsWaiting > 0 ? "warn" : accounted ? "ok" : "unknown";
+  return { level, text: positionsText(e) };
 }
 
-/** Rejected and waiting positions are named; "all accepted" only when it is true. */
+/** Rejected and waiting positions stay separate; omitted acceptance counts remain unknown. */
 export function positionsText(e: EndedRun): string {
   const parts = [`${e.positionsRecorded} recorded`];
-  if (e.positionsAccepted !== undefined) parts.push(`${e.positionsAccepted} accepted by the school server`);
-  if ((e.positionsRejected ?? 0) > 0) parts.push(`${e.positionsRejected} rejected by the school server and missing from the trip history`);
-  if (e.positionsWaiting > 0) parts.push(`${e.positionsWaiting} waiting to sync`);
-  if (e.positionsAccepted === undefined && (e.positionsRejected ?? 0) === 0 && e.positionsWaiting === 0) parts.push("none waiting to sync");
+  parts.push(e.positionsAccepted === undefined ? "accepted count unknown" : `${e.positionsAccepted} accepted by the school server`);
+  if (e.positionsRejected === undefined) parts.push("refused count unknown");
+  else if (e.positionsRejected > 0) parts.push(`${e.positionsRejected} rejected by the school server and missing from the trip history`);
+  if (e.positionsWaiting > 0) parts.push(`${e.positionsWaiting} saved here, awaiting confirmation`);
+  else parts.push("no locations waiting to send");
+  if (e.positionsAccepted !== undefined && e.positionsRejected !== undefined && e.positionsRecorded !== e.positionsAccepted + e.positionsWaiting + e.positionsRejected) parts.push("remaining outcomes unknown");
   return `${parts.join("; ")}.`;
 }

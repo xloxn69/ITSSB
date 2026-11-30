@@ -76,7 +76,7 @@ During initial setup, staff pair the device, associate it with a bus, and author
 
 The first version starts a new run online. This lets the backend verify the assignment and issue the canonical `runId`. A future offline-start feature needs a separately designed, expiring authorization; a cached route by itself does not authorize a new run. Continuing an already authorized run offline is part of V1.
 
-Before starting, D12 must identify a stale roster. A visible warning or blocked start follows the school's adopted policy; the UI must not pretend the last download is current. Starting uses a stable `requestId` for that logical action. A double tap or timeout retry returns the same run instead of creating a duplicate.
+Before starting, D12 must identify a stale roster when freshness is reported. The current local snapshot does not report preflight roster availability or age, so D12 shows **Not checked before start** and unknown availability, never a green check. A visible warning or blocked start follows the school's adopted policy; the UI must not pretend the last download is current. Starting uses a stable `requestId` for that logical action. A double tap or timeout retry returns the same run instead of creating a duplicate.
 
 Once active, all recording continues automatically. At each stop the driver can use D14 if safely stopped. Ending on D23 records the intended run's completion and produces D24. Switching drivers or buses during a run requires an explicit authorized reassignment, not a local identity edit.
 
@@ -140,7 +140,7 @@ Text entry can use the installed on-screen keyboard or a suitable application co
 
 ## 10. Errors and recovery
 
-A failed command must preserve understandable state. If the service times out after a save, ask for the same command result using its original `requestId`; do not manufacture a new action every retry. **Saved on this device**, **Waiting to sync**, **Accepted by server**, and **Rejected** are different outcomes.
+A failed command must preserve understandable state. If the service times out after a save, ask for the same command result using its original `requestId`; do not manufacture a new action every retry. **Saved on this device**, **Awaiting confirmation**, **Accepted by server**, **Refused**, and **Unknown** are different outcomes. The location queue covers all trips on this bus, not student changes, reports, drafts or trip status. Zero waiting locations does not prove acceptance; refused locations remain an issue. D23 cannot infer active-trip totals from that queue and shows them as unknown. D24 uses the ended trip's own totals; omitted acceptance or refusal counts remain unknown. Unknown storage never confirms saving or readiness. An active route recording blocks Start until it is finished. Bus identity, service date and direction are not supplied by the preflight snapshot; the screen must not invent them.
 
 If Chromium crashes, restart the browser and fetch authoritative state. If the device service restarts, recover its durable run and queue before displaying success. If storage cannot accept another event, show a blocking or degraded state according to the documented policy; a green **Recording** badge would be misleading. Built: a failing save shows "Not saving" and blocks starting a run; low space or a long queue adds a **Recording** chip to the status bar ("Space low", "Queue long", or "Saving less" with the numbers), as in [04 §8](04_RASPBERRY_PI_SOFTWARE.md#8-database-durability-and-bounded-storage).
 
