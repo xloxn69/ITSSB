@@ -16,27 +16,27 @@ export function StaffAccessDirectory({ source, members }: { source: StaffSource;
 }
 
 export function StaffAccessCard({ source, member }: { source: StaffSource; member: StaffAccessMember }) {
-  const [editing, setEditing] = useState(false);
+  const [intendedAccess, setIntendedAccess] = useState<"active" | "inactive" | null>(null);
   const [reason, setReason] = useState("");
   const [confirmationName, setConfirmationName] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<MutationOutcome | null>(null);
   const command = useRef(new StaffAccessCommand());
   const sending = useRef(false);
-  const desiredAccess = command.current.pending?.access ?? (member.access === "active" ? "inactive" : "active");
+  const desiredAccess = command.current.pending?.access ?? intendedAccess ?? (member.access === "active" ? "inactive" : "active");
   const verb = desiredAccess === "inactive" ? "Deactivate" : "Reactivate";
   const locked = command.current.pending !== null;
   async function send() {
-    if (sending.current) return;
+    if (sending.current || intendedAccess === null) return;
     sending.current = true;
     setBusy(true);
     setOutcome(null);
     try {
-      const raw = await command.current.send(source, { userId: member.userId, access: member.access === "active" ? "inactive" : "active", reason, confirmationName });
+      const raw = await command.current.send(source, { userId: member.userId, access: intendedAccess, reason, confirmationName });
       const result = mutationOutcome(raw, "Access change accepted. The directory shows current access.");
       setOutcome(result);
       if (result.kind === "done") {
-        setEditing(false);
+        setIntendedAccess(null);
         setReason("");
         setConfirmationName("");
       }
@@ -48,7 +48,7 @@ export function StaffAccessCard({ source, member }: { source: StaffSource; membe
     <div className="row"><h2>{member.displayName}{member.isCurrentUser ? " (you)" : ""}</h2><span className="badge">{member.access === "active" ? "Active" : "Inactive"}</span></div>
     <p className="muted small">{member.access === "active" ? "All staff operations" : "No staff privileges"}</p>
     {member.lastChange ? <p className="small">{member.lastChange.access === "active" ? "Reactivated" : "Deactivated"} by {member.lastChange.actorName ?? "staff (name not recorded)"} · {dateTime(member.lastChange.atMs)} · Staff website<br />Reason: {member.lastChange.reason ?? "Not recorded"}</p> : <p className="muted small">No access change recorded.</p>}
-    {!editing ? <button type="button" className="btn" onClick={() => { setEditing(true); setOutcome(null); }}>{verb} access</button> :
+    {intendedAccess === null ? <button type="button" className="btn" onClick={() => { setIntendedAccess(member.access === "active" ? "inactive" : "active"); setOutcome(null); }}>{verb} access</button> :
       <form className="stack" onSubmit={(event) => { event.preventDefault(); void send(); }}>
         <h3>{locked ? "Confirming access change" : `${verb} ${member.displayName}?`}</h3>
         <p className="small">{desiredAccess === "inactive" ? "Staff queries and actions will be refused. Their identity, past records and separate family relationships are kept." : "This explicitly restores all staff privileges. An invitation cannot reactivate this account."} The reason, your name and the time are recorded.</p>
@@ -56,7 +56,7 @@ export function StaffAccessCard({ source, member }: { source: StaffSource; membe
         <label>Type {member.displayName} to confirm<input required value={confirmationName} disabled={locked || busy} onChange={(e) => setConfirmationName(e.target.value)} /></label>
         <div className="row">
           <button type="submit" className="btn btn-primary" disabled={busy || !reason.trim() || confirmationName !== member.displayName}>{busy ? "Sending…" : locked ? "Retry same request" : `Confirm ${verb.toLowerCase()}`}</button>
-          {!locked && <button type="button" className="btn" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>}
+          {!locked && <button type="button" className="btn" disabled={busy} onClick={() => setIntendedAccess(null)}>Cancel</button>}
         </div>
       </form>
     }
