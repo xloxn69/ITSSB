@@ -30,6 +30,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("dated alert inbox", () 
   beforeAll(async () => {
     server = await createServer({
       configFile: new URL("../../vite.config.ts", import.meta.url).pathname,
+      cacheDir: "node_modules/.vite-alert-inbox-tests",
       server: { host: "127.0.0.1", port: 0 },
       plugins: [{
         name: "alert-inbox-test",
