@@ -69,6 +69,13 @@ export const FIXTURE_SCREENS: {
     steps: { fill: [["main input >> nth=1", "Jordan Guardian"]], click: "button[type=submit]" },
     after: "text=Request sent",
   },
+  {
+    name: "family-link-unconfirmed",
+    path: "link?token=MMMM-NNNN-PPPP-QQQQ-RRRR&fixture=family-flows&v=offline",
+    ready: "main input",
+    steps: { fill: [["main input >> nth=1", "Jordan Guardian"]], click: "button[type=submit]" },
+    after: "text=Not confirmed yet",
+  },
   { name: "family-join-staff", path: "?fixture=family-flows#/join-staff", ready: "main input" },
   {
     name: "family-join-staff-joined",

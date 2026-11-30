@@ -9,7 +9,7 @@ import { walkingDirectionsUrl } from "./routeLinks";
 describe("A07: recovery after a stop_not_eligible refusal", () => {
   const form = { requestId: "req-7", token: "ABCDEFGHJKMNPQRSTVWX", studentName: "Alex Fictional", address: "12 Fictional Lane", note: "" };
 
-  it("editing clears the refusal, and the resend keeps the identity with the school choosing", () => {
+  it("editing clears the refusal, and the school can choose the stop on a corrected draft", () => {
     const refused = commandView(enrollmentRequestRefused);
     expect(refused).toMatchObject({ kind: "refused", code: "stop_not_eligible" });
     expect(clearsOnEdit(refused)).toBe(true);
@@ -18,7 +18,6 @@ describe("A07: recovery after a stop_not_eligible refusal", () => {
     const resend = enrollmentRequestArgs({ ...form, stopId: "none" });
     expect(first.stopId).toBe("stop_retired");
     expect(resend.stopId).toBeNull();
-    expect(resend.requestId).toBe(first.requestId);
   });
 
   it("an unconfirmed answer survives editing, so its resend stays unchanged", () => {

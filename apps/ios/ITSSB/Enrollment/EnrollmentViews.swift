@@ -5,7 +5,8 @@ import SwiftUI
 enum FamilyScreen: String, Hashable, Sendable {
     case myRoute, join, link, checkIn, requests
     #if DEBUG
-    case joinForm, joinSent, joinRefused, joinUnconfirmed, joinExpired, linkSent, checkInRoute, checkInAccepted
+    case joinForm, joinSent, joinRefused, joinUnconfirmed, joinExpired, linkSent, linkUnconfirmed
+    case checkInRoute, checkInAccepted
     #endif
 }
 
@@ -16,6 +17,8 @@ struct FamilyActionsView: View {
     var tracking: (any LiveRunSource)?
     var selectedAssignmentId: String?
     @State private var path: [FamilyScreen]
+    @State private var joinModel: JoinRouteViewModel
+    @State private var linkModel: LinkStudentViewModel
 
     init(source: any EnrollmentSource, tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil,
          selectedAssignmentId: String? = nil) {
@@ -27,6 +30,8 @@ struct FamilyActionsView: View {
         if ["myRoute", "stop"].contains(DebugLaunch.opens) { initial = [.myRoute] }
         #endif
         _path = State(initialValue: initial)
+        _joinModel = State(initialValue: JoinRouteViewModel(source: source))
+        _linkModel = State(initialValue: LinkStudentViewModel(source: source))
     }
 
     var body: some View {
@@ -73,8 +78,8 @@ struct FamilyActionsView: View {
         switch screen {
         case .myRoute:
             if let tracking { MyRouteView(source: tracking, enrollment: source) }
-        case .join: JoinRouteView(model: JoinRouteViewModel(source: source))
-        case .link: LinkStudentView(model: LinkStudentViewModel(source: source))
+        case .join: JoinRouteView(model: joinModel)
+        case .link: LinkStudentView(model: linkModel)
         case .checkIn: CheckInListView(source: source)
         case .requests: RequestsView(model: RequestsViewModel(source: source))
         #if DEBUG
@@ -87,6 +92,8 @@ struct FamilyActionsView: View {
 /// A server answer that isn't a success, in plain words.
 struct OutcomeNotice: View {
     let outcome: CommandOutcome
+    var retryTitle = "Try again"
+    var retryEnabled = true
     var onRetry: (() -> Void)?
 
     var body: some View {
@@ -94,8 +101,9 @@ struct OutcomeNotice: View {
             Banner(title, message: detail.isEmpty ? nil : detail, tone: tone)
             // One clear retry: it is safe, the same request is never sent twice.
             if outcome == .unconfirmed, let onRetry {
-                Button("Try again", action: onRetry)
+                Button(retryTitle, action: onRetry)
                     .buttonStyle(.secondary)
+                    .disabled(!retryEnabled)
             }
         }
     }
@@ -177,6 +185,8 @@ struct JoinRouteView: View {
         } footer: {
             Text("From your school or the bus. You'll see bus tracking after the school approves.")
         }
+        .disabled(model.fieldsLocked)
+        .onChange(of: model.codeText) { model.edited() }
     }
 
     @ViewBuilder private var phaseSection: some View {
@@ -211,6 +221,7 @@ struct JoinRouteView: View {
         } footer: {
             Text("Only school staff see the address. It's used to check the right stop.")
         }
+        .disabled(model.fieldsLocked)
         .onChange(of: model.studentName) { model.edited() }
         .onChange(of: model.address) { model.edited() }
         Section("Pickup stop") {
@@ -225,9 +236,16 @@ struct JoinRouteView: View {
                 model.edited()
             }
         }
+        .disabled(model.fieldsLocked)
         Section("Note for the school (optional)") {
             TextField("Note", text: $model.note, axis: .vertical)
         }
+        .disabled(model.fieldsLocked)
+        .onChange(of: model.note) { model.edited() }
+        submissionSection
+    }
+
+    private var submissionSection: some View {
         Section {
             VStack(spacing: AppSpacing.md) {
                 Button {
@@ -237,8 +255,16 @@ struct JoinRouteView: View {
                 }
                 .buttonStyle(.primary)
                 .disabled(!model.canSend)
+                if model.fieldsLocked {
+                    Text("Your submitted details are locked until we confirm the result. "
+                         + "Retry sends this exact request.")
+                        .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+                }
                 if let outcome = model.outcome, outcome != .sent {
-                    OutcomeNotice(outcome: outcome) { Task { await model.send() } }
+                    OutcomeNotice(outcome: outcome, retryTitle: "Retry sending this request",
+                                  retryEnabled: model.canRetry) {
+                        Task { await model.retryPendingSubmission() }
+                    }
                         .id(Self.outcomeAnchor)
                 }
             }
@@ -299,9 +325,13 @@ struct LinkStudentView: View {
                 } footer: {
                     Text("From the school. Each code works once, for one student.")
                 }
+                .disabled(model.fieldsLocked)
+                .onChange(of: model.codeText) { model.edited() }
                 Section("Your name") {
                     TextField("Your name", text: $model.guardianName).textContentType(.name)
                 }
+                .disabled(model.fieldsLocked)
+                .onChange(of: model.guardianName) { model.edited() }
                 Section {
                     VStack(spacing: AppSpacing.md) {
                         Button {
@@ -311,8 +341,16 @@ struct LinkStudentView: View {
                         }
                         .buttonStyle(.primary)
                         .disabled(!model.canSend)
+                        if model.fieldsLocked {
+                            Text("Your submitted details are locked until we confirm the result. "
+                                 + "Retry sends this exact request.")
+                                .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+                        }
                         if let outcome = model.outcome {
-                            OutcomeNotice(outcome: outcome) { Task { await model.send() } }
+                            OutcomeNotice(outcome: outcome, retryTitle: "Retry sending this request",
+                                          retryEnabled: model.canRetry) {
+                                Task { await model.retryPendingSubmission() }
+                            }
                         }
                     }
                 }
