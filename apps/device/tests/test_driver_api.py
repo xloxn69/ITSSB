@@ -537,3 +537,44 @@ def test_library_and_archival_keep_unlock_csrf_and_motion_guards(env):
         from itssb_device.drafts import Drafts
 
         assert Drafts(db).library("archived", None)["total"] == 0
+
+
+def test_revisions_require_unlock_parked_and_no_active_trip(env):
+    from test_draft_revisions import rejected
+
+    with closing(Database(env.db_path)) as db:
+        did = rejected(db)
+    locked = Kiosk(env.api)
+    url = f"/api/recordings/{did}/revise"
+    assert locked.post(url, {"requestId": rid()}, expect=403)["error"] == "LOCKED"
+    k = unlocked_parked(env)
+    env.gps(7.0)
+    assert k.post(url, {"requestId": rid()}, expect=409)["error"] == "NOT_PARKED"
+    env.gps(0.0)
+    k.post("/api/motion/parked")
+    with closing(Database(env.db_path)) as db:
+        db.conn.execute("INSERT INTO local_runs(run_id,state) VALUES('fictional_run','active')")
+    assert k.post(url, {"requestId": rid()}, expect=409)["error"] == "RUN_ACTIVE"
+    with closing(Database(env.db_path)) as db:
+        assert db.conn.execute("SELECT COUNT(*) FROM route_drafts").fetchone()[0] == 1
+
+
+def test_revision_endpoint_retries_same_copy_and_retains_review_reason(env):
+    from test_draft_revisions import rejected
+
+    k = unlocked_parked(env)
+    with closing(Database(env.db_path)) as db:
+        did = rejected(db)
+    url = f"/api/recordings/{did}/revise"
+    request = {"requestId": rid()}
+    first = k.post(url, request)
+    assert k.post(url, request) == first
+    assert first["submission"] == "not_submitted"
+    assert first["revision"]["sourceDraftId"] == did
+    detail = k.get(f"/api/recordings/{first['draftId']}")
+    k.post(
+        f"/api/recordings/{first['draftId']}/stops/{detail['stops'][1]['stopId']}",
+        {"name": "Cedar Corner"},
+    )
+    assert k.get(f"/api/recordings/{did}")["stops"][1]["name"] == "Stop 2"
+    assert k.get(f"/api/recordings/{did}")["submission"] == "rejected"

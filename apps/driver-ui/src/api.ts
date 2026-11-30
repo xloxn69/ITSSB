@@ -172,6 +172,7 @@ export const api = {
     if (cursor !== null) query.set("cursor", cursor);
     return get<DraftPage>(`/api/recordings/library?${query}`);
   },
+  reviseDraft: (id: string, requestId: string) => post<DraftSummary>(`/api/recordings/${id}/revise`, { requestId }),
   archiveDraft: (id: string, archived: boolean) => post<{ archived: boolean }>(`/api/recordings/${id}/archive`, { archived }),
   drafts: () => get<{ drafts: DraftSummary[] }>("/api/recordings"),
   draft: (id: string) => get<DraftDetail>(`/api/recordings/${id}`),

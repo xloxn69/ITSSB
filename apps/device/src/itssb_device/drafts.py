@@ -135,13 +135,22 @@ class Drafts:
             "gapCount": pts["gaps"] or 0,
             "lastPointCapturedAtMs": pts["last"],
             "stopCount": stops["n"],
+            "revision": {
+                "sourceDraftId": d["revision_of"],
+                "createdAtMs": d["revision_created_at_ms"],
+                "decisionReason": d["revision_reason"],
+            }
+            if d["revision_of"] is not None
+            else None,
             # Only the server's answers move this past "pending".
             **submission_view(self.conn, draft_id),
         }
 
     def list(self, limit: int = 20) -> list[dict[str, Any]]:
         rows = self.conn.execute(
-            "SELECT draft_id FROM route_drafts ORDER BY started_at_ms DESC LIMIT ?", (limit,)
+            "SELECT draft_id FROM route_drafts ORDER BY "
+            "COALESCE(revision_created_at_ms, started_at_ms) DESC, draft_id DESC LIMIT ?",
+            (limit,),
         ).fetchall()
         return [self.summary(r["draft_id"]) for r in rows]
 
@@ -176,7 +185,8 @@ class Drafts:
             ):
                 raise DraftError("BAD_CURSOR", "Reload the saved-route library.")
         relation = (
-            "WITH saved AS (SELECT d.draft_id, d.started_at_ms, d.status, "
+            "WITH saved AS (SELECT d.draft_id, "
+            "COALESCE(d.revision_created_at_ms, d.started_at_ms) AS started_at_ms, d.status, "
             "d.archived AS saved_archived, "
             "CASE WHEN s.sync='pending' THEN 'pending' WHEN s.sync='rejected' THEN 'refused' "
             "WHEN s.review_status='not_found' THEN 'unknown' "
@@ -305,6 +315,75 @@ class Drafts:
             else:
                 draft_id = same["draft_id"]
         return self.summary(draft_id)
+
+    def revise(
+        self, draft_id: str, request_id: object, driver_id: str, now_ms: int
+    ) -> dict[str, Any]:
+        """Copy observations, never the submission; a retry returns the same successor."""
+        rid = valid_request_id(request_id)
+        with self.db.transaction() as tx:
+            same = tx.execute("SELECT * FROM route_drafts WHERE request_id=?", (rid,)).fetchone()
+            if same is not None:
+                if same["revision_of"] != draft_id or same["driver_id"] != driver_id:
+                    raise DraftError(
+                        "REQUEST_ID_CONFLICT", "This request belongs to another action."
+                    )
+                successor = same["draft_id"]
+            else:
+                if self.db.active_run_id() is not None:
+                    raise DraftError("RUN_ACTIVE", "End the active run first.")
+                original = self._row(draft_id)
+                review = submission_view(tx, draft_id)
+                if original["status"] != "finished" or review["submission"] != "rejected":
+                    raise DraftError("NOT_REJECTED", "Only a staff-rejected draft can be revised.")
+                successor = str(uuid.uuid4())
+                reason = (review.get("submissionDetail") or {}).get("decisionReason")
+                tx.execute(
+                    "INSERT INTO route_drafts(draft_id, request_id, name, direction, status, "
+                    "driver_id, started_at_ms, finished_at_ms, revision_of, "
+                    "revision_created_at_ms, revision_reason) "
+                    "VALUES(?, ?, ?, ?, 'finished', ?, ?, ?, ?, ?, ?)",
+                    (
+                        successor,
+                        rid,
+                        original["name"],
+                        original["direction"],
+                        driver_id,
+                        original["started_at_ms"],
+                        original["finished_at_ms"],
+                        draft_id,
+                        now_ms,
+                        reason,
+                    ),
+                )
+                tx.execute(
+                    "INSERT INTO route_draft_points(draft_id,seq,captured_at_ms,latitude,longitude,"
+                    "horizontal_accuracy_m,gap_before,heading_degrees,corner) "
+                    "SELECT ?,seq,captured_at_ms,latitude,longitude,horizontal_accuracy_m,"
+                    "gap_before,heading_degrees,corner FROM route_draft_points WHERE draft_id=?",
+                    (successor, draft_id),
+                )
+                for stop in tx.execute(
+                    "SELECT * FROM route_draft_stops WHERE draft_id=? ORDER BY position",
+                    (draft_id,),
+                ).fetchall():
+                    tx.execute(
+                        "INSERT INTO route_draft_stops(stop_id,draft_id,request_id,position,name,"
+                        "latitude,longitude,captured_at_ms,marked_by_driver_id) "
+                        "VALUES(?,?,?,?,?,?,?,?,?)",
+                        (
+                            str(uuid.uuid4()),
+                            successor,
+                            str(uuid.uuid4()),
+                            stop["position"],
+                            stop["name"],
+                            stop["latitude"],
+                            stop["longitude"],
+                            stop["captured_at_ms"],
+                            stop["marked_by_driver_id"],
+                        ),
+                    )
+        return self.summary(successor)
 
     def add_point(self, draft_id: str, fix: Fix) -> bool:
         """Considers one sampled fix. Keeps saved points at most 25 m apart
@@ -486,7 +565,7 @@ class Drafts:
             raise DraftError(
                 "SUBMITTED",
                 "This draft was submitted for review and can't be changed. "
-                "Record the route again to change it.",
+                "Create a revision after rejection, or record a new path.",
             )
 
     def mark_stop(

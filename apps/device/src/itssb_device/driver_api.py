@@ -131,6 +131,7 @@ _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _DRAFT = re.compile(rf"^/api/recordings/({_UUID})$")
 _DRAFT_STOPS = re.compile(rf"^/api/recordings/({_UUID})/stops$")
 _DRAFT_STOP = re.compile(rf"^/api/recordings/({_UUID})/stops/({_UUID})$")
+_DRAFT_REVISE = re.compile(rf"^/api/recordings/({_UUID})/revise$")
 _DRAFT_ARCHIVE = re.compile(rf"^/api/recordings/({_UUID})/archive$")
 _DRAFT_FINISH = re.compile(rf"^/api/recordings/({_UUID})/finish$")
 _DRAFT_SUBMIT = re.compile(rf"^/api/recordings/({_UUID})/submit$")
@@ -328,6 +329,10 @@ class DriverApi:
                     "startRoute": self._start_capability(session),
                     "showQr": self._students_capability(session, run, "showQr"),
                     "showStudents": self._students_capability(session, run, "showStudents"),
+                    "reviseRoute": {
+                        "available": run is None,
+                        "reason": "End the active run first." if run is not None else None,
+                    },
                     "submitRoute": self.draft_desk.capability(session)
                     if self.draft_desk is not None
                     else {"available": False, "reason": NOT_YET["submitRoute"]},
@@ -604,6 +609,16 @@ class DriverApi:
                     self.now_ms(),
                 )
                 return _json(HTTPStatus.OK, summary)
+            m = _DRAFT_REVISE.match(path)
+            if m:
+                if db.active_run_id() is not None:
+                    return _error(HTTPStatus.CONFLICT, "RUN_ACTIVE", "End the active run first.")
+                return _json(
+                    HTTPStatus.OK,
+                    drafts.revise(
+                        m.group(1), data.get("requestId"), driver.driver_id, self.now_ms()
+                    ),
+                )
             m = _DRAFT_ARCHIVE.match(path)
             if m:
                 drafts.set_archived(m.group(1), data.get("archived"))
