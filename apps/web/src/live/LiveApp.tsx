@@ -8,6 +8,7 @@ import { TrackPage } from "../family/TrackPage";
 import { Shell } from "../Shell";
 import { convexStaffSource } from "../staff/convexStaffSource";
 import { StaffApp } from "../staff/StaffApp";
+import type { StudentRecordCommands } from "../staff/studentRecordCommand";
 import { TrackStore } from "../tracking/store";
 import type { LiveConfig } from "./config";
 import { convexSource } from "./convexSource";
@@ -135,8 +136,9 @@ function ClerkSignIn() {
 /** Resolve the default workspace without replacing an explicit staff, family or invitation destination. */
 export function SignedIn({ client, onSignIn }: { client: ConvexReactClient; onSignIn: () => void }) {
   const staffSource = useMemo(() => convexStaffSource(client), [client]);
+  const [studentCommands] = useState<StudentRecordCommands>(() => new Map());
   return <WorkspaceRouter source={staffSource}
-    staff={<StaffApp source={staffSource} />}
+    staff={<StaffApp source={staffSource} commands={studentCommands} />}
     family={<SignedInTrack client={client} onSignIn={onSignIn} />} />;
 }
 

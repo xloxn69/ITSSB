@@ -16,7 +16,8 @@ import {installStyles} from '/src/styles.ts';
 installStyles();
 let mode=new URLSearchParams(location.search).get('role') ?? 'staff';
 const staff=staffFixtureSource('staff'), family=familyFlowSource('guardian'), tracking=fixtureSource('two-students');
-const notify=new Set(); const stats={active:0,trackingStarts:0,staffChanges:0};
+const notify=new Set(); const stats={active:0,trackingStarts:0,staffChanges:0,studentCalls:[]};
+let lostStudentAnswer=true;
 const client={
  watchQuery(ref,args){
   const name=getFunctionName(ref);let value,error,stop;
@@ -47,6 +48,11 @@ const client={
  async mutation(ref,args){const name=getFunctionName(ref);
   if(name==='tracking:serverTime')return {schemaVersion:1,serverNowMs:Date.now()};
   if(name==='notifications:setPreferences')return tracking.setPreference(args);
+  if(name==='students:createAndAssign'||name==='students:assign'){
+   stats.studentCalls.push(structuredClone(args));const answer=await staff.mutate(name,args);
+   if(lostStudentAnswer){lostStudentAnswer=false;throw new Error('fictional lost creation answer');}
+   return answer;
+  }
   if(name.startsWith('staffAccess:')){stats.staffChanges++;return staff.mutate(name,args);}
   return family.mutate(name,args);
  },
@@ -75,7 +81,7 @@ async function capture(page: Page, name: string) {
 }
 declare global {
   interface Window {
-    staffEntryTest: { stats: { active: number; trackingStarts: number; staffChanges: number }; mode(next: Mode, broadcast?: boolean): void };
+    staffEntryTest: { stats: { active: number; trackingStarts: number; staffChanges: number; studentCalls: Record<string, string>[] }; mode(next: Mode, broadcast?: boolean): void };
   }
 }
 
@@ -255,4 +261,37 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("signed-in workspace ent
       await capture(page, "staff-invitation-handoff");
     } finally { await page.close(); }
   });
+
+  for (const interruption of ["failed", "parent"] as const) {
+    it(`retains an unanswered student creation across workspace access ${interruption}`, async () => {
+      const page = await open("staff", "#/staff/students");
+      try {
+        await page.getByRole("button", { name: "Add a student without an account", exact: true }).click();
+        await page.getByLabel("Student's name", { exact: true }).fill("Alex Workspace Recovery");
+        await page.getByLabel("Approved route and direction").selectOption("demo_route_017");
+        await page.getByLabel("Approved stop").selectOption("student-stop-demo_route_017");
+        await page.getByRole("button", { name: "Save student and route", exact: true }).click();
+        await page.getByText("Waiting for confirmation.", { exact: false }).waitFor();
+        await capture(page, `creation-unconfirmed-before-${interruption}`);
+        await page.evaluate(mode => window.staffEntryTest.mode(mode), interruption);
+        await page.getByRole("heading", { name: interruption === "failed" ? "Couldn't check your workspaces" : "Staff access needed", exact: true }).waitFor();
+        expect(await page.getByRole("button", { name: "Retry same request", exact: true }).count()).toBe(0);
+        await capture(page, `creation-workspace-${interruption}`);
+        await page.evaluate(broadcast => window.staffEntryTest.mode("staff", broadcast), interruption !== "failed");
+        if (interruption === "failed") await page.getByRole("button", { name: "Try again", exact: true }).click();
+        await page.getByRole("button", { name: "Retry same request", exact: true }).click();
+        await page.getByText("Saved by the school.", { exact: false }).waitFor();
+        const calls = await page.evaluate(() => window.staffEntryTest.stats.studentCalls);
+        expect(calls).toHaveLength(2);
+        expect(calls[1]).toEqual(calls[0]);
+        expect(await page.getByRole("heading", { name: "Alex Workspace Recovery", exact: true }).count()).toBe(1);
+        await capture(page, `creation-recovered-after-${interruption}`);
+        await page.getByRole("button", { name: "Sign out", exact: true }).click();
+        await page.waitForFunction(() => window.staffEntryTest.stats.active === 0);
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await page.getByRole("button", { name: "Add a student without an account", exact: true }).click();
+        expect(await page.getByLabel("Student's name", { exact: true }).inputValue()).toBe("");
+      } finally { await page.close(); }
+    });
+  }
 });

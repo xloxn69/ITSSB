@@ -43,8 +43,9 @@ import { StaffTeamPage } from "./StaffTeamPage";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffQuery } from "./ui";
 
 /** Staff console (docs/12 §3–4). The server checks the staff role on every call. */
-export function StaffApp({ source }: { source: StaffSource }) {
-  const [studentCommands] = useState<StudentRecordCommands>(() => new Map());
+export function StaffApp({ source, commands }: { source: StaffSource; commands?: StudentRecordCommands }) {
+  const [localCommands] = useState<StudentRecordCommands>(() => new Map());
+  const studentCommands = commands ?? localCommands;
   const route = useHashRoute();
   const parts = route.split("/").filter(Boolean); // ["staff", page, id?]
   const page = parts[1] ?? "routes";
