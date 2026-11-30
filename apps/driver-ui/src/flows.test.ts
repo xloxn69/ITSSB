@@ -3,6 +3,9 @@ import {
   cancelledBanner,
   draftFrozen,
   positionsText,
+  positionSummary,
+  preflightChecks,
+  startBlockers,
   SENT_STATES,
   submissionLabel,
   submissionStatus,
@@ -24,7 +27,7 @@ describe("trip summary positions", () => {
 
   it("names waiting positions", () => {
     const t = positionsText({ ...base, positionsRecorded: 3, positionsWaiting: 2, positionsAccepted: 1, positionsRejected: 0 });
-    expect(t).toBe("3 recorded; 1 accepted by the school server; 2 waiting to sync.");
+    expect(t).toBe("3 recorded; 1 accepted by the school server; 2 saved here, awaiting confirmation.");
   });
 });
 
@@ -69,7 +72,7 @@ describe("run cancelled by the school (docs/13 D14)", () => {
 
   it("still shows a driver-ended run as completed", () => {
     const rows = summaryChecks({ ...base, positionsRecorded: 1, positionsWaiting: 0 });
-    expect(rows.map(([label]) => label)).toEqual(["Completed on this device", "End synced", "Positions"]);
+    expect(rows.map(([label]) => label)).toEqual(["Completed on this device", "End confirmation", "Positions"]);
   });
 });
 
@@ -166,5 +169,41 @@ describe("Submit for review availability", () => {
     expect(submitBlocked(parkedUnlocked(), { ...draft("not_submitted"), pointCount: 1 })).toContain("Too few points");
     const moving = observed(snapshot({ motion: { state: "moving", parked: false }, session: { unlocked: true }, capabilities: { submitRoute: { available: true } } }));
     expect(submitBlocked(moving, draft("not_submitted"))).toBe("Stop safely and confirm the bus is parked.");
+  });
+});
+
+describe("truthful readiness and location scope", () => {
+  it("cannot derive active-trip acceptance from an empty device queue", () => {
+    expect(positionSummary(null).level).toBe("unknown");
+    expect(positionSummary(null).text).toContain("unknown");
+  });
+
+  it("keeps older trip totals unknown instead of green when acceptance is omitted", () => {
+    expect(summaryChecks({ ...base, positionsRecorded: 4, positionsWaiting: 0 }).find(([label]) => label === "Positions")?.[1]).toBe("unknown");
+    expect(positionsText({ ...base, positionsRecorded: 4, positionsWaiting: 0 })).toContain("unknown");
+  });
+
+  it("only marks a fully accounted accepted trip green", () => {
+    const ended = { ...base, positionsRecorded: 5, positionsWaiting: 0, positionsAccepted: 5, positionsRejected: 0 };
+    expect(positionSummary(ended).level).toBe("ok");
+    expect(positionSummary({ ...ended, positionsAccepted: 3 }).level).toBe("unknown");
+    expect(positionSummary({ ...ended, positionsRejected: 2 }).level).toBe("problem");
+    expect(positionSummary({ ...ended, positionsWaiting: 2 }).level).toBe("warn");
+  });
+
+  it("preflight never infers roster readiness from a healthy service or student changes", () => {
+    const o = observed(snapshot({ capabilities: { startRoute: { available: true } }, studentChanges: { pending: 1, rejected: [] } }));
+    const rows = preflightChecks(o, null);
+    expect(rows.find(([label]) => label === "Roster")?.[1]).toBe("unknown");
+    expect(rows.find(([label]) => label === "Storage")?.[1]).toBe("unknown");
+    expect(rows.find(([label]) => label === "Driver")?.[1]).not.toBe("ok");
+  });
+
+  it("blocks known active recording, obsolete route selection, and missing grant", () => {
+    const d = draft("not_submitted");
+    const o = observed(snapshot({ capabilities: { startRoute: { available: true } }, recording: { ...d, status: "recording" } }));
+    expect(startBlockers(o, "old_route")).toContain("Finish the route recording first.");
+    expect(startBlockers(observed(snapshot({ capabilities: { startRoute: { available: true } } })), "old_route", { csrfToken: "fictional", driver: null, drivers: [], routes: [], lockoutRemainingS: 0 })).toContain("Choose one of your assigned approved routes.");
+    expect(startBlockers(observed(snapshot({ capabilities: { startRoute: { available: false, reason: "No operating grant." } } })), "route")).toContain("No operating grant.");
   });
 });

@@ -12,7 +12,7 @@ import {
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type QueryCtx, query } from "./_generated/server";
-import { currentCheckIn, currentOf, historyFor, receiptFor, recordOnce, storeReceipt, toRecord } from "./lib/attendance";
+import { currentCheckIn, currentOf, expectedRoster, historyFor, receiptFor, recordOnce, storeReceipt, toRecord } from "./lib/attendance";
 import { getTrackableAssignment, getUser, missingUserReason } from "./lib/authz";
 import { isRequestId, tokenProblem } from "./lib/family";
 import { audit, denied, staffCaller } from "./lib/staff";
@@ -182,36 +182,56 @@ export const runAttendance = query({
     const version = versionId ? await ctx.db.get(versionId) : null;
     const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
     const students: RunAttendanceStudent[] = [];
-    if (versionId) {
-      const assignments = await ctx.db
-        .query("assignments")
-        .withIndex("by_route_version", (q) => q.eq("routeVersionId", versionId))
-        .collect();
-      for (const a of assignments) {
-        const history = await historyFor(ctx, run._id, a.studentId);
-        // A removed student still shows if they have records on this run.
-        if (a.status !== "approved" && history.length === 0) continue;
-        const student = await ctx.db.get(a.studentId);
-        const stop = await ctx.db.get(a.stopId);
-        const current = currentOf(history);
-        const names = new Map<Id<"users">, string | null>();
-        const rows = [];
-        for (const row of history) {
-          if (!names.has(row.recordedByUserId)) {
-            names.set(row.recordedByUserId, (await ctx.db.get(row.recordedByUserId))?.displayName ?? null);
-          }
-          rows.push({ ...toRecord(row), recordedByName: names.get(row.recordedByUserId) ?? null, reason: row.reason ?? null });
-        }
-        students.push({
-          assignmentId: a._id,
-          studentDisplayName: student?.displayName ?? "Student",
-          stopLabel: stop?.label ?? "Stop",
-          seatLabel: a.seatLabel ?? null,
-          driverNote: a.driverNote ?? null,
-          current: current ? toRecord(current) : null,
-          history: rows,
-        });
+    const manifest = await expectedRoster(ctx, run);
+    const members = new Map<Id<"students">, Pick<Doc<"runRoster">, "assignmentId" | "studentDisplayName" | "stopLabel" | "seatLabel" | "driverNote">>(
+      (manifest ?? []).map((entry) => [entry.studentId, entry]),
+    );
+    // An authorized record for a later enrollment remains an event, but never
+    // changes the frozen expected count. Its labels are current fallback labels.
+    const recorded = await ctx.db.query("checkIns").withIndex("by_run", (q) => q.eq("runId", run._id)).collect();
+    for (const row of recorded) {
+      if (members.has(row.studentId)) continue;
+      const assignment = await ctx.db.get(row.assignmentId);
+      const student = await ctx.db.get(row.studentId);
+      const stop = assignment ? await ctx.db.get(assignment.stopId) : null;
+      members.set(row.studentId, {
+        assignmentId: row.assignmentId,
+        studentDisplayName: student?.displayName ?? "Student",
+        stopLabel: stop?.label ?? "Stop",
+        seatLabel: assignment?.seatLabel,
+        driverNote: assignment?.driverNote,
+      });
+    }
+    // Active rows target today's approval for recording, while labels and the
+    // expected roster stay frozen. The mutation rechecks approval at write time.
+    const recordingAssignments = new Map<Id<"students">, Id<"assignments">>();
+    if (run.state === "active" && versionId) {
+      const assignments = await ctx.db.query("assignments")
+        .withIndex("by_route_version", (q) => q.eq("routeVersionId", versionId)).collect();
+      for (const assignment of assignments) {
+        if (assignment.status === "approved") recordingAssignments.set(assignment.studentId, assignment._id);
       }
+    }
+    for (const [studentId, member] of members) {
+      const history = await historyFor(ctx, run._id, studentId);
+      const current = currentOf(history);
+      const names = new Map<Id<"users">, string | null>();
+      const rows = [];
+      for (const row of history) {
+        if (!names.has(row.recordedByUserId)) {
+          names.set(row.recordedByUserId, (await ctx.db.get(row.recordedByUserId))?.displayName ?? null);
+        }
+        rows.push({ ...toRecord(row), recordedByName: names.get(row.recordedByUserId) ?? null, reason: row.reason ?? null });
+      }
+      students.push({
+        assignmentId: recordingAssignments.get(studentId) ?? member.assignmentId,
+        studentDisplayName: member.studentDisplayName,
+        stopLabel: member.stopLabel,
+        seatLabel: member.seatLabel ?? null,
+        driverNote: member.driverNote ?? null,
+        current: current ? toRecord(current) : null,
+        history: rows,
+      });
     }
     students.sort((x, y) => x.studentDisplayName.localeCompare(y.studentDisplayName));
     return {
@@ -223,6 +243,7 @@ export const runAttendance = query({
       runState: run.state,
       startedAtMs: run.startedAtMs ?? null,
       students,
+      expectedRosterAvailable: manifest !== null,
       reports: await staffReports(ctx, await reportsForRun(ctx, run._id)),
       ...(await runHistory(ctx, run)),
     };
@@ -241,11 +262,7 @@ export const recentRuns = query({
       const version = versionId ? await ctx.db.get(versionId) : null;
       const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
       const device = await ctx.db.get(run.deviceId);
-      const assignments = versionId
-        ? (await ctx.db.query("assignments").withIndex("by_route_version", (q) => q.eq("routeVersionId", versionId)).collect()).filter(
-            (a) => a.status === "approved",
-          )
-        : [];
+      const manifest = await expectedRoster(ctx, run);
       let boarded = 0;
       const rows = await ctx.db.query("checkIns").withIndex("by_run", (q) => q.eq("runId", run._id)).collect();
       const byStudent = new Map<string, Doc<"checkIns">[]>();
@@ -258,7 +275,8 @@ export const recentRuns = query({
         state: run.state,
         startedAtMs: run.startedAtMs ?? null,
         endedAtMs: run.endedAtMs ?? null,
-        assignedCount: assignments.length,
+        assignedCount: manifest?.length ?? 0,
+        expectedRosterAvailable: manifest !== null,
         boardedCount: boarded,
       });
     }

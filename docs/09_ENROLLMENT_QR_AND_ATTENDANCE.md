@@ -104,6 +104,60 @@ The server derives student identity from the authenticated session. It validates
 
 An accepted result creates a check-in with provenance. An already-recorded result refers to the existing logical record. A rejected request explains a safe recovery action, such as scanning the current trip code. A timeout after submission leaves the outcome uncertain until the same request is reconciled; it does not justify an automatic second check-in.
 
+### Expected riders and historical attendance
+
+On the first accepted online start, the backend copies the route version's
+currently approved assignments into a private, immutable run roster, in the
+same transaction as the run. The boundary is server acceptance, not a
+backdated device capture time. It saves assignment and student references,
+student display name, stop label, seat label and driver note as they were
+then. Even an empty roster has an explicit capture time. An exact start retry
+returns the original receipt without taking another snapshot.
+
+Staff attendance uses those saved riders and labels, including riders with
+no record. Revoking an assignment or approving a later enrollment does not
+change them or the expected count, during or after the run. Live assignment
+authorization remains separate: historical membership never restores tracking
+or recording access after revocation. For an active trip, a staff attendance
+row targets the currently approved assignment for the same student and route
+version when one exists, including a replacement approval after removal. Its
+saved labels and expected membership stay unchanged. Without current approval,
+recording remains refused; the mutation rechecks it even after the query. A
+completed trip retains the saved assignment reference. The driver's operational
+roster still uses current approved assignments and current seat notes.
+
+An authorized attendance event for a student outside the saved roster remains
+visible with its source and time; it does not add an expected rider. Its
+student/stop/note labels are current fallback labels, not a historical
+membership claim. Explicit manifest adjustments are not implemented; assignment
+removals retain their separate audit events. Corrections change the current
+attendance record and its recorded total, never the expected roster. A null
+record means **no record**, not absence or physical presence. Counts of
+`boarded` records include student claims and adult entries; they are not
+occupancy or verified boarding totals. `recordedByName` identifies the author,
+while a driver entry retains its device reference internally.
+
+**Legacy runs:** a run without a saved roster has unknown historical
+membership. The backend does not backfill it from today's assignments,
+approval timestamps or check-ins. Both staff queries remain `ready`:
+`runAttendance` returns only students with recorded events, including their
+current record, full correction history and run history. Event labels use
+current fallback labels, not a claim of historical membership. Legacy trips
+with no events return no student rows, which means no records, not no riders.
+
+Both responses add optional `expectedRosterAvailable`: `true` only for a
+captured roster, `false` for legacy membership. Older servers omit it, which
+clients must also treat as unknown. `recentRuns.assignedCount` stays a required
+number for compatibility; when availability is `false`, its value is `0` as a
+placeholder and **does not mean zero expected riders**. A missing marker also
+makes any numeric denominator untrustworthy. `boardedCount` still counts
+actual current attendance records, with corrections applied. Staff web shows
+the recorded count with “expected count unavailable”, preserves each trip's
+link, and hides all unknown denominators. On a legacy or older-server detail
+response it shows only rows with recorded events and labels the expected
+roster unavailable. New captured trips keep their known counts even when
+listed beside legacy trips. No migration or production backfill is provided.
+
 ## 7. What a check-in proves
 
 A scan proves that an authenticated account submitted a valid challenge under the implemented rules. A screenshot can still be shared while valid. GPS near the stop, phone location, or a short token lifetime do not independently establish that a particular child boarded the bus.

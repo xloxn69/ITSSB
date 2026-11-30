@@ -1,5 +1,7 @@
 import type {
   AssignmentCheckInResult,
+  RecentRunsResult,
+  RunAttendanceResult,
   QrCodeRequest,
   QrCodeResponse,
   RecordCheckInResult,
@@ -167,7 +169,53 @@ export const rosterActionRejected: RosterActionResult = {
   serverNowMs: 1795608900000,
 };
 
+/** Staff-only history: no Python or Swift consumer of these query envelopes. */
+export const legacyRunAttendance = {
+  schemaVersion: 1,
+  status: "ready",
+  serverNowMs: 1795608900000,
+  runId: "demo_run_legacy",
+  routeLabel: "Route 4 Afternoon",
+  runState: "completed",
+  startedAtMs: 1795521600000,
+  expectedRosterAvailable: false,
+  students: [{
+    assignmentId: "demo_assignment_legacy",
+    studentDisplayName: "Sam Example",
+    stopLabel: "Maple Court",
+    seatLabel: null,
+    driverNote: null,
+    current: {
+      checkInId: "demo_correction_legacy", status: "not_boarded", source: "staff_correction",
+      recordedAtMs: 1795521900000, receivedAtMs: 1795522200000,
+    },
+    history: [
+      { checkInId: "demo_claim_legacy", status: "boarded", source: "student_qr_claim",
+        recordedAtMs: 1795521700000, receivedAtMs: 1795521701000, recordedByName: "Sam Example", reason: null },
+      { checkInId: "demo_correction_legacy", status: "not_boarded", source: "staff_correction",
+        recordedAtMs: 1795521900000, receivedAtMs: 1795522200000, recordedByName: "Dana Driver", reason: "Mistaken scan" },
+    ],
+  }],
+  history: [{ kind: "ended", atMs: 1795525200000, driverName: "Dana Driver", busLabel: "Bus 7" }],
+} satisfies RunAttendanceResult;
+
+export const mixedRecentRuns = {
+  schemaVersion: 1,
+  status: "ready",
+  serverNowMs: 1795608900000,
+  runs: [
+    { runId: "demo_run_001", routeLabel: "Route 17 Morning", busLabel: "Bus 12", state: "completed",
+      startedAtMs: 1795608000000, endedAtMs: 1795611600000,
+      expectedRosterAvailable: true, assignedCount: 3, boardedCount: 1 },
+    { runId: "demo_run_legacy", routeLabel: "Route 4 Afternoon", busLabel: "Bus 7", state: "completed",
+      startedAtMs: 1795521600000, endedAtMs: 1795525200000,
+      expectedRosterAvailable: false, assignedCount: 0, boardedCount: 0 },
+  ],
+} satisfies RecentRunsResult;
+
 export const checkInFixtureFiles = {
+  "checkIns.runAttendance.legacy": legacyRunAttendance,
+  "checkIns.recentRuns.mixed": mixedRecentRuns,
   "checkIns.record.accepted": checkInAccepted,
   "checkIns.record.alreadyRecorded": checkInAlreadyRecorded,
   "checkIns.record.rejected": checkInRejected,

@@ -178,6 +178,7 @@ export function enrollmentFixtureState(empty: boolean) {
       state: "active",
       startedAtMs: now - 22 * MIN,
       endedAtMs: null,
+      expectedRosterAvailable: true,
       assignedCount: 3,
       boardedCount: 1,
     },
@@ -188,6 +189,7 @@ export function enrollmentFixtureState(empty: boolean) {
       state: "active",
       startedAtMs: now - 40 * MIN,
       endedAtMs: null,
+      expectedRosterAvailable: true,
       assignedCount: 1,
       boardedCount: 0,
     },
@@ -198,6 +200,7 @@ export function enrollmentFixtureState(empty: boolean) {
       state: "cancelled",
       startedAtMs: now - 75 * MIN,
       endedAtMs: now - 55 * MIN,
+      expectedRosterAvailable: true,
       assignedCount: 1,
       boardedCount: 0,
     },
@@ -208,8 +211,9 @@ export function enrollmentFixtureState(empty: boolean) {
       state: "completed",
       startedAtMs: now - 20 * 60 * MIN,
       endedAtMs: now - 19 * 60 * MIN,
-      assignedCount: 2,
-      boardedCount: 2,
+      expectedRosterAvailable: false,
+      assignedCount: 0,
+      boardedCount: 0,
     },
   ];
   const original = record({ checkInId: "demo_check_in_010", recordedAtMs: now - 15 * MIN, receivedAtMs: now - 15 * MIN });
@@ -257,6 +261,17 @@ export function enrollmentFixtureState(empty: boolean) {
       ],
     ],
   ]);
+  // Legacy membership is unknown: show events only, including their correction history.
+  const legacyOriginal = { ...original, recordedAtMs: now - 20 * 60 * MIN + 5 * MIN, receivedAtMs: now - 20 * 60 * MIN + 5 * MIN };
+  const legacyCorrection = { ...correction, recordedAtMs: now - 20 * 60 * MIN + 10 * MIN, receivedAtMs: now - 20 * 60 * MIN + 15 * MIN };
+  attendance.set("demo_run_000", [{
+    assignmentId: "demo_assignment_legacy", studentDisplayName: "Sam Example", stopLabel: "Maple Court",
+    seatLabel: null, driverNote: null, current: legacyCorrection,
+    history: [
+      { ...legacyOriginal, recordedByName: "Sam Example", reason: null },
+      { ...legacyCorrection, recordedByName: "Dana Driver", reason: "Mistaken scan" },
+    ],
+  }]);
   const audit: AuditEntry[] = [
     {
       auditId: "demo_audit_003",
@@ -350,6 +365,7 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
         routeLabel: run.routeLabel,
         runState: run.state,
         startedAtMs: run.startedAtMs,
+        expectedRosterAvailable: run.expectedRosterAvailable,
         students: state.attendance.get(run.runId) ?? [],
         history: state.histories.get(run.runId) ?? [],
         reports:

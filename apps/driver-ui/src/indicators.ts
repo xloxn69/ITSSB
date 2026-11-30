@@ -31,7 +31,7 @@ const LABELS: Record<IndicatorKey, string> = {
   gps: "GPS",
   network: "Internet",
   cloud: "School server",
-  queue: "Waiting to sync",
+  queue: "Locations to send",
   storage: "Recording",
 };
 
@@ -149,15 +149,14 @@ export function queueIndicator(o: Observed): Indicator {
     return make("queue", "unknown", "Unknown", "No current answer from the device service.");
   }
   const pending = s.outbox.pending;
-  if (pending === null) return make("queue", "unknown", "Unknown", "The saved-record count is not available yet.");
-  if (pending === 0) return make("queue", "ok", "0", "Nothing on this device is waiting to sync.");
+  const refused = s.outbox.rejected;
   const oldest = ageOfTimestamp(s.outbox.oldestPendingCapturedAtMs, o);
-  return make(
-    "queue",
-    "warn",
-    String(pending),
-    `${pending} saved on this device, waiting to sync${oldest === null ? "" : `; oldest ${formatAge(oldest)}`}.`,
-  );
+  const waiting = pending == null ? "Location queue unknown." : pending === 0
+    ? "No locations waiting to send."
+    : `${pending} locations saved here, awaiting confirmation${oldest === null ? "" : `; oldest ${formatAge(oldest)}`}.`;
+  const refusal = refused == null ? " Refused count unknown." : refused > 0 ? ` ${refused} refused by the school server; ask the transport office.` : "";
+  const level = (refused ?? 0) > 0 ? "problem" : pending == null ? "unknown" : pending > 0 ? "warn" : refused == null ? "unknown" : "ok";
+  return make("queue", level, (refused ?? 0) > 0 ? "Locations refused" : pending == null ? "Locations unknown" : `${pending} locations`, waiting + refusal);
 }
 
 /** "95 MB", "1.2 GB": decimal units, matching the device's MB settings. */
@@ -193,17 +192,23 @@ export function storageIndicator(o: Observed): Indicator {
     return make("storage", "problem", "Not saving", `Positions are not being saved on this device (${fault}).`);
   }
   const st = s.storage;
+  const diskUnknown = !st || st.disk.level === "unknown" || st.disk.freeBytes == null;
   if (st && (st.level === "critical" || st.level === "warning")) {
     const why = storageReasons(st).join(". ");
     if (st.recording === "reduced") {
       return make(
         "storage",
         "problem",
-        "Saving less",
-        `${why}. Saving one position every ${st.reducedIntervalS} s until this clears; nothing waiting to sync is deleted.`,
+        diskUnknown ? "Queue critical" : "Saving less",
+        diskUnknown
+          ? `${why}. Free space unknown; saving is not confirmed. Reduced interval: ${st.reducedIntervalS} s; queued positions are kept.`
+          : `${why}. Saving one position every ${st.reducedIntervalS} s until this clears; nothing waiting to sync is deleted.`,
       );
     }
-    return make("storage", "warn", st.disk.level === "warning" || st.disk.level === "critical" ? "Space low" : "Queue long", `${why}. Positions still save normally.`);
+    return make("storage", "warn", st.disk.level === "warning" || st.disk.level === "critical" ? "Space low" : "Queue long", `${why}. ${diskUnknown ? "Free space could not be checked; saving is not confirmed." : "Positions still save normally."}`);
+  }
+  if (!st || st.level === "unknown" || diskUnknown) {
+    return make("storage", "unknown", "Unknown", "Storage has not been checked; saving is not confirmed.");
   }
   if (s.run?.state !== "active") {
     return make("storage", "off", "No run", "Positions save on this device only during an active run.");
