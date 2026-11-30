@@ -52,12 +52,16 @@ async function capture(name: string): Promise<void> {
     assert.deepEqual(outside, [], `${name}/${colorScheme} controls fit`);
   }
 }
-async function filter(name: string): Promise<void> { await page.getByRole("button", { name, exact: true }).click(); await page.locator(".draft-library-rows .item").first().waitFor(); }
+async function filter(name: string): Promise<void> {
+  await page.getByRole("combobox", { name: "Saved route filter" }).selectOption({ label: name });
+  await page.getByText(new RegExp(`^\\d+ ${name.toLowerCase()} routes? · Page 1$`)).waitFor();
+  await page.locator(".draft-library-rows .item").first().waitFor();
+}
 try {
   await page.goto("http://localhost:5185");
   if (process.env.SCREENSHOT_FONT) await page.addStyleTag({ content: `:root { --font-family: ${process.env.SCREENSHOT_FONT}; }` });
   await page.locator('[data-screen="D05"]').waitFor();
-  await page.getByRole("button", { name: "Record Route", exact: true }).click();
+  await page.getByRole("button", { name: "Saved routes", exact: true }).click();
   const seen = new Set<string>();
   for (let n = 1; n <= 14; n++) {
     await page.getByText(`27 all saved routes · Page ${n}`, { exact: true }).waitFor();

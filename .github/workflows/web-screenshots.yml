@@ -102,6 +102,15 @@ jobs:
       - name: Driver roster polling and press targets
         working-directory: apps/driver-ui
         run: ROSTER_SCREENSHOTS=build/screenshots bun scripts/roster-interaction-smoke.ts
+      - name: Driver text entry and polling safety
+        working-directory: apps/driver-ui
+        run: TEXT_ENTRY_SCREENSHOTS=build/screenshots bun scripts/text-entry-smoke.ts
+      - name: Driver task navigation and retained choices
+        working-directory: apps/driver-ui
+        run: NAVIGATION_CAPTURES=build/screenshots-navigation bun scripts/navigation-smoke.ts
+      - name: Driver text entry with wider fallback fonts
+        working-directory: apps/driver-ui
+        run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' TEXT_ENTRY_SCREENSHOTS=build/screenshots-wide bun scripts/text-entry-smoke.ts
       - name: Complete driver draft library and recovery
         working-directory: apps/driver-ui
         run: DRAFT_LIBRARY_SCREENSHOTS=build/screenshots bun scripts/draft-library-smoke.ts
@@ -119,4 +128,5 @@ jobs:
           path: |
             apps/driver-ui/build/screenshots/*.png
             apps/driver-ui/build/screenshots-wide/*.png
+            apps/driver-ui/build/screenshots-navigation/*.png
           retention-days: 30

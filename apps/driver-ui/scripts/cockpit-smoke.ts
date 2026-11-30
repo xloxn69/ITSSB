@@ -62,11 +62,11 @@ try {
  if(!markerFits)throw Error('map camera retained its old viewport after returning to parked');
  active=false;
  await page.getByRole('button',{name:'Start Route',exact:true}).waitFor();
- await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('button',{name:'Device',exact:true}).click();
  await page.locator('[data-screen=D21]').waitFor();
  await page.getByRole('button',{name:'Home',exact:true}).click();
  await page.locator('[data-screen=D05]').waitFor();
- await page.getByRole('button',{name:'Record Route',exact:true}).click();
+ await page.getByRole('button',{name:'Saved routes',exact:true}).click();
  await page.locator(".item .name").first().waitFor();
  const seen=new Set<string>();
  for(let n=0;n<4;n++){
@@ -83,6 +83,7 @@ try {
  await page.getByText('7 all saved routes · Page 3',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Record a new route',exact:true}).click();
  await page.locator('[data-screen=D07]').waitFor();
+ await page.getByRole('button',{name:'Numbers and punctuation',exact:true}).click();
  await page.getByRole('button',{name:'1',exact:true}).click();
  await page.getByRole('button',{name:'2',exact:true}).click();
  if(await page.locator('.field').innerText() !== '12')throw Error('keyboard lost a character');

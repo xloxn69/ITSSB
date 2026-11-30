@@ -126,16 +126,18 @@ export function startupView(o: Observed): HTMLElement {
   );
 }
 
-/** D05: four large actions beside an honest, local trip overview. */
+/** D05: daily trip actions beside an honest, local trip overview. */
 export function dashboardView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = [], live?: MapObservation, onNotices?: () => void): HTMLElement {
   const notices = extra.filter((x): x is HTMLElement => x !== null && x.tagName !== "BUTTON");
   const motion = parked(o) ? "Parked" : o.snapshot?.motion?.state === "stopped" ? "Stopped · confirm parked" : "Motion unknown";
-  const actionOrder: ActionId[] = ["startRoute", "recordRoute", "showQr", "showStudents"];
+  const actionOrder: ActionId[] = ["startRoute", "showQr", "showStudents"];
   const icons: Record<ActionId, IconName> = { startRoute: "play", recordRoute: "pin", showQr: "qr", showStudents: "students" };
   return h("main", { class: "page cockpit" },
     h("div", { class: "cockpit-heading" },
       h("h1", {}, live?.data?.routeMap?.busLabel ?? "School bus"),
       h("span", { class: `motion-badge ${parked(o) ? "lv-ok" : ""}` }, icon("pin"), motion), ...extra.filter((x) => x?.tagName === "BUTTON"),
+      o.snapshot?.recording ? h("button", { class: "btn", onclick: () => nav.action("recordRoute"),
+        disabled: !actionAvailability(o, "recordRoute").enabled }, "Continue recording") : null,
       notices.length ? h("button", { class: "btn", onclick: onNotices ?? (() => {}) }, notices.some((n) => n.textContent?.includes("cancelled")) ? "Run cancelled · Details" : `Notices (${notices.length})`) : null),
     h("div", { class: "cockpit-grid" },
       h("div", { class: "actions" }, ...actionOrder.map((id) => {
@@ -172,17 +174,26 @@ export function routePanel(o: Observed, live?: MapObservation): HTMLElement {
 /** Navigation changes views only; the existing state machine still enforces motion and access. */
 export function navigation(o: Observed, screen: ScreenId, nav: Nav): HTMLElement {
   const unlocked = o.snapshot?.session?.unlocked === true;
+  const reportReason = !unlocked ? "Unlock first" : !parked(o) ? "Park safely first"
+    : o.snapshot?.run?.state !== "active" ? "Start a trip first" : null;
   const items: { label: string; icon: IconName; active: boolean; click: () => void }[] = [
     { label: "Home", icon: "home", active: screen === "D05" || screen === "D13", click: () => nav.go(null) },
-    { label: "Route", icon: "route", active: false, click: () => nav.go("D06") },
-    { label: "Messages", icon: "messages", active: screen === "D20", click: () => nav.go("D20") },
-    { label: "Settings", icon: "settings", active: screen === "D21" || screen === "D22", click: () => nav.go("D21") },
+    { label: "Saved routes", icon: "route", active: screen === "D06", click: () => nav.go("D06") },
+    { label: "Report delay", icon: "messages", active: screen === "D20", click: () => nav.go("D20") },
+    { label: "Device", icon: "settings", active: screen === "D21" || screen === "D22", click: () => nav.go("D21") },
   ];
   const el = h("nav", { class: "bottom-nav", label: "Main navigation" }, ...items.map((item) => {
-    const button = h("button", { class: `nav-item ${item.active ? "selected" : ""}`, onclick: item.click }, icon(item.icon), item.label);
+    const words = h("span", { class: "nav-words" }, item.label);
+    const button = h("button", { class: `nav-item ${item.active ? "selected" : ""}`, onclick: item.click, label: item.label }, icon(item.icon), words);
     if (item.active) button.setAttribute("aria-current", "page");
+    if (item.icon === "messages" && reportReason) {
+      const reason = h("small", { class: "nav-reason" }, reportReason);
+      reason.id = "report-nav-prerequisite";
+      button.setAttribute("aria-describedby", reason.id);
+      words.append(reason);
+    }
     // While driving only read-only help remains reachable. Unlock is offered only by the driving view's fresh-stop control.
-    if ((item.icon === "messages" && (!unlocked || !parked(o) || o.snapshot?.run?.state !== "active")) || (screen === "D13" && item.icon !== "home")) (button as HTMLButtonElement).disabled = true;
+    if ((item.icon === "messages" && reportReason !== null) || (screen === "D13" && item.icon !== "home")) (button as HTMLButtonElement).disabled = true;
     return button;
   }));
   return el;

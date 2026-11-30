@@ -6,6 +6,7 @@ import { routeSvg } from "./routeMap.js";
 import { editBlocked, parked, type ScreenId, unlockOfferedWhileStopped, recordingActive } from "./screens.js";
 import { serviceAnswering, type DraftDetail, type DraftSummary, type EndedRun, type Observed } from "./snapshot.js";
 import { h } from "./views.js";
+import { textKeyboard } from "./textEntry.js";
 
 /**
  * Driver unlock (D04), route recording (D06-D10) and review status (D11). Views only: every
@@ -225,6 +226,16 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
 export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElement {
   const blocked = editBlocked(o);
   const recording = o.snapshot?.recording;
+  const filter = document.createElement("select");
+  filter.className = "btn library-filter";
+  filter.setAttribute("aria-label", "Saved route filter");
+  filter.disabled = ui.busy;
+  for (const [value, label] of Object.entries(DRAFT_FILTERS)) {
+    const option = document.createElement("option");
+    option.value = value; option.textContent = label; option.selected = value === ui.library.filter;
+    filter.append(option);
+  }
+  filter.onchange = event => c.filterDrafts((event.currentTarget as HTMLSelectElement).value as DraftFilter);
   return h(
     "main",
     { class: "page draft-library" },
@@ -233,6 +244,7 @@ export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
       { class: "row" },
       button("Back", () => c.go(null)),
       h("h1", {}, "Saved routes"),
+      filter,
       recording
         ? button("Continue recording", () => c.openDraft(recording), { primary: true })
         : button("Record a new route", () => c.go("D07"), { primary: true, disabled: blocked !== null }),
@@ -240,14 +252,6 @@ export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
       parkedControl(o, c, ui),
     ),
     message(ui),
-    h("div", { class: "row library-filters", label: "Saved route filters" },
-      ...Object.entries(DRAFT_FILTERS).map(([filter, label]) => {
-        const selected = ui.library.filter === filter;
-        const control = button(label, () => c.filterDrafts(filter as DraftFilter), { disabled: ui.busy });
-        control.setAttribute("aria-pressed", String(selected));
-        if (selected) control.classList.add("selected");
-        return control;
-      })),
     h("div", { class: "card" },
       h("p", { class: "muted" }, ui.library.total === null ? "Route recordings saved on this bus."
         : `${ui.library.total} ${DRAFT_FILTERS[ui.library.filter].toLowerCase()} route${ui.library.total === 1 ? "" : "s"} · Page ${ui.library.previous.length + 1}`),
@@ -273,21 +277,9 @@ export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
 
 // ── D07 record a new route ──────────────────────────────────────────
 
-export function keyboard(value: string, onChange: (v: string) => void, max = 60): HTMLElement {
-  const rows = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
-  const press = (k: string) => onChange((value + k).slice(0, max));
-  return h(
-    "div",
-    { class: "keyboard" },
-    ...rows.map((r) => h("div", { class: "keys" }, ...[...r].map((k) => h("button", { class: "key", onclick: () => press(k) }, k)))),
-    h(
-      "div",
-      { class: "keys" },
-      h("button", { class: "key wide", onclick: () => press(" ") }, "Space"),
-      h("button", { class: "key", onclick: () => onChange(value.slice(0, -1)) }, "Delete"),
-      h("button", { class: "key", onclick: () => onChange("") }, "Clear"),
-    ),
-  );
+export function keyboard(value: string, onChange: (v: string) => void, max = 60,
+  context = "route-name", label = "Edit route name"): HTMLElement {
+  return textKeyboard(value, onChange, max, context, label);
 }
 
 export function newRecordingView(o: Observed, ui: UiState, c: Controller): HTMLElement {
@@ -300,7 +292,7 @@ export function newRecordingView(o: Observed, ui: UiState, c: Controller): HTMLE
     message(ui),
     h(
       "div",
-      { class: "split" },
+      { class: "split text-entry-layout" },
       h(
         "div",
         { class: "card" },
@@ -398,7 +390,7 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
       header(`Rename stop ${renaming.position}`, () => c.set({ renameStopId: null })),
       h(
         "div",
-        { class: "split" },
+        { class: "split text-entry-layout" },
         h(
           "div",
           { class: "card" },
@@ -407,7 +399,7 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
           draftReadNotice(ui, c) ?? message(ui),
           button("Save name", () => c.renameStop(renaming.stopId), { primary: true, disabled: ui.busy || blocked !== null || ui.name.trim() === "" }),
         ),
-        keyboard(ui.name, (v) => c.set({ name: v })),
+        keyboard(ui.name, (v) => c.set({ name: v }), 60, `stop-${renaming.stopId}`, "Edit stop name"),
       ),
     );
   }

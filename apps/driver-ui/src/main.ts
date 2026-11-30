@@ -765,7 +765,7 @@ function render(): void {
   paginateLists(view, `${snapshot?.run?.runId ?? "home"}:${screen}:${sui.assignmentId ?? ""}`, render);
   swap(app, 0, statusBar(o, ctl, deviceNowMs(o)));
   swap(app, 1, view);
-  const hasNav = screen === "D05" || screen === "D21" || screen === "D22";
+  const hasNav = ["D05", "D06", "D20", "D21", "D22"].includes(screen);
   app.classList.toggle("has-navigation", hasNav);
   if (hasNav) swap(app, 2, navigation(o, screen, ctl));
   else app.children[2]?.remove();
