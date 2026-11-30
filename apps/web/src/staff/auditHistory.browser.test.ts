@@ -119,6 +119,15 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")(
         await page.close();
       }
     });
+    it("keeps record filters within a phone viewport with wider menu text", async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      try {
+        await page.goto(url + "audit-test?mounted=1");
+        await page.getByText("example.action.0", { exact: true }).waitFor();
+        await page.addStyleTag({ content: "select { font-size: 20px; }" });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      } finally { await page.close(); }
+    });
     it("offers each existing device record type without hiding credential actions", async () => {
       const page = await browser.newPage();
       page.setDefaultTimeout(2000);

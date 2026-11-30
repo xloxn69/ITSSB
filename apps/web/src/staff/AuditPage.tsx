@@ -15,7 +15,7 @@ const RECORD_LABELS: Record<string, string> = {
   assignments: "Route assignments",
   runs: "Trips",
   routeVersions: "Route versions",
-  device: "Bus access, credentials and maintenance",
+  device: "Bus settings and access",
   devices: "Device registration",
   users: "People",
   guardianLinks: "Guardian links",
