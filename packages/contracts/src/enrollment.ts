@@ -378,3 +378,6 @@ export type StudentAssignmentResult =
   | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "route_changed" | "stop_not_eligible" | "already_assigned" | "request_id_conflict"; message: string })
   | AccessUnavailable;
 export type StudentAssignmentOptionsResult = Ready<{ routeVersionId: string; stops: EligibleStop[] }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
+
+/** Staff-only, bounded audit history; dates and record filters retain their cursor scope. */
+export type AuditPageResult = Ready<{ entries: AuditEntry[]; nextCursor: string | null }> | AccessUnavailable;

@@ -89,7 +89,7 @@ export function StaffApp({ source, commands }: { source: StaffSource; commands?:
       {page === "students" && parts[2] && <StudentPage key={parts[2]} source={source} commands={studentCommands} studentId={parts[2]} />}
       {page === "attendance" && !parts[2] && <AttendancePage source={source} />}
       {page === "attendance" && parts[2] && <RunAttendancePage source={source} runId={parts[2]} />}
-      {page === "audit" && <AuditPage source={source} />}
+      {page === "audit" && <AuditPage key={route} source={source} resourceType={parts[2]} resourceId={parts[3]} />}
     </div>
   );
 }

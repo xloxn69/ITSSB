@@ -23,6 +23,7 @@ export type StaffQueryName =
   | "checkIns:recentRuns"
   | "checkIns:runAttendance"
   | "audit:list"
+  | "audit:page"
   | "fleet:listMaintenance"
   | "calendar:listDays"
   | "driverGrants:listForStaff"
