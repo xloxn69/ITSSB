@@ -165,7 +165,9 @@ enum DomainMapping {
                 }
                 return AssignmentSummary(assignmentId: item.assignmentId, relationship: relationship,
                                          studentDisplayName: item.studentDisplayName,
-                                         routeLabel: item.routeLabel, stopLabel: item.stopLabel)
+                                         routeLabel: item.routeLabel, stopLabel: item.stopLabel,
+                                         studentId: item.studentId,
+                                         direction: item.direction.flatMap(TripDirection.init(rawValue:)))
             })
         case .accessUnavailable(let denied):
             return .accessUnavailable(try reason(denied))

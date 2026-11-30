@@ -335,6 +335,8 @@ export function assignmentsSnapshot(raw: unknown): AssignmentsSnapshot {
           const item = obj(a, "assignments");
           return {
             assignmentId: str(item.assignmentId, "assignments.assignmentId"),
+            ...(item.studentId === undefined ? {} : { studentId: str(item.studentId, "assignments.studentId") }),
+            ...(item.direction === undefined ? {} : { direction: oneOf(item.direction, ["to_school", "from_school"] as const, "assignments.direction") }),
             relationship: oneOf(item.relationship, ["self", "guardian"] as const, "assignments.relationship"),
             studentDisplayName: str(item.studentDisplayName, "assignments.studentDisplayName"),
             routeLabel: str(item.routeLabel, "assignments.routeLabel"),

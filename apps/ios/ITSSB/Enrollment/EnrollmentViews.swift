@@ -17,16 +17,18 @@ struct FamilyActionsView: View {
     /// Route geometry for I13. Nil only in previews that don't need it.
     var tracking: (any LiveRunSource)?
     var selectedAssignmentId: String?
+    var onSelectAssignment: ((String) -> Void)?
     @State private var path: [FamilyScreen]
     @State private var joinModel: JoinRouteViewModel
 
     init(source: any EnrollmentSource, session: SessionStore,
          tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil,
-         selectedAssignmentId: String? = nil) {
+         selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil) {
         self.source = source
         self.session = session
         self.tracking = tracking
         self.selectedAssignmentId = selectedAssignmentId
+        self.onSelectAssignment = onSelectAssignment
         var initial = initialScreen.map { [$0] } ?? []
         #if DEBUG
         if ["myRoute", "stop"].contains(DebugLaunch.opens) { initial = [.myRoute] }
@@ -41,8 +43,8 @@ struct FamilyActionsView: View {
         NavigationStack(path: $path) {
             Group {
                 if let tracking {
-                    MyRouteView(source: tracking, enrollment: source, selectedAssignmentId: selectedAssignmentId)
-                        .id(selectedAssignmentId)
+                    MyRouteView(source: tracking, enrollment: source, selectedAssignmentId: selectedAssignmentId,
+                                onSelectAssignment: onSelectAssignment)
                 } else {
                     List {
                         actions
@@ -80,7 +82,10 @@ struct FamilyActionsView: View {
     @ViewBuilder private func destination(_ screen: FamilyScreen) -> some View {
         switch screen {
         case .myRoute:
-            if let tracking { MyRouteView(source: tracking, enrollment: source) }
+            if let tracking {
+                MyRouteView(source: tracking, enrollment: source, selectedAssignmentId: selectedAssignmentId,
+                            onSelectAssignment: onSelectAssignment)
+            }
         case .join: JoinRouteView(model: joinModel)
         case .link:
             if let model = linkStudentModel { LinkStudentView(model: model) }

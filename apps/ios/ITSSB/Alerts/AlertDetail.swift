@@ -129,10 +129,12 @@ final class AlertDetailViewModel {
 struct AlertDetailView: View {
     @State private var model: AlertDetailViewModel
     let assignment: AssignmentSummary?
+    var childLabel: String?
 
-    init(alert: AlertItem, assignment: AssignmentSummary?, tracking: any LiveRunSource) {
+    init(alert: AlertItem, assignment: AssignmentSummary?, tracking: any LiveRunSource, childLabel: String? = nil) {
         _model = State(initialValue: AlertDetailViewModel(alert: alert, tracking: tracking))
         self.assignment = assignment
+        self.childLabel = childLabel
     }
 
     var body: some View {
@@ -152,7 +154,8 @@ struct AlertDetailView: View {
             }
             Section("Trip") {
                 if let assignment {
-                    LabeledContent("Student", value: assignment.studentDisplayName)
+                    LabeledContent("Student", value: childLabel ?? assignment.studentDisplayName)
+                    LabeledContent("Direction", value: assignment.directionTitle)
                     LabeledContent("Route", value: assignment.routeLabel)
                 }
                 LabeledContent("Stop", value: alert.stopLabel)

@@ -3,6 +3,8 @@
 Family enrollment relationship/account fields and staff student search are not
 consumed by the Pi. Only school-approved assignments enter its roster; enrollment
 intent never changes driver authority or authorizes a student QR claim.
+Family tracking's optional studentId/direction grouping is not decoded here;
+the device roster continues to identify students and assignments separately.
 """
 
 from __future__ import annotations

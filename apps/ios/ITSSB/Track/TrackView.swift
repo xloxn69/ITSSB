@@ -140,10 +140,17 @@ struct TrackView: View {
             }
         case .accessUnavailable:
             SheetMessage {
-                EmptyStateView("Tracking not available", symbol: AppSymbols.noAccess,
-                               detail: "This account isn't linked to an approved route, or that access was removed. "
+                EmptyStateView(model.requestedTripUnavailable
+                               ? "Trip no longer available" : "Tracking not available",
+                               symbol: AppSymbols.noAccess,
+                               detail: model.requestedTripUnavailable
+                                   ? "This trip is no longer available for your account. "
+                                     + "Choose your current approved trips."
+                                   : "This account isn't linked to an approved route, or that access was removed. "
                                    + "Your school can approve or restore it.",
-                               action: ("Reload approved trips", { model.retry() }))
+                               action: (model.requestedTripUnavailable
+                                        ? "Show my current trips" : "Reload approved trips",
+                                        { model.retry() }))
             }
         case .sessionExpired:
             SheetMessage {
@@ -263,7 +270,9 @@ private struct StatusHeader: View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             HStack(alignment: .top, spacing: AppSpacing.sm) {
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text("\(context.assignment.studentDisplayName) · \(context.assignment.routeLabel)")
+                    Text("\(ChildTrips.label(for: context.assignment, in: picker.assignments))"
+                         + " · \(context.assignment.directionTitle)"
+                         + " · \(context.assignment.routeLabel)")
                         .font(AppFonts.footnote)
                         .foregroundStyle(AppColors.textSecondary)
                     Label(copy.tone == .fresh ? "Live location" : copy.title, systemImage: copy.systemImage)
@@ -321,33 +330,6 @@ private struct SheetTile<Content: View>: View {
         // Muted, so a tile stands apart from the sheet it sits on (text stays AA on surfaceMuted).
         .background(AppColors.surfaceMuted, in: .rect(cornerRadius: AppRadius.card, style: .continuous))
         .accessibilityElement(children: .combine)
-    }
-}
-
-struct AssignmentPicker: View {
-    let assignments: [AssignmentSummary]
-    let selected: String?
-    /// Opens the I10 dashboard, when there is one.
-    var onShowAll: (() -> Void)?
-    let onSelect: (String) -> Void
-
-    var body: some View {
-        Menu {
-            if let onShowAll {
-                Button("All students", systemImage: "list.bullet", action: onShowAll)
-            }
-            ForEach(assignments) { item in
-                Button("\(item.studentDisplayName) · \(item.routeLabel)") { onSelect(item.assignmentId) }
-                    .disabled(item.assignmentId == selected)
-            }
-        } label: {
-            Image(systemName: AppSymbols.students)
-                .font(AppFonts.headline)
-                .frame(width: AppSpacing.touchTarget, height: AppSpacing.touchTarget)
-                .background(AppColors.surfaceMuted, in: .circle)
-        }
-        .accessibilityLabel("Switch student")
-        .tint(AppColors.textPrimary)
     }
 }
 

@@ -19,7 +19,8 @@ final class MyRouteViewModel {
     private(set) var selectedAssignmentId: String?
 
     @ObservationIgnored private let source: any LiveRunSource
-    @ObservationIgnored private let preferredAssignmentId: String?
+    @ObservationIgnored private var preferredAssignmentId: String?
+    @ObservationIgnored private var selectionWasCleared = false
     /// Cancels both subscriptions when the model goes away, so a pushed Stop
     /// details screen keeps them alive and nothing outlives the whole flow.
     @ObservationIgnored private let tasks = SubscriptionTasks()
@@ -77,7 +78,26 @@ final class MyRouteViewModel {
     func select(assignmentId: String) {
         guard assignmentId != selectedAssignmentId,
               assignments.contains(where: { $0.assignmentId == assignmentId }) else { return }
+        preferredAssignmentId = assignmentId
+        selectionWasCleared = false
         observeRoute(assignmentId)
+    }
+
+    /// Track and route review keep the same assignment while their screens stay mounted.
+    func prefer(assignmentId: String?) {
+        preferredAssignmentId = assignmentId
+        selectionWasCleared = assignmentId == nil
+        guard let assignmentId else {
+            clearRoute()
+            state = .unavailable
+            return
+        }
+        guard assignments.contains(where: { $0.assignmentId == assignmentId }) else {
+            clearRoute()
+            state = .loading
+            return
+        }
+        select(assignmentId: assignmentId)
     }
 
     private func apply(_ snapshot: AssignmentsSnapshot) {
@@ -88,21 +108,22 @@ final class MyRouteViewModel {
             state = reason == .unauthenticated ? .sessionExpired : .unavailable
         case .ready(let list):
             assignments = list
-            if list.isEmpty {
+            let target = preferredAssignmentId ?? (selectionWasCleared ? nil : list.first?.assignmentId)
+            guard let target, let summary = list.first(where: { $0.assignmentId == target }) else {
                 clearRoute()
                 state = .unavailable
-            } else if let selected = selectedAssignmentId, list.contains(where: { $0.assignmentId == selected }) {
-                if case let .ready(_, route) = state, let summary = list.first(where: { $0.assignmentId == selected }) {
-                    state = .ready(summary, route)
-                }
+                return
+            }
+            if target == selectedAssignmentId {
+                if case let .ready(_, route) = state { state = .ready(summary, route) }
             } else {
-                let preferred = list.first { $0.assignmentId == preferredAssignmentId }
-                observeRoute(preferred?.assignmentId ?? list[0].assignmentId)
+                observeRoute(target)
             }
         }
     }
 
     private func observeRoute(_ assignmentId: String) {
+        preferredAssignmentId = assignmentId
         clearRoute()
         let current = generation
         selectedAssignmentId = assignmentId

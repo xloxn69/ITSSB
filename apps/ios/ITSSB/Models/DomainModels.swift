@@ -283,8 +283,15 @@ struct AssignmentSummary: Equatable, Sendable, Identifiable {
     let studentDisplayName: String
     let routeLabel: String
     let stopLabel: String
+    var studentId: String?
+    var direction: TripDirection?
 
     var id: String { assignmentId }
+}
+
+enum TripDirection: String, Sendable {
+    case toSchool = "to_school", fromSchool = "from_school"
+    var title: String { self == .toSchool ? "To school" : "From school" }
 }
 
 enum AssignmentsSnapshot: Equatable, Sendable {

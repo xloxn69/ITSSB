@@ -6,15 +6,17 @@ import Foundation
 enum PreviewFixtures {
     static let assignment = AssignmentSummary(
         assignmentId: "demo_assignment_001", relationship: .self,
-        studentDisplayName: "Sam Example", routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine")
+        studentDisplayName: "Sam Example", routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine",
+        studentId: "demo_student_001", direction: .toSchool)
 
     /// Two fictional students linked to one guardian (I10).
     static let guardianAssignments = [
         AssignmentSummary(assignmentId: "demo_assignment_001", relationship: .guardian,
-                          studentDisplayName: "Sam Example", routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine"),
+                          studentDisplayName: "Sam Example", routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine",
+                          studentId: "demo_student_001", direction: .toSchool),
         AssignmentSummary(assignmentId: "demo_assignment_002", relationship: .guardian,
                           studentDisplayName: "Riley Example", routeLabel: "Route 4 Afternoon",
-                          stopLabel: "Maple Court")
+                          stopLabel: "Maple Court", studentId: "demo_student_002", direction: .fromSchool)
     ]
 
     static let stop = AssignedStop(
@@ -176,6 +178,7 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case guardiansOffline
     case guardiansExpiring
     case guardiansEta
+    case oneChildTrips, sameNameChildren, legacyTrips
     case accessUnavailable
     case sessionExpired
     case failed
@@ -212,6 +215,8 @@ struct PreviewLiveRunSource: LiveRunSource {
             switch scenario {
             case .accessUnavailable: continuation.yield(.ready([]))
             case .sessionExpired: continuation.yield(.accessUnavailable(.unauthenticated))
+            case _ where scenario.contextAssignments != nil:
+                continuation.yield(.ready(scenario.contextAssignments ?? []))
             case _ where scenario.isGuardianOverview:
                 continuation.yield(.ready(PreviewFixtures.guardianAssignments))
             default: continuation.yield(.ready([PreviewFixtures.assignment]))
@@ -252,7 +257,7 @@ struct PreviewLiveRunSource: LiveRunSource {
                  .guardians where assignmentId == PreviewFixtures.guardianAssignments[1].assignmentId:
                 continuation.yield(.noActiveRun(assignmentId: assignmentId, routeVersionId: routeVersionId,
                                                 clock: .deviceOnly, notices: PreviewFixtures.notices(scenario)))
-            case .live, .offline, .guardians:
+            case .live, .offline, .guardians, .oneChildTrips, .sameNameChildren, .legacyTrips:
                 ready(PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 4)))
             case .eta, .alerts:
                 let position = PreviewFixtures.position(capturedSecondsAgo: 4)
@@ -279,6 +284,13 @@ struct PreviewLiveRunSource: LiveRunSource {
     func route(assignmentId: String) -> AsyncThrowingStream<RouteSnapshot, Error> {
         let scenario = scenario
         return Self.stream { continuation in
+            if let assignment = scenario.contextAssignments?.first(where: { $0.assignmentId == assignmentId }) {
+                continuation.yield(.ready(RouteGeometry(
+                    assignmentId: assignmentId, routeVersionId: PreviewFixtures.route.routeVersionId,
+                    routeLabel: assignment.routeLabel, path: PreviewFixtures.route.path,
+                    assignedStop: PreviewFixtures.stop)))
+                return
+            }
             if scenario != .loading { continuation.yield(.ready(PreviewFixtures.route)) }
         }
     }
