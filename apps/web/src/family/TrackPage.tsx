@@ -15,7 +15,7 @@ import {
 import { connectionNotice, reverifyOnForeground, type TrackContext, type TrackStore } from "../tracking/store";
 import type { ServiceNotice, TrackedRun } from "../tracking/model";
 import type { ServerClock } from "../tracking/clock";
-import { reportedDelayLine } from "../tracking/delay";
+import { reportedDelayView } from "../tracking/delay";
 import { tripNow } from "../tracking/alertDetail";
 import { AlertsPanel } from "./AlertsPanel";
 import { ServiceNoticeContent } from "./ServiceNoticeContent";
@@ -199,7 +199,7 @@ function Tracking({
   const eta = !connectionLost && presentation.kind === "live" ? etaView(run, clock, now) : null;
   const progress = stopProgressText(run, presentation);
   const { serviceNotice } = currentNotices(context.notices, clock, now);
-  const delay = reportedDelayLine(run, clock, now);
+  const delay = reportedDelayView(run, clock, now);
   return (
     <>
       <div id="current-trip" tabIndex={-1}>
@@ -214,26 +214,33 @@ function Tracking({
           )}
         </div>
         <div className="stack">
-          <section className="card status" aria-live="polite" aria-atomic="true">
+          <section className="card status">
             <span className={`dot tone-${copy.tone}`} aria-hidden />
             <div className="stack" style={{ gap: "var(--space-xs)" }}>
-              <h2>{copy.title}</h2>
-              <p>{copy.detail}</p>
+              <div className="stack" style={{ gap: "var(--space-xs)" }} aria-live="polite" aria-atomic="true">
+                <h2>{copy.title}</h2>
+                <p>{copy.detail}</p>
+              </div>
               {copy.age && <p className="muted age">{copy.age}</p>}
-              {progress && <p>{progress}</p>}
-              {delay && <p className="age">{delay}</p>}
+              <p className={progress ? undefined : "empty-announcement"} aria-live="polite" aria-atomic="true">{progress}</p>
+              <p className={delay ? "age" : "age empty-announcement"}>
+                <span aria-live="polite" aria-atomic="true">{delay?.description}</span>
+                {delay && <> — {delay.age}</>}
+              </p>
             </div>
           </section>
-          {eta && (
-            <section className="card stack" style={{ gap: "var(--space-xs)" }} aria-live="polite">
-              <p className="muted small">Estimated arrival at your stop</p>
-              <h2>{eta.headline}</h2>
-              <p>
-                Around <span className="age">{eta.arrivalText}</span>
-              </p>
-              <p className="muted small age">{eta.madeText}. Estimates can change.</p>
-            </section>
-          )}
+          <section className={eta ? "card stack" : "empty-announcement"} style={{ gap: "var(--space-xs)" }}>
+            <div className="stack" style={{ gap: "var(--space-xs)" }} aria-live="polite" aria-atomic="true">
+              {eta && <>
+                <p className="muted small">Estimated arrival at your stop</p>
+                <h2>{eta.headline}</h2>
+                <p>
+                  Around <span className="age">{eta.arrivalText}</span>
+                </p>
+              </>}
+            </div>
+            {eta && <p className="muted small age">{eta.madeText}. Estimates can change.</p>}
+          </section>
           {serviceNotice && <NoticeCard notice={serviceNotice} />}
           <section className="card">
             <dl className="facts">

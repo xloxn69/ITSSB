@@ -2,7 +2,7 @@ import { type MyRunResult, REPORTED_DELAY_SHOWN_FOR_MS } from "@itssb/contracts"
 import { myRunReady, myRunReportedDelay } from "@itssb/contracts/fixtures";
 import { describe, expect, it } from "vitest";
 import { type Instant, queryClock, type ServerClock, verifiedClock } from "./clock";
-import { reportedDelayLine } from "./delay";
+import { reportedDelayView } from "./delay";
 import { runSnapshot } from "./mapping";
 import type { TrackedRun } from "./model";
 
@@ -53,30 +53,30 @@ describe("reportedDelay mapping", () => {
   });
 });
 
-describe("reportedDelayLine", () => {
+describe("reportedDelayView", () => {
   const run = runFrom(fixture);
 
   it("shows the driver's report with its age, with no ETA", () => {
     expect(run.eta).toBeNull();
-    expect(reportedDelayLine(run, clockAt(REPORTED + 3 * 60_000), at)).toBe(
-      "Driver reported a delay (traffic), about 10 min — reported 3 min ago",
-    );
+    expect(reportedDelayView(run, clockAt(REPORTED + 3 * 60_000), at)).toEqual({
+      description: "Driver reported a delay (traffic), about 10 min", age: "reported 3 min ago",
+    });
   });
 
   it("disappears once the server-aligned clock passes validUntilMs", () => {
-    expect(reportedDelayLine(run, clockAt(REPORTED + REPORTED_DELAY_SHOWN_FOR_MS - 1), at)).not.toBeNull();
-    expect(reportedDelayLine(run, clockAt(REPORTED + REPORTED_DELAY_SHOWN_FOR_MS), at)).toBeNull();
+    expect(reportedDelayView(run, clockAt(REPORTED + REPORTED_DELAY_SHOWN_FOR_MS - 1), at)).not.toBeNull();
+    expect(reportedDelayView(run, clockAt(REPORTED + REPORTED_DELAY_SHOWN_FOR_MS), at)).toBeNull();
   });
 
   it("is never shown for a run that is not active", () => {
-    expect(reportedDelayLine({ ...run, state: "completed" }, clockAt(REPORTED + 60_000), at)).toBeNull();
+    expect(reportedDelayView({ ...run, state: "completed" }, clockAt(REPORTED + 60_000), at)).toBeNull();
   });
 
   it("without minutes, says only the category", () => {
     const noMinutes = { ...run, reportedDelay: { ...run.reportedDelay!, minutes: null, category: "mechanical" as const } };
-    expect(reportedDelayLine(noMinutes, clockAt(REPORTED + 1_000), at)).toBe(
-      "Driver reported a delay (mechanical problem) — reported just now",
-    );
+    expect(reportedDelayView(noMinutes, clockAt(REPORTED + 1_000), at)).toEqual({
+      description: "Driver reported a delay (mechanical problem)", age: "reported just now",
+    });
   });
 
   it("is not shown on a cached result before server time is verified, even with a slow device clock", () => {
@@ -84,7 +84,7 @@ describe("reportedDelayLine", () => {
     // device clock is two hours behind, so unverified time would read as fresh.
     const cached = queryClock(REPORTED + 60_000, at.wallMs);
     const slow: Instant = { wallMs: at.wallMs - 2 * 60 * 60_000 + REPORTED_DELAY_SHOWN_FOR_MS, monoMs: at.monoMs };
-    expect(reportedDelayLine(run, cached, slow)).toBeNull();
-    expect(reportedDelayLine(run, cached, at)).toBeNull();
+    expect(reportedDelayView(run, cached, slow)).toBeNull();
+    expect(reportedDelayView(run, cached, at)).toBeNull();
   });
 });

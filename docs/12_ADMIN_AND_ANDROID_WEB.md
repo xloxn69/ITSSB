@@ -90,6 +90,8 @@ Family views need large controls, readable text, meaningful focus order, and tex
 
 Use names and words as well as status colors. A stale position, pending enrollment, and cancelled trip should have distinct explanations and recovery actions. Retain the selected student/run context while navigating into a notice or stop detail.
 
+Family tracking announces meaningful status, stop progress, arrival estimate and driver-report changes through polite live regions. Position age, estimate generation age and report age remain readable alongside them but outside those regions, so the one-second freshness clock does not repeatedly announce the card. Browser regressions advance the clock on a mounted page; VoiceOver/NVDA acceptance still requires an actual assistive-technology session.
+
 ## 11. Staff audit and support tools
 
 Provide a limited diagnostic view with run IDs, device contact age, queue depth, schema/application version, and delivery/error codes. Do not default to exporting full payloads, private addresses, or authentication tokens.
