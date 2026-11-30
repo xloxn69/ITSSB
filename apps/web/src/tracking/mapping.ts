@@ -244,6 +244,7 @@ function serviceNotice(raw: unknown): ServiceNotice | null {
   }
   return {
     serviceDate: serviceDate(n.serviceDate, "serviceNotice.serviceDate"),
+    ...(n.timezone === undefined ? {} : { timezone: str(n.timezone, "serviceNotice.timezone") }),
     status,
     lateStartMinutes: minutes,
     notice: str(n.notice, "serviceNotice.notice"),
