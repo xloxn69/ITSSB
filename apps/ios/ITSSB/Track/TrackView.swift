@@ -13,6 +13,7 @@ import SwiftUI
 /// position, and shows no route at all while loading or without access.
 struct TrackMap: View {
     let model: TrackViewModel
+    var isPreview = false
 
     var body: some View {
         switch model.state {
@@ -24,12 +25,14 @@ struct TrackMap: View {
                 BusMapView(route: context.route, stop: run.assignedStop,
                            bus: presentation.showsMarker ? run.position : nil,
                            busLabel: run.busLabel, busTone: presentation.markerTone,
-                           busAge: run.position?.age(at: timeline.date, clock: clock))
+                           busAge: run.position?.age(at: timeline.date, clock: clock),
+                           framesApprovedPath: isPreview, isPreview: isPreview)
             }
         case let .noActiveRun(context, _):
             if let route = context.route {
                 // The approved route and stop stay useful; there is no bus marker.
-                BusMapView(route: route, stop: route.assignedStop, bus: nil)
+                BusMapView(route: route, stop: route.assignedStop, bus: nil,
+                           framesApprovedPath: isPreview, isPreview: isPreview)
             } else {
                 AppColors.background
             }
@@ -108,7 +111,7 @@ struct TrackView: View {
                 let presentation = LivePresentation.make(run: run, clock: clock, now: timeline.date)
                     .whileDisconnected(model.connectionLost)
                 TripSheet(
-                    context: context, picker: picker,
+                    model: model, context: context, picker: picker,
                     copy: StatusCopy.make(presentation, run: run, clock: clock, now: timeline.date,
                                           connectionLost: model.connectionLost),
                     stopLabel: run.assignedStop.label,
@@ -138,7 +141,7 @@ struct TrackView: View {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 let notices = model.connectionLost ? context.notices
                     : context.notices.current(at: clock.ageClock(at: timeline.date))
-                TripSheet(context: context, picker: picker,
+                TripSheet(model: model, context: context, picker: picker,
                           copy: StatusCopy.noTrip(notices, connectionLost: model.connectionLost,
                                                   receivedAt: context.receivedAt),
                           stopLabel: context.assignment.stopLabel,
@@ -182,181 +185,21 @@ struct TrackView: View {
     }
 }
 
-/// A state with no trip to show: its message at the top of the sheet, scrolling if it outgrows it.
+/// Empty/error content balances the expanded sheet and scrolls when it outgrows the available height.
 private struct SheetMessage<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View {
-        ScrollView {
-            content
-                .frame(maxWidth: .infinity)
-                .padding(.top, AppSpacing.sheetInset)
-                .sheetHeader()
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-}
-
-/// The trip in the sheet. The header (who, the status, and its age) is what the
-/// smallest sheet shows, so the age stays visible however far the sheet is lowered.
-private struct TripSheet: View {
-    let context: TrackContext
-    let picker: AssignmentPicker
-    let copy: StatusCopy
-    let stopLabel: String
-    var eta: EtaPresentation?
-    var progress: String?
-    /// Today's service-calendar notice from the school, when it isn't the title.
-    var notice: ServiceNotice?
-    var noticeIsHistorical = false
-    var delay: String?
-    var checkIn: CheckInEntry = .none
-    var onCheckIn: () -> Void = {}
     @Environment(\.sheetIsCollapsed) private var collapsed
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                StatusHeader(context: context, picker: picker, copy: copy, eta: eta)
+        GeometryReader { space in
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, AppSpacing.sheetInset)
                     .sheetHeader()
-                Group {
-                    CheckInButton(entry: checkIn, action: onCheckIn)
-                    details
-                }
-                .opacity(collapsed ? 0 : 1)
-                .accessibilityHidden(collapsed)
+                    .frame(minHeight: space.size.height, alignment: collapsed ? .top : .center)
             }
-            .padding(.horizontal, AppSpacing.screen)
-            .padding(.bottom, AppSpacing.xl)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private var details: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            SheetTile {
-                Text(copy.detail)
-                    .font(AppFonts.callout)
-                    .foregroundStyle(AppColors.textPrimary)
-                if let progress {
-                    Text(progress)
-                        .font(AppFonts.callout.weight(.semibold))
-                        .foregroundStyle(AppColors.textPrimary)
-                }
-                if let delay {
-                    Text(delay)
-                        .font(AppFonts.callout)
-                        .foregroundStyle(AppColors.textPrimary)
-                }
-            }
-            if let notice {
-                SheetTile(symbol: AppSymbols.notice,
-                          label: noticeIsHistorical ? "Last school notice" : "From your school") {
-                    Text(noticeIsHistorical ? "Notice for \(notice.serviceDate)" : StatusCopy.noticeTitle(notice))
-                        .font(AppFonts.headline)
-                        .foregroundStyle(AppColors.textPrimary)
-                    Text(notice.notice)
-                        .font(AppFonts.callout)
-                        .foregroundStyle(AppColors.textSecondary)
-                }
-            }
-            SheetTile(symbol: AppSymbols.stop, label: "Your stop") {
-                Text(stopLabel)
-                    .font(AppFonts.headline)
-                    .foregroundStyle(AppColors.textPrimary)
-            }
-        }
-    }
-}
-
-/// Arrival leads only while the estimate is valid; every status keeps its age beside it.
-private struct StatusHeader: View {
-    let context: TrackContext
-    let picker: AssignmentPicker
-    let copy: StatusCopy
-    var eta: EtaPresentation?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack(alignment: .top, spacing: AppSpacing.sm) {
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text("\(ChildTrips.label(for: context.assignment, in: picker.assignments))"
-                         + " · \(context.assignment.directionTitle)"
-                         + " · \(context.assignment.routeLabel)")
-                        .font(AppFonts.footnote)
-                        .foregroundStyle(AppColors.textSecondary)
-                    Label(copy.tone == .fresh ? "Live location" : copy.title, systemImage: copy.systemImage)
-                        .font(AppFonts.subheadline.weight(.semibold))
-                        .foregroundStyle(copy.tone.color)
-                    if let age = copy.age {
-                        Text(age)
-                            .font(AppFonts.age)
-                            .foregroundStyle(copy.tone.color)
-                    }
-                }
-                Spacer(minLength: 0)
-                if picker.assignments.count > 1 { picker }
-            }
-            if let eta {
-                Text(eta.headline)
-                    .font(AppFonts.arrival)
-                    .foregroundStyle(AppColors.textPrimary)
-                Text("Estimated arrival · around \(eta.arrivalText)")
-                    .font(AppFonts.callout)
-                    .foregroundStyle(AppColors.textSecondary)
-                Text("\(eta.madeText). Estimates can change.")
-                    .font(AppFonts.footnote)
-                    .foregroundStyle(AppColors.textSecondary)
-            } else if copy.tone == .fresh || copy.tone == .aging {
-                Text("Arrival estimate unavailable")
-                    .font(AppFonts.statusTitle)
-                    .foregroundStyle(AppColors.textPrimary)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, AppSpacing.sheetInset)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("tracking-assignment-\(context.assignment.assignmentId)")
-    }
-}
-
-/// A rounded block of related facts in the sheet, with an optional symbol and label.
-private struct SheetTile<Content: View>: View {
-    var symbol: String?
-    var label: String?
-    @ViewBuilder let content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            if let label, let symbol {
-                Label(label, systemImage: symbol)
-                    .font(AppFonts.footnote.weight(.semibold))
-                    .foregroundStyle(AppColors.textSecondary)
-                    .padding(.bottom, AppSpacing.xxs)
-            }
-            content
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(AppSpacing.lg)
-        // Muted, so a tile stands apart from the sheet it sits on (text stays AA on surfaceMuted).
-        .background(AppColors.surfaceMuted, in: .rect(cornerRadius: AppRadius.card, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// I12/I16: the student's own check-in, from the trip. Emphasized at the stop.
-private struct CheckInButton: View {
-    let entry: CheckInEntry
-    let action: () -> Void
-
-    var body: some View {
-        switch entry {
-        case .none:
-            EmptyView()
-        case .available:
-            Button(action: action) { Label("Check in", systemImage: AppSymbols.checkIn) }
-                .buttonStyle(.secondary)
-        case .atStop:
-            Button(action: action) { Label("Bus reported near your stop. Check in", systemImage: AppSymbols.checkIn) }
-                .buttonStyle(.primary)
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 }

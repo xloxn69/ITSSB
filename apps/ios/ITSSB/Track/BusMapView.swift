@@ -18,6 +18,8 @@ struct BusMapView: View {
     /// The position's age, for the chip under the marker and for VoiceOver.
     var busAge: TimeInterval?
     var framesApprovedPath = false
+    /// A noninteractive overview inside the full-height trip sheet.
+    var isPreview = false
 
     /// Transient camera state belongs to the map (docs/06 §6).
     @State private var camera: MapCameraPosition = .automatic
@@ -28,12 +30,14 @@ struct BusMapView: View {
     var body: some View {
         map
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { followButton }
+                if !isPreview {
+                    ToolbarItem(placement: .topBarTrailing) { followButton }
+                }
             }
     }
 
     private var map: some View {
-        Map(position: $camera) {
+        Map(position: $camera, interactionModes: isPreview ? [] : .all) {
             if let route, route.path.count > 1 {
                 MapPolyline(coordinates: route.path.map(\.location))
                     .stroke(AppColors.route, style: StrokeStyle(lineWidth: AppSpacing.routeLine,
@@ -59,7 +63,7 @@ struct BusMapView: View {
         }
         // Standard colors, like Apple Maps; no points of interest, so the route, the stop and the bus stand out.
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .mapControls { MapCompass() }
+        .mapControls { if !isPreview { MapCompass() } }
         .onMapCameraChange(frequency: .onEnd) { _ in
             if camera.positionedByUser { following = false }
         }

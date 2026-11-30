@@ -8,12 +8,14 @@ import SwiftUI
 extension EnvironmentValues {
     /// Set by the shell: the Track tab reports how tall the smallest sheet must be to show its header.
     @Entry var sheetCollapsedHeight: (CGFloat) -> Void = { _ in }
-    /// Set by the Track tab: its header reports where it ends.
+    /// Set by the Track tab: its compact header reports its intrinsic height.
     @Entry var sheetHeaderBottom: (CGFloat) -> Void = { _ in }
     /// Measured space reserved below every tab for navigation.
     @Entry var sheetNavigationHeight: CGFloat = 0
     /// True while the sheet rests at its smallest height: only the header is shown, nothing half-cut below it.
     @Entry var sheetIsCollapsed = false
+    /// The resting height lets Track use a compact summary or a full trip overview.
+    @Entry var trackSheetStop: SheetStop = .medium
 }
 
 /// The Track tab's coordinate space, in which the header's bottom is measured.
@@ -33,7 +35,7 @@ private struct SheetHeaderReporter: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onGeometryChange(for: CGFloat.self) {
-            $0.frame(in: .named(SheetHeaderSpace.name)).maxY
+            $0.size.height
         } action: { report($0) }
     }
 }

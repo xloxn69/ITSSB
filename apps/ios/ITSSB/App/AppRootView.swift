@@ -167,12 +167,14 @@ struct SignedInTabs: View {
                                     showApprovedTrips()
                                 })
                 }
+                .accessibilityIdentifier("persistent-map-sheet")
                 .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
                 .environment(\.sheetIsCollapsed, stop == .collapsed)
+                .environment(\.trackSheetStop, stop)
                 .environment(\.sheetCollapsedHeight) { height in
                     // A `.height` detent adds the home indicator on its own. Below the minimum, iOS
                     // lays a lowered sheet out differently and cuts the header, so it never goes lower.
