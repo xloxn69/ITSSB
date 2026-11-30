@@ -516,6 +516,7 @@ export default defineSchema({
     decisionReason: v.optional(v.string()),
     assignmentId: v.optional(v.id("assignments")),
   })
+    .index("by_route_status", ["routeId", "status", "submittedAtMs"])
     .index("by_applicant_request", ["applicantTokenIdentifier", "requestId"])
     .index("by_applicant", ["applicantTokenIdentifier"])
     .index("by_status", ["status", "submittedAtMs"]),

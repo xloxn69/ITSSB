@@ -347,6 +347,17 @@ type State = ReturnType<typeof enrollmentFixtureState>;
 
 export function enrollmentAnswer(state: State, name: string, args: Record<string, string>): unknown {
   switch (name) {
+    case "enrollment:pageRequests":
+    case "guardianLinks:pageRequests": {
+      const rows = name === "enrollment:pageRequests" ? state.requests : state.links;
+      const matches = rows.filter(row => row.status === (args.status || "pending")
+        && (!args.routeId || ("routeId" in row && row.routeId === args.routeId))
+        && (!args.fromDate || row.submittedAtMs >= Date.parse(args.fromDate + "T00:00:00Z"))
+        && (!args.throughDate || row.submittedAtMs < Date.parse(args.throughDate + "T00:00:00Z") + 86_400_000))
+        .sort((a, b) => b.submittedAtMs - a.submittedAtMs);
+      const offset = Number(args.cursor || 0);
+      return env({ status: "ready", requests: matches.slice(offset, offset + 10), nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });
+    }
     case "enrollment:listRequests":
       return env({
         status: "ready",

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795608000000,
+  "nextCursor": null,
+  "requests": [
+    {
+      "enrollmentRequestId": "demo_enrollment_request_001",
+      "routeId": "demo_route_001",
+      "routeLabel": "Route 17 Morning",
+      "direction": "to_school",
+      "studentName": "Alex Fictional",
+      "address": "12 Fictional Lane",
+      "note": null,
+      "requestedStopId": null,
+      "requestedStopLabel": null,
+      "eligibleStops": [],
+      "status": "pending",
+      "submittedAtMs": 1795607000000,
+      "decidedAtMs": null,
+      "reviewerName": null,
+      "decisionReason": null,
+      "assignmentId": null
+    }
+  ]
+}
