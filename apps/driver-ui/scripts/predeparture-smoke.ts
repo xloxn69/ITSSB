@@ -12,7 +12,7 @@ try {
  for (const theme of ["light", "dark"] as const) for (const wide of [false, true]) for (const maximum of [false, true]) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: theme });
   const page = await context.newPage();
-  let active=false, moved=false, denied=false, selected="route_a", starts=0, attendance=0, empty=false, stale=false, expired=false;
+  let active=false, ended=false, moved=false, denied=false, selected="route_a", starts=0, attendance=0, empty=false, stale=false, expired=false;
   let releaseRoster: (() => void) | undefined;
   let rosterGate: Promise<void> | undefined;
   const errors: string[]=[]; page.on("pageerror",e=>errors.push(e.message));
@@ -21,9 +21,10 @@ try {
   await page.route("**/api/**",async route=>{
    const path=new URL(route.request().url()).pathname; let body:unknown={},status=200;
    if(path==="/api/session")body={csrfToken:"fictional",driver:{driverId:"driver",displayName:"Dana Example"},drivers:[{driverId:"driver",displayName:"Dana Example"}],routes:[{routeVersionId:"route_a",label},{routeVersionId:"route_b",label:"Fictional other direction"}],lockoutRemainingS:0};
-   if(path==="/api/status")body=snapshot({generatedAtMs:Date.now(),run:active?{runId:"run",state:"active"}:null,session:{unlocked:true,driverId:"driver",driverName:"Dana Example"},motion:{state:moved?"moving":"stopped",parked:!moved},capabilities:{startRoute:{available:true},showStudents:{available:active},showQr:{available:active},prepareRoute:{available:!active}}});
+   if(path==="/api/status")body=snapshot({generatedAtMs:Date.now(),run:active?{runId:"run",state:"active"}:null,lastEndedRun:ended?{runId:"run",endedAtMs:Date.now(),endSync:"accepted",endError:null,endAttempts:1,positionsRecorded:0,positionsWaiting:0}:null,session:{unlocked:true,driverId:"driver",driverName:"Dana Example"},motion:{state:moved?"moving":"stopped",parked:!moved},capabilities:{startRoute:{available:true},showStudents:{available:active},showQr:{available:active},prepareRoute:{available:!active}}});
    if(path==="/api/route-roster"){if(rosterGate)await rosterGate;selected=route.request().postDataJSON().routeVersionId;status=denied?403:200;body=denied?{error:"REFUSED",message:"The school server refused this route roster."}:{schemaVersion:1,routeVersionId:selected,routeLabel:label,direction:selected==="route_a"?"from_school":"to_school",serverNowMs:Date.now(),authorizedUntilMs:Date.now()+3600000,students:empty?[]:students,stops:[],ageMs:stale?10000:0,remainingMs:expired?0:900000,stale};}
    if(path==="/api/qr-codes"){const data=route.request().postDataJSON();if(data.purpose!=="route_enrollment"||data.routeVersionId!==selected)throw Error("Enrollment scope changed");body={purpose:"route_enrollment",token:"ABCD-EFGH-JKMN-PQRS-TVWX",linkPath:"/join",expiresAtMs:Date.now()+600000,remainingMs:600000,refreshInMs:480000,runId:null,routeVersionId:selected,refreshFailed:false};}
+   if(path==="/api/runs/run/end"){active=false;ended=true;body={completedLocally:true,endSync:"accepted"};}
    if(path==="/api/runs/start"){active=true;starts++;body={status:"accepted",runId:"run",rosterPrepared:true,message:"Trip started. Its roster is saved on this bus."};}
    if(path==="/api/roster")body={runId:"run",routeVersionId:selected,students:students.map(s=>({...s,checkIn:null})),stops:[],serverNowMs:Date.now(),fetchedAtMs:Date.now()-6000,ageMs:6000,stale:true,staleReason:"School server unavailable. This is the saved roster.",actions:[]};
    if(path==="/api/roster-actions")attendance++;
@@ -83,6 +84,22 @@ try {
   await page.getByRole("button",{name:"Start run",exact:true}).click();
   await page.locator("[data-screen=D17]").waitFor();
   await page.getByText("Trip started. Its roster is saved on this bus.",{exact:true}).waitFor();await capture("start-offline-roster");
+  await page.locator("main button.back").click();
+  await page.getByRole("button",{name:"End run",exact:true}).click();
+  await page.locator("[data-screen=D23]").waitFor();
+  await page.getByRole("button",{name:"End run",exact:true}).click();
+  await page.locator("[data-screen=D24]").waitFor();
+  await page.locator("main button.back").click();
+  await page.getByRole("button",{name:"Start Route",exact:true}).click();
+  await page.getByRole("button",{name:label,exact:true}).click();
+  await page.getByRole("button",{name:"Prepare route",exact:true}).click();
+  await page.getByText("From school · drop-off",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Route enrollment code",exact:true}).click();
+  await page.getByText("Or type this code",{exact:true}).waitFor();
+  if(await page.getByText(`Route: ${label}`,{exact:true}).count()!==1)throw Error("Enrollment code shows the retained previous trip's route label");
+  if(await page.getByText("Route: Fictional other direction",{exact:true}).count())throw Error("Previous roster mislabeled the issued enrollment code");
+  await capture("enrollment-after-ended-trip");
+  active=true;
   moved=true;await page.locator("[data-screen=D13]").waitFor();await capture("moving");
   await context.close();
  }

@@ -430,8 +430,7 @@ const preparationCtl: PreparationController = {
 
 // ── QR codes and roster (D15-D19) ───────────────────────────────────
 
-function routeLabel(): string | null {
-  const id = sui.roster?.routeVersionId ?? sui.qr?.routeVersionId ?? null;
+function routeLabel(id: string | null): string | null {
   return currentSession()?.routes?.find((r) => r.routeVersionId === id)?.label ?? null;
 }
 
@@ -777,11 +776,11 @@ function render(): void {
         return drivingView(o, ctl, [parkedControl(o, ctl, ui)], live);
       case "D15":
       case "D16":
-        return qrView(o, sui, sctl, performance.now(), routeLabel());
+        return qrView(o, sui, sctl, performance.now(), routeLabel(sui.qr?.routeVersionId ?? null));
       case "D17":
         return rosterView(sui, sctl, performance.now());
       case "D18":
-        return detailView(sui, sctl, routeLabel());
+        return detailView(sui, sctl, routeLabel(sui.roster?.routeVersionId ?? null));
       case "D14":
         return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt);
       case "D20":
