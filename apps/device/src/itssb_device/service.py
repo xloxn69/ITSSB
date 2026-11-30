@@ -85,6 +85,8 @@ class Service:
             self.boot_id,
             upload_enabled=config.upload_enabled,
             environment=config.environment,
+            bus_label=config.bus_label,
+            office_contact=config.office_contact,
             storage_limits=config.storage_limits,
             system=SystemProbe(config.database_path).read,
         )

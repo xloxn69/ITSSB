@@ -563,6 +563,8 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
     session: driver,
     capabilities: allActions,
   }),
+  "driving-gps-office": () => ({ ...coreObserved["driving-no-gps"]!(), snapshot: { ...coreObserved["driving-no-gps"]!().snapshot!, operatingHelp: { busLabel: "Example Bus 12", officeContact: "Example transport office: radio dispatch channel 2" } } }),
+  "driving-gps-restarted": () => ({ ...coreObserved["driving-gps-office"]!(), snapshot: { ...coreObserved["driving-gps-office"]!().snapshot!, gps: { status: "receiver_missing", gpsd: "connected", receivers: 0, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null }, network: { status: "offline" }, backend: { status: "unreachable" } } }),
   "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: { runId: RUN, state: "active" }, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "end-confirm-refused": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 0, acknowledged: 20, rejected: 3 } } }),
   "end-confirm-waiting": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 8, rejected: 0 } } }),
@@ -595,7 +597,7 @@ const galleryMap: MapObservation = {
       path: base.path.map(({latitude, longitude}) => ({latitude, longitude})),
       eta: { arrivalAtMs: NOW + 180_000, generatedAtMs: NOW, validUntilMs: NOW + 60_000, lowerArrivalAtMs: null, upperArrivalAtMs: null, algorithmVersion: "demo", sourceEventId: "demo_event_001" } },
     stops: base.stops.map((s, i) => ({stopId: s.stopId, label: s.name, sequence: i, latitude: s.latitude, longitude: s.longitude})),
-    position: name === "driving-no-gps" ? null : {latitude: 34.1024, longitude: -83.98, capturedAtMs: NOW - 400, ageMs: 400, current: true},
+    position: name === "driving-no-gps" || name.startsWith("driving-gps-") ? null : {latitude: 34.1024, longitude: -83.98, capturedAtMs: NOW - 400, ageMs: 400, current: true},
   },
 };
 const coreScreen = (): HTMLElement => {

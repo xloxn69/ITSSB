@@ -58,6 +58,8 @@ class Config:
     # docs/14 §2: which deployment this Pi belongs to; shown on the kiosk
     # unless "production". Missing means development, never production.
     environment: str = "development"
+    bus_label: str | None = None
+    office_contact: str | None = None
     driver_ui_dir: Path = DEFAULT_DRIVER_UI_DIR
     # docs/04 §8 storage budget: warning and critical thresholds, the reduced
     # cadence while critical, and how long acknowledged rows are kept.
@@ -259,6 +261,13 @@ def _storage_limits(env: Mapping[str, str], publish_interval_s: float) -> Storag
     )
 
 
+def _display_text(env: Mapping[str, str], key: str, limit: int) -> str | None:
+    value = env.get(key, "").strip()
+    if len(value) > limit or any(not char.isprintable() for char in value):
+        raise ConfigError(f"{key} must be one printable line, at most {limit} characters")
+    return value or None
+
+
 def load_config(environ: Mapping[str, str] | None = None, env_file: Path | None = None) -> Config:
     """Builds and validates a Config. Process environment overrides the file."""
     environ = os.environ if environ is None else environ
@@ -299,6 +308,8 @@ def load_config(environ: Mapping[str, str] | None = None, env_file: Path | None 
         drivers_file=Path(env.get("ITSSB_DRIVERS_FILE") or DEFAULT_DRIVERS_FILE),
         service_timezone=_timezone(env.get("ITSSB_SERVICE_TIMEZONE")),
         environment=_environment(env.get("ITSSB_ENVIRONMENT")),
+        bus_label=_display_text(env, "ITSSB_BUS_LABEL", 60),
+        office_contact=_display_text(env, "ITSSB_OFFICE_CONTACT", 100),
         driver_ui_dir=Path(env.get("ITSSB_DRIVER_UI_DIR") or DEFAULT_DRIVER_UI_DIR),
         storage_limits=_storage_limits(env, publish_interval_s),
     )

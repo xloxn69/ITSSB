@@ -280,6 +280,14 @@ Ending a trip checks the signed-in driver's configured route scope against the r
 
 Read the existing run and pending outbox. Start a new collector bootId, retain the runId and next runSequence, reacquire GPS, and recover the driver lock state. Do not invent a completed run or a new run simply because the process restarted.
 
+### GPS-loss handoff
+
+GPS loss does not end a trip or prove that the bus is parked. D13 remains read-only and shows the locally recovered run ID, last usable fix and configured public dispatch channel. The owner configures `ITSSB_BUS_LABEL` and `ITSSB_OFFICE_CONTACT` in the protected environment file during provisioning or a maintenance window; no browser credential or remote-contact action is introduced. Missing settings are shown as unconfigured.
+
+The driver stops safely and contacts the transport office through the configured channel. Staff verify the bus, trip and driver before using the existing authorized cancellation/replacement operation. A plan is not a departure acknowledgment. Confirm the actual cancellation on the device; a disconnected device may not yet know the school's decision. Do not create a second trip to escape the GPS lock. Existing saved observations remain queued under their original identities.
+
+Receiver/cable inspection or service maintenance is performed only after the bus is safely secured and the office has resolved or handed over the active trip. An authorized maintainer restores the receiver/GPSD and checks the current fix, trip state, queue and backend acceptance. Restart alone does not confirm recovery; it retains the existing run and cannot grant parked state. Never disconnect or manipulate equipment while driving.
+
 ### End locally, then synchronize
 
 Complete the local run through the same serialized database writer used by telemetry. In one transaction, re-check that the run is active, freeze its final runSequence as lastRunSequence, mark the local run completed, and persist the end command/outbox record with its stable requestId and the original bound driver-authorization reference. Telemetry insertion must also re-check active state inside its transaction; a GPS task that began earlier must not append a new observation beyond the committed end boundary.
