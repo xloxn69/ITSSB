@@ -1,5 +1,6 @@
-import { formatToken, type ListStaffInvitationsResult, type StaffInvitationSummary } from "@itssb/contracts";
+import { formatToken, type ListStaffInvitationsResult, type ListStaffAccessResult, type StaffInvitationSummary } from "@itssb/contracts";
 import { useState } from "react";
+import { StaffAccessDirectory } from "./StaffAccessDirectory";
 import { dateTime, invitationState } from "./format";
 import type { StaffSource } from "./source";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
@@ -11,14 +12,17 @@ const DAY = 24 * 60 * 60 * 1000;
  * after they sign in; the server checks it, and only its hash is stored.
  */
 export function StaffTeamPage({ source }: { source: StaffSource }) {
+  const directory = useStaffQuery<Ready<ListStaffAccessResult>>(source, "staffAccess:list");
   const { state } = useStaffQuery<Ready<ListStaffInvitationsResult>>(source, "staffInvitations:list");
   const { busy, outcome, last, act } = useMutation(source);
   const [name, setName] = useState("");
   const [days, setDays] = useState("3");
   return (
     <div className="stack">
+      <Loaded state={directory.state}>{({ members }) => <>
+      <StaffAccessDirectory source={source} members={members} />
       <section className="card stack" aria-labelledby="invite-staff">
-        <h1 id="invite-staff">Invite a staff member</h1>
+        <h2 id="invite-staff">Invite a staff member</h2>
         <p className="muted small">
           Staff see every bus and every family&apos;s requests. The code works once, for the first person who signs in and
           enters it. Give it to them in person or by phone.
@@ -51,6 +55,7 @@ export function StaffTeamPage({ source }: { source: StaffSource }) {
       </section>
       <section className="card stack">
         <h2>Staff invitations</h2>
+        <p className="muted small">Revoking an invitation blocks future redemption only. A staff account that already joined remains active until explicitly deactivated in Staff access above.</p>
         <Loaded state={state}>
           {({ invitations, serverNowMs }) =>
             invitations.length === 0 ? (
@@ -75,6 +80,7 @@ export function StaffTeamPage({ source }: { source: StaffSource }) {
           }
         </Loaded>
       </section>
+      </>}</Loaded>
     </div>
   );
 }
@@ -114,14 +120,14 @@ function StaffInvitationRow({
         {i.issuedByName && <div className="muted small">by {i.issuedByName}</div>}
       </td>
       <td>
-        {view.pending && (
+        {!i.revoked && (
           <button
             type="button"
             className="btn"
             disabled={busy}
-            onClick={() => void run("staffInvitations:revoke", { invitationId: i.invitationId }, "Revoked.")}
+            onClick={() => void run("staffInvitations:revoke", { invitationId: i.invitationId }, "Invitation revoked. Existing staff access is unchanged.")}
           >
-            Revoke
+            Revoke invitation
           </button>
         )}
         <Outcome outcome={outcome} />

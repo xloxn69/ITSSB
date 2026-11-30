@@ -1,5 +1,7 @@
 import type {
   AssignmentCheckInResult,
+  StaffAttendanceCorrection,
+  StaffAttendanceCorrectionResult,
   RecentRunsResult,
   RunAttendanceResult,
   QrCodeRequest,
@@ -213,7 +215,18 @@ export const mixedRecentRuns = {
   ],
 } satisfies RecentRunsResult;
 
+export const staffCorrectionCommand = {
+  requestId: "fictional-office-command-0001", runId: "demo_run_001", assignmentId: "demo_assignment_001",
+  correctsCheckInId: "demo_check_in_001", status: "not_boarded", reason: "Selected the wrong student.",
+} satisfies StaffAttendanceCorrection;
+export const staffCorrectionAccepted = {
+  schemaVersion: 1, status: "accepted", serverNowMs: 1795608900000, requestId: staffCorrectionCommand.requestId,
+  checkIn: { checkInId: "demo_office_correction_001", status: "not_boarded", source: "staff_correction", recordedAtMs: 1795608900000, receivedAtMs: 1795608900000 },
+} satisfies StaffAttendanceCorrectionResult;
+
 export const checkInFixtureFiles = {
+  "checkIns.staffCorrect.request": staffCorrectionCommand,
+  "checkIns.staffCorrect.accepted": staffCorrectionAccepted,
   "checkIns.runAttendance.legacy": legacyRunAttendance,
   "checkIns.recentRuns.mixed": mixedRecentRuns,
   "checkIns.record.accepted": checkInAccepted,

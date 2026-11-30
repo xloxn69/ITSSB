@@ -27,6 +27,11 @@ export async function missingUserReason(ctx: QueryCtx | MutationCtx): Promise<"u
   return (await ctx.auth.getUserIdentity()) ? "not_permitted" : "unauthenticated";
 }
 
+/** Staff capability is separate from identity and any family relationships. */
+export function hasActiveStaffAccess(user: Doc<"users">): boolean {
+  return user.role === "staff" && user.staffAccessActive !== false;
+}
+
 export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users">> {
   const user = await getUser(ctx);
   if (!user) throw new ConvexError({ code: "UNAUTHENTICATED" });
@@ -47,7 +52,7 @@ export async function canViewRun(
   user: Doc<"users">,
   runId: Id<"runs">,
 ): Promise<boolean> {
-  if (user.role === "staff") return true;
+  if (hasActiveStaffAccess(user)) return true;
   const run = await ctx.db.get(runId);
   if (!run) return false;
   // `runs.routeVersionId` is stored as a string; assignments hold the Id.

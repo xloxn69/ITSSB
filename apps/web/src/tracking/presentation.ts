@@ -183,7 +183,36 @@ export function serviceNoticeTitle(notice: ServiceNotice): string {
  * fixed wording: staff's reason is for staff and drivers. A pending
  * replacement is "being sent", not "on the way", until it actually starts.
  */
-export function noTripCopy(notices: TripNotices, timeZone?: string): StatusCopy {
+export function noTripCopy(
+  notices: TripNotices,
+  timeZone?: string,
+  receipt?: { connectionLost: boolean; receivedAtWallMs?: number | undefined },
+): StatusCopy {
+  if (receipt?.connectionLost) {
+    const original = noTripCopy(notices, timeZone);
+    const ended = notices.endedRun;
+    const known = ended?.state === "cancelled"
+      ? ended.replacement === "pending"
+        ? "The school cancelled this trip and had arranged a replacement bus."
+        : "The school cancelled this trip."
+      : ended?.state === "completed"
+        ? "This trip was reported completed."
+        : notices.serviceNotice
+          ? `Last school notice (${notices.serviceNotice.serviceDate}): ${notices.serviceNotice.notice}`
+          : "No trip was running at the last update.";
+    const received = receipt.receivedAtWallMs === undefined
+      ? "Last receipt time unavailable"
+      : `Last received on this device: ${new Intl.DateTimeFormat(undefined, {
+          dateStyle: "medium", timeStyle: "short", ...(timeZone ? { timeZone } : {}),
+        }).format(receipt.receivedAtWallMs)}`;
+    const originalTime = original.age && ended ? `${original.age} (${ended.serviceDate})` : null;
+    return {
+      title: ended ? original.title : "Can't confirm right now",
+      detail: `${known} Current trip updates can't be confirmed. Reconnecting…`,
+      age: [originalTime, received].filter(Boolean).join(" · "),
+      tone: "aging",
+    };
+  }
   const ended = notices.endedRun;
   const at = (verb: string) => (ended?.endedAtMs ? `${verb} at ${capturedTime(ended.endedAtMs, timeZone)}` : null);
   if (ended?.state === "cancelled") {

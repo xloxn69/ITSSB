@@ -39,6 +39,12 @@ jobs:
       - name: Family return navigation
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/navigation.browser.test.ts
+      - name: Office correction trip and approval transitions
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/attendance.browser.test.ts
+      - name: Staff access confirmation transitions
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/staffAccess.browser.test.ts
       - name: Driver screen-fit check and screenshots
         working-directory: apps/driver-ui
         run: bun run screenshots build/screenshots

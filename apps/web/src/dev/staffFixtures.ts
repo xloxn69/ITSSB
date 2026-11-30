@@ -8,6 +8,7 @@ import type {
   DriverGrantSummary,
   MaintenanceWindow,
   StaffInvitationSummary,
+  StaffAccessMember,
   ServiceDay,
   DeviceSummary,
   DraftDetail,
@@ -19,7 +20,7 @@ import { myRouteReady } from "@itssb/contracts/fixtures";
 import type { StaffActionName, StaffArgs, StaffMutationName, StaffQueryName, StaffSource } from "../staff/source";
 import { enrollmentAct, enrollmentAnswer, enrollmentFixtureState, enrollmentMutate } from "./enrollmentStaffFixtures";
 
-export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading"] as const;
+export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied"] as const;
 export type StaffVariant = (typeof STAFF_VARIANTS)[number];
 
 const MIN = 60_000;
@@ -174,7 +175,7 @@ function initialState(variant: StaffVariant) {
   return { routes, drafts, devices, drivers, assigned: new Set(["demo_route_017"]) };
 }
 
-export function staffFixtureSource(variant: StaffVariant): StaffSource {
+export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = false): StaffSource {
   const state = initialState(variant);
   const enrollment = enrollmentFixtureState(variant === "staff-empty");
   const dayMs = 24 * 60 * 60_000;
@@ -212,6 +213,15 @@ export function staffFixtureSource(variant: StaffVariant): StaffSource {
           { invitationId: "demo_staff_inv_001", displayName: "Casey Staff", issuedAtMs: Date.now() - 5 * dayMs, issuedByName: "Riley Staff", expiresAtMs: Date.now() - 2 * dayMs, revoked: false, usedAtMs: Date.now() - 4 * dayMs },
         ]
       : [];
+  const members: StaffAccessMember[] = [
+    { userId: "demo_staff_riley", displayName: "Riley Staff", access: "active", capability: "all_staff_operations", isCurrentUser: true, lastChange: null },
+    ...(variant === "staff" ? [
+      { userId: "demo_staff_casey", displayName: "Casey Staff", access: "active" as const, capability: "all_staff_operations" as const, isCurrentUser: false, lastChange: null },
+      { userId: "demo_staff_jordan", displayName: "Jordan Staff", access: "inactive" as const, capability: "all_staff_operations" as const, isCurrentUser: false,
+        lastChange: { access: "inactive" as const, actorName: "Riley Staff", atMs: Date.now() - dayMs, reason: "Assignment ended", source: "staff_web" as const } },
+    ] : []),
+  ];
+  const accessReceipts = new Map<string, { payload: string; result: unknown }>();
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const l of listeners) l();
@@ -343,6 +353,8 @@ export function staffFixtureSource(variant: StaffVariant): StaffSource {
             r.currentVersion ? [{ routeVersionId: r.currentVersion.routeVersionId, label: r.label, versionNumber: r.currentVersion.versionNumber }] : [],
           ),
         });
+      case "staffAccess:list":
+        return env({ status: "ready", members });
       case "staffInvitations:list":
         return env({ status: "ready", invitations: staffInvitations });
       case "calendar:listDays":
@@ -474,6 +486,22 @@ export function staffFixtureSource(variant: StaffVariant): StaffSource {
         changed();
         return env({ status: "ok" });
       }
+      case "staffAccess:set": {
+        const payload = JSON.stringify(raw);
+        const previous = accessReceipts.get(args.requestId!);
+        if (previous) return previous.payload === payload ? previous.result : refuse("request_id_conflict", "Start a new confirmed change.");
+        const member = members.find((m) => m.userId === args.userId);
+        if (!member) return refuse("not_found", "That staff account is unavailable.");
+        if (!args.reason?.trim()) return refuse("reason_required", "Give a reason for this access change.");
+        if (args.confirmationName !== member.displayName) return refuse("confirmation_required", "Type the staff member's full name to confirm.");
+        if (args.access === "inactive" && members.filter((m) => m.access === "active").length <= 1) return refuse("last_active_staff", "Keep at least one active staff administrator.");
+        member.access = args.access === "active" ? "active" : "inactive";
+        member.lastChange = { access: member.access, actorName: "Riley Staff", atMs: Date.now(), reason: args.reason, source: "staff_web" };
+        const result = env({ status: "ok" });
+        accessReceipts.set(args.requestId!, { payload, result });
+        changed();
+        return result;
+      }
       case "staffInvitations:revoke": {
         const inv = staffInvitations.find((x) => x.invitationId === args.invitationId);
         if (!inv) return refuse("not_found", "That invitation doesn't exist.");
@@ -553,6 +581,7 @@ export function staffFixtureSource(variant: StaffVariant): StaffSource {
     }
   }
 
+  let correctionAttempted = false;
   return {
     act: async (name, args) => act(name, args),
     watch(name, args, onValue, onError) {
@@ -569,6 +598,32 @@ export function staffFixtureSource(variant: StaffVariant): StaffSource {
         listeners.delete(emit);
       };
     },
-    mutate: async (name, args) => mutate(name, args),
+    mutate: async (name, args) => {
+      if (name === "checkIns:staffCorrect") {
+        if (variant === "staff-correction-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
+        if (!correctionAttempted) {
+          correctionAttempted = true;
+          if (variant === "staff-correction-conflict") {
+            enrollmentMutate(enrollment, name, { ...Object.fromEntries(Object.entries(args).map(([k, v]) => [k, String(v)])), requestId: "fictional-concurrent-correction", reason: "Another office update." });
+            changed();
+          }
+          if (variant === "staff-correction-ended") {
+            const trip = enrollment.runs.find((r) => r.runId === args.runId);
+            if (trip) trip.state = "completed";
+            changed();
+          }
+          if (variant === "staff-correction-lost") {
+            mutate(name, args);
+            throw new Error("Fictional lost response after commit");
+          }
+        }
+      }
+      const result = mutate(name, args);
+      if (name === "staffAccess:set" && accessAnswerLost) {
+        accessAnswerLost = false;
+        throw new Error("fixture: access answer lost after commit");
+      }
+      return result;
+    },
   };
 }
