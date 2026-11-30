@@ -124,6 +124,15 @@ p { margin: 0; }
   display: grid; place-items: center; border-radius: var(--radius-md); background: var(--color-surface-muted); }
 .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-md); }
 .keyboard { display: grid; gap: var(--space-sm); }
+.keyboard-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-sm); align-items: center; }
+.keyboard-keys { display: grid; gap: var(--space-sm); }
+.keyboard-meta { display: grid; gap: var(--space-xs); font-size: var(--driver-font-min); }
+.keyboard-count { color: var(--color-text-secondary); }
+.keyboard-input { width: 100%; min-width: 0; min-height: calc(var(--touch-driver-control) - var(--space-lg));
+  font: inherit; color: var(--color-text-primary); background: var(--color-surface-muted); padding: var(--space-sm);
+  border: var(--stroke-driver-border) solid var(--color-brand); border-radius: var(--radius-sm); user-select: text; }
+.keyboard-actions .key { font-size: var(--driver-font-min); }
+select.field { width: 100%; color: var(--color-text-primary); font: inherit; }
 .keys { display: flex; gap: var(--space-sm); }
 /* Keys, choices and fields are 80 px (9.6 mm; keyboard keys 72 px but wider): forms must fit the
    720 px screen without scrolling. Buttons stay 96 px. */
@@ -131,6 +140,13 @@ p { margin: 0; }
   background: var(--color-surface); font-size: var(--font-size-headline); font-weight: var(--font-weight-semibold); cursor: pointer; }
 .key.wide { flex: 4; }
 .keyboard .key { min-height: calc(var(--touch-driver-control) - var(--space-xl)); }
+.text-entry-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+.text-entry-layout > .card { min-width: 0; padding: var(--space-md); gap: var(--space-xs);
+  font-size: var(--driver-font-callout); line-height: 1.2; }
+.text-entry-layout .field { min-width: 0; min-height: calc(var(--touch-driver-control) - var(--space-xxl));
+  padding: var(--space-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.text-entry-layout button.field span { overflow: hidden; text-overflow: ellipsis; }
+.text-entry-layout :is(button, select).field { min-height: calc(var(--touch-driver-control) - var(--space-lg)); }
 .field { min-height: calc(var(--touch-driver-control) - var(--space-lg)); padding: var(--space-md) var(--space-lg); border-radius: var(--radius-md);
   border: var(--space-xxs) solid var(--color-brand); background: var(--color-surface-muted); font-size: var(--font-size-headline); }
 .list { gap: var(--space-xs); }

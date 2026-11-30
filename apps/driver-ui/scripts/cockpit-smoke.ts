@@ -83,6 +83,7 @@ try {
  await page.getByText('7 all saved routes · Page 3',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Record a new route',exact:true}).click();
  await page.locator('[data-screen=D07]').waitFor();
+ await page.getByRole('button',{name:'Numbers and punctuation',exact:true}).click();
  await page.getByRole('button',{name:'1',exact:true}).click();
  await page.getByRole('button',{name:'2',exact:true}).click();
  if(await page.locator('.field').innerText() !== '12')throw Error('keyboard lost a character');

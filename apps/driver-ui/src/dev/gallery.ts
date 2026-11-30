@@ -179,8 +179,15 @@ const noop: StudentController = {
 const style = document.createElement("style");
 style.textContent = css;
 document.head.append(style);
-const name = new URLSearchParams(location.search).get("state") ?? "qr-check-in";
+const params = new URLSearchParams(location.search);
+const name = params.get("state") ?? "qr-check-in";
 const ui: StudentUi = { ...emptyStudentUi(), ...states[name] };
+if (params.has("maximumText") && ["detail", "detail-confirm-remove", "correction"].includes(name)) {
+  const maximumText = "A fictional driver note explaining the change and giving the school enough context to review it. ".repeat(3).slice(0, 200);
+  ui.note = maximumText;
+  ui.reason = maximumText;
+  ui.field = name === "detail" ? "note" : "reason";
+}
 const dashboard = () => {
   // After the run ended: one change still waiting, one rejected.
   const ended = observed(snapshot({ run: null, session: { unlocked: true, driverName: "Dana Driver" } , studentChanges: { pending: 1, rejected: [rejected] } }));
