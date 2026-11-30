@@ -1,0 +1,282 @@
+[
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-correction-dark.png",
+    "sha256": "0f283c8b3a651ce3473f19d34b6805728b5373f32c8a00cd19cd9f52dcc0eeba"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-correction-light.png",
+    "sha256": "dbb8210a220bba8189654d84232e926d16deb98363d28a0e24ec8a4be1499542"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-correction-maximum-text-dark.png",
+    "sha256": "3bdf2882fd00b44fe4bcbc47a61fb0c001e14bfb71aecc22a844454b86bbba40"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-correction-maximum-text-light.png",
+    "sha256": "d55b83258bf759f252f03be3249f71da79eb4a97f322548e500a20ec9b8b5efd"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-detail-confirm-remove-dark.png",
+    "sha256": "7491f3eb27de2704f1eac999f533bf8d745907a81bd06d209b24ddd6412bd655"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-detail-confirm-remove-light.png",
+    "sha256": "1c73cb41cb405378d611fc92c44b24227c19de1ced979481712d2c1b9e8fb586"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-detail-confirm-remove-maximum-text-dark.png",
+    "sha256": "f13658b8d591b060c952aa8faeb0303ba427588bbdae1205b66e99425a487106"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-detail-confirm-remove-maximum-text-light.png",
+    "sha256": "66b3ed91a2fba5e046c7711a1a532ce7f26fde36c0d19de1c2e73dfc2e0b46c5"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-detail-dark.png",
+    "sha256": "e24e0f5c80ac2dd425d513dbe3fbb7b2a8a0f2c015c1cfdd592d0c2d114d6b5b"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-detail-light.png",
+    "sha256": "8550e21d4ab82c788d9dc3623051e7fd4beaa290296bda7e16d7affd1e559e37"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-detail-maximum-text-dark.png",
+    "sha256": "75dca4cb366f5d7a97a9919d34ec96b3036f57171e2e9535110a931affe141ac"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-detail-maximum-text-light.png",
+    "sha256": "6d22f101a1f1d43f648f538b3f30d225025bf690a3da43be8c90d20959c277d4"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-record-new-dark.png",
+    "sha256": "b5b108034e4ec8ab93033de8e015f252fc35dca1a3e93e011c351704bbbafe65"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/driver-record-new-light.png",
+    "sha256": "e7ebd823ddff377ed226760960f2985fe774f2d16a2ba7e1f6cbb08aa99f53e7"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-correction-custom-dark.png",
+    "sha256": "5455bc5611504ec57064950f76f956920fd0276822014396c7f294308b0da894"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-correction-custom-light.png",
+    "sha256": "893e433713e3e7a9cf9f44551b2be79adfb578f0be2143ef48113dbfec72348c"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-removal-reason-dark.png",
+    "sha256": "514131ba0ebc22f331d4115e3423216743b711b24a3f2e2b4ca3f13b0422d80b"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-removal-reason-light.png",
+    "sha256": "a0fc07da2c0db46abe1a6e9b36dacc8f930f07797440851a76fa4faff0498ec1"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-rename-accents-dark.png",
+    "sha256": "8a12b208d6100cc4ca62c9bb7776f4d62b5dbceb8bb890baf06de6450bec6d93"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-rename-accents-light.png",
+    "sha256": "1df8fe8eb35fe41927a3f6771f2fb03c3c4b4a41a2f7389d0ab199b4aec555a9"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-rename-clear-confirmation-dark.png",
+    "sha256": "fb6066e0df17a5692b2ae0ef736fa673fb13cd8bcdc4ffc37bea2dc41c8b520c"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-rename-clear-confirmation-light.png",
+    "sha256": "1007b2d9d3681e907d1587c65b66a1ae0c72a550289805a999a3c021225344ff"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-rename-max-refused-dark.png",
+    "sha256": "a060d14b2b1aa5da8e7da3e7ed1c9dec237e833c4ce6331c0ced296d5723a993"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-rename-max-refused-light.png",
+    "sha256": "13055cb9463b0ad13e3212ece12c498fdd47c80e67e999f5d73a6ab89e0f7d9e"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-rename-mixed-text-dark.png",
+    "sha256": "9ef34bf626e5b8af2aeb18162cca93dc77fb7196dc00ba10981b8ddcdfa31fb7"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-rename-mixed-text-light.png",
+    "sha256": "a53c08b765a07c2185efb57ba3871a982ffb38dfadfddc5a70affaa1ec6cf715"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-route-accents-dark.png",
+    "sha256": "c3e0b69356f151846a3565ecbe1d97d6887b22bf84bd6783e500bf058a2a84f9"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-route-accents-light.png",
+    "sha256": "913ca76707ad019848e9a20ad8dbbddde5b694a7ee79d3ac8aab67633d8c4774"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-route-clear-confirmation-dark.png",
+    "sha256": "b89295584602021fc3cf5746fe391be6654bdb3eb9723e2ad387fb94bf19ce82"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-route-clear-confirmation-light.png",
+    "sha256": "c442989b56a15c5c809af7cc8c195c435e25f4be3ebb4a22babca952a57b4784"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-route-max-refused-dark.png",
+    "sha256": "63fa645334b9591c389e34f72df5ee7c4466df7bc841a967be6d319600b44cbd"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-route-max-refused-light.png",
+    "sha256": "92f91dd359bd875d0b8e81245534d3ebe0158c684ae1ca14c141a9672b2f8ed3"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-route-mixed-text-dark.png",
+    "sha256": "d9e03002fb947af8f463e6b30e12ce00b9a0f2de6a5597a9ad6a2eba5d7dac16"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-route-mixed-text-light.png",
+    "sha256": "30ac2eb1833091a12be6e8c4c6504016d7b28f27119aaa5c299e953a005ae33b"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-student-accents-dark.png",
+    "sha256": "de591648fe91f661e9ae02a90dd758a272e1872c5e3bb0d8433d066a748643a3"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-student-accents-light.png",
+    "sha256": "9b486d75d805111e70298a4d3cdaf65e7f30fa05fe52c4d5c17f1c9934488995"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-student-clear-confirmation-dark.png",
+    "sha256": "976c949701d2f3a0c0738f281ffb09bfbf05268b543c188a3c5382d5ef2f7d93"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-student-clear-confirmation-light.png",
+    "sha256": "1c9c510e9eba263056d8cc98a108d08431396555289d7c701880bf3fe6dd9dac"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-student-max-refused-dark.png",
+    "sha256": "dc7ceacb2213727554d932e789b384d52af24472812d6b40f21bfcda2efce2ee"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-student-max-refused-light.png",
+    "sha256": "8cec9cf5a6cda0b64e8b44deed6142132dc376942d6eeec16fbc208a4c600b95"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-student-mixed-text-dark.png",
+    "sha256": "ad0e7910eabcbda3ff27069123970a36b2276a8d13e7188ec728b78711e3db03"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/text-entry-student-mixed-text-light.png",
+    "sha256": "a65b0337fa86ff31a0bb5dc07447a798d0e54d2961c43f33d9aa523a8af30679"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-correction-custom-dark.png",
+    "sha256": "4657caf0dfe1e65c762698458cd03d84025b8e64010e16fa774669f1e82a09cb"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-correction-custom-light.png",
+    "sha256": "3355fe078d5b59febf18d4cc5767a063b1ec45a5361b69fcba35a0722c166f32"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-removal-reason-dark.png",
+    "sha256": "9678e4a00eda70f4323b70a2a6ad152cb7e803a6b0b7ccbe9cd940e3a7033264"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-removal-reason-light.png",
+    "sha256": "c7f5c2e05929e47654bd502465a1aba65b1e8f2899262ddde50fd3b4901edb2e"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-rename-accents-dark.png",
+    "sha256": "96e38c78b1a33e844bc07ce9329ccb6d3c26d036fc9067325716b7a744de9439"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-rename-accents-light.png",
+    "sha256": "f0bb3d08548b37a3e634d7e39b92740905ee695988847da5664c0514d65dae14"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-rename-clear-confirmation-dark.png",
+    "sha256": "722de50ad0280afdcce0d600f5b07f287cfdc655a4329ffb9bc56625a5135b05"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-rename-clear-confirmation-light.png",
+    "sha256": "7ad3d3ed3555b1a68b1a29881e7a975cfda8959cc06bc6c50cc884d2788db5fd"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-rename-max-refused-dark.png",
+    "sha256": "c6abbfb7525d58f5d2b60cfff463101be07ec8a7b2d2472e8635a1ff1f33178f"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-rename-max-refused-light.png",
+    "sha256": "7ac0773f46cdd488b0307937e31095315a834949aa600bdf9796c3e27b19e640"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-rename-mixed-text-dark.png",
+    "sha256": "8226e03fcdffe8a956196c9a0410db0a96436570c98b830ed067fcea8cc04ab3"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-rename-mixed-text-light.png",
+    "sha256": "cba98a612d1413d57d51c77e1c50a59c25b4968dbe2f6aee0c89ad75b1480b46"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-route-accents-dark.png",
+    "sha256": "8abe4bbb668cbeb60e039c8fe4689d8a8c3bf6f6abfe553c40015725f5daa0c1"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-route-accents-light.png",
+    "sha256": "6171537b3b726b283a9e7c12bf08601ccaac2273451fdbf0707ff386d1ce5a7d"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-route-clear-confirmation-dark.png",
+    "sha256": "fc0ad3556d08b363bf7c2827bfdb2ce9de9ae4d4aebbd1f771875e7caba57e5c"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-route-clear-confirmation-light.png",
+    "sha256": "a2250051c40572ebe5823d1f3428cbb448122093dad5067603448c0b62f959e2"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-route-max-refused-dark.png",
+    "sha256": "4bb5b3a5f22145c2cfa6e032bf4e9a4ca5f27be8fa4ba473643ddabcfa744cc3"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-route-max-refused-light.png",
+    "sha256": "8c65992f632e52291a109b3fee1db91b7f589620c67191f3e6b2ff7705ead11d"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-route-mixed-text-dark.png",
+    "sha256": "9c57dc5c7cd10f4cc413a4457e3431180a536525139ae85a38fbd61b6a573c3c"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-route-mixed-text-light.png",
+    "sha256": "4cc65056948edfaa442b84d77f90762b618e8b0b288004a163260522c5f25e74"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-student-accents-dark.png",
+    "sha256": "78c2245aa5a0fd9ac8198f3c623595a825997aa9db381cfbe8298564ae4e0d01"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-student-accents-light.png",
+    "sha256": "0cccef38a91db296745c68b220602e855b696fccf0c8a94baa5ac36b114eaa15"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-student-clear-confirmation-dark.png",
+    "sha256": "c1a797faa4e3832f673e63b27de64fe6874c9e82765ead815d763d35cb9f91fa"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-student-clear-confirmation-light.png",
+    "sha256": "72c3b6b65439beef2b8381c5ef318fb231612a2241c59db8b5d1d9411165913b"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-student-max-refused-dark.png",
+    "sha256": "4137454a13852fc1df190cb9b56585b466310b2174ed7933cc0009f19e8df71b"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-student-max-refused-light.png",
+    "sha256": "7e314dcd22d977ae8d4818aa111c5e7b0f86bc64c651edf48eccb68f1a958507"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-student-mixed-text-dark.png",
+    "sha256": "c216c9e7ba1a985fceb730566b4856a9cc2a332836663348988d39ac56020908"
+  },
+  {
+    "file": "assets/driver-text-entry/3bc51b7/wide-text-entry-student-mixed-text-light.png",
+    "sha256": "601031b9d2ed528d31d24cde35f92f248f7d334088fd3f0169bb62bc626345f3"
+  }
+]
