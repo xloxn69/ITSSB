@@ -315,6 +315,8 @@ export interface StudentSummary {
   guardians: { guardianLinkId: string; guardianName: string; status: "approved" | "revoked" }[];
 }
 
+export type GetStudentResult = Ready<{ student: StudentSummary }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
+
 export type ListStudentsResult = Ready<{ students: StudentSummary[] }> | AccessUnavailable;
 
 // MARK: Staff: audit

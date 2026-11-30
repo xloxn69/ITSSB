@@ -4,6 +4,7 @@ import {
   type EnrollmentRequestForReview,
   formatToken,
   type GuardianLinkRequestForReview,
+  type GetStudentResult,
   type ListAuditResult,
   type ListEnrollmentRequestsResult,
   type ListGuardianLinkRequestsResult,
@@ -405,6 +406,7 @@ export function StudentsPage({ source, commands }: { source: StaffSource; comman
     <section className="card stack">
       <h1>Students</h1>
       <StudentRecordEntry source={source} commands={commands} />
+      <p className="muted small">Showing up to 500 student records. Open a newly saved student from its confirmation.</p>
       <p className="muted small">
         Removing a student from a route ends only that assignment. Their account, other routes, guardians and attendance
         history stay.
@@ -424,6 +426,15 @@ export function StudentsPage({ source, commands }: { source: StaffSource; comman
       </Loaded>
     </section>
   );
+}
+
+export function StudentPage({ source, commands, studentId }: { source: StaffSource; commands: StudentRecordCommands; studentId: string }) {
+  const { state } = useStaffQuery<Ready<GetStudentResult>>(source, "students:get", { studentId });
+  return <section className="card stack">
+    <h1>Student record</h1>
+    <a className="btn" href="#/staff/students">All students</a>
+    <Loaded state={state}>{({ student }) => <StudentCard key={student.studentId} source={source} student={student} commands={commands} />}</Loaded>
+  </section>;
 }
 
 function StudentCard({ source, student: s, commands }: { source: StaffSource; student: StudentSummary; commands: StudentRecordCommands }) {

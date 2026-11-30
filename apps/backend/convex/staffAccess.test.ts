@@ -34,6 +34,7 @@ function change(userId: string, access: "active" | "inactive" = "inactive", requ
 // Every public staff gate and every randomness action that delegates to it.
 const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][] = [
   ...["routes:list", "routes:listDrafts", "fleet:listDevices", "fleet:listDrivers", "fleet:diagnostics", "fleet:listMaintenance", "students:list", "audit:list", "enrollment:listRequests", "enrollment:listInvitations", "guardianLinks:listRequests", "checkIns:recentRuns", "driverGrants:listForStaff", "staffInvitations:list", "staffAccess:list", "calendar:listDays"].map((name): ["query", string, Record<string, unknown>] => ["query", name, {}]),
+  ["query", "students:get", { studentId: "missing" }],
   ["query", "students:assignmentOptions", { routeId: "missing" }],
   ["mutation", "students:createAndAssign", { requestId: "fictional-command", displayName: "Alex Example", routeId: "missing", routeVersionId: "missing", stopId: "missing" }],
   ["mutation", "students:assign", { requestId: "fictional-command", studentId: "missing", routeId: "missing", routeVersionId: "missing", stopId: "missing" }],

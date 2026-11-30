@@ -130,3 +130,8 @@ export const studentAssignmentOptionsReady = {
   routeVersionId: "demo_route_version_003",
   stops: [{ stopId: "demo_stop_001", label: "Maple Court", sequence: 0, instructions: null }],
 } as const satisfies import("./enrollment.js").StudentAssignmentOptionsResult;
+
+export const schoolStudentReady = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795609085000,
+  student: { studentId: "demo_student_no_account", displayName: "Alex Example", hasOwnAccount: false, assignments: [], guardians: [] },
+} as const satisfies import("./enrollment.js").GetStudentResult;

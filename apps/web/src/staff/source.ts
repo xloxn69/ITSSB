@@ -16,6 +16,7 @@ export type StaffQueryName =
   | "enrollment:listInvitations"
   | "guardianLinks:listRequests"
   | "students:list"
+  | "students:get"
   | "students:assignmentOptions"
   | "checkIns:recentRuns"
   | "checkIns:runAttendance"

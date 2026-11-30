@@ -17,6 +17,12 @@ let lost=true;
 let writeAccess=true;
 const source={...fixture,
  watch:(name,args,value,error)=>{
+  if(name==='students:get' && mode?.startsWith('get-')){
+   if(mode==='get-loading')return()=>{};
+   if(mode==='get-failed'){error(Error('offline'));return()=>{};}
+   value({schemaVersion:1,status:mode==='get-denied'?'access_unavailable':'not_found',reason:'not_permitted'});return()=>{};
+  }
+  if(name==='students:list' && mode==='capped')return fixture.watch(name,args,result=>value({...result,students:result.students.filter(s=>!s.studentId.startsWith('demo-student-'))}),error);
   if(name==='students:assignmentOptions') {
    if(mode==='loading')return()=>{};
    if(mode==='failed'){error(Error('offline'));return()=>{};}
@@ -127,6 +133,47 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
         expect(await page.getByRole('heading',{name:'Alex Recovery',exact:true}).count()).toBe(1);
         if(process.env.STUDENT_RECORD_SCREENSHOTS)await page.screenshot({path:`${process.env.STUDENT_RECORD_SCREENSHOTS}/write-access-restored-${width}-${colorScheme}.png`,fullPage:true});
         expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+      }finally{await page.close();}
+    },20_000);
+    it(`opens a saved child outside the bounded list ${width} ${colorScheme}`,async()=>{
+      const page=await browser.newPage({viewport:{width,height:844},colorScheme});page.setDefaultTimeout(5000);
+      try{
+        await page.goto(`${url}school-student-test?mode=capped#/staff/students`);
+        await page.getByRole('button',{name:'Add a student without an account',exact:true}).click();
+        await page.getByLabel("Student's name").fill('Alex Beyond List');
+        await page.getByLabel('Approved route and direction').selectOption('demo_route_017');
+        await page.getByLabel('Approved stop').selectOption('student-stop-demo_route_017');
+        await page.getByRole('button',{name:'Save student and route',exact:true}).click();
+        await page.getByRole('button',{name:'Retry same request',exact:true}).click();
+        await page.getByText('Saved by the school.',{exact:false}).waitFor();
+        expect(await page.getByRole('heading',{name:'Alex Beyond List',exact:true}).count()).toBe(0);
+        await page.getByRole('link',{name:'Open saved student',exact:true}).click();
+        const child=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Alex Beyond List',exact:true})});
+        await child.getByRole('button',{name:'Create guardian invitation',exact:true}).click();
+        await child.getByText('Copy this now.',{exact:false}).waitFor();
+        await child.getByRole('button',{name:'Add another route or direction',exact:true}).click();
+        await child.getByLabel('Approved route and direction').selectOption('demo_route_004');
+        await child.getByLabel('Approved stop').selectOption('student-stop-demo_route_004');
+        await child.getByRole('button',{name:'Save student and route',exact:true}).click();
+        await child.locator('p.flush').filter({hasText:'Route 4 Afternoon'}).waitFor();
+        if(process.env.STUDENT_RECORD_SCREENSHOTS)await page.screenshot({path:`${process.env.STUDENT_RECORD_SCREENSHOTS}/saved-outside-list-${width}-${colorScheme}.png`,fullPage:true});
+        await page.getByRole('link',{name:'All students',exact:true}).click();
+        await page.getByRole('link',{name:'Open saved student',exact:true}).click();
+        await page.getByRole('heading',{name:'Alex Beyond List',exact:true}).waitFor();
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+      }finally{await page.close();}
+    },20_000);
+    it(`handles saved-student lookup interruptions ${width} ${colorScheme}`,async()=>{
+      const page=await browser.newPage({viewport:{width,height:844},colorScheme});page.setDefaultTimeout(5000);
+      try{
+        for(const mode of ['get-loading','get-failed','get-denied','get-missing']){
+          await page.goto(`${url}school-student-test?mode=${mode}#/staff/students/missing`);
+          const title=mode==='get-loading'?'Loading…':mode==='get-failed'?'Something went wrong':mode==='get-denied'?'Staff access needed':'Not found';
+          await page.getByRole('heading',{name:title,exact:true}).waitFor();
+          expect(await page.getByRole('button',{name:'Create guardian invitation',exact:true}).count()).toBe(0);
+          await page.getByRole('link',{name:'All students',exact:true}).waitFor();
+          if(process.env.STUDENT_RECORD_SCREENSHOTS)await page.screenshot({path:`${process.env.STUDENT_RECORD_SCREENSHOTS}/${mode}-${width}-${colorScheme}.png`,fullPage:true});
+        }
       }finally{await page.close();}
     },20_000);
     it(`shows loading, no stops, failure and refusal without saving ${width} ${colorScheme}`,async()=>{

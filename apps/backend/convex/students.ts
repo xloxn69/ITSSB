@@ -1,8 +1,9 @@
-import { type AssignStudentArgs, type CreateStudentArgs, type ListStudentsResult, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary } from "@itssb/contracts";
+import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary } from "@itssb/contracts";
 import { v } from "convex/values";
 import { eligibleStops } from "./enrollment";
 import { boundedText, isRequestId } from "./lib/family";
-import { mutation, type MutationCtx, query } from "./_generated/server";
+import { mutation, type MutationCtx, type QueryCtx, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { audit, denied, staffCaller } from "./lib/staff";
 
 /**
@@ -16,29 +17,44 @@ export const list = query({
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
     const students: StudentSummary[] = [];
-    for (const student of await ctx.db.query("students").take(500)) {
-      const assignments: StudentSummary["assignments"] = [];
-      for (const a of await ctx.db.query("assignments").withIndex("by_student", (q) => q.eq("studentId", student._id)).collect()) {
-        const version = await ctx.db.get(a.routeVersionId);
-        const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
-        const stop = await ctx.db.get(a.stopId);
-        assignments.push({
-          assignmentId: a._id,
-          routeLabel: route?.label ?? version?.label ?? "Route",
-          direction: route?.direction ?? null,
-          stopLabel: stop?.label ?? "Stop",
-          status: a.status,
-        });
-      }
-      const guardians: StudentSummary["guardians"] = [];
-      for (const link of await ctx.db.query("guardianLinks").withIndex("by_student", (q) => q.eq("studentId", student._id)).collect()) {
-        const guardian = await ctx.db.get(link.guardianUserId);
-        guardians.push({ guardianLinkId: link._id, guardianName: guardian?.displayName ?? "Guardian", status: link.status });
-      }
-      students.push({ studentId: student._id, displayName: student.displayName, hasOwnAccount: student.userId !== undefined, assignments, guardians });
-    }
+    for (const student of await ctx.db.query("students").take(500)) students.push(await summarizeStudent(ctx, student));
     students.sort((a, b) => a.displayName.localeCompare(b.displayName));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), students };
+  },
+});
+
+async function summarizeStudent(ctx: QueryCtx, student: Doc<"students">): Promise<StudentSummary> {
+  const assignments: StudentSummary["assignments"] = [];
+  for (const a of await ctx.db.query("assignments").withIndex("by_student", (q) => q.eq("studentId", student._id)).collect()) {
+    const version = await ctx.db.get(a.routeVersionId);
+    const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
+    const stop = await ctx.db.get(a.stopId);
+    assignments.push({
+      assignmentId: a._id,
+      routeLabel: route?.label ?? version?.label ?? "Route",
+      direction: route?.direction ?? null,
+      stopLabel: stop?.label ?? "Stop",
+      status: a.status,
+    });
+  }
+  const guardians: StudentSummary["guardians"] = [];
+  for (const link of await ctx.db.query("guardianLinks").withIndex("by_student", (q) => q.eq("studentId", student._id)).collect()) {
+    const guardian = await ctx.db.get(link.guardianUserId);
+    guardians.push({ guardianLinkId: link._id, guardianName: guardian?.displayName ?? "Guardian", status: link.status });
+  }
+  return { studentId: student._id, displayName: student.displayName, hasOwnAccount: student.userId !== undefined, assignments, guardians };
+}
+
+/** A saved record remains reachable independently of the bounded directory. */
+export const get = query({
+  args: { studentId: v.string() },
+  handler: async (ctx, { studentId }): Promise<GetStudentResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const id = ctx.db.normalizeId("students", studentId);
+    const student = id ? await ctx.db.get(id) : null;
+    if (!student) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: Date.now() };
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), student: await summarizeStudent(ctx, student) };
   },
 });
 

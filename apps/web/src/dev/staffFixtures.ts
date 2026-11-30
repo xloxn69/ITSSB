@@ -233,6 +233,10 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
   function answer(name: StaffQueryName, args: Record<string, string>): unknown {
     if (variant === "staff-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
     switch (name) {
+      case "students:get": {
+        const student = enrollment.students.find(s => s.studentId === args.studentId);
+        return student ? env({ status: "ready", student }) : env({ status: "not_found" });
+      }
       case "students:assignmentOptions": {
         const route = state.routes.find(r => r.routeId === args.routeId);
         return route?.currentVersion ? env({ status: "ready", routeVersionId: route.currentVersion.routeVersionId,
@@ -397,6 +401,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         student.assignments.push({ assignmentId, routeLabel: route.label, direction: route.direction, stopLabel: route.direction === "to_school" ? "Maple Court" : "Cedar Park", status: "approved" });
         const result = env({ status: "accepted", studentId: student.studentId, assignmentId });
         studentReceipts.set(args.requestId ?? "", { payload, result });
+        changed();
         return result;
       }
       case "routes:approveDraft": {

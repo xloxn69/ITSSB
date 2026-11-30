@@ -90,6 +90,24 @@ describe("school records without phone accounts", () => {
     expect(await s.t.run(ctx => ctx.db.query("assignments").collect())).toHaveLength(1);
   });
 
+  it("keeps a saved child reachable beyond the 500-student list and gates the lookup", async () => {
+    const s = await setup();
+    await s.t.run(async ctx => {
+      for (let i = 0; i < 500; i++) await ctx.db.insert("students", { displayName: `Fictional Student ${i}` });
+    });
+    const created = await s.office.mutation(api.students.createAndAssign, s.command);
+    if (created.status !== "accepted") throw Error("Creation failed");
+    const listed = await s.office.query(api.students.list, {});
+    if (listed.status !== "ready") throw Error("List failed");
+    expect(listed.students).toHaveLength(500);
+    expect(listed.students.some(student => student.studentId === created.studentId)).toBe(false);
+    expect(await s.office.query(api.students.get, { studentId: created.studentId })).toMatchObject({ status: "ready", student: { studentId: created.studentId, hasOwnAccount: false, assignments: [{ assignmentId: created.assignmentId }] } });
+    expect(await s.office.query(api.students.get, { studentId: "missing" })).toMatchObject({ status: "not_found" });
+    for (const caller of [s.t, s.t.withIdentity({ tokenIdentifier: "test|family" })]) expect(await caller.query(api.students.get, { studentId: created.studentId })).toMatchObject({ status: "access_unavailable" });
+    await s.t.run(ctx => ctx.db.patch(s.staff, { staffAccessActive: false }));
+    expect(await s.office.query(api.students.get, { studentId: created.studentId })).toMatchObject({ status: "access_unavailable" });
+  });
+
   it("completes school record → guardian invitation/approval → authorized tracking and source-labelled attendance", async () => {
     const s = await setup();
     const created = await s.office.mutation(api.students.createAndAssign, s.command);

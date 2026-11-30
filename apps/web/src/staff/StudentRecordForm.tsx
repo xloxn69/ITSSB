@@ -33,8 +33,9 @@ function StudentRecordForm({ source, command, student, onClose }: { source: Staf
     <p className="muted small">{student ? "Existing routes and guardian links stay unchanged." : "No email, phone or student login is needed. Check the student list first to avoid a duplicate child record. After saving, create a guardian invitation from their card; the school approves each guardian link separately."}</p>
     {locked ? <>
       <p>{state.submission!.summary}</p>
-      {accepted ? <p role="status">Saved by the school. {student ? "The new route appears on this student's card." : "The new student card has the guardian invitation action."}</p> : state.resolved ? <Outcome outcome={mutationOutcome(state.answer, "Saved by the school.")} /> :
+      {accepted ? <p role="status">Saved by the school. {student ? "The new route appears on this student's card." : "Open the saved student to manage guardian invitations and routes."}</p> : state.resolved ? <Outcome outcome={mutationOutcome(state.answer, "Saved by the school.")} /> :
         <p role="status">{state.busy ? "Sending to the school…" : accessUnavailable ? "Access is unavailable. The record may already be saved. Ask a school administrator to restore your access, then retry this exact request. It stays waiting for confirmation." : "Waiting for confirmation. The record may already be saved. Retry this exact request before starting another."}</p>}
+      {accepted && <a className="btn" href={`#/staff/students/${encodeURIComponent((state.answer as { studentId: string }).studentId)}`}>Open saved student</a>}
       {state.resolved ? <button type="button" className="btn" onClick={reset}>{accepted ? "Start another request" : "Review and start a new request"}</button> :
         <button type="button" className="btn" disabled={state.busy} onClick={() => void command.send(source, state.submission!)}>Retry same request</button>}
     </> : <>
