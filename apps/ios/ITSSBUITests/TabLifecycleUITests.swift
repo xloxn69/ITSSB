@@ -77,6 +77,51 @@ final class TabLifecycleUITests: XCTestCase {
         capture("tabs-retained-approved-stop", app: app)
     }
 
+    func testRouteCheckInKeepsItsUnansweredCommandAcrossTabSwitch() {
+        assertRetainedCheckIn(throughActions: false)
+    }
+
+    func testCheckInListKeepsItsUnansweredCommandAcrossTabSwitch() {
+        assertRetainedCheckIn(throughActions: true)
+    }
+
+    private func assertRetainedCheckIn(throughActions: Bool) {
+        let app = launch(["-ITSSBEnrollmentScreen", "home", "-ITSSBEnrollmentVariant", "checkInRetry"])
+        if throughActions {
+            app.buttons["Route actions"].tap()
+            app.buttons["Check in"].tap()
+            let route = app.buttons["Route 17 Morning"]
+            XCTAssertTrue(route.waitForExistence(timeout: 10))
+            route.tap()
+        } else {
+            let checkIn = app.buttons["Check in on the bus"]
+            XCTAssertTrue(checkIn.waitForExistence(timeout: 10))
+            checkIn.tap()
+        }
+        let code = app.textFields["Or type the check-in code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
+        app.buttons["Check in"].tap()
+        XCTAssertTrue(app.staticTexts["Not confirmed yet"].waitForExistence(timeout: 10))
+        select("alerts", app: app)
+        assertKeyboardHidden(app)
+        select("route", app: app)
+        XCTAssertTrue(app.staticTexts["Not confirmed yet"].waitForExistence(timeout: 10))
+        XCTAssertEqual(code.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
+        XCTAssertFalse(code.isEnabled)
+        let retry = app.buttons["Try again"]
+        XCTAssertTrue(retry.isHittable)
+        retry.tap()
+        // The fictional source refuses a new request identity, token or run.
+        let recorded = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Checked in at"))
+            .firstMatch
+        XCTAssertTrue(recorded.waitForExistence(timeout: 10))
+        XCTAssertTrue(recorded.label.contains("your scan"))
+        XCTAssertFalse(app.staticTexts["Not confirmed yet"].exists)
+        capture(throughActions ? "tabs-retained-list-check-in" : "tabs-retained-route-check-in", app: app)
+    }
+
     func testAccountDismissalKeepsTheGuardianDraft() {
         let app = launch(["-ITSSBEnrollmentScreen", "linkScan", "-ITSSBEnrollmentVariant", "cameraDenied"])
         defer { app.terminate() }

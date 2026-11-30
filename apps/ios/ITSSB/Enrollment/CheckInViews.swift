@@ -7,6 +7,7 @@ struct CheckInListView: View {
     let source: any EnrollmentSource
     @Environment(\.tabIsActive) private var tabIsActive
     @State private var state: LoadState = .loading
+    @State private var selectedAssignment: OwnAssignment?
 
     enum LoadState: Equatable {
         case loading, failed, ready([OwnAssignment])
@@ -31,14 +32,15 @@ struct CheckInListView: View {
                 }
             case .ready(let own):
                 List(own) { assignment in
-                    NavigationLink(assignment.routeLabel) {
-                        CheckInView(model: CheckInViewModel(source: source, assignment: assignment))
-                    }
+                    Button(assignment.routeLabel) { selectedAssignment = assignment }
                 }
                 .crosswalkList()
             }
         }
         .navigationTitle("Check in")
+        .navigationDestination(item: $selectedAssignment) { assignment in
+            CheckInView(model: CheckInViewModel(source: source, assignment: assignment))
+        }
         .task(id: tabIsActive) {
             guard tabIsActive else { return }
             state = .loading

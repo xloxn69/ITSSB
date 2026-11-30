@@ -10,7 +10,9 @@ struct MyRouteView: View {
     var onSelectAssignment: ((String) -> Void)?
     @Environment(\.tabIsActive) private var tabIsActive
     @Environment(\.tabRefresh) private var tabRefresh
-    @State private var showsStop = MyRouteView.opensStop
+    @State private var selectedStopId: String?
+    @State private var checkInAssignment: OwnAssignment?
+    @State private var opensInitialStop = MyRouteView.opensStop
 
     init(source: any LiveRunSource, enrollment: (any EnrollmentSource)? = nil,
          selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil) {
@@ -25,14 +27,18 @@ struct MyRouteView: View {
             .navigationTitle("My route")
             .navigationBarTitleDisplayMode(.inline)
             .background(AppColors.background)
-            .navigationDestination(for: StopDetailsView.Destination.self) { destination in
-                StopDetailsView(model: model, stopId: destination.stopId)
+            .navigationDestination(item: $selectedStopId) { stopId in
+                StopDetailsView(model: model, stopId: stopId)
             }
-            .navigationDestination(isPresented: $showsStop) {
-                if case .ready(_, let route) = model.state {
-                    StopDetailsView.destination(model: model, stop: route.assignedStop)
-                } else {
-                    ProgressView("Checking your stop…")
+            .navigationDestination(item: $checkInAssignment) { assignment in
+                if let enrollment {
+                    CheckInView(model: CheckInViewModel(source: enrollment, assignment: assignment))
+                }
+            }
+            .onChange(of: model.state, initial: true) { _, state in
+                if opensInitialStop, case .ready(_, let route) = state {
+                    opensInitialStop = false
+                    selectedStopId = route.assignedStop.stopId
                 }
             }
             // Not stopped on disappear: Stop details is pushed on top and must keep
@@ -89,7 +95,9 @@ struct MyRouteView: View {
                 LabeledContent("Student", value: ChildTrips.label(for: assignment, in: model.assignments))
                 LabeledContent("Direction", value: assignment.directionTitle)
                 LabeledContent("Route", value: route.routeLabel)
-                NavigationLink(value: StopDetailsView.Destination(stopId: route.assignedStop.stopId)) {
+                Button {
+                    selectedStopId = route.assignedStop.stopId
+                } label: {
                     LabeledContent("Stop", value: route.assignedStop.label)
                 }
                 .accessibilityIdentifier("approved-stop-details")
@@ -125,10 +133,9 @@ struct MyRouteView: View {
 
     private func checkInSection(_ assignment: AssignmentSummary) -> some View {
         Section("Trip check-in") {
-            if assignment.relationship == .self, let enrollment {
-                NavigationLink {
-                    CheckInView(model: CheckInViewModel(source: enrollment, assignment: OwnAssignment(
-                        id: assignment.assignmentId, routeLabel: assignment.routeLabel)))
+            if assignment.relationship == .self, enrollment != nil {
+                Button {
+                    checkInAssignment = OwnAssignment(id: assignment.assignmentId, routeLabel: assignment.routeLabel)
                 } label: {
                     Label("Check in on the bus", systemImage: AppSymbols.checkIn)
                 }
@@ -155,7 +162,6 @@ struct MyRouteView: View {
 /// ITSSB doesn't plan the walk or promise its timing. It reads the stop from
 /// the live route model, so losing access clears it at once.
 struct StopDetailsView: View {
-    struct Destination: Hashable { let stopId: String }
     /// What the screen shows. Derived from the live model on every read; never a copy.
     enum Content: Equatable {
         case available(AssignedStop, routeLabel: String)
