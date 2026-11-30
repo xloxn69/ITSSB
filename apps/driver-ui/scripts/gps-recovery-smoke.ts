@@ -27,7 +27,7 @@ try {
       if (path === "/api/status") body = snapshot({
         generatedAtMs: now,
         process: { version: "test", uptimeS: 60, bootId: phase === "restarted" ? "example-new-boot" : "example-boot" },
-        operatingHelp: phase === "lost" ? undefined : phase === "maximum" ? { busLabel: "M".repeat(60), officeContact: "W".repeat(100) } : { busLabel: "Example Bus 12", officeContact: "Example transport office: dispatch radio channel 2" },
+        operatingHelp: phase === "lost" ? undefined : phase === "maximum" ? { busLabel: "M".repeat(60), officeContact: "W".repeat(100) } : phase === "unicode" ? { busLabel: "車".repeat(60), officeContact: "📞".repeat(100) } : { busLabel: "Example Bus 12", officeContact: "Example transport office: dispatch radio channel 2" },
         run: { runId: "example_trip_12", state: "active" },
         session: { unlocked: true, driverName: "Dana Example" },
         motion: { state: phase === "restored" ? "moving" : "unknown", parked: false },
@@ -38,7 +38,7 @@ try {
       await route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
     });
     await page.goto(server.resolvedUrls!.local[0]!);
-    for (const current of ["lost", "configured", "maximum", "restarted", "restored"] as const) {
+    for (const current of ["lost", "configured", "maximum", "unicode", "restarted", "restored"] as const) {
       phase = current;
       await page.locator("[data-screen=D13]").waitFor();
       if (current === "restored") {
@@ -48,6 +48,7 @@ try {
         await page.getByRole("heading", { name: "Trip still active · GPS unavailable", exact: true }).waitFor();
         await page.getByText("example_trip_12", { exact: false }).waitFor();
         if (current === "lost") await page.getByText(/Office contact not configured/).waitFor();
+        else if (current === "unicode") await page.getByText("📞".repeat(100), { exact: true }).waitFor();
         else if (current === "maximum") await page.getByText("W".repeat(100), { exact: true }).waitFor();
         else await page.getByText("Example transport office: dispatch radio channel 2", { exact: true }).waitFor();
         if (current === "restarted") await page.getByText("No usable fix recorded since restart.", { exact: true }).waitFor();

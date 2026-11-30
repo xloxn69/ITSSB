@@ -227,7 +227,8 @@ button.field.active { border-color: var(--color-brand); }
 
 .journey-panel { border-radius: var(--radius-card); background: var(--color-surface); border: var(--stroke-driver-border) solid var(--color-border);
   display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; overflow: hidden; }
-.gps-recovery { grid-template-rows: none; overflow-wrap: anywhere; }
+.gps-recovery { grid-template-rows: none; overflow-wrap: anywhere;
+  padding: var(--space-md); font-size: var(--driver-font-callout); }
 .gps-recovery h3 { margin: 0; font-size: var(--font-size-headline); }
 .journey-title { padding: var(--space-lg); display: grid; gap: var(--space-xs); border-bottom: var(--stroke-hairline) solid var(--color-border); }
 .journey-state { font-size: var(--driver-font-headline); font-weight: var(--font-weight-bold); }
