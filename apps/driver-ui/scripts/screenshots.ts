@@ -17,6 +17,8 @@ const STATES = [
   "dashboard",
   "dashboard-locked",
   "dashboard-active",
+  "dashboard-long-labels",
+  "dashboard-long-stale",
   "record-new",
   "recording",
   "edit-stops",
@@ -89,6 +91,9 @@ try {
           const results = [...document.querySelectorAll<HTMLElement>(".page, .btn, .action, .chip, .field, .choice, .item")]
             .filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
             .map((el) => `${el.className}: content ${el.scrollWidth}x${el.scrollHeight}, space ${el.clientWidth}x${el.clientHeight}`);
+          const map = document.querySelector(".journey-panel .live-map-slot")?.getBoundingClientRect();
+          const stop = document.querySelector(".journey-panel .map-stop")?.getBoundingClientRect();
+          if (map && stop && map.bottom > stop.top + 1) results.push("map overlaps next-stop information");
           for (const el of document.querySelectorAll<HTMLElement>("button")) {
             const r = el.getBoundingClientRect();
             if (!r.width || !r.height) continue;

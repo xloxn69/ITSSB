@@ -285,7 +285,8 @@ button.field.active { border-color: var(--color-brand); }
 .cockpit .action .why { font-size: var(--driver-font-min); }
 .cockpit .action:disabled .icon { width: var(--space-xxl); height: var(--space-xxl); }
 .cockpit .action-recordRoute:disabled .icon, .cockpit .action-recordRoute:disabled .why { color: var(--driver-color-on-record); }
-.cockpit .live-map-slot { min-height: calc(var(--touch-driver-action) + var(--touch-driver-control)); }
+.cockpit .live-map-slot { min-height: 0; }
+.cockpit .map-placeholder { min-height: 0; height: 100%; padding: var(--space-md); gap: var(--space-sm); }
 .cockpit .journey-panel { border-radius: var(--radius-sheet); box-shadow: var(--driver-shadow-tile); }
 .bottom-nav { border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); background: linear-gradient(var(--color-surface),var(--driver-color-paper-end)); gap: 0; }
 .nav-item { border-top: 0; }

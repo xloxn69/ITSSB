@@ -509,6 +509,8 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "service-down": () => observed(null, 0, true),
   "unlock": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false } }),
   "dashboard": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "dashboard-long-stale": () => coreObserved["dashboard-active"]!(),
+  "dashboard-long-labels": () => coreObserved["dashboard-active"]!(),
   "dashboard-active": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: driver, capabilities: { ...allActions, startRoute: { available: false, reason: "A run is already active." }, recordRoute: { available: false, reason: "End this run before recording a route." } } }),
   "dashboard-locked": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false }, capabilities: allActions }),
   "record-new": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
@@ -584,7 +586,12 @@ const coreScreen = (): HTMLElement => {
     case "dashboard":
     case "dashboard-locked":
     case "dashboard-active":
-      return withBar(dashboardView(co, coreNav, name === "dashboard-active" ? [button("Lock driver"), button("At this stop"), button("End run"), h("div", { class: "banner lv-warn" }, "A change is waiting to send.")] : [], galleryMap));
+    case "dashboard-long-labels":
+    case "dashboard-long-stale":
+      return withBar(dashboardView(co, coreNav, name.startsWith("dashboard-active") || name.startsWith("dashboard-long") ? [button("Lock driver"), button("At this stop"), button("End run"), h("div", { class: "banner lv-warn" }, "A change is waiting to send.")] : [], name.startsWith("dashboard-long") ? {
+        ...galleryMap, data: { ...galleryMap.data!, routeStale: name === "dashboard-long-stale", routeMap: { ...galleryMap.data!.routeMap!, routeLabel: "Route 24 · Maple Grove Morning pickup (fictional)" },
+          stops: galleryMap.data!.stops.map((stop) => ({ ...stop, label: "Maple Grove Community Center (fictional stop)" })) }
+      } : galleryMap));
     case "record-new":
       return withBar(newRecordingView(co, { ...du, name: "Maple Loop" }, draftCtl));
     case "recording":
