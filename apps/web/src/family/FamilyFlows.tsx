@@ -614,11 +614,15 @@ function CameraScan({ onCode, disabled = false }: { onCode: (text: string) => vo
     void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-        if (!video.current) return;
+        if (stopped || !video.current) {
+          for (const track of stream.getTracks()) track.stop();
+          return;
+        }
         video.current.srcObject = stream;
         await video.current.play();
         while (!stopped) {
           const found = await detector.detect(video.current);
+          if (stopped) break;
           const first = found[0]?.rawValue;
           if (first) {
             stopped = true;
@@ -629,6 +633,7 @@ function CameraScan({ onCode, disabled = false }: { onCode: (text: string) => vo
           await new Promise((r) => setTimeout(r, 250));
         }
       } catch {
+        if (stopped) return;
         setError("The camera isn't available. Type the code instead.");
         setOn(false);
       }

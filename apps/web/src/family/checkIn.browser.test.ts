@@ -57,6 +57,7 @@ await update(() => createRoot(document.getElementById('root')).render(<main clas
 type RecordValue = { checkInId: string; status: "boarded" | "not_boarded"; source: "student_qr_claim" | "staff_correction"; recordedAtMs: number; receivedAtMs: number };
 declare global {
   interface Window {
+    cameraProbe: { resolve(): void; state(): string; pending: boolean };
     checkInTest: {
       calls: { requestId: string; runId: string; token: string }[];
       scan(text: string): void;
@@ -210,4 +211,37 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("check-in retry, correct
     expect(await page.evaluate(() => window.checkInTest.calls.length)).toBe(0);
     expect(await page.getByRole("button", { name: "Scan with camera" }).isEnabled()).toBe(true);
   }), 15_000);
+
+  it.each(["stop", "new trip", "unconfirmed submission"])("stops a late camera stream after %s", (transition) => withPage(async (page) => {
+    await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const stream = canvas.captureStream();
+      const track = stream.getTracks()[0]!;
+      let resolve: (value: MediaStream) => void;
+      window.cameraProbe = { resolve: () => resolve(stream), state: () => track.readyState, pending: false };
+      navigator.mediaDevices.getUserMedia = () => new Promise<MediaStream>((accept) => {
+        resolve = accept;
+        window.cameraProbe.pending = true;
+      });
+    });
+    await page.getByRole("button", { name: "Scan with camera" }).click();
+    await page.waitForFunction(() => window.cameraProbe.pending);
+    if (transition === "stop") {
+      await page.getByRole("button", { name: "Stop camera" }).click();
+    } else if (transition === "new trip") {
+      await page.evaluate(() => window.checkInTest.trip("runB"));
+    } else {
+      await page.getByLabel("Check-in code", { exact: true }).fill("AAAA-BBBB-CCCC-DDDD-EEEE");
+      await page.getByRole("button", { name: "Check in", exact: true }).click();
+      await page.waitForFunction(() => window.checkInTest.calls.length === 1);
+      await page.evaluate(() => window.checkInTest.lose(0));
+      await recordVisible(page, "Not confirmed yet");
+    }
+    await page.evaluate(() => window.cameraProbe.resolve());
+    await page.waitForFunction(() => window.cameraProbe.state() === "ended");
+    expect(await page.evaluate(() => window.checkInTest.calls.length)).toBe(transition === "unconfirmed submission" ? 1 : 0);
+  }), 15_000);
+
 });
