@@ -516,6 +516,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "record-new": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions, recording: recordingDraft }),
   "edit-stops": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "preflight-recording": () => ({ ...coreObserved["preflight"]!(), snapshot: { ...coreObserved["preflight"]!().snapshot!, recording: recordingDraft } }),
   "preflight": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "driving-live": () => coreSnap({ gps: fix(400), ...online, outbox: { pending: 1, acknowledged: 220, rejected: 0, oldestPendingCapturedAtMs: NOW - 1_000 }, run: { runId: RUN, state: "active" }, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions }),
   "driving-offline": () => coreSnap({
@@ -537,6 +538,9 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
     capabilities: allActions,
   }),
   "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: { runId: RUN, state: "active" }, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "end-confirm-refused": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 0, acknowledged: 20, rejected: 3 } } }),
+  "end-confirm-waiting": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 8, rejected: 0 } } }),
+  "summary-unknown": () => ({ ...coreObserved["summary"]!(), snapshot: { ...coreObserved["summary"]!().snapshot!, lastEndedRun: { runId: RUN, endedAtMs: NOW, endSync: "pending", endError: null, endAttempts: 0, positionsRecorded: 20, positionsWaiting: 0 } } }),
   "summary": () => coreSnap({
     gps: fix(400),
     ...online,
@@ -598,10 +602,14 @@ const coreScreen = (): HTMLElement => {
       return withBar(recordingView(co, du, draftCtl, NOW));
     case "edit-stops":
       return withBar(editStopsView(co, du, draftCtl));
+    case "preflight-recording":
     case "preflight":
       return withBar(preflightView(co, coreSession, { ...du, routeVersionId: "demo_route_version_003" }, draftCtl));
+    case "end-confirm-refused":
+    case "end-confirm-waiting":
     case "end-confirm":
       return withBar(endConfirmView(co, du, draftCtl));
+    case "summary-unknown":
     case "summary":
       return withBar(summaryView(co, du, draftCtl));
     case "offline":

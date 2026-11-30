@@ -23,11 +23,15 @@ const STATES = [
   "recording",
   "edit-stops",
   "preflight",
+  "preflight-recording",
   "driving-live",
   "driving-offline",
   "driving-no-gps",
   "end-confirm",
+  "end-confirm-refused",
+  "end-confirm-waiting",
   "summary",
+  "summary-unknown",
   "offline",
   "qr-check-in",
   "qr-join",
@@ -108,6 +112,20 @@ try {
         if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
       }
       await capture();
+      // Exercise production view wiring, not only its pure wording helpers.
+      if (state.startsWith("end-confirm")) {
+        const trip = page.locator(".check").filter({ hasText: "This trip's locations" });
+        if (!await trip.evaluate((el) => el.classList.contains("lv-unknown"))) throw Error("Active-trip totals must remain unknown; never infer them from the bus queue.");
+        if (await page.getByText("Every saved position has been accepted", { exact: false }).count()) throw Error("An empty queue cannot prove acceptance.");
+      }
+      if (state === "end-confirm-refused" && !await page.locator(".check.lv-problem").filter({ hasText: "3 refused" }).count()) throw Error("Refused locations must need attention even with zero waiting.");
+      if (state.startsWith("preflight")) {
+        for (const label of ["Roster", "Storage"]) {
+          if (!await page.locator(".check.lv-unknown").filter({ hasText: label }).count()) throw Error(`${label} is not verified by this snapshot.`);
+        }
+        if (state === "preflight-recording" && !await page.getByRole("button", { name: "Start run", exact: true }).isDisabled()) throw Error("Finish the active recording before Start can be enabled.");
+      }
+      if (state === "summary-unknown" && !await page.locator(".check.lv-unknown").filter({ hasText: "Positions" }).count()) throw Error("Omitted trip acceptance counts must not be green.");
       if (["detail", "detail-confirm-remove", "correction"].includes(state)) {
         await page.locator(".field").last().locator("span").last().evaluate(el => {
           el.textContent = "A fictional driver note explaining the change and giving the school enough context to review it. ".repeat(3).slice(0, 200);
