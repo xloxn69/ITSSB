@@ -10,7 +10,7 @@ export function Shell({ right, children }: { right?: ReactNode; children: ReactN
   return (
     <>
       <header className="topbar">
-        <span className="brand">
+        <a className="brand" href="#/" aria-label="ITSSB home">
           <i className="brand-mark" aria-hidden />
           ITSSB
           {envLabel ? (
@@ -18,7 +18,7 @@ export function Shell({ right, children }: { right?: ReactNode; children: ReactN
               {envLabel}
             </span>
           ) : null}
-        </span>
+        </a>
         <div className="row">{right}</div>
       </header>
       <main className="shell">{children}</main>

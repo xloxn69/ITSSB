@@ -16,7 +16,7 @@ button { font: inherit; }
   padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--color-border);
   background: var(--color-surface); }
 .topbar nav { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
-.brand { font-weight: 700; letter-spacing: 0.02em; }
+.brand { font-weight: 700; letter-spacing: 0.02em; text-decoration: none; }
 .brand-mark { display: inline-block; width: var(--space-md); height: var(--space-md); border-radius: var(--radius-sm);
   background: var(--color-brand); margin-right: var(--space-sm); vertical-align: -1px; }
 .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card);
