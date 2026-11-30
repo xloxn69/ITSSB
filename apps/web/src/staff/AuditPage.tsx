@@ -15,7 +15,8 @@ const RECORD_LABELS: Record<string, string> = {
   assignments: "Route assignments",
   runs: "Trips",
   routeVersions: "Route versions",
-  devices: "Buses and devices",
+  device: "Bus access, credentials and maintenance",
+  devices: "Device registration",
   users: "People",
   guardianLinks: "Guardian links",
   enrollmentRequests: "Enrollment requests",
@@ -142,8 +143,10 @@ export function AuditPage({
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!invalid)
+          if (!invalid) {
+            history.first();
             setFilters({ ...draft, resourceId: draft.resourceId.trim() });
+          }
         }}
       >
         <div className="row">
@@ -217,6 +220,7 @@ export function AuditPage({
                 fromDate: "",
                 throughDate: "",
               };
+              history.first();
               setDraft(empty);
               setFilters(empty);
             }}

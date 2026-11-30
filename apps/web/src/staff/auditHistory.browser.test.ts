@@ -9,7 +9,7 @@ const entries=Array.from({length:251},(_,i)=>({auditId:'fictional-'+i,atMs:Date.
 let late;window.auditProbe={emitLate(){late?.({schemaVersion:1,status:'ready',serverNowMs:Date.now(),entries:[{...entries[0],action:'Outdated audit answer'}],nextCursor:null});}};
 const source={serverTime:async()=>Date.now(),watch(name,args,value,error){if(name==='students:get')value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),student:{studentId:'example-student',displayName:'Sam Example',hasOwnAccount:false,assignments:[{assignmentId:'example-assignment',routeLabel:'Route 17',direction:'to_school',stopLabel:'Oak & Pine',status:'revoked'}],guardians:[]}});else if(name==='checkIns:runAttendance')value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),runId:'example-run',routeLabel:'Route 17',runState:'completed',startedAtMs:Date.now(),students:[],history:[],expectedRosterAvailable:false});else if(name==='audit:list')value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),entries:entries.slice(0,100)});else if(name==='audit:page'){
 if(args.resourceId==='waiting'){late=value;return()=>{};}if(args.resourceId==='denied'){value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});return()=>{};}if(args.resourceId==='offline'){error(Error('fictional outage'));return()=>{};}
-const filtered=entries.filter(e=>(!args.resourceType||e.resourceType===args.resourceType)&&(!args.resourceId||e.resourceId===args.resourceId)&&(!args.fromDate||e.atMs>=Date.parse(args.fromDate))&&(!args.throughDate||e.atMs<Date.parse(args.throughDate)+86400000));const offset=Number(args.cursor||0);value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),entries:filtered.slice(offset,offset+25),nextCursor:offset+25<filtered.length?String(offset+25):null});}return()=>{};},mutate:async()=>{throw Error('Unexpected write');},act:async()=>{throw Error('Unexpected write');}};
+const deviceRows=[{...entries[0],auditId:'device-access',resourceType:'device',resourceId:'example-bus',action:'device.revoke'},{...entries[0],auditId:'device-registration',resourceType:'devices',resourceId:'example-bus',action:'device.create'}];const filtered=(args.resourceType?.startsWith('device')?deviceRows:entries).filter(e=>(!args.resourceType||e.resourceType===args.resourceType)&&(!args.resourceId||e.resourceId===args.resourceId)&&(!args.fromDate||e.atMs>=Date.parse(args.fromDate))&&(!args.throughDate||e.atMs<Date.parse(args.throughDate)+86400000));const offset=Number(args.cursor||0);value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),entries:filtered.slice(offset,offset+25),nextCursor:offset+25<filtered.length?String(offset+25):null});}return()=>{};},mutate:async()=>{throw Error('Unexpected write');},act:async()=>{throw Error('Unexpected write');}};
 createRoot(document.getElementById('root')).render(<main className="shell">{location.search.includes('router=1')?<StaffApp source={source}/>:<AuditPage source={source}/>}</main>);`;
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")(
   "mounted bounded audit history",
@@ -82,6 +82,68 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")(
           .getByRole("button", { name: "Newest records", exact: true })
           .click();
         await page.getByText("example.action.0", { exact: true }).waitFor();
+      } finally {
+        await page.close();
+      }
+    });
+    it("returns to the newest page after applying and clearing a filter", async () => {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(2000);
+      try {
+        await page.goto(url + "audit-test?mounted=1");
+        for (const first of [25, 50]) {
+          await page
+            .getByRole("button", { name: "Older records", exact: true })
+            .click();
+          await page
+            .getByText("example.action." + first, { exact: true })
+            .waitFor();
+        }
+        await page
+          .getByLabel("Record type", { exact: true })
+          .selectOption("students");
+        await page
+          .getByRole("button", { name: "Filter history", exact: true })
+          .click();
+        await page.getByText("example.action.0", { exact: true }).waitFor();
+        await page
+          .getByRole("button", { name: "All history", exact: true })
+          .click();
+        await page.getByText("example.action.0", { exact: true }).waitFor();
+        expect(
+          await page
+            .getByRole("button", { name: "Newer records", exact: true })
+            .isDisabled(),
+        ).toBe(true);
+      } finally {
+        await page.close();
+      }
+    });
+    it("offers each existing device record type without hiding credential actions", async () => {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(2000);
+      try {
+        await page.goto(url + "audit-test?mounted=1");
+        await page
+          .getByLabel("Record type", { exact: true })
+          .selectOption("device");
+        await page
+          .getByRole("button", { name: "Filter history", exact: true })
+          .click();
+        await page.getByText("device.revoke", { exact: true }).waitFor();
+        expect(
+          await page.getByText("device.create", { exact: true }).count(),
+        ).toBe(0);
+        await page
+          .getByLabel("Record type", { exact: true })
+          .selectOption("devices");
+        await page
+          .getByRole("button", { name: "Filter history", exact: true })
+          .click();
+        await page.getByText("device.create", { exact: true }).waitFor();
+        expect(
+          await page.getByText("device.revoke", { exact: true }).count(),
+        ).toBe(0);
       } finally {
         await page.close();
       }
