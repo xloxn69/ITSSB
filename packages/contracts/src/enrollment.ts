@@ -295,6 +295,10 @@ export type ListGuardianLinkRequestsResult =
   | Ready<{ requests: GuardianLinkRequestForReview[] }>
   | AccessUnavailable;
 
+/** New staff-only history queries; existing list endpoints remain compatible. */
+export type EnrollmentRequestsPageResult = Ready<{ requests: EnrollmentRequestForReview[]; nextCursor: string | null }> | AccessUnavailable;
+export type GuardianLinkRequestsPageResult = Ready<{ requests: GuardianLinkRequestForReview[]; nextCursor: string | null }> | AccessUnavailable;
+
 export const DECISION_REFUSAL_CODES = [
   "not_found",
   "already_decided",
@@ -378,3 +382,6 @@ export type StudentAssignmentResult =
   | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "route_changed" | "stop_not_eligible" | "already_assigned" | "request_id_conflict"; message: string })
   | AccessUnavailable;
 export type StudentAssignmentOptionsResult = Ready<{ routeVersionId: string; stops: EligibleStop[] }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
+
+/** Staff-only, bounded audit history; dates and record filters retain their cursor scope. */
+export type AuditPageResult = Ready<{ entries: AuditEntry[]; nextCursor: string | null }> | AccessUnavailable;

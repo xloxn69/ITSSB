@@ -1,10 +1,22 @@
 import Foundation
 import Observation
 
-/// Allowed hosts for scanned links. The real domain is a deployment decision
-/// (docs/08 §9); until it exists, typed codes and the documentation host work.
+/// Link parsing never opens the scanned URL. Controlled school hosts are build configuration.
 enum EnrollmentLinks {
-    static let allowedHosts: Set<String> = ["example.invalid"]
+    static let allowedHosts = hosts(from: Bundle.main.object(forInfoDictionaryKey: "InvitationLinkHosts") as? String)
+
+    static func hosts(from value: String?) -> Set<String> {
+        var hosts: Set<String> = ["example.invalid"]
+        for item in (value ?? "").split(separator: ",") {
+            let candidate = item.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !candidate.contains("*"),
+                  let url = URLComponents(string: "https://\(candidate)"), let host = url.host, !host.isEmpty,
+                  url.user == nil, url.password == nil, url.path.isEmpty, url.query == nil, url.fragment == nil,
+                  url.port == nil || (1...65_535).contains(url.port ?? 0) else { continue }
+            hosts.insert(url.port.map { "\(host):\($0)" } ?? host)
+        }
+        return hosts
+    }
 }
 
 /// I05 → I06 → I07/I08: enter a route code, review the route, send the private request once.
@@ -61,6 +73,19 @@ final class JoinRouteViewModel {
     var submittedRequest: EnrollmentRequestInput? { pending }
     var fieldsLocked: Bool { sending || pending != nil }
     var canRetry: Bool { !sending && pending != nil && outcome == .unconfirmed }
+
+    /// Scanning fills a draft; it never submits or replaces an unanswered request.
+    @discardableResult
+    func useScannedInvitation(_ text: String) -> Bool {
+        guard !fieldsLocked, outcome != .sent, phase != .checking,
+              let token = ScopedToken.parse(text, purpose: .routeEnrollment,
+                                            allowedHosts: EnrollmentLinks.allowedHosts) else { return false }
+        codeText = ScopedToken.format(token)
+        phase = .enterCode
+        stop = nil
+        edited()
+        return true
+    }
 
     func checkCode() async {
         guard !fieldsLocked, phase != .checking else { return }
@@ -159,6 +184,16 @@ final class LinkStudentViewModel {
     var fieldsLocked: Bool { sending || pending != nil }
     var canRetry: Bool { !sending && pending != nil && outcome == .unconfirmed }
     var canSend: Bool { parsedCode != nil && !guardianName.trimmed.isEmpty && !fieldsLocked && outcome != .sent }
+
+    @discardableResult
+    func useScannedInvitation(_ text: String) -> Bool {
+        guard !fieldsLocked, outcome != .sent,
+              let token = ScopedToken.parse(text, purpose: .guardianLink,
+                                            allowedHosts: EnrollmentLinks.allowedHosts) else { return false }
+        codeText = ScopedToken.format(token)
+        edited()
+        return true
+    }
 
     func send() async {
         guard !sending, outcome != .sent else { return }

@@ -8,6 +8,8 @@ struct JoinRouteView: View {
     var onViewTrips: (() -> Void)?
     /// Driven previews own their initial lookup and submission in one task.
     var checksInitialCode = true
+    var camera: CameraPermission = .system
+    var scannerDriver: () -> any ScannerDriver = { CameraCapture() }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -62,10 +64,10 @@ struct JoinRouteView: View {
 
     private var codeSection: some View {
         Section {
-            TextField("ABCD-EFGH-JKMN-PQRS-TVWX", text: $model.codeText)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .font(AppFonts.numeric)
+            InvitationCodeInput(purpose: .routeEnrollment, codeText: $model.codeText,
+                                locked: model.fieldsLocked || model.phase == .checking,
+                                camera: camera, scannerDriver: scannerDriver,
+                                accept: { model.useScannedInvitation($0) })
             Button("Check code") { Task { await model.checkCode() } }
                 .disabled(model.parsedCode == nil || model.phase == .checking)
         } header: {

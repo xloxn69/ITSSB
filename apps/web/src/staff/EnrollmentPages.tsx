@@ -1,3 +1,6 @@
+import { useTripHistory } from "./useTripHistory";
+import { useRequestHistory } from "./useRequestHistory";
+import { RequestHistoryControls } from "./RequestHistoryControls";
 import { useStudentDirectory } from "./useStudentDirectory";
 import {
   type CheckInRecord,
@@ -6,13 +9,12 @@ import {
   type EnrollmentRelationship,
   type GuardianLinkRequestForReview,
   type GetStudentResult,
-  type ListAuditResult,
-  type ListEnrollmentRequestsResult,
-  type ListGuardianLinkRequestsResult,
+  type EnrollmentRequestsPageResult,
+  type GuardianLinkRequestsPageResult,
   type ListInvitationsResult,
   type ListRoutesResult,
   MAX_STUDENT_NAME_LENGTH,
-  type RecentRunsResult,
+  type RecentRun,
   type RequestStatus,
   type RunAttendanceResult,
   type RunAttendanceStudent,
@@ -67,7 +69,8 @@ function useRequestId(): [string, () => void] {
 // MARK: Enrollment requests
 
 export function EnrollmentPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListEnrollmentRequestsResult>>(source, "enrollment:listRequests");
+  const history = useRequestHistory<Ready<EnrollmentRequestsPageResult>>(source, "enrollment:pageRequests");
+  const { state } = history;
   return (
     <section className="card stack">
       <h1>Enrollment requests</h1>
@@ -75,18 +78,21 @@ export function EnrollmentPage({ source }: { source: StaffSource }) {
         Families ask to join a route with the student's name and address. Nobody can track a bus until you approve.
         Addresses are private: they appear only here.
       </p>
+      <RequestHistoryControls history={history} source={source} enrollment />
       <Loaded state={state}>
-        {({ requests }) =>
+        {({ requests, nextCursor }) => <>
+          <p className="muted small">Page {history.page} · {requests.length} requests on this page · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
+          {
           requests.length === 0 ? (
-            <Empty text="No enrollment requests yet. They appear here when a family uses a route invitation." />
+            <Empty text="No matching requests." />
           ) : (
             <div className="stack">
               {requests.map((r) => (
                 <EnrollmentRequestCard key={r.enrollmentRequestId} source={source} request={r} />
               ))}
             </div>
-          )
-        }
+          )}
+        </>}
       </Loaded>
     </section>
   );
@@ -186,7 +192,8 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
 // MARK: Guardian link requests
 
 export function GuardianLinksPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListGuardianLinkRequestsResult>>(source, "guardianLinks:listRequests");
+  const history = useRequestHistory<Ready<GuardianLinkRequestsPageResult>>(source, "guardianLinks:pageRequests");
+  const { state } = history;
   return (
     <section className="card stack">
       <h1>Guardian link requests</h1>
@@ -194,18 +201,21 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
         A guardian redeems a single-use invitation you issued for one student. Check them against school records before
         approving. Knowing a student's name is never enough.
       </p>
+      <RequestHistoryControls history={history} source={source} />
       <Loaded state={state}>
-        {({ requests }) =>
+        {({ requests, nextCursor }) => <>
+          <p className="muted small">Page {history.page} · {requests.length} requests on this page · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
+          {
           requests.length === 0 ? (
-            <Empty text="No link requests. Issue a guardian invitation from Students." />
+            <Empty text="No matching requests." />
           ) : (
             <div className="stack">
               {requests.map((r) => (
                 <LinkRequestCard key={r.linkRequestId} source={source} request={r} />
               ))}
             </div>
-          )
-        }
+          )}
+        </>}
       </Loaded>
     </section>
   );
@@ -464,6 +474,7 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
     <article className="card stack" style={{ gap: "var(--space-sm)" }}>
       <div className="row spread">
         <h2>{s.displayName}</h2>
+        <a className="small" href={`#/staff/audit/students/${encodeURIComponent(s.studentId)}`}>Student record actions</a>
         <span className="muted small">{s.hasOwnAccount ? "Has own account" : "No phone account"}</span>
       </div>
       <h3 className="small">Routes</h3>
@@ -513,6 +524,7 @@ function AssignmentRow({
         {a.direction && ` · ${DIRECTION_LABEL[a.direction]}`} · {a.stopLabel}{" "}
         {a.status === "revoked" && <span className="badge">Removed</span>}
       </p>
+      <a className="small" href={`#/staff/audit/assignments/${encodeURIComponent(a.assignmentId)}`}>Assignment actions</a>
       {a.status === "approved" && !open && (
         <button type="button" className="btn" onClick={() => setOpen(true)}>
           Remove from this route…
@@ -588,17 +600,37 @@ function GuardianRow({
 // MARK: Attendance
 
 export function AttendancePage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<RecentRunsResult>>(source, "checkIns:recentRuns");
+  const history = useTripHistory(source);
+  const { state } = history;
   return (
     <section className="card stack">
       <h1>Attendance</h1>
       <p className="muted small">
         A check-in records a student's QR claim or a staff action. It does not prove a child boarded.
       </p>
+      <p className="muted small">Newest server-created trips first; start times are shown separately.</p>
+      <div className="row">
+        <label>
+          Trip state
+          <select aria-label="Trip state" value={history.filter} onChange={e => history.setFilter(e.target.value as RecentRun["state"] | "")}>
+            <option value="">All states</option>
+            <option value="scheduled">Scheduled</option>
+            <option value="active">Running</option>
+            <option value="completed">Finished</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </label>
+      </div>
+      <div className="row" aria-label="Trip history pages">
+        <button type="button" className="btn" disabled={history.page === 1} onClick={history.first}>Newest trips</button>
+        <button type="button" className="btn" disabled={history.page === 1} onClick={history.previous}>Newer trips</button>
+        <button type="button" className="btn" disabled={state.kind !== "ready" || !state.value.nextCursor} onClick={history.next}>Older trips</button>
+      </div>
       <Loaded state={state}>
-        {({ runs }) =>
-          runs.length === 0 ? (
-            <Empty text="No trips yet." />
+        {({ runs, nextCursor }) => <>
+          <p className="muted small">Page {history.page} · {runs.length} trips on this page · {nextCursor ? "Older trips available." : "End of matching history."} This is not a total count.</p>
+          {runs.length === 0 ? (
+            <Empty text="No matching trips." />
           ) : (
             <table className="responsive-table">
               <thead>
@@ -629,8 +661,8 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                 ))}
               </tbody>
             </table>
-          )
-        }
+          )}
+        </>}
       </Loaded>
     </section>
   );
@@ -651,6 +683,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
           return (
             <section className="card stack">
               <h1>{run.routeLabel}</h1>
+              <a className="small" href={`#/staff/audit/runs/${encodeURIComponent(runId)}`}>Trip actions</a>
               <p className="muted small">
                 {runStateLabel(run.runState)} · started{" "}
                 {dateTime(run.startedAtMs)}
@@ -681,7 +714,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                     ))}
                   </ol>
                   {run.historyTruncated && (
-                    <p className="muted small">Some roster removals during this run may not be listed here. The Audit page has them all.</p>
+                    <p className="muted small">Some roster removals during this run may not be listed here. Use paged Audit history, filtered to assignment records and their server receipt dates, to review older removals.</p>
                   )}
                 </div>
               )}
@@ -763,57 +796,4 @@ function AttendanceRow({
   );
 }
 
-// MARK: Audit
-
-export function AuditPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListAuditResult>>(source, "audit:list");
-  return (
-    <section className="card stack">
-      <h1>Audit log</h1>
-      <p className="muted small">Who did what, when, and from where. It never holds codes or addresses.</p>
-      <Loaded state={state}>
-        {({ entries }) =>
-          entries.length === 0 ? (
-            <Empty text="Nothing recorded yet." />
-          ) : (
-            <table className="responsive-table">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Who</th>
-                  <th>Action</th>
-                  <th>Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((e) => (
-                  <tr key={e.auditId}>
-                    <td data-label="When">
-                      {dateTime(e.atMs)}
-                      {e.capturedAtMs !== null && <div className="muted small">done {dateTime(e.capturedAtMs)} on the bus</div>}
-                    </td>
-                    <td data-label="Who">
-                      {e.actorName}
-                      {e.source && <div className="muted small">{SOURCE_WORDS[e.source] ?? e.source}</div>}
-                    </td>
-                    <td data-label="Action">
-                      {e.action}
-                      {e.reason && <div className="muted small">{e.reason}</div>}
-                    </td>
-                    <td data-label="Result">{e.result === "allowed" ? "Allowed" : "Denied"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )
-        }
-      </Loaded>
-    </section>
-  );
-}
-
-const SOURCE_WORDS: Record<string, string> = {
-  staff_web: "Staff console",
-  family_app: "Family app",
-  driver_device: "Driver screen",
-};
+export { AuditPage } from "./AuditPage";

@@ -7,6 +7,7 @@ import {
   type CheckInRejection,
   type RecentRun,
   type RecentRunsResult,
+  type StaffTripPageResult,
   type RecordCheckInResult,
   type RunAttendanceResult,
   type RunAttendanceStudent,
@@ -328,28 +329,50 @@ export const recentRuns = query({
     if (!caller.ok) return denied(caller.reason);
     const runs: RecentRun[] = [];
     for (const run of await ctx.db.query("runs").order("desc").take(30)) {
-      const versionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
-      const version = versionId ? await ctx.db.get(versionId) : null;
-      const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
-      const device = await ctx.db.get(run.deviceId);
-      const manifest = await expectedRoster(ctx, run);
-      let boarded = 0;
-      const rows = await ctx.db.query("checkIns").withIndex("by_run", (q) => q.eq("runId", run._id)).collect();
-      const byStudent = new Map<string, Doc<"checkIns">[]>();
-      for (const row of rows) byStudent.set(row.studentId, [...(byStudent.get(row.studentId) ?? []), row]);
-      for (const history of byStudent.values()) if (currentOf(history)?.status === "boarded") boarded++;
-      runs.push({
-        runId: run._id,
-        routeLabel: route?.label ?? version?.label ?? "Route",
-        busLabel: device?.busLabel ?? null,
-        state: run.state,
-        startedAtMs: run.startedAtMs ?? null,
-        endedAtMs: run.endedAtMs ?? null,
-        assignedCount: manifest?.length ?? 0,
-        expectedRosterAvailable: manifest !== null,
-        boardedCount: boarded,
-      });
+      runs.push(await summarizeRun(ctx, run));
     }
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), runs };
   },
 });
+
+/** Staff-only bounded history; legacy latest-30 remains compatible. */
+export const tripPage = query({
+  args: { cursor: v.optional(v.string()), state: v.optional(v.union(
+    v.literal("scheduled"), v.literal("active"), v.literal("completed"), v.literal("cancelled"),
+  )) },
+  handler: async (ctx, { cursor, state }): Promise<StaffTripPageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const trips = state
+      ? ctx.db.query("runs").withIndex("by_state", q => q.eq("state", state))
+      : ctx.db.query("runs");
+    const result = await trips.order("desc").paginate({ cursor: cursor ?? null, numItems: 10 });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      runs: await Promise.all(result.page.map(run => summarizeRun(ctx, run))),
+      nextCursor: result.isDone ? null : result.continueCursor };
+  },
+});
+
+async function summarizeRun(ctx: QueryCtx, run: Doc<"runs">): Promise<RecentRun> {
+  const versionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
+  const version = versionId ? await ctx.db.get(versionId) : null;
+  const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
+  const device = await ctx.db.get(run.deviceId);
+  const manifest = await expectedRoster(ctx, run);
+  let boarded = 0;
+  const rows = await ctx.db.query("checkIns").withIndex("by_run", (q) => q.eq("runId", run._id)).collect();
+  const byStudent = new Map<string, Doc<"checkIns">[]>();
+  for (const row of rows) byStudent.set(row.studentId, [...(byStudent.get(row.studentId) ?? []), row]);
+  for (const history of byStudent.values()) if (currentOf(history)?.status === "boarded") boarded++;
+  return {
+    runId: run._id,
+    routeLabel: route?.label ?? version?.label ?? "Route",
+    busLabel: device?.busLabel ?? null,
+    state: run.state,
+    startedAtMs: run.startedAtMs ?? null,
+    endedAtMs: run.endedAtMs ?? null,
+    assignedCount: manifest?.length ?? 0,
+    expectedRosterAvailable: manifest !== null,
+    boardedCount: boarded,
+  };
+}

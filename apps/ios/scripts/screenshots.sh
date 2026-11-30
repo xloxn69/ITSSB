@@ -90,6 +90,13 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
     shoot "enroll-$screen" -ITSSBEnrollmentScreen "$screen"
   done
   shoot enroll-joinUnconfirmed -ITSSBEnrollmentScreen joinUnconfirmed -ITSSBEnrollmentVariant offline
+  for screen in joinScan linkScan; do
+    for variant in cameraDenied cameraUnavailable; do
+      shoot "enroll-$screen-$variant" -ITSSBEnrollmentScreen "$screen" -ITSSBEnrollmentVariant "$variant"
+    done
+    shoot "enroll-$screen-camera" -ITSSBEnrollmentScreen "$screen" -ITSSBEnrollmentVariant cameraReady \
+      -ITSSBOpen invitationCamera
+  done
   shoot enroll-checkInDone -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant recorded
   shoot enroll-checkInNoTrip -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant noTrip
   shoot enroll-checkInCameraDenied -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant cameraDenied

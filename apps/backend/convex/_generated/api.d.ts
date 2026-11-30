@@ -32,6 +32,7 @@ import type * as lib_eta from "../lib/eta.js";
 import type * as lib_family from "../lib/family.js";
 import type * as lib_progressStore from "../lib/progressStore.js";
 import type * as lib_push from "../lib/push.js";
+import type * as lib_requestHistory from "../lib/requestHistory.js";
 import type * as lib_routeChecks from "../lib/routeChecks.js";
 import type * as lib_routeProgress from "../lib/routeProgress.js";
 import type * as lib_routeVersions from "../lib/routeVersions.js";
@@ -87,6 +88,7 @@ declare const fullApi: ApiFromModules<{
   "lib/family": typeof lib_family;
   "lib/progressStore": typeof lib_progressStore;
   "lib/push": typeof lib_push;
+  "lib/requestHistory": typeof lib_requestHistory;
   "lib/routeChecks": typeof lib_routeChecks;
   "lib/routeProgress": typeof lib_routeProgress;
   "lib/routeVersions": typeof lib_routeVersions;

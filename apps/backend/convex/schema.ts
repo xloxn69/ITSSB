@@ -101,6 +101,7 @@ export default defineSchema({
     replacedByRunId: v.optional(v.id("runs")),
     replacesRunId: v.optional(v.id("runs")),
   })
+    .index("by_state", ["state"])
     .index("by_device_state", ["deviceId", "state"])
     .index("by_route_version_state", ["routeVersionId", "state"])
     .index("by_device_start_request", ["deviceId", "startRequestId"])
@@ -515,6 +516,7 @@ export default defineSchema({
     decisionReason: v.optional(v.string()),
     assignmentId: v.optional(v.id("assignments")),
   })
+    .index("by_route_status", ["routeId", "status", "submittedAtMs"])
     .index("by_applicant_request", ["applicantTokenIdentifier", "requestId"])
     .index("by_applicant", ["applicantTokenIdentifier"])
     .index("by_status", ["status", "submittedAtMs"]),
@@ -696,6 +698,8 @@ export default defineSchema({
   })
     .index("by_resource", ["resourceType", "resourceId"])
     .index("by_at", ["atMs"])
+    .index("by_type_at", ["resourceType", "atMs"])
+    .index("by_resource_at", ["resourceType", "resourceId", "atMs"])
     /** One record's actions of one kind and result in a time range (a run's roster removals). */
     .index("by_resource_action", ["resourceType", "resourceId", "action", "result", "atMs"]),
 });

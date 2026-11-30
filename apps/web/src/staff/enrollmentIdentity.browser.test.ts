@@ -17,7 +17,8 @@ const students=[{studentId:'beyond-cap',displayName:'Alex Fictional',hasOwnAccou
 const calls=[];
 const source={
   watch(name,args,emit){
-    if(name==='enrollment:listRequests') emit({schemaVersion:1,status:'ready',serverNowMs:1000,requests:[request]});
+    if(name==='routes:list') emit({schemaVersion:1,status:'ready',serverNowMs:1000,routes:[]});
+    else if(name==='enrollment:pageRequests') emit({schemaVersion:1,status:'ready',serverNowMs:1000,requests:[request],nextCursor:null});
     else if(name==='students:search') emit({schemaVersion:1,status:'ready',serverNowMs:1000,students:args.text.length>=2?students:[],hasMore:false});
     else throw Error('Unexpected query '+name);
     return()=>{};

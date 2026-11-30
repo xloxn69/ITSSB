@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795608000000,
+  "nextCursor": null,
+  "requests": [
+    {
+      "linkRequestId": "demo_link_request_001",
+      "studentId": "demo_student_001",
+      "studentDisplayName": "Alex Fictional",
+      "guardianName": "Jordan Guardian",
+      "status": "pending",
+      "submittedAtMs": 1795607000000,
+      "decidedAtMs": null,
+      "reviewerName": null,
+      "decisionReason": null
+    }
+  ]
+}

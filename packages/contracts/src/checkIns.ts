@@ -381,7 +381,7 @@ export type RunAttendanceResult =
       reports?: StaffRunReport[];
       /** Start, cancellation, replacement links, end and roster removals, oldest first. */
       history?: RunHistoryEvent[];
-      /** True when more roster removals happened than `history` lists; the Audit page has them all. */
+      /** True when more roster removals happened than `history` lists; use paged Audit history to review older records. */
       historyTruncated?: boolean;
     })
   | (Envelope & { status: "not_found" })
@@ -403,6 +403,11 @@ export interface RecentRun {
 }
 
 export type RecentRunsResult = (Envelope & { status: "ready"; runs: RecentRun[] }) | AccessUnavailable;
+
+/** Staff web only. Receipt-order history page; Pi and iOS never consume this endpoint. */
+export type StaffTripPageResult =
+  | (Envelope & { status: "ready"; runs: RecentRun[]; nextCursor: string | null })
+  | AccessUnavailable;
 
 export type StaffActionResult =
   | (Envelope & { status: "accepted" | "already_recorded"; checkIn: CheckInRecord | null })

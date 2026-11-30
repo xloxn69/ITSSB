@@ -3,6 +3,7 @@ import type {
   StaffAttendanceCorrection,
   StaffAttendanceCorrectionResult,
   RecentRunsResult,
+  StaffTripPageResult,
   RunAttendanceResult,
   QrCodeRequest,
   QrCodeResponse,
@@ -215,6 +216,10 @@ export const mixedRecentRuns = {
   ],
 } satisfies RecentRunsResult;
 
+export const staffTripHistoryPage = {
+  ...mixedRecentRuns, nextCursor: null,
+} satisfies StaffTripPageResult;
+
 export const staffCorrectionCommand = {
   requestId: "fictional-office-command-0001", runId: "demo_run_001", assignmentId: "demo_assignment_001",
   correctsCheckInId: "demo_check_in_001", status: "not_boarded", reason: "Selected the wrong student.",
@@ -225,6 +230,7 @@ export const staffCorrectionAccepted = {
 } satisfies StaffAttendanceCorrectionResult;
 
 export const checkInFixtureFiles = {
+  "checkIns.tripPage.ready": staffTripHistoryPage,
   "checkIns.staffCorrect.request": staffCorrectionCommand,
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,
   "checkIns.runAttendance.legacy": legacyRunAttendance,

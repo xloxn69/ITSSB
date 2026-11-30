@@ -13,16 +13,20 @@ export type StaffQueryName =
   | "fleet:listDrivers"
   | "fleet:diagnostics"
   | "enrollment:listRequests"
+  | "enrollment:pageRequests"
   | "enrollment:listInvitations"
   | "guardianLinks:listRequests"
+  | "guardianLinks:pageRequests"
   | "students:list"
   | "students:page"
   | "students:search"
   | "students:get"
   | "students:assignmentOptions"
   | "checkIns:recentRuns"
+  | "checkIns:tripPage"
   | "checkIns:runAttendance"
   | "audit:list"
+  | "audit:page"
   | "fleet:listMaintenance"
   | "calendar:listDays"
   | "driverGrants:listForStaff"
@@ -105,7 +109,7 @@ export function queryState<T>(raw: unknown, name?: StaffQueryName): QueryState<T
   if (env.status === "ready") {
     const result = raw as Record<string, unknown>;
     if (name === "checkIns:runAttendance" && !availabilityValid(result)) return { kind: "failed" };
-    if (name === "checkIns:recentRuns" && (!Array.isArray(result.runs) || !result.runs.every(availabilityValid))) {
+    if ((name === "checkIns:recentRuns" || name === "checkIns:tripPage") && (!Array.isArray(result.runs) || !result.runs.every(availabilityValid))) {
       return { kind: "failed" };
     }
     return { kind: "ready", value: raw as T };

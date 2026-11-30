@@ -1,0 +1,78 @@
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api";
+import schema from "./schema";
+const modules = import.meta.glob("./**/*.ts");
+async function setup() {
+  const t = convexTest(schema, modules);
+  const ids = await t.run(async ctx => {
+    const staff = await ctx.db.insert("users", { tokenIdentifier: "test|trip-office", role: "staff", displayName: "Riley Office" });
+    const route = await ctx.db.insert("routeVersions", { label: "Fictional Route", path: [] });
+    const device = await ctx.db.insert("devices", { label: "Fictional Bus", credentialHash: "fictional", revoked: false });
+    const runs = [];
+    for (let i = 0; i < 71; i++) runs.push(await ctx.db.insert("runs", { deviceId: device, routeVersionId: route,
+      state: i % 2 ? "cancelled" : "completed", startRequestId: `fictional-${i}`,
+      startedAtMs: 1796025600000, endedAtMs: 1796029200000,
+      ...(i === 70 ? { rosterCapturedAtMs: 1796025600000 } : {}) }));
+    return { staff, runs, route, device };
+  });
+  return { t, ...ids, office: t.withIdentity({ tokenIdentifier: "test|trip-office" }) };
+}
+describe("bounded staff trip history", () => {
+  it("reaches all 71 trips beyond 30, with tied start times and at most 10 per page", async () => {
+    const { office, runs } = await setup();
+    const legacy = await office.query(api.checkIns.recentRuns, {});
+    if (legacy.status !== "ready") throw Error("Staff fixture denied");
+    expect(legacy.runs).toHaveLength(30); expect(legacy).not.toHaveProperty("nextCursor");
+    let cursor: string | undefined;
+    const seen = new Set<string>(); let pages = 0;
+    do {
+      const result = await office.query(api.checkIns.tripPage, cursor ? { cursor } : {});
+      if (result.status !== "ready") throw Error("Staff fixture denied");
+      expect(result.runs.length).toBeLessThanOrEqual(10);
+      for (const run of result.runs) { expect(seen.has(run.runId)).toBe(false); seen.add(run.runId); }
+      cursor = result.nextCursor ?? undefined; expect(++pages).toBeLessThanOrEqual(8);
+    } while (cursor);
+    expect(seen).toEqual(new Set(runs)); expect(pages).toBe(8);
+  });
+  it("filters through all indexed state pages, with legacy-unknown rosters and empty results", async () => {
+    const { office } = await setup();
+    let cursor: string | undefined; const seen = new Set<string>();
+    do {
+      const result = await office.query(api.checkIns.tripPage, { state: "cancelled", ...(cursor ? { cursor } : {}) });
+      if (result.status !== "ready") throw Error("Staff fixture denied");
+      for (const run of result.runs) {
+        expect(run.state).toBe("cancelled"); expect(run.expectedRosterAvailable).toBe(false);
+        expect(seen.has(run.runId)).toBe(false); seen.add(run.runId);
+      }
+      cursor = result.nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen.size).toBe(35);
+    expect(await office.query(api.checkIns.tripPage, { state: "active" })).toMatchObject({ status: "ready", runs: [], nextCursor: null });
+  });
+  it("keeps captured membership and the latest correction after assignment removal", async () => {
+    const { t, office, runs, staff, route } = await setup(); const runId = runs[70]!;
+    await t.run(async ctx => {
+      const studentId = await ctx.db.insert("students", { displayName: "Sam Example" });
+      const stopId = await ctx.db.insert("stops", { routeVersionId: route, label: "Fictional Stop", latitude: 34.1, longitude: -84.1 });
+      const assignmentId = await ctx.db.insert("assignments", { studentId, routeVersionId: route, stopId, status: "revoked" });
+      await ctx.db.insert("runRoster", { runId, assignmentId, studentId, studentDisplayName: "Sam Example", stopLabel: "Fictional Stop" });
+      const original = await ctx.db.insert("checkIns", { runId, assignmentId, studentId, phase: "boarding", status: "boarded", source: "staff_recorded", recordedByUserId: staff, recordedAtMs: 1796025700000, receivedAtMs: 1796025701000 });
+      await ctx.db.insert("checkIns", { runId, assignmentId, studentId, phase: "boarding", status: "not_boarded", source: "staff_correction", recordedByUserId: staff, recordedAtMs: 1796025800000, receivedAtMs: 1796025801000, correctsCheckInId: original, reason: "Fictional correction" });
+    });
+    const result = await office.query(api.checkIns.tripPage, {});
+    if (result.status !== "ready") throw Error("Staff fixture denied");
+    expect(result.runs.find(run => run.runId === runId)).toMatchObject({ expectedRosterAvailable: true, assignedCount: 1, boardedCount: 0 });
+  });
+  it("reauthorizes continuations and denies malformed cursors before pagination", async () => {
+    const { t, office, staff } = await setup(); const first = await office.query(api.checkIns.tripPage, {});
+    if (first.status !== "ready" || !first.nextCursor) throw Error("Expected continuation");
+    for (const role of ["family", "driver"] as const) {
+      await t.run(ctx => ctx.db.insert("users", { tokenIdentifier: `test|trip-${role}`, role, displayName: "Fictional Person" }));
+      expect(await t.withIdentity({ tokenIdentifier: `test|trip-${role}` }).query(api.checkIns.tripPage, { cursor: "malformed" })).toMatchObject({ status: "access_unavailable" });
+    }
+    expect(await t.query(api.checkIns.tripPage, { cursor: "malformed" })).toMatchObject({ status: "access_unavailable" });
+    await t.run(ctx => ctx.db.patch(staff, { staffAccessActive: false }));
+    expect(await office.query(api.checkIns.tripPage, { cursor: first.nextCursor })).toMatchObject({ status: "access_unavailable" });
+  });
+});
