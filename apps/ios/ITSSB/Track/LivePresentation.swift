@@ -48,6 +48,9 @@ enum LivePresentation: Equatable {
         connectionLost && self == .live(.fresh) ? .live(.aging) : self
     }
 
+    /// Only a current, verified location supports an emphasized proximity claim.
+    var supportsCurrentProximity: Bool { self == .live(.fresh) }
+
     /// Whether to draw the bus marker at the last position.
     var showsMarker: Bool {
         switch self {

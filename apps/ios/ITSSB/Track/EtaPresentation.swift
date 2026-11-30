@@ -36,10 +36,16 @@ struct EtaPresentation: Equatable {
     }
 
     /// Route progress the server inferred from GPS for the assigned stop.
-    static func stopProgress(_ run: TrackedRun) -> String? {
+    static func stopProgress(_ run: TrackedRun, presentation: LivePresentation,
+                             timeZone: TimeZone = .current) -> String? {
         guard run.state == .active else { return nil }
         switch run.assignedStop.status {
-        case .atStop: return "The bus is at your stop."
+        case .atStop:
+            if presentation.supportsCurrentProximity { return "Bus reported near your stop." }
+            let locationTime = run.position.map {
+                " Location last reported at \(StatusCopy.capturedTime($0.capturedAt, timeZone: timeZone))."
+            } ?? ""
+            return "Last stop status: near your stop. Current proximity is unconfirmed." + locationTime
         case .passed: return "The bus has passed your stop."
         case .upcoming, .unknown: return nil
         }

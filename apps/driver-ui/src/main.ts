@@ -1,5 +1,5 @@
 import { clearLiveMap, mountLiveMap, type LiveMapResponse, type MapObservation } from "./liveMap.js";
-import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, RequestIds } from "./api.js";
+import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, refreshExpiredLockout, RequestIds, sessionLockout } from "./api.js";
 import {
   cancelledBanner,
   awaitingView,
@@ -54,6 +54,9 @@ const ids = new RequestIds();
 const ui: UiState = {
   draftId: null,
   detail: null,
+  detailAt: null,
+  detailError: null,
+  detailLoading: false,
   drafts: null,
   pinDriverId: null,
   pin: "",
@@ -96,15 +99,42 @@ function deviceNowMs(o: Observed): number {
   return (o.snapshot?.generatedAtMs ?? Date.now()) + (o.elapsedMs ?? 0);
 }
 
-async function refreshDetail(): Promise<void> {
+let detailRequest: { id: string; boot: string | undefined; promise: Promise<void> } | null = null;
+
+function refreshDetail(): Promise<void> {
   const id = ui.draftId ?? snapshot?.recording?.draftId ?? null;
-  if (!id) return;
-  try {
-    ui.detail = await api.draft(id);
-    ui.draftId = id;
-  } catch {
-    // Keep the last detail; the status bar already says if the service is down.
-  }
+  if (!id) return Promise.resolve();
+  const boot = snapshot?.process.bootId;
+  if (detailRequest?.id === id && detailRequest.boot === boot) return detailRequest.promise;
+  ui.draftId = id;
+  ui.detailLoading = true;
+  const request = { id, boot, promise: Promise.resolve() };
+  detailRequest = request;
+  const current = () => detailRequest === request && ui.draftId === id && snapshot?.process.bootId === boot;
+  request.promise = (async () => {
+    try {
+      const detail = await api.draft(id);
+      if (!current()) return;
+      ui.detail = detail;
+      ui.detailAt = performance.now();
+      ui.detailError = null;
+    } catch (err) {
+      if (!current()) return;
+      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+        ui.detail = null;
+        ui.detailAt = null;
+      }
+      ui.detailError = err instanceof ApiError && err.status === 404 ? "This draft is no longer on this device."
+        : err instanceof ApiError && [401, 403].includes(err.status) ? "Driver access is unavailable. Unlock again to read this draft."
+        : "The device could not load this draft. Try again.";
+    } finally {
+      if (detailRequest === request) {
+        detailRequest = null;
+        ui.detailLoading = false;
+      }
+    }
+  })();
+  return request.promise;
 }
 
 async function refreshDrafts(): Promise<void> {
@@ -226,6 +256,8 @@ const ctl: Controller & Nav = {
     const pin = ui.pin;
     ui.pin = ""; // never keep the PIN around after one attempt
     if (!driverId) return;
+    const lockout = sessionLockout();
+    if (lockout.remainingS > 0 || lockout.checking) { render(); return; }
     if (!unlockSubmitAllowed(observed())) {
       ctl.go(null); // the stop is no longer current: back to the driving view, PIN dropped
       return;
@@ -251,6 +283,8 @@ const ctl: Controller & Nav = {
   openDraft(d: DraftSummary) {
     ui.draftId = d.draftId;
     ui.detail = null;
+    ui.detailAt = null;
+    ui.detailError = null;
     this.go(d.status === "recording" ? "D08" : SENT_STATES.has(d.submission) ? "D11" : "D10");
   },
   submitDraft() {
@@ -272,6 +306,10 @@ const ctl: Controller & Nav = {
       ui.busy = false;
       render();
     });
+  },
+  refreshDetail() {
+    void refreshDetail().then(render);
+    render();
   },
   startRecording() {
     const name = ui.name.trim();
@@ -301,9 +339,12 @@ const ctl: Controller & Nav = {
   renameStop(stopId) {
     const id = ui.draftId;
     if (!id) return;
-    void run(null, () => api.renameStop(id, stopId, ui.name.trim()), "Name saved on this device.").then(async () => {
-      ui.renameStopId = null;
-      await refreshDetail();
+    const name = ui.name.trim();
+    void run(null, () => api.renameStop(id, stopId, name), "Name saved on this device.").then(async (ok) => {
+      if (ok) {
+        if (ui.draftId === id && ui.renameStopId === stopId) ui.renameStopId = null;
+        await refreshDetail();
+      }
       render();
     });
   },
@@ -669,7 +710,7 @@ function render(): void {
       case "D01":
         return startupView(o);
       case "D04":
-        return unlockView(o, currentSession(), ui, ctl);
+        return unlockView(o, currentSession(), ui, ctl, sessionLockout());
       case "D06":
         return libraryView(o, ui, ctl);
       case "D07":
@@ -763,7 +804,13 @@ async function poll(): Promise<void> {
   if (polling) return;
   polling = true;
   try {
+    const previousBoot = snapshot?.process.bootId;
     snapshot = await fetchSnapshot();
+    if (previousBoot !== undefined && previousBoot !== snapshot.process.bootId) {
+      ui.pin = "";
+      if (shown === "D04") ui.message = null;
+      void fetchSession().then(render, render);
+    }
     receivedAt = performance.now();
     pollFailed = false;
     const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverName]);
@@ -799,4 +846,11 @@ render();
 void fetchSession().catch(() => null);
 void pollForever();
 // Ages advance between polls even if the service goes quiet.
-setInterval(render, 1_000);
+setInterval(() => {
+  const lockoutMessage = ui.message;
+  if (shown === "D04") void refreshExpiredLockout().then((refreshed) => {
+    if (refreshed && shown === "D04" && ui.message === lockoutMessage && sessionLockout().remainingS === 0) ui.message = null;
+    render();
+  }, render);
+  render();
+}, 1_000);

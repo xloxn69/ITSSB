@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { type Instant, queryClock, type ServerClock, verifiedClock } from "./clock";
 import { alertsSnapshot, preferenceSnapshot, runSnapshot } from "./mapping";
 import type { TrackedRun } from "./model";
-import { alertRow, etaView, stopProgressText } from "./presentation";
+import { alertRow, etaView, stopProgressText, livePresentation, whileDisconnected } from "./presentation";
 
 const ready = myRunReady as Extract<MyRunResult, { status: "ready" }>;
 const eta = ready.run.eta!;
@@ -67,9 +67,9 @@ describe("ETA display (docs/08 §8, docs/10 §4)", () => {
     expect(etaView(runWith({ state: "cancelled" }), clock, now)).toBeNull();
     const atStop = runWith({ assignedStop: { ...ready.run.assignedStop, status: "at_stop" } });
     expect(etaView(atStop, clock, now)).toBeNull();
-    expect(stopProgressText(atStop)).toBe("The bus is at your stop.");
+    expect(stopProgressText(atStop, livePresentation(atStop, clock, now))).toBe("Bus reported near your stop.");
     const passed = runWith({ assignedStop: { ...ready.run.assignedStop, status: "passed" } });
-    expect(stopProgressText(passed)).toBe("The bus has passed your stop.");
+    expect(stopProgressText(passed, livePresentation(passed, clock, now))).toBe("The bus has passed your stop.");
   });
 
   it("never counts below one minute into a false 'arriving now'", () => {
@@ -100,5 +100,35 @@ describe("alerts inbox and preference", () => {
       kind: "ready",
       preference: { assignmentId: "demo_assignment_001", approachingEnabled: false, approachingMinutes: 5, updatedAtMs: null },
     });
+  });
+});
+
+
+describe("stop presence follows location certainty", () => {
+  it.each([
+    ["stale", 90_000, false, undefined],
+    ["disconnected", 5_000, true, undefined],
+    ["no GPS fix", 5_000, false, "no_fix"],
+    ["missing receiver", 5_000, false, "receiver_missing"],
+  ] as const)("does not claim current arrival when %s", (_name, offset, disconnected, gpsStatus) => {
+    const run = runWith({
+      assignedStop: { ...ready.run.assignedStop, status: "at_stop" },
+      ...(gpsStatus ? { gpsStatus, lastDeviceContactAtMs: CAPTURED + offset } : {}),
+    });
+    const { clock, now } = at(offset);
+    const presentation = whileDisconnected(livePresentation(run, clock, now), disconnected);
+    const progress = stopProgressText(run, presentation, "UTC");
+    expect(progress).toContain("Current proximity is unconfirmed.");
+    expect(progress).toContain(new Intl.DateTimeFormat(undefined, {
+      hour: "numeric", minute: "2-digit", timeZone: "UTC",
+    }).format(CAPTURED));
+  });
+});
+
+
+describe("current estimates use the same GPS policy", () => {
+  it.each(["no_fix", "receiver_missing"] as const)("withholds ETA after %s", (gpsStatus) => {
+    const { clock, now } = at(5_000);
+    expect(etaView(runWith({ gpsStatus, lastDeviceContactAtMs: CAPTURED + 5_000 }), clock, now)).toBeNull();
   });
 });
