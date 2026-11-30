@@ -80,6 +80,7 @@ export const dev = internalAction({
 /** Every table in the schema. A new table must be added here (typechecked below). */
 const SEED_GUARDED_TABLES = [
   "users",
+  "staffAccessRequests",
   "devices",
   "runs",
   "runRoster",

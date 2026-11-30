@@ -4,7 +4,7 @@ import Foundation
 
 /// Fictional enrollment answers for previews and screenshots only.
 struct PreviewEnrollmentSource: EnrollmentSource {
-    enum Variant: String, Sendable { case normal, offline, guardian, noTrip, recorded, empty, cameraDenied }
+    enum Variant: String, Sendable { case normal, offline, guardian, noTrip, recorded, corrected, empty, cameraDenied }
     var variant: Variant = .normal
 
     static let stops = [
@@ -60,8 +60,9 @@ struct PreviewEnrollmentSource: EnrollmentSource {
     }
 
     func tripCheckIn(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
-        let record = variant == .recorded
-            ? CheckInRecord(id: "c1", boarded: true, source: .studentQrClaim,
+        let record = variant == .recorded || variant == .corrected
+            ? CheckInRecord(id: "c1", boarded: variant != .corrected,
+                            source: variant == .corrected ? .staffCorrection : .studentQrClaim,
                             recordedAt: Date().addingTimeInterval(-240))
             : nil
         let trip = TripCheckIn(runId: variant == .noTrip ? nil : "demo_run_001", record: record)

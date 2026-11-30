@@ -86,11 +86,17 @@ struct CameraPermission: Sendable {
 
 /// I17 → I18 for one route.
 struct CheckInView: View {
-    @State var model: CheckInViewModel
+    @State private var model: CheckInViewModel
     var camera: CameraPermission = .system
     @State private var scanning = false
     @State private var cameraAccess: CameraAccess?
     @Environment(\.scenePhase) private var scenePhase
+
+    /// Own this model for one navigation destination; callers create a destination per assignment.
+    init(model: CheckInViewModel, camera: CameraPermission = .system) {
+        self._model = State(initialValue: model)
+        self.camera = camera
+    }
 
     var body: some View {
         Form {
@@ -133,6 +139,7 @@ struct CheckInView: View {
             default: break
             }
         }
+        .onChange(of: model.requestId) { scanning = false }
         .sheet(isPresented: $scanning) {
             QRScannerView { text in
                 scanning = false
@@ -164,10 +171,10 @@ struct CheckInView: View {
                 Image(systemName: record.boarded ? AppSymbols.checkedIn : AppSymbols.cancelled)
                     .foregroundStyle(record.boarded ? AppColors.statusFresh : AppColors.statusAging)
             }
-            if case .recorded(_, alreadyRecorded: true) = model.outcome {
-                Text("You were already checked in on this trip. Nothing new was added.").font(AppFonts.footnote)
+            if model.alreadyRecorded {
+                Text("A check-in record already existed for this trip. Nothing new was added.").font(AppFonts.footnote)
             }
-            Text("This records your scan. It doesn't prove who got on the bus.")
+            Text("This is a check-in record. It doesn't prove who got on the bus.")
                 .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
         }
     }
@@ -180,7 +187,7 @@ struct CheckInView: View {
                     Label("Scan the code on the bus", systemImage: AppSymbols.checkIn)
                 }
                 .buttonStyle(.primary)
-                .disabled(model.sending)
+                .disabled(!model.canStartSubmission)
             case .denied:
                 VStack(alignment: .leading, spacing: AppSpacing.sm) {
                     Text("Camera access is off for ITSSB, so the code can't be scanned. "
@@ -199,16 +206,17 @@ struct CheckInView: View {
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
+                .disabled(!model.canStartSubmission)
             Button(model.sending ? "Checking in…" : "Check in") {
                 Task { await model.submit(scanned: model.codeText) }
             }
-            .disabled(model.sending || model.codeText.trimmed.isEmpty)
+            .disabled(!model.canStartSubmission || model.codeText.trimmed.isEmpty)
         } footer: {
             Text("No phone or no connection? The driver can record you.")
         }
         if let outcome = model.outcome {
             Section {
-                OutcomeNotice(outcome: outcome) { Task { await model.submit(scanned: model.codeText) } }
+                OutcomeNotice(outcome: outcome) { Task { await model.retryPendingSubmission() } }
             }
         }
     }

@@ -40,6 +40,7 @@ export function enrollmentFixtureState(empty: boolean) {
       invitations: [] as InvitationSummary[],
       students: [] as StudentSummary[],
       runs: [] as RecentRun[],
+      correctionReceipts: new Map<string, { fingerprint: string; result: unknown }>(),
       attendance: new Map<string, RunAttendanceStudent[]>(),
       audit: [] as AuditEntry[],
       histories: new Map<string, RunHistoryEvent[]>(),
@@ -336,7 +337,7 @@ export function enrollmentFixtureState(empty: boolean) {
       ],
     ],
   ]);
-  return { requests, links, invitations, students, runs, attendance, audit, histories };
+  return { requests, links, invitations, students, runs, attendance, audit, histories, correctionReceipts: new Map<string, { fingerprint: string; result: unknown }>() };
 }
 
 type State = ReturnType<typeof enrollmentFixtureState>;
@@ -429,6 +430,26 @@ export function enrollmentMutate(state: State, name: string, args: Record<string
       if (!args.reason?.trim()) return refuse("reason_required", "Give a reason for removing this student.");
       for (const s of state.students) for (const a of s.assignments) if (a.assignmentId === args.assignmentId) a.status = "revoked";
       return env({ status: "accepted", checkIn: null });
+    }
+    case "checkIns:staffCorrect": {
+      const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason]);
+      const prior = state.correctionReceipts.get(args.requestId ?? "");
+      if (prior) return prior.fingerprint === fingerprint ? prior.result : refuse("request_id_conflict", "This request was already used for different details.");
+      const trip = state.runs.find((r) => r.runId === args.runId);
+      const row = state.attendance.get(args.runId ?? "")?.find((s) => s.assignmentId === args.assignmentId);
+      const remember = (result: unknown) => {
+        state.correctionReceipts.set(args.requestId ?? "", { fingerprint, result });
+        return result;
+      };
+      if (!trip || !row) return remember(refuse("not_found", "That student isn't on this trip."));
+      if (trip.state !== "active") return remember(refuse("run_not_active", "This trip isn't running. Office corrections are only available during active trips."));
+      if (!args.reason?.trim()) return remember(refuse("reason_required", "Give a reason for the correction."));
+      if (!row.current || row.current.checkInId !== args.correctsCheckInId) return remember(refuse("correction_target_invalid", "Attendance changed. Review the latest record before starting a new correction."));
+      const rec = record({ checkInId: `demo_office_correction_${state.correctionReceipts.size}`, status: args.status === "not_boarded" ? "not_boarded" : "boarded", source: "staff_correction", recordedAtMs: Date.now(), receivedAtMs: Date.now() });
+      row.current = rec;
+      row.history.push({ ...rec, recordedByName: "Riley Staff", reason: args.reason.trim() });
+      trip.boardedCount = state.attendance.get(trip.runId)?.filter((s) => s.current?.status === "boarded").length ?? 0;
+      return remember(env({ status: "accepted", requestId: args.requestId, checkIn: rec }));
     }
     case "checkIns:staffRecord": {
       const row = state.attendance.get(args.runId ?? "")?.find((s) => s.assignmentId === args.assignmentId);
