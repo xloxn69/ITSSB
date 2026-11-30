@@ -54,7 +54,9 @@ struct FamilyActionsView: View {
                     .accessibilityLabel("Route actions")
                 }
             }
-            .navigationDestination(for: FamilyScreen.self) { destination($0) }
+            .navigationDestination(for: FamilyScreen.self) { screen in
+                destination(screen).navigationBarTitleDisplayMode(.inline)
+            }
         }
     }
 

@@ -100,6 +100,7 @@ struct SignedInTabs: View {
     @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
     /// The screen's bottom safe area (the home indicator), which a fixed-height detent adds on its own.
     @State private var screenBottomInset: CGFloat = 0
+    @State private var navigationHeight: CGFloat = 0
     @State private var foreground = ForegroundRefresh()
     @State private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -161,7 +162,7 @@ struct SignedInTabs: View {
                     AccountView(session: session, onClose: { showsAccount = false },
                                 assignments: track.assignments, enrollment: enrollment)
                 }
-                .presentationDetents(Set([SheetStop.collapsed, .medium, .large].map(detent)),
+                .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
                 .presentationDragIndicator(.visible)
@@ -173,6 +174,9 @@ struct SignedInTabs: View {
                     let detent = max(height - screenBottomInset, AppSpacing.sheetCollapsedMinimum)
                     if abs(detent - collapsedHeight) > AppStroke.hairline { collapsedHeight = detent }
                 }
+        }
+        .onChange(of: tab) { _, selected in
+            if selected != .track { stop = .large }
         }
         .onAppear { track.start() }
         .onDisappear { track.stop() }
@@ -197,30 +201,36 @@ struct SignedInTabs: View {
     /// The tab's page with our own glass tab bar under it. The system tab view paints an
     /// opaque page inside a sheet, which hides the sheet's glass.
     private var tabs: some View {
-        ZStack {
-            TrackView(model: track, source: source, showsDashboard: $showsDashboard,
-                      enrollment: enrollment, onSignIn: onSignIn)
-                .opacity(tab == .track ? 1 : 0)
-                .allowsHitTesting(tab == .track)
-                .accessibilityHidden(tab != .track)
-            Group {
-                if let enrollment {
-                    FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen,
-                                      selectedAssignmentId: track.selectedAssignmentId)
-                } else {
-                    ComingSoon(title: "My Route")
+        VStack(spacing: 0) {
+            ZStack {
+                TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                          enrollment: enrollment, onSignIn: onSignIn)
+                    .environment(\.sheetNavigationHeight, navigationHeight)
+                    .opacity(tab == .track ? 1 : 0)
+                    .allowsHitTesting(tab == .track)
+                    .accessibilityHidden(tab != .track)
+                Group {
+                    if let enrollment {
+                        FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen,
+                                          selectedAssignmentId: track.selectedAssignmentId)
+                    } else {
+                        ComingSoon(title: "My Route")
+                    }
                 }
+                .opacity(tab == .route ? 1 : 0)
+                .allowsHitTesting(tab == .route)
+                .accessibilityHidden(tab != .route)
+                AlertsView(tracking: source, notifications: notifications, registrar: registrar)
+                    .opacity(tab == .alerts ? 1 : 0)
+                    .allowsHitTesting(tab == .alerts)
+                    .accessibilityHidden(tab != .alerts)
             }
-            .opacity(tab == .route ? 1 : 0)
-            .allowsHitTesting(tab == .route)
-            .accessibilityHidden(tab != .route)
-            AlertsView(tracking: source, notifications: notifications, registrar: registrar)
-                .opacity(tab == .alerts ? 1 : 0)
-                .allowsHitTesting(tab == .alerts)
-                .accessibilityHidden(tab != .alerts)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A sibling reserves real space even for nested navigation scroll views.
+            SheetTabBar(selection: $tab)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { navigationHeight = $0 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) { SheetTabBar(selection: $tab) }
         // brandText, not brand: the selected tab and every link stay readable (6.65:1).
         .tint(AppColors.brandText)
     }
@@ -254,6 +264,9 @@ struct SignedInTabs: View {
         .accessibilityLabel("Account")
         .accessibilityHint("Opens your account and settings")
     }
+
+    /// Only Track uses a contextual map sheet; forms and lists keep their full height.
+    private var sheetStops: [SheetStop] { tab == .track ? [.collapsed, .medium, .large] : [.large] }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {
         stop.detent(collapsedHeight: collapsedHeight)

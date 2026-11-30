@@ -55,6 +55,7 @@ struct TrackView: View {
     /// The tab bar's space below this tab. A lowered sheet floats over the home indicator and
     /// reports less, so the largest value seen is kept and the sheet never shrinks under its header.
     @State private var tabBarSpace: CGFloat = 0
+    @Environment(\.sheetNavigationHeight) private var navigationHeight
 
     var body: some View {
         Group {
@@ -75,12 +76,13 @@ struct TrackView: View {
             tabBarSpace = max(tabBarSpace, $0.bottom)
             report()
         }
+        .onChange(of: navigationHeight) { report() }
         .environment(\.sheetHeaderBottom) { bottom in headerBottom = bottom; report() }
     }
 
     private func report() {
         guard headerBottom > 0 else { return }
-        reportCollapsedHeight(topInset + headerBottom + AppSpacing.sheetInset + tabBarSpace)
+        reportCollapsedHeight(topInset + headerBottom + AppSpacing.sheetInset + max(tabBarSpace, navigationHeight))
     }
 
     @ViewBuilder
