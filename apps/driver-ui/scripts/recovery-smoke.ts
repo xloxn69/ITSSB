@@ -100,9 +100,13 @@ for (const scenario of ["lockout", "detail", "detail-recording", "detail-stops",
   });
   async function tick(ms = 1000): Promise<void> {
     const idle = () => (window as Window & { recoveryRequests: { pending: number } }).recoveryRequests.pending === 0;
-    await page.waitForFunction(idle);
-    await page.clock.runFor(ms);
-    await page.waitForFunction(idle);
+    // Settle each polling interval before advancing again. A single long jump
+    // can otherwise advance the request timeout before its fixture has answered.
+    for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
+      await page.waitForFunction(idle);
+      await page.clock.runFor(Math.min(1000, ms - elapsed));
+      await page.waitForFunction(idle);
+    }
   }
   async function openDraft(): Promise<void> {
     await page.getByRole("button", { name: "Record Route", exact: true }).click();
