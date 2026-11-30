@@ -6,8 +6,10 @@ struct TrackContext: Equatable, Sendable {
     let assignment: AssignmentSummary
     /// Nil until `tracking:myRoute` answers, or if it answered for another route version.
     let route: RouteGeometry?
-    /// Today's ended trip and calendar notice; the view hides them once their day ends.
+    /// Ended-trip and calendar facts; expired facts remain historical while disconnected.
     let notices: TripNotices
+    /// When this phone received the run answer; never used as proof of freshness.
+    var receivedAt: Date?
 }
 
 /// Explicit screen states (docs/06 §6). Never show a map that looks live while
@@ -54,9 +56,12 @@ final class TrackViewModel {
     private var selectionTask: Task<Void, Never>?
     private var route: RouteGeometry?
     private var runSnapshot: RunSnapshot?
+    private var runReceivedAt: Date?
+    private let now: @Sendable () -> Date
 
-    init(source: any LiveRunSource) {
+    init(source: any LiveRunSource, now: @escaping @Sendable () -> Date = { Date() }) {
         self.source = source
+        self.now = now
     }
 
     /// Starts (or restarts) the assignment and tracking subscriptions.
@@ -75,6 +80,7 @@ final class TrackViewModel {
         lifecycleCount += 1
         cancelSubscriptions()
         pendingAssignmentId = nil
+        requestedAssignmentId = nil
         state = .loading
     }
 
@@ -90,6 +96,8 @@ final class TrackViewModel {
     }
 
     func retry() {
+        requestedAssignmentId = nil
+        pendingAssignmentId = nil
         start()
     }
 
@@ -122,23 +130,32 @@ final class TrackViewModel {
 
     /// An assignment a tapped notification asked for, kept until assignments load.
     private(set) var pendingAssignmentId: String?
+    /// An explicit trip request stays scoped until another student or reload is chosen.
+    private var requestedAssignmentId: String?
 
     /// Opens a notification's assignment: now if it is loaded, otherwise once
     /// assignments arrive. An ID that isn't one of this person's approved
-    /// assignments is dropped, never selected.
+    /// assignments shows unavailable, never another student's trip.
     func open(assignmentId: String) {
+        requestedAssignmentId = assignmentId
         if assignments.contains(where: { $0.assignmentId == assignmentId }) {
             pendingAssignmentId = nil
-            select(assignmentId: assignmentId)
-        } else {
+            if assignmentId != selectedAssignmentId { beginSelection(assignmentId) }
+        } else if assignments.isEmpty {
             pendingAssignmentId = assignmentId
+        } else {
+            // A specific trip request must never silently open another child's trip.
+            pendingAssignmentId = nil
+            clearSelection()
+            state = .accessUnavailable
         }
     }
 
     /// Switches to another approved assignment (docs/06 §8).
     func select(assignmentId: String) {
-        guard assignmentId != selectedAssignmentId,
-              assignments.contains(where: { $0.assignmentId == assignmentId }) else { return }
+        guard assignments.contains(where: { $0.assignmentId == assignmentId }) else { return }
+        requestedAssignmentId = nil
+        guard assignmentId != selectedAssignmentId else { return }
         beginSelection(assignmentId)
     }
 
@@ -174,11 +191,11 @@ final class TrackViewModel {
             state = reason == .unauthenticated ? .sessionExpired : .accessUnavailable
         case .ready(let list):
             assignments = list
-            let pending = pendingAssignmentId
+            let pending = pendingAssignmentId ?? requestedAssignmentId
             pendingAssignmentId = nil
             if let pending, list.contains(where: { $0.assignmentId == pending }) {
                 if pending != selectedAssignmentId { beginSelection(pending) } else { render() }
-            } else if list.isEmpty {
+            } else if pending != nil || list.isEmpty {
                 clearSelection()
                 state = .accessUnavailable
             } else if let selected = selectedAssignmentId, list.contains(where: { $0.assignmentId == selected }) {
@@ -208,6 +225,10 @@ final class TrackViewModel {
         do {
             for try await snapshot in source.run(assignmentId: assignmentId) {
                 guard isCurrent(current) else { return }
+                // A clock-verification replay is not a newly received trip status.
+                if runSnapshot?.with(clock: .deviceOnly) != snapshot.with(clock: .deviceOnly) {
+                    runReceivedAt = now()
+                }
                 runSnapshot = snapshot
                 render()
             }
@@ -260,7 +281,7 @@ final class TrackViewModel {
     private func context(_ assignment: AssignmentSummary, routeVersionId: String,
                          notices: TripNotices) -> TrackContext {
         TrackContext(assignment: assignment, route: route?.routeVersionId == routeVersionId ? route : nil,
-                     notices: notices)
+                     notices: notices, receivedAt: runReceivedAt)
     }
 
     private func fail(with error: Error) {
@@ -275,6 +296,7 @@ final class TrackViewModel {
         selectedAssignmentId = nil
         route = nil
         runSnapshot = nil
+        runReceivedAt = nil
     }
 
     private func isCurrent(_ candidate: Int) -> Bool {

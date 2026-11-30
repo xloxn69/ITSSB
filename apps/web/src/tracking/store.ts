@@ -46,13 +46,14 @@ export interface TrackingSource {
 }
 
 /**
- * While disconnected, a remembered "no trip" or "no access" answer can't be
- * confirmed, so it is replaced; a tracking view stays (its age keeps
- * advancing toward stale) with a connection notice.
+ * While disconnected, a remembered no-trip answer is history with its receipt;
+ * no-access is replaced. Tracking stays with its position age advancing and a
+ * connection notice.
  */
-export function connectionNotice(state: TrackState, connectionLost: boolean): "replace" | "banner" | null {
+export function connectionNotice(state: TrackState, connectionLost: boolean): "replace" | "banner" | "history" | null {
   if (!connectionLost) return null;
-  if (state.kind === "no_active_run" || state.kind === "access_unavailable") return "replace";
+  if (state.kind === "no_active_run") return "history";
+  if (state.kind === "access_unavailable") return "replace";
   if (state.kind === "tracking") return "banner";
   return null;
 }
@@ -61,8 +62,10 @@ export interface TrackContext {
   assignment: AssignmentSummary;
   /** Null until `tracking:myRoute` answers, or if it answered for another route version. */
   route: RouteGeometry | null;
-  /** Today's ended trip and calendar notice; hidden by the view once their day ends. */
+  /** Today's ended trip and calendar notice; retained as history while disconnected. */
   notices: TripNotices;
+  /** Recorded device receipt; never used as proof of freshness. */
+  receivedAtWallMs?: number | undefined;
 }
 
 /**
@@ -308,7 +311,10 @@ export class TrackStore {
     assignment: AssignmentSummary,
     { routeVersionId, notices }: { routeVersionId: string; notices: TripNotices },
   ): TrackContext {
-    return { assignment, route: this.route?.routeVersionId === routeVersionId ? this.route : null, notices };
+    return {
+      assignment, route: this.route?.routeVersionId === routeVersionId ? this.route : null, notices,
+      receivedAtWallMs: this.snapshot?.receivedAtWallMs,
+    };
   }
 
   private fail(error: unknown): void {
