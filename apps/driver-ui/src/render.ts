@@ -22,3 +22,21 @@ export function reconcile(current: Node, next: Node): Node {
   }
   return current;
 }
+
+const guardedRoots = new WeakSet<HTMLElement>();
+/** A touch compatibility click can target a new control under the released finger. */
+export function guardPressTargets(root: HTMLElement): void {
+  if (guardedRoots.has(root)) return;
+  guardedRoots.add(root);
+  let pressed: HTMLButtonElement | null = null;
+  root.addEventListener("pointerdown", event => {
+    pressed = event.isPrimary && event.target instanceof Element ? event.target.closest("button") : null;
+  }, true);
+  root.addEventListener("pointercancel", () => { pressed = null; }, true);
+  root.addEventListener("click", event => {
+    const target = event.target instanceof Element ? event.target.closest("button") : null;
+    const valid = event.detail === 0 || (target !== null && target === pressed && pressed.isConnected);
+    pressed = null;
+    if (target && !valid) { event.preventDefault(); event.stopImmediatePropagation(); }
+  }, true);
+}

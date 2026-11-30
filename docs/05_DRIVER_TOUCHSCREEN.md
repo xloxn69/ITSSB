@@ -103,7 +103,7 @@ Do not use a generic fastest road route as a silent replacement for the recorded
 
 The roster is scoped to the driver's authorized route/run. It should not download every student in the organization. Use name, approved school identifier where necessary, assigned stop, and permitted seat/operational details. Home addresses normally do not belong in the operating roster when stop assignment is sufficient.
 
-Roster polling keeps the same first visible student when changes occur earlier in the list. The pager shows the visible row range and total. A pressed attendance control must keep its student and action identity across updates; if that student or action disappears, the press cancels without recording another child. Paging keeps every authorized row reachable without scrolling.
+Roster polling keeps the same first visible student when changes occur earlier in the list. The pager shows the visible row range and total. A pressed attendance control must keep its student and action identity across updates; if that student or action disappears, the press cancels without recording another child. Touch-generated clicks must match the original pressed control. A run, driver-session or device-service restart invalidates held student controls. Paging keeps every authorized row reachable without scrolling.
 
 Distinguish **Expected**, **Check-in recorded**, and a separately defined staff-recorded status. A count of 22 check-ins is not an occupancy-sensor reading. A seat assignment is not evidence that someone is sitting there. Ending the digital run is not confirmation that every student exited.
 

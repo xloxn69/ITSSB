@@ -29,8 +29,9 @@ async function capture(page: Page, name: string): Promise<void> {
 }
 
 try {
-  for (const scenario of ["poll", "insert-before", "insert-between", "remove-before", "remove-target", "pending-target"] as const) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  for (const input of ["mouse", "touch"] as const) for (const scenario of ["poll", "insert-before", "insert-between", "remove-before", "remove-target", "pending-target", "run-change", "driver-change", "boot-change", "motion", "lock"] as const) {
+    const changesContext = scenario.endsWith("-change");
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: true });
     page.setDefaultTimeout(4000);
     await page.addInitScript(() => {
       const requests = { pending: 0 };
@@ -53,12 +54,16 @@ try {
     const actions: RosterAction[] = [];
     const writes: Record<string, unknown>[] = [];
     let reads = 0;
+    let statusReads = 0;
+    let runId = "fictional_run";
+    let driverName = "Dana Driver";
+    let bootId = "fictional_boot";
     let locked = false;
     let moving = false;
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const pending = (assignmentId: string): RosterAction => ({
-      requestId: `pending_${assignmentId}`, type: "recordAttendance", assignmentId, runId: "fictional_run",
+      requestId: `pending_${assignmentId}`, type: "recordAttendance", assignmentId, runId,
       studentDisplayName: students.find(student => student.assignmentId === assignmentId)!.studentDisplayName,
       sync: "pending", result: null, code: null, problem: null, checkIn: null, capturedAtMs: NOW,
       details: { status: "boarded" },
@@ -67,18 +72,18 @@ try {
       const path = new URL(route.request().url()).pathname;
       let body: unknown = {};
       let status = 200;
-      if (path === "/api/session") body = { csrfToken: "fictional", driver: { driverId: "demo", displayName: "Dana Driver" }, drivers: [], routes: [], lockoutRemainingS: 0 };
-      else if (path === "/api/status") body = snapshot({
+      if (path === "/api/session") body = { csrfToken: "fictional", driver: { driverId: "demo", displayName: driverName }, drivers: [], routes: [], lockoutRemainingS: 0 };
+      else if (path === "/api/status") { statusReads++; body = snapshot({
         generatedAtMs: Date.now(), gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 100, lastValidFixAgeMs: 100, lastValidFixCapturedAtMs: Date.now() - 100 },
         network: { status: "online", detail: null, lastCheckedAtMs: Date.now(), lastOnlineAtMs: Date.now() },
         backend: { status: "ok", detail: null, lastOkAtMs: Date.now() },
-        run: { runId: "fictional_run", state: "active" }, motion: { state: moving ? "moving" : "stopped", parked: !moving },
-        session: { unlocked: !locked, driverName: "Dana Driver" }, capabilities: { showStudents: { available: true }, showQr: { available: true } },
-      });
+        process: { bootId, uptimeS: 10 }, run: { runId, state: "active" }, motion: { state: moving ? "moving" : "stopped", parked: !moving },
+        session: { unlocked: !locked, driverName }, capabilities: { showStudents: { available: true }, showQr: { available: true } },
+      }); }
       else if (path === "/api/map") { status = 403; }
       else if (path === "/api/roster") {
         reads++;
-        body = { runId: "fictional_run", routeVersionId: "fictional_route", students, fetchedAtMs: NOW,
+        body = { runId, routeVersionId: "fictional_route", students, fetchedAtMs: NOW,
           ageMs: Date.now() - NOW, stale: false, staleReason: null, actions } satisfies RosterResponse;
       } else if (path === "/api/roster-actions") {
         const data = route.request().postDataJSON() as Record<string, unknown>;
@@ -99,25 +104,32 @@ try {
       await page.goto(server.resolvedUrls!.local[0]!);
       await page.getByRole("button", { name: "Show Students", exact: true }).click();
       await page.locator(".roster .student").first().waitFor();
-      for (let i = 0; i < 29; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
-      assert.deepEqual(await page.locator(".roster .student .name").allTextContents(), ["Student 059 Example", "Student 060 Example"]);
-      const targetId = scenario === "insert-between" ? "student_060" : "student_059";
-      const target = page.locator(".roster .student").filter({ hasText: targetId === "student_060" ? "Student 060 Example" : "Student 059 Example" });
+      for (let i = 0; i < (changesContext ? 0 : 29); i++) await page.getByRole("button", { name: "Next", exact: true }).click();
+      assert.deepEqual(await page.locator(".roster .student .name").allTextContents(), changesContext ? ["Student 001 Example", "Student 002 Example"] : ["Student 059 Example", "Student 060 Example"]);
+      const targetId = changesContext ? "student_001" : scenario === "insert-between" ? "student_060" : "student_059";
+      const target = page.locator(".roster .student").filter({ hasText: `Student ${targetId.slice(-3)} Example` });
       const button = await target.getByRole("button", { name: "Boarded", exact: true }).elementHandle();
       assert.ok(button);
       await button.focus();
       const box = await button.boundingBox(); assert.ok(box);
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down();
+      const touch = await page.context().newCDPSession(page);
+      if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+      else { await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); }
+      if (scenario === "run-change") runId = "fictional_next_run";
+      if (scenario === "driver-change") driverName = "Alex Driver";
+      if (scenario === "boot-change") bootId = "fictional_next_boot";
+      if (scenario === "motion") moving = true;
+      if (scenario === "lock") locked = true;
       if (scenario === "insert-before") students.unshift({ ...students[0]!, assignmentId: "new_student", studentDisplayName: "A New Example" });
       if (scenario === "insert-between") students.push({ ...students[0]!, assignmentId: "new_student", studentDisplayName: "Student 059 Zed Example" });
       if (scenario === "remove-before") students.shift();
       if (scenario === "remove-target") students.splice(students.findIndex(student => student.assignmentId === targetId), 1);
       // A change earlier in the full roster must not displace the visible controls.
       actions.push(pending(scenario === "pending-target" ? targetId : "student_002"));
-      const previousReads = reads;
+      const previousReads = reads, previousStatusReads = statusReads;
       await tick(4000);
-      assert.ok(reads > previousReads, "the interaction must cross an actual roster poll");
+      assert.ok(statusReads > previousStatusReads, "the interaction must cross actual status polls");
+      if (scenario !== "motion" && scenario !== "lock") assert.ok(reads > previousReads, "the interaction must cross an actual roster poll");
       const keepsTarget = scenario === "poll" || scenario === "insert-before" || scenario === "remove-before";
       if (keepsTarget) {
         assert.equal(await button.evaluate(el => el.isConnected && el === document.activeElement), true,
@@ -127,12 +139,23 @@ try {
         assert.equal(await button.evaluate(el => el.isConnected), false,
           `${scenario}: a different student/action must not reuse the pressed control`);
       }
-      await page.mouse.up();
+      if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      else await page.mouse.up();
+      await touch.detach();
       await page.waitForFunction(idle);
       assert.deepEqual(writes.map(write => write.assignmentId), keepsTarget ? [targetId] : [],
         `${scenario}: releasing the original press must never record another student`);
-      await page.locator('[data-screen="D17"]').waitFor();
-      await capture(page, scenario);
+      await page.locator(`[data-screen="${scenario === "motion" ? "D13" : scenario === "lock" ? "D04" : "D17"}"]`).waitFor();
+      if (scenario === "motion" || scenario === "lock") assert.equal(await page.locator(".student").count(), 0);
+      await capture(page, `${input}-${scenario}`);
+      if (input === "touch" && ["insert-between", "remove-target", "pending-target"].includes(scenario)) {
+        const fresh = page.locator(".roster .student").last();
+        const name = await fresh.locator(".name").innerText();
+        await fresh.getByRole("button", { name: "Not boarded", exact: true }).tap();
+        await page.waitForFunction(idle);
+        assert.equal(writes.length, 1, "a fresh deliberate tap must work after a cancelled press");
+        assert.equal(writes[0]!.assignmentId, students.find(student => student.studentDisplayName === name)!.assignmentId);
+      }
       if (scenario === "insert-before") {
         await page.getByRole("button", { name: "Previous", exact: true }).click();
         await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -157,8 +180,8 @@ try {
         assert.equal(await page.locator(".student").count(), 0);
       }
       assert.deepEqual(errors, []);
-      console.log(`PASS: ${scenario}`);
-    } catch (error) { failures.push(`${scenario}: ${String(error)}`); }
+      console.log(`PASS: ${input}/${scenario}`);
+    } catch (error) { failures.push(`${input}/${scenario}: ${String(error)}`); }
     finally { await page.close(); }
   }
 } finally { await browser.close(); await server.close(); }
