@@ -9,6 +9,8 @@ public enum AppFonts {
     public static let title = Font.title2.weight(.semibold)
     /// The status headline on a card: "Last known location" (20pt).
     public static let statusTitle = Font.title3.weight(.semibold)
+    /// The arrival estimate, scaled with the system accessibility setting.
+    public static let arrival = Font.largeTitle.weight(.bold).monospacedDigit()
     /// Row titles and button labels (17pt semibold).
     public static let headline = Font.headline
     public static let body = Font.body

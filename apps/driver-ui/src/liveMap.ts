@@ -1,0 +1,76 @@
+import * as L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { colors, driverColors } from "@itssb/ui";
+import { formatAge } from "./format.js";
+import type { Observed } from "./snapshot.js";
+import { mapPositionCurrent, type MapObservation } from "./mapState.js";
+export type { MapObservation, LiveMapResponse } from "./mapState.js";
+
+
+let map: L.Map | null = null;
+let host: HTMLDivElement | null = null;
+let drawn: L.LayerGroup | null = null;
+let lastGeometry = "";
+let marker: L.Marker | null = null;
+let followed: string | null = null;
+let tileFailure = false;
+let tileCaption: HTMLDivElement | null = null;
+
+export function clearLiveMap(): void {
+  map?.remove(); map = null; host = null; drawn = null; marker = null; followed = null; lastGeometry = "";
+}
+
+/** Reuse the map across one-second DOM refreshes: no new tile requests or camera resets from rendering. */
+export function mountLiveMap(root: HTMLElement, o: Observed, observation: MapObservation, now: number): void {
+  const slot = root.querySelector<HTMLElement>(".live-map-slot");
+  if (!o.snapshot?.session?.unlocked) { clearLiveMap(); return; }
+  if (!slot || !observation.data) { if (slot) clearLiveMap(); return; }
+  if (!observation.data.position && !observation.data.routeMap?.path.length) return;
+  if (!host) {
+    host = document.createElement("div"); host.className = "live-map";
+    slot.replaceChildren(host);
+    map = L.map(host, { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false,
+      doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, zoomAnimation: false,
+      fadeAnimation: false, markerZoomAnimation: false });
+    map.attributionControl.setPrefix(false);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+      referrerPolicy: "strict-origin-when-cross-origin",
+    }).on("tileerror", () => { tileFailure = true; if (tileCaption) { tileCaption.hidden = false; tileCaption.textContent = "Street tiles unavailable · route and GPS still shown"; } })
+      .on("tileload", () => { tileFailure = false; if (tileCaption) { tileCaption.hidden = true; tileCaption.textContent = ""; } }).addTo(map);
+    drawn = L.layerGroup().addTo(map);
+    tileCaption = document.createElement("div"); tileCaption.className = "tile-note";
+  } else if (host.parentElement !== slot) slot.replaceChildren(host);
+  if (tileCaption) { tileCaption.hidden = !tileFailure; tileCaption.textContent = tileFailure ? "Street tiles unavailable · route and GPS still shown" : ""; slot.append(tileCaption); }
+  // Measure the current layout before choosing a camera center.
+  map!.invalidateSize({ animate: false, pan: false });
+  const viewport = `${slot.clientWidth}x${slot.clientHeight}`;
+  const d = observation.data;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const palette = colors[dark ? "dark" : "light"];
+  const geometry = JSON.stringify([d.runId, d.routeMap?.path, d.stops, dark, viewport]);
+  if (geometry !== lastGeometry) {
+    drawn!.clearLayers();
+    const path = d.routeMap?.path ?? [];
+    if (path.length > 1) L.polyline(path.map((p) => [p.latitude, p.longitude]), { color: palette.route, weight: 5, interactive: false }).addTo(drawn!);
+    for (const stop of d.stops) L.circleMarker([stop.latitude, stop.longitude], { radius: 7, color: palette.route, fillColor: driverColors.light.surface,
+      fillOpacity: 1, weight: 3, interactive: false }).addTo(drawn!);
+    if (!d.position && path.length > 1) map!.fitBounds(path.map((p) => [p.latitude, p.longitude]), { padding: [24, 24] });
+    lastGeometry = geometry;
+  }
+  if (d.position) {
+    const current = mapPositionCurrent(o, observation, now);
+    const el = document.createElement("div"); el.className = `map-bus ${current ? "current" : "old"}`;
+    const img = document.createElement("img"); img.src = "./bus-logo.png"; img.alt = ""; el.append(img);
+    const label = document.createElement("span");
+    label.textContent = `${current ? "GPS" : "Last known"} · ${formatAge(d.position.ageMs + Math.max(0, now - observation.receivedAt))}`;
+    el.append(label);
+    const latlng: L.LatLngExpression = [d.position.latitude, d.position.longitude];
+    const markerIcon = L.divIcon({ html: el, className: "bus-marker-wrap", iconSize: [48, 48], iconAnchor: [24, 24] });
+    if (!marker) marker = L.marker(latlng, { icon: markerIcon, interactive: false, keyboard: false }).addTo(map!);
+    else marker.setLatLng(latlng).setIcon(markerIcon);
+    const positionKey = `${d.position.capturedAtMs}:${d.runId}:${viewport}`;
+    if (followed !== positionKey) { map!.setView(latlng, 15, { animate: false }); followed = positionKey; }
+  } else if (marker) { marker.remove(); marker = null; }
+
+}

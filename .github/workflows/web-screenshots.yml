@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - 'apps/web/**'
+      - 'apps/driver-ui/**'
       - 'packages/ui/**'
       - '.github/workflows/web-screenshots.yml'
 
@@ -35,8 +36,16 @@ jobs:
       - name: Capture
         working-directory: apps/web
         run: bun run screenshots build/screenshots
+      - name: Driver screen-fit check and screenshots
+        working-directory: apps/driver-ui
+        run: bun run screenshots build/screenshots
       - uses: actions/upload-artifact@v4
         with:
           name: web-screenshots
           path: apps/web/build/screenshots/*.png
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: driver-screenshots
+          path: apps/driver-ui/build/screenshots/*.png
           retention-days: 30

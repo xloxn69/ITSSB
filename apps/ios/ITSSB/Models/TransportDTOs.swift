@@ -208,3 +208,16 @@ enum WireStatus {
                              debugDescription: "Unknown status \"\(status)\""))
     }
 }
+
+// MARK: Device route map (docs/08 §9.2)
+
+/// Additive driver-roster field, kept here with the shared wire contract.
+/// Family screens keep using their own authorized tracking queries.
+struct DeviceRouteMapDTO: Decodable {
+    let busLabel: String
+    let routeLabel: String
+    let path: [RoutePointDTO]
+    let nextStopId: String?
+    let progressCapturedAtMs: Double?
+    let eta: EtaDTO?
+}

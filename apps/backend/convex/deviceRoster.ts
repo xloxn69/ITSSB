@@ -15,6 +15,8 @@ import {
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { getRunProgress } from "./lib/progressStore";
+import { currentEta } from "./tracking";
 import { grantForDevice } from "./driverGrants";
 import { appendCorrection, currentCheckIn, receiptFor, recordOnce, revokeAssignment, storeReceipt, toRecord } from "./lib/attendance";
 import { insertAudit } from "./lib/staff";
@@ -172,9 +174,22 @@ export const roster = internalQuery({
           .map((s) => ({ stopId: s._id, label: s.label, sequence: s.sequence ?? 0, latitude: s.latitude, longitude: s.longitude }))
           .toSorted((a, b) => a.sequence - b.sequence)
       : [];
+    const [version, progress, live] = await Promise.all([
+      versionId ? ctx.db.get(versionId) : null,
+      getRunProgress(ctx, run._id),
+      ctx.db.query("liveState").withIndex("by_run", (q) => q.eq("runId", run._id)).unique(),
+    ]);
+    const nextStopId = progress?.stops.find((s) => s.departedAtMs === null)?.stopId ?? null;
     return {
       ok: true,
-      body: { schemaVersion: SCHEMA_VERSION, runId: run._id, routeVersionId: run.routeVersionId, students, stops, serverNowMs: nowMs },
+      body: {
+        schemaVersion: SCHEMA_VERSION, runId: run._id, routeVersionId: run.routeVersionId, students, stops, serverNowMs: nowMs,
+        ...(version ? { routeMap: {
+          busLabel: device.busLabel ?? "School bus", routeLabel: version.label, path: version.path,
+          nextStopId, progressCapturedAtMs: progress?.atMs ?? null,
+          eta: run.state === "active" && live && nextStopId ? await currentEta(ctx, run._id, nextStopId, live, nowMs) : null,
+        } } : {}),
+      },
     };
   },
 });

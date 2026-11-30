@@ -17,6 +17,8 @@ struct EtaPresentation: Equatable {
     static func make(run: TrackedRun, clock: ServerClock, now: Date,
                      monotonicNow: ContinuousClock.Instant = .now,
                      timeZone: TimeZone = .current) -> EtaPresentation? {
+        guard case .live = LivePresentation.make(run: run, clock: clock, now: now,
+                                                 monotonicNow: monotonicNow) else { return nil }
         guard let eta = run.eta, clock.isVerified, run.state == .active,
               run.assignedStop.status == .upcoming, let position = run.position,
               eta.sourceEventId == position.eventId,

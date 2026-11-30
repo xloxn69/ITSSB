@@ -27,8 +27,10 @@ import type { ScreenId } from "../screens.js";
 import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController, type StudentUi } from "../studentViews.js";
 import { type DeviceQrCode, type RosterAction, type RosterResponse, studentChangeLines } from "../students.js";
 import type { StoragePart } from "../snapshot.js";
-import { dashboardView, diagnosticsView, drivingView, h, offlineView, startupView, statusBar } from "../views.js";
+import { dashboardView, noticesView, diagnosticsView, drivingView, h, offlineView, startupView, statusBar, navigation } from "../views.js";
 import { emptyReportUi, type ReportUi, reportView, type RunReport, type StopResponse, stopView } from "../stopViews.js";
+import { paginateLists } from "../pagination.js";
+import { mountLiveMap, type MapObservation } from "../liveMap.js";
 import { observed, snapshot } from "../testing.js";
 
 const RUN = "demo_run_001";
@@ -183,7 +185,7 @@ const dashboard = () => {
   // After the run ended: one change still waiting, one rejected.
   const ended = observed(snapshot({ run: null, session: { unlocked: true, driverName: "Dana Driver" } , studentChanges: { pending: 1, rejected: [rejected] } }));
   const lines = studentChangeLines(ended.snapshot?.studentChanges).map((l) => h("div", { class: `banner lv-${l.level}` }, l.text));
-  return dashboardView(ended, { go: () => {}, action: () => {} }, lines);
+  return noticesView(lines, () => {});
 };
 // D14: staff cancelled this bus's run (GPS was lost, the driver couldn't end it).
 const cancelledRun: EndedRun = {
@@ -419,6 +421,9 @@ const runReport = (over: Partial<RunReport>): RunReport => ({
   ...over,
 });
 const reportStates: Record<string, { ui: ReportUi; reports: RunReport[] }> = {
+  "report-refused-history": { ui: { ...emptyReportUi(), historyOpen: true }, reports: [runReport({ sync: "refused", problem: "The driver authorization ended before this reached the school server. Ask staff to make the change." })] },
+  "report-reasons": { ui: emptyReportUi(), reports: [] },
+  "report-history": { ui: { ...emptyReportUi(), historyOpen: true }, reports: [runReport({}), runReport({ requestId: "q2" }), runReport({ requestId: "q3" })] },
   "report-choose": { ui: { ...emptyReportUi(), category: "traffic", minutes: 10 }, reports: [] },
   "report-pending": {
     ui: { ...emptyReportUi(), message: { kind: "pending", text: "Saved on this device. It shows as sent once the school server accepts it." } },
@@ -488,10 +493,12 @@ const coreSession: SessionInfo = {
   drivers: [
     { driverId: "demo_driver_001", displayName: "Dana Driver" },
     { driverId: "demo_driver_002", displayName: "Riley Relief" },
+    { driverId: "demo_driver_003", displayName: "Taylor Substitute" },
   ],
   routes: [
     { routeVersionId: "demo_route_version_003", label: "Route 17 Morning" },
     { routeVersionId: "demo_route_version_004", label: "Route 17 Afternoon" },
+    { routeVersionId: "demo_route_version_005", label: "Route 18 Morning" },
   ],
   lockoutRemainingS: 0,
 };
@@ -502,6 +509,9 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "service-down": () => observed(null, 0, true),
   "unlock": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false } }),
   "dashboard": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "dashboard-long-stale": () => coreObserved["dashboard-active"]!(),
+  "dashboard-long-labels": () => coreObserved["dashboard-active"]!(),
+  "dashboard-active": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: driver, capabilities: { ...allActions, startRoute: { available: false, reason: "A run is already active." }, recordRoute: { available: false, reason: "End this run before recording a route." } } }),
   "dashboard-locked": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false }, capabilities: allActions }),
   "record-new": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions, recording: recordingDraft }),
@@ -545,9 +555,27 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   }),
 };
 const coreNav = { go: () => {}, action: () => {} };
+// Fictional geometry only, exercising the production map renderer.
+const galleryMap: MapObservation = {
+  receivedAt: performance.now(), error: null,
+  data: {
+    runId: name.startsWith("driving") ? RUN : null, generatedAtMs: NOW, serverNowMs: NOW,
+    routeAgeMs: 0, routeStale: name === "driving-offline",
+    routeMap: { busLabel: "Bus 12 (demo)", routeLabel: "Maple Loop (demo)", nextStopId: "s1", progressCapturedAtMs: NOW,
+      path: base.path.map(({latitude, longitude}) => ({latitude, longitude})),
+      eta: { arrivalAtMs: NOW + 180_000, generatedAtMs: NOW, validUntilMs: NOW + 60_000, lowerArrivalAtMs: null, upperArrivalAtMs: null, algorithmVersion: "demo", sourceEventId: "demo_event_001" } },
+    stops: base.stops.map((s, i) => ({stopId: s.stopId, label: s.name, sequence: i, latitude: s.latitude, longitude: s.longitude})),
+    position: name === "driving-no-gps" ? null : {latitude: 34.1024, longitude: -83.98, capturedAtMs: NOW - 400, ageMs: 400, current: true},
+  },
+};
 const coreScreen = (): HTMLElement => {
   const co = coreObserved[name]!();
-  const withBar = (body: HTMLElement) => h("div", {}, statusBar(co, coreNav), body);
+  const withBar = (body: HTMLElement) => {
+    const home = name.startsWith("dashboard");
+    const wrapper = h("div", { class: `gallery-shell ${home ? "has-navigation" : ""}` }, statusBar(co, coreNav, NOW), body,
+      home ? navigation(co, "D05", coreNav) : null);
+    return wrapper;
+  };
   const du = draftUi(name === "edit-stops" ? base : null);
   switch (name) {
     case "startup":
@@ -557,7 +585,13 @@ const coreScreen = (): HTMLElement => {
       return withBar(unlockView(co, coreSession, { ...du, pinDriverId: "demo_driver_001", pin: "12" }, draftCtl));
     case "dashboard":
     case "dashboard-locked":
-      return withBar(dashboardView(co, coreNav, [button(name === "dashboard" ? "Lock" : "Unlock")]));
+    case "dashboard-active":
+    case "dashboard-long-labels":
+    case "dashboard-long-stale":
+      return withBar(dashboardView(co, coreNav, name.startsWith("dashboard-active") || name.startsWith("dashboard-long") ? [button("Lock driver"), button("At this stop"), button("End run"), h("div", { class: "banner lv-warn" }, "A change is waiting to send.")] : [], name.startsWith("dashboard-long") ? {
+        ...galleryMap, data: { ...galleryMap.data!, routeStale: name === "dashboard-long-stale", routeMap: { ...galleryMap.data!.routeMap!, routeLabel: "Route 24 · Maple Grove Morning pickup (fictional)" },
+          stops: galleryMap.data!.stops.map((stop) => ({ ...stop, label: "Maple Grove Community Center (fictional stop)" })) }
+      } : galleryMap));
     case "record-new":
       return withBar(newRecordingView(co, { ...du, name: "Maple Loop" }, draftCtl));
     case "recording":
@@ -573,11 +607,11 @@ const coreScreen = (): HTMLElement => {
     case "offline":
       return withBar(offlineView(co, coreNav));
     default:
-      return withBar(drivingView(co, coreNav));
+      return withBar(drivingView(co, coreNav, [], galleryMap));
   }
 };
 
-const view = name in coreObserved
+const buildView = (): HTMLElement => name in coreObserved
   ? coreScreen()
   : name.startsWith("diagnostics")
   ? diagnostics()
@@ -602,8 +636,24 @@ const view = name in coreObserved
     : name === "correction"
       ? correctionView(o, ui, noop)
       : detailView(ui, noop, "Route 17 Morning");
-document.getElementById("app")?.replaceChildren(view);
-document.body.dataset.ready = "true";
+function renderGallery(): void {
+  const view = buildView();
+  const home = name.startsWith("dashboard"), settings = name.startsWith("diagnostics");
+  const co = name in coreObserved ? coreObserved[name]!() : o;
+  const shell = view.matches(".gallery-shell") ? view : view.matches("main")
+    ? h("div", { class: "gallery-shell" }, statusBar(co, coreNav, NOW), view)
+    : view;
+  shell.classList.add("gallery-shell");
+  if (home || settings) {
+    shell.classList.add("has-navigation");
+    if (!shell.querySelector(".bottom-nav")) shell.append(navigation(co, settings ? "D21" : "D05", coreNav));
+  }
+  paginateLists(shell, name, renderGallery);
+  document.getElementById("app")?.replaceChildren(shell);
+  if (name in coreObserved) mountLiveMap(shell, co, galleryMap, performance.now());
+  document.body.dataset.ready = "true";
+}
+renderGallery();
 
 export const GALLERY_STATES = [
   ...Object.keys(coreObserved),

@@ -17,6 +17,7 @@ struct BusMapView: View {
     var busTone: StatusTone = .fresh
     /// The position's age, for the chip under the marker and for VoiceOver.
     var busAge: TimeInterval?
+    var framesApprovedPath = false
 
     /// Transient camera state belongs to the map (docs/06 §6).
     @State private var camera: MapCameraPosition = .automatic
@@ -25,11 +26,10 @@ struct BusMapView: View {
     @AppStorage(DisplayPreferenceKey.reduceMapMotion) private var appReduceMotion = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            // A top margin as tall as the control, so the bus and its age are never framed under it.
-            map.safeAreaPadding(.top, bus == nil ? 0 : AppSpacing.touchTarget + AppSpacing.screen)
-            followButton
-        }
+        map
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { followButton }
+            }
     }
 
     private var map: some View {
@@ -52,6 +52,7 @@ struct BusMapView: View {
                                 .alignmentGuide(.top) { $0[.bottom] + AppSpacing.xs }
                                 .accessibilityHidden(true)
                         }
+                        .padding(.vertical, AppSpacing.xxxl)
                 }
                 .annotationTitles(.hidden)
             }
@@ -62,9 +63,19 @@ struct BusMapView: View {
         .onMapCameraChange(frequency: .onEnd) { _ in
             if camera.positionedByUser { following = false }
         }
+        .onAppear { frameSelection() }
+        .onChange(of: stop.stopId) { frameSelection() }
+        .onChange(of: route?.routeVersionId) { frameSelection() }
+        .onChange(of: bus != nil) { frameSelection() }
         .onChange(of: bus?.eventId) {
             if following, let bus { camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500)) }
         }
+    }
+
+    private func frameSelection() {
+        following = false
+        camera = .rect(MapFraming.selection(route: route, stop: stop, bus: bus,
+                                            framesApprovedPath: framesApprovedPath))
     }
 
     @ViewBuilder private var followButton: some View {
@@ -78,11 +89,9 @@ struct BusMapView: View {
                 }
             } label: {
                 Label(isCurrent ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
-                    .labelStyle(MapControlLabelStyle())
             }
-            .buttonStyle(.mapControl)
+            .labelStyle(.iconOnly)
             .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
-            .padding(AppSpacing.screen)
         }
     }
 }
@@ -101,22 +110,6 @@ extension BusMapView {
         if isCurrent { return [busLabel, age.map { "reported \($0)" }].compactMap { $0 }.joined(separator: ", ") }
         return [busLabel, "last known location", age.map { "reported \($0)" }].compactMap { $0 }
             .joined(separator: ", ")
-    }
-}
-
-/// Map controls show their words, or only the icon at accessibility text sizes so they never overlap.
-struct MapControlLabelStyle: LabelStyle {
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    func makeBody(configuration: Configuration) -> some View {
-        if typeSize.isAccessibilitySize {
-            configuration.icon
-        } else {
-            HStack(spacing: AppSpacing.xs) {
-                configuration.icon
-                configuration.title
-            }
-        }
     }
 }
 
@@ -139,4 +132,26 @@ extension Coordinate {
 
 extension LivePosition {
     var location: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}
+
+/// Padding reserves room for annotation labels instead of clipping them at a map edge.
+enum MapFraming {
+    static func selection(route: RouteGeometry?, stop: AssignedStop, bus: LivePosition?,
+                          framesApprovedPath: Bool) -> MKMapRect {
+        let coordinates = framesApprovedPath || bus == nil
+            ? (route?.path.map(\.location) ?? []) + [stop.coordinate.location]
+            : [stop.coordinate.location] + (bus.map { [$0.location] } ?? [])
+        return rect(coordinates)
+    }
+
+    static func rect(_ coordinates: [CLLocationCoordinate2D]) -> MKMapRect {
+        let bounds = coordinates.reduce(MKMapRect.null) { result, coordinate in
+            let point = MKMapPoint(coordinate)
+            return result.union(MKMapRect(x: point.x, y: point.y, width: 1, height: 1))
+        }
+        guard !bounds.isNull else { return .world }
+        let minimumSpan = 1000 / MKMetersPerMapPointAtLatitude(coordinates[0].latitude)
+        return bounds.insetBy(dx: -max(bounds.width * 0.25, minimumSpan / 2),
+                              dy: -max(bounds.height * 0.35, minimumSpan / 2))
+    }
 }

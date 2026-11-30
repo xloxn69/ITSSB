@@ -11,7 +11,7 @@
 import type { SCHEMA_VERSION } from "./index.js";
 import type { TokenProblem } from "./enrollment.js";
 import type { StaffRunReport } from "./runReports.js";
-import type { AccessUnavailable } from "./tracking.js";
+import type { AccessUnavailable, Eta } from "./tracking.js";
 
 type Envelope = { schemaVersion: typeof SCHEMA_VERSION; serverNowMs: number };
 
@@ -145,6 +145,17 @@ export interface RosterStop {
   longitude: number;
 }
 
+/** Approved geometry and current server progress; optional on older deployments. */
+export interface DeviceRouteMap {
+  busLabel: string;
+  routeLabel: string;
+  path: { latitude: number; longitude: number }[];
+  nextStopId: string | null;
+  /** Measurement time of server route progress; absent means unknown age. */
+  progressCapturedAtMs?: number | null;
+  eta: Eta | null;
+}
+
 export interface RosterResponse {
   schemaVersion: 1;
   runId: string;
@@ -157,6 +168,7 @@ export interface RosterResponse {
    * an older backend still decodes; the Pi treats a missing list as empty.
    */
   stops?: RosterStop[];
+  routeMap?: DeviceRouteMap;
   serverNowMs: number;
 }
 

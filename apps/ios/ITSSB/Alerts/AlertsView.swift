@@ -11,6 +11,12 @@ struct AlertsView: View {
     /// Opened alert IDs (I21).
     @State private var path: [String] = []
     @State private var readMarks = AlertReadMarks()
+    @State private var section = AlertSection.activity
+
+    private enum AlertSection: String, CaseIterable {
+        case activity = "Activity"
+        case preferences = "Preferences"
+    }
 
     init(tracking: any LiveRunSource, notifications: any NotificationSource, registrar: PushRegistrar?) {
         _model = State(initialValue: AlertsViewModel(tracking: tracking, notifications: notifications))
@@ -22,6 +28,7 @@ struct AlertsView: View {
         NavigationStack(path: $path) {
             content
                 .navigationTitle("Alerts")
+                .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: String.self) { alertId in
                     if let alert = model.alerts.first(where: { $0.alertId == alertId }) {
                         AlertDetailView(alert: alert,
@@ -62,28 +69,43 @@ struct AlertsView: View {
                                tint: AppColors.statusOffline)
             }
         case .ready:
-            List {
-                if let registrar { PermissionSection(registrar: registrar) }
-                ForEach(model.assignments) { assignment in
-                    PreferenceSection(assignment: assignment, preference: model.preferences[assignment.assignmentId],
-                                      saving: model.saving.contains(assignment.assignmentId),
-                                      failed: model.saveFailed.contains(assignment.assignmentId)) { enabled, minutes in
-                        Task { await model.save(assignmentId: assignment.assignmentId, enabled: enabled,
-                                                minutes: minutes) }
-                    }
+            VStack(spacing: 0) {
+                Picker("Alerts section", selection: $section) {
+                    ForEach(AlertSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                Section("Recent alerts") {
-                    if model.alerts.isEmpty {
-                        Label("No alerts yet.", systemImage: "bell")
-                            .font(AppFonts.callout)
-                            .foregroundStyle(AppColors.textSecondary)
-                    }
-                    ForEach(model.alerts) { alert in
-                        NavigationLink(value: alert.alertId) {
-                            AlertRow(alert: alert, unread: !readMarks.isRead(alert.alertId))
+                .pickerStyle(.segmented)
+                .padding(.horizontal, AppSpacing.screen)
+                .padding(.vertical, AppSpacing.sm)
+                List {
+                    if section == .preferences {
+                        if let registrar { PermissionSection(registrar: registrar) }
+                        ForEach(model.assignments) { assignment in
+                            PreferenceSection(
+                                assignment: assignment, preference: model.preferences[assignment.assignmentId],
+                                saving: model.saving.contains(assignment.assignmentId),
+                                failed: model.saveFailed.contains(assignment.assignmentId)) { enabled, minutes in
+                                    Task { await model.save(assignmentId: assignment.assignmentId, enabled: enabled,
+                                                            minutes: minutes) }
+                                }
+                        }
+                    } else {
+                        Section("Recent alerts") {
+                            if model.alerts.isEmpty {
+                                Label("No alerts yet", systemImage: "bell")
+                                    .font(AppFonts.headline)
+                                Text("Bus alerts will appear here when there's something to report.")
+                                    .font(AppFonts.callout)
+                                    .foregroundStyle(AppColors.textSecondary)
+                            }
+                            ForEach(model.alerts) { alert in
+                                NavigationLink(value: alert.alertId) {
+                                    AlertRow(alert: alert, unread: !readMarks.isRead(alert.alertId))
+                                }
+                            }
                         }
                     }
                 }
+                .crosswalkList()
             }
             .crosswalkList()
         }

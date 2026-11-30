@@ -301,10 +301,25 @@ describe("device roster and QR codes", () => {
     await scan(t, STUDENT_1, runA);
     const res = await post(t, "/device/v1/roster", SECRET_A, { schemaVersion: 1, driverOperatingGrant: GRANT_A, runId: runA });
     expect(res.status).toBe(200);
+    expect(res.body.routeMap).toMatchObject({ busLabel: "School bus", routeLabel: "Route 17 Morning", path: [], nextStopId: null, eta: null });
     const students = res.body.students as { studentDisplayName: string; checkIn: unknown }[];
     expect(students.map((s) => s.studentDisplayName)).toEqual(["Blake Two", "Drew NoPhone", "Alex One"]);
     expect(students.find((s) => s.studentDisplayName === "Alex One")?.checkIn).toMatchObject({ source: "student_qr_claim" });
     expect(JSON.stringify(res.body)).not.toMatch(/Casey|Pat Parent|address/i);
+  });
+
+  it("a fresh roster preserves the last measured progress time", async () => {
+    const { t, runA, routeA } = await setup();
+    const capturedAtMs = Date.now() - 120_000;
+    await t.run(async (ctx) => {
+      await ctx.db.insert("runProgress", {
+        runId: runA, routeVersionId: routeA, alongM: 0, atMs: capturedAtMs,
+        lastStatus: "on_route", lastEventId: "demo_event", stops: [],
+      });
+    });
+    const res = await post(t, "/device/v1/roster", SECRET_A, { schemaVersion: 1, driverOperatingGrant: GRANT_A, runId: runA });
+    expect(res.body.routeMap).toMatchObject({ progressCapturedAtMs: capturedAtMs });
+    expect(Number(res.body.serverNowMs) - capturedAtMs).toBeGreaterThanOrEqual(120_000);
   });
 
   it("the roster refuses another device's run and a revoked grant", async () => {

@@ -10,7 +10,7 @@ rechecks authority at acceptance; a queued action is never assumed accepted.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, NotRequired, TypedDict
 
 AttendanceStatus = Literal["boarded", "not_boarded"]
 CheckInSource = Literal["student_qr_claim", "staff_recorded", "staff_correction"]
@@ -84,6 +84,15 @@ class RosterStop:
         return RosterStop(str(d["stopId"]), str(d["label"]), int(d["sequence"]), lat, lon)
 
 
+class DeviceRouteMap(TypedDict):
+    busLabel: str
+    routeLabel: str
+    path: list[dict[str, float]]
+    nextStopId: str | None
+    eta: dict[str, Any] | None
+    progressCapturedAtMs: NotRequired[int | None]
+
+
 @dataclass(frozen=True, slots=True)
 class Roster:
     run_id: str
@@ -92,6 +101,7 @@ class Roster:
     server_now_ms: int
     # Optional on the wire: an older server sends none.
     stops: tuple[RosterStop, ...] = ()
+    route_map: DeviceRouteMap | None = None
 
     @staticmethod
     def from_wire(d: dict[str, Any]) -> Roster:
@@ -101,6 +111,7 @@ class Roster:
             students=tuple(RosterStudent.from_wire(s) for s in d["students"]),
             server_now_ms=int(d["serverNowMs"]),
             stops=tuple(RosterStop.from_wire(s) for s in d.get("stops") or ()),
+            route_map=d.get("routeMap"),
         )
 
 

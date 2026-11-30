@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ColorToken, colors } from "./tokens.js";
+import { type ColorToken, colors, driverColors } from "./tokens.js";
 
 /** WCAG 2.x relative luminance and contrast ratio. */
 function luminance(hex: string): number {
@@ -52,4 +52,17 @@ it("never uses brand yellow as light-mode text (it is a fill only)", () => {
   // Fix: use brandText for links and tints; brand is for fills with onBrand on top.
   expect(contrast(colors.light.brand, colors.light.surface)).toBeLessThan(4.5);
   expect(colors.light.brandText).not.toBe(colors.light.brand);
+});
+
+
+it.each(["light", "dark"] as const)("driver cockpit controls are AA in %s", (theme) => {
+  const c = driverColors[theme];
+  expect(contrast(c.onNavy, c.navy)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(c.navMuted, c.navy)).toBeGreaterThanOrEqual(4.5);
+  for (const fill of [c.action, c.actionTop]) expect(contrast(c.onAction, fill)).toBeGreaterThanOrEqual(4.5);
+  for (const fill of [c.record, c.recordTop]) expect(contrast(c.onRecord, fill)).toBeGreaterThanOrEqual(4.5);
+  for (const surface of [c.background, c.surface, c.surfaceMuted]) {
+    expect(contrast(colors[theme].textPrimary, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors[theme].textSecondary, surface)).toBeGreaterThanOrEqual(4.5);
+  }
 });

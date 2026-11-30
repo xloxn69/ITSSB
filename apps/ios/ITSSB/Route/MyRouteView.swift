@@ -5,10 +5,13 @@ import SwiftUI
 /// I13 My route and assigned stop: the school's approved path, read-only.
 struct MyRouteView: View {
     @State private var model: MyRouteViewModel
+    var enrollment: (any EnrollmentSource)?
     @State private var showsStop = MyRouteView.opensStop
 
-    init(source: any LiveRunSource) {
-        _model = State(initialValue: MyRouteViewModel(source: source))
+    init(source: any LiveRunSource, enrollment: (any EnrollmentSource)? = nil,
+         selectedAssignmentId: String? = nil) {
+        self.enrollment = enrollment
+        _model = State(initialValue: MyRouteViewModel(source: source, preferredAssignmentId: selectedAssignmentId))
     }
 
     var body: some View {
@@ -54,7 +57,7 @@ struct MyRouteView: View {
         List {
             Section {
                 // No bus marker: this screen is the plan, Track is the live bus.
-                BusMapView(route: route, stop: route.assignedStop, bus: nil)
+                BusMapView(route: route, stop: route.assignedStop, bus: nil, framesApprovedPath: true)
                     .frame(height: AppSpacing.mapPreview)
                     .listRowInsets(EdgeInsets())
                     .accessibilityLabel("Map of \(route.routeLabel) and your stop, \(route.assignedStop.label)")
@@ -72,21 +75,48 @@ struct MyRouteView: View {
                         model.select(assignmentId: $0)
                     }
                 }
-            } footer: {
-                Text("The blue line is the route your school approved, not driving directions. "
-                     + "The live bus is on Track.")
             }
-            Section("Trip check-in") {
-                Text(assignment.relationship == .self
-                     ? "You can check in on the bus from My Route > Check in."
-                     : "Only \(assignment.studentDisplayName) can check in, from their own account.")
-                    .foregroundStyle(AppColors.textSecondary)
+            Section("Your stop") {
+                Label(route.assignedStop.label, systemImage: AppSymbols.stop)
+                    .font(AppFonts.headline)
+                Button {
+                    WalkingDirections.open(to: route.assignedStop)
+                } label: {
+                    Label("Walking directions", systemImage: "figure.walk")
+                }
+            }
+            checkInSection(assignment)
+            Section("Help") {
+                DisclosureGroup("About your route") {
+                    Text("The blue line is the route your school approved. The live bus is on Track.")
+                    Text("Walking directions open Apple Maps, which plans the walk. "
+                         + "ITSSB doesn't check the walking path or its timing.")
+                }
+                .font(AppFonts.callout)
             }
         }
         .font(AppFonts.body)
         .crosswalkList()
         .navigationDestination(isPresented: $showsStop) {
             StopDetailsView.destination(model: model, stop: route.assignedStop)
+        }
+    }
+
+    private func checkInSection(_ assignment: AssignmentSummary) -> some View {
+        Section("Trip check-in") {
+            if assignment.relationship == .self, let enrollment {
+                NavigationLink {
+                    CheckInView(model: CheckInViewModel(source: enrollment, assignment: OwnAssignment(
+                        id: assignment.assignmentId, routeLabel: assignment.routeLabel)))
+                } label: {
+                    Label("Check in on the bus", systemImage: AppSymbols.checkIn)
+                }
+            } else {
+                Text(assignment.relationship == .guardian
+                     ? "Only \(assignment.studentDisplayName) can check in, from their own account."
+                     : "Check-in isn't available here right now.")
+                    .foregroundStyle(AppColors.textSecondary)
+            }
         }
     }
 

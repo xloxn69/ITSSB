@@ -19,6 +19,7 @@ final class MyRouteViewModel {
     private(set) var selectedAssignmentId: String?
 
     @ObservationIgnored private let source: any LiveRunSource
+    @ObservationIgnored private let preferredAssignmentId: String?
     /// Cancels both subscriptions when the model goes away, so a pushed Stop
     /// details screen keeps them alive and nothing outlives the whole flow.
     @ObservationIgnored private let tasks = SubscriptionTasks()
@@ -33,8 +34,9 @@ final class MyRouteViewModel {
     /// Bumped on every selection change; older route answers are dropped.
     @ObservationIgnored private var generation = 0
 
-    init(source: any LiveRunSource) {
+    init(source: any LiveRunSource, preferredAssignmentId: String? = nil) {
         self.source = source
+        self.preferredAssignmentId = preferredAssignmentId
     }
 
     /// Starts once; later appearances (returning from Stop details) keep the live subscriptions.
@@ -94,7 +96,8 @@ final class MyRouteViewModel {
                     state = .ready(summary, route)
                 }
             } else {
-                observeRoute(list[0].assignmentId)
+                let preferred = list.first { $0.assignmentId == preferredAssignmentId }
+                observeRoute(preferred?.assignmentId ?? list[0].assignmentId)
             }
         }
     }

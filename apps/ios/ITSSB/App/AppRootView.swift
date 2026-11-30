@@ -57,12 +57,33 @@ struct AppRootView: View {
     }
 }
 
-enum AppTab: Hashable {
+enum AppTab: Hashable, CaseIterable {
     case track, route, alerts, account
+
+    /// Account remains a launch destination for older screenshot presets, not a tab.
+    static let navigationTabs: [AppTab] = [.track, .route, .alerts]
+
+    var title: String {
+        switch self {
+        case .track: "Track"
+        case .route: "My Route"
+        case .alerts: "Alerts"
+        case .account: "Account"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .track: AppSymbols.trackTab
+        case .route: AppSymbols.routeTab
+        case .alerts: AppSymbols.alertsTab
+        case .account: AppSymbols.accountTab
+        }
+    }
 }
 
 /// The signed-in shell (docs/06 §5, docs/18 §Layout): the map fills the screen
-/// and a bottom sheet that never closes holds the four V1 tabs. The shell owns
+/// and a bottom sheet that never closes holds the three navigation tabs. The shell owns
 /// tracking, so the map stays truthful (and the bus keeps aging) on every tab.
 struct SignedInTabs: View {
     let source: any LiveRunSource
@@ -70,6 +91,7 @@ struct SignedInTabs: View {
     let registrar: PushRegistrar?
     let session: SessionStore
     @State private var tab: AppTab
+    @State private var showsAccount = false
     @State private var track: TrackViewModel
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
@@ -78,6 +100,7 @@ struct SignedInTabs: View {
     @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
     /// The screen's bottom safe area (the home indicator), which a fixed-height detent adds on its own.
     @State private var screenBottomInset: CGFloat = 0
+    @State private var navigationHeight: CGFloat = 0
     @State private var foreground = ForegroundRefresh()
     @State private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -93,7 +116,8 @@ struct SignedInTabs: View {
         self.notifications = notifications
         self.registrar = registrar
         self.session = session
-        _tab = State(initialValue: initialTab)
+        _tab = State(initialValue: initialTab == .account ? .track : initialTab)
+        _showsAccount = State(initialValue: initialTab == .account)
         _track = State(initialValue: TrackViewModel(source: source))
         // Track opens halfway so the trip's details show; other tabs open full height.
         var stop: SheetStop = initialTab == .track ? .medium : .large
@@ -107,15 +131,38 @@ struct SignedInTabs: View {
     }
 
     var body: some View {
-        GeometryReader { screen in
-            TrackMap(model: track)
-                // Frames the route and the bus above the sheet, never under it.
-                .safeAreaPadding(.bottom, mapInset(screen))
+        NavigationStack {
+            GeometryReader { screen in
+                TrackMap(model: track)
+                    // Frames the route and bus above the sheet; native toolbars reserve the top.
+                    .safeAreaPadding(.bottom, mapInset(screen))
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { selectedRouteControl }
+                ToolbarItem(placement: .topBarTrailing) { accountButton }
+            }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { screenBottomInset = $0 }
         .sheet(isPresented: .constant(true)) {
             tabs
-                .presentationDetents(Set([SheetStop.collapsed, .medium, .large].map(detent)),
+                // At full height the map toolbar is covered, so keep the same action reachable here.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if stop == .large {
+                        HStack {
+                            Spacer()
+                            accountButton.buttonStyle(.mapControl)
+                        }
+                        .padding(.horizontal, AppSpacing.screen)
+                        .padding(.top, AppSpacing.xs)
+                    }
+                }
+                .sheet(isPresented: $showsAccount) {
+                    AccountView(session: session, onClose: { showsAccount = false },
+                                assignments: track.assignments, enrollment: enrollment)
+                }
+                .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
                 .presentationDragIndicator(.visible)
@@ -127,6 +174,9 @@ struct SignedInTabs: View {
                     let detent = max(height - screenBottomInset, AppSpacing.sheetCollapsedMinimum)
                     if abs(detent - collapsedHeight) > AppStroke.hairline { collapsedHeight = detent }
                 }
+        }
+        .onChange(of: tab) { _, selected in
+            if selected != .track { stop = .large }
         }
         .onAppear { track.start() }
         .onDisappear { track.stop() }
@@ -148,31 +198,75 @@ struct SignedInTabs: View {
         }
     }
 
+    /// The tab's page with our own glass tab bar under it. The system tab view paints an
+    /// opaque page inside a sheet, which hides the sheet's glass.
     private var tabs: some View {
-        TabView(selection: $tab) {
-            TrackView(model: track, source: source, showsDashboard: $showsDashboard,
-                      enrollment: enrollment, onSignIn: onSignIn)
-                .tabItem { Label("Track", systemImage: AppSymbols.trackTab) }
-                .tag(AppTab.track)
-            Group {
-                if let enrollment {
-                    FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen)
-                } else {
-                    ComingSoon(title: "My Route")
+        VStack(spacing: 0) {
+            ZStack {
+                TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                          enrollment: enrollment, onSignIn: onSignIn)
+                    .environment(\.sheetNavigationHeight, navigationHeight)
+                    .opacity(tab == .track ? 1 : 0)
+                    .allowsHitTesting(tab == .track)
+                    .accessibilityHidden(tab != .track)
+                Group {
+                    if let enrollment {
+                        FamilyActionsView(source: enrollment, tracking: source, initialScreen: enrollmentScreen,
+                                          selectedAssignmentId: track.selectedAssignmentId)
+                    } else {
+                        ComingSoon(title: "My Route")
+                    }
                 }
+                .opacity(tab == .route ? 1 : 0)
+                .allowsHitTesting(tab == .route)
+                .accessibilityHidden(tab != .route)
+                AlertsView(tracking: source, notifications: notifications, registrar: registrar)
+                    .opacity(tab == .alerts ? 1 : 0)
+                    .allowsHitTesting(tab == .alerts)
+                    .accessibilityHidden(tab != .alerts)
             }
-                .tabItem { Label("My Route", systemImage: AppSymbols.routeTab) }
-                .tag(AppTab.route)
-            AlertsView(tracking: source, notifications: notifications, registrar: registrar)
-                .tabItem { Label("Alerts", systemImage: AppSymbols.alertsTab) }
-                .tag(AppTab.alerts)
-            AccountView(session: session)
-                .tabItem { Label("Account", systemImage: AppSymbols.accountTab) }
-                .tag(AppTab.account)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A sibling reserves real space even for nested navigation scroll views.
+            SheetTabBar(selection: $tab)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { navigationHeight = $0 }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         // brandText, not brand: the selected tab and every link stay readable (6.65:1).
         .tint(AppColors.brandText)
     }
+
+    @ViewBuilder private var selectedRouteControl: some View {
+        if let selected = track.assignments.first(where: { $0.assignmentId == track.selectedAssignmentId }) {
+            Menu {
+                ForEach(track.assignments) { assignment in
+                    Button("\(assignment.studentDisplayName) · \(assignment.routeLabel)") {
+                        track.select(assignmentId: assignment.assignmentId)
+                        showsDashboard = false
+                        tab = .track
+                    }
+                }
+                Button("View approved route") { tab = .route; stop = .large }
+            } label: {
+                Label(selected.routeLabel, systemImage: AppSymbols.routeTab)
+                    .font(AppFonts.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .accessibilityLabel("Selected route: \(selected.routeLabel), \(selected.studentDisplayName)")
+        }
+    }
+
+    private var accountButton: some View {
+        Button { showsAccount = true } label: {
+            Label("Account", systemImage: AppSymbols.accountTab)
+                .labelStyle(.iconOnly)
+        }
+        .font(AppFonts.headline)
+        .accessibilityLabel("Account")
+        .accessibilityHint("Opens your account and settings")
+    }
+
+    /// Only Track uses a contextual map sheet; forms and lists keep their full height.
+    private var sheetStops: [SheetStop] { tab == .track ? [.collapsed, .medium, .large] : [.large] }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {
         stop.detent(collapsedHeight: collapsedHeight)

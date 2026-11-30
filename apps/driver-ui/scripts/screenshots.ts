@@ -16,6 +16,9 @@ const STATES = [
   "unlock",
   "dashboard",
   "dashboard-locked",
+  "dashboard-active",
+  "dashboard-long-labels",
+  "dashboard-long-stale",
   "record-new",
   "recording",
   "edit-stops",
@@ -57,12 +60,17 @@ const STATES = [
   "stop-far",
   "stop-unknown",
   "report-choose",
+  "report-reasons",
+  "report-history",
+  "report-refused-history",
   "report-pending",
   "report-sent-refused",
 ];
 
 const outDir = process.argv[2] ?? "build/screenshots";
 mkdirSync(outDir, { recursive: true });
+let captures = 0;
+const failures: string[] = [];
 const port = Number(process.env.SCREENSHOT_PORT ?? 5182);
 const server = await createServer({ configFile: join(import.meta.dirname, "../vite.config.ts"), server: { port, strictPort: true } });
 await server.listen();
@@ -72,19 +80,49 @@ try {
     // The seven-inch Touch Display 2 in landscape.
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme });
     for (const state of STATES) {
-      // D21's measurement rows run below the 720 px screen (it scrolls there).
-      await page.setViewportSize({ width: 1280, height: state.startsWith("diagnostics") ? 1080 : 720 });
       await page.goto(`http://localhost:${port}/gallery.html?state=${state}`);
       await page.waitForSelector("body[data-ready=true]");
-      await page.waitForTimeout(100);
-      await page.screenshot({ path: join(outDir, `driver-${state}-${colorScheme}.png`), fullPage: true });
-      // The panel is 1280x720: report any screen whose content runs past it or clips a control.
-      const overflow = await page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>(".page, .btn, .action, .chip")]
-          .filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
-          .map((el) => `${el.className}: ${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`),
-      );
-      if (colorScheme === "light" && overflow.length > 0) console.warn(`overflow ${state}: ${overflow.join("; ")}`);
+      if (process.env.SCREENSHOT_FONT) await page.addStyleTag({ content: `:root { --font-family: ${process.env.SCREENSHOT_FONT}; }` });
+      async function capture(suffix = ""): Promise<void> {
+        await page.screenshot({ path: join(outDir, `driver-${state}${suffix}-${colorScheme}.png`), fullPage: true });
+        captures++;
+        const overflow = await page.evaluate(() => {
+          const panel = document.querySelector<HTMLElement>(".page");
+          const bounds = panel?.getBoundingClientRect();
+          const results = [...document.querySelectorAll<HTMLElement>(".page, .btn, .action, .chip, .field, .choice, .item")]
+            .filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+            .map((el) => `${el.className}: content ${el.scrollWidth}x${el.scrollHeight}, space ${el.clientWidth}x${el.clientHeight}`);
+          const map = document.querySelector(".journey-panel .live-map-slot")?.getBoundingClientRect();
+          const stop = document.querySelector(".journey-panel .map-stop")?.getBoundingClientRect();
+          if (map && stop && map.bottom > stop.top + 1) results.push("map overlaps next-stop information");
+          for (const el of document.querySelectorAll<HTMLElement>("button")) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 ||
+              (el.closest(".page") && bounds && (r.top < bounds.top - 1 || r.bottom > bounds.bottom + 1))) {
+              results.push(`control outside screen: ${el.textContent}`);
+            }
+          }
+          return results;
+        });
+        if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
+      }
+      await capture();
+      if (["detail", "detail-confirm-remove", "correction"].includes(state)) {
+        await page.locator(".field").last().locator("span").last().evaluate(el => {
+          el.textContent = "A fictional driver note explaining the change and giving the school enough context to review it. ".repeat(3).slice(0, 200);
+        });
+        await capture("-maximum-text");
+      }
+      const pagers = await page.locator(".pager").count();
+      for (let list = 0; list < pagers; list++) {
+        let n = 1;
+        while (await page.locator(".pager").nth(list).getByRole("button", { name: "Next", exact: true }).isEnabled()) {
+          if (++n > 100) throw Error(`Pagination did not finish: ${state}`);
+          await page.locator(".pager").nth(list).getByRole("button", { name: "Next", exact: true }).click();
+          await capture(`-list${list + 1}-page${n}`);
+        }
+      }
     }
     await page.close();
   }
@@ -92,4 +130,5 @@ try {
   await browser.close();
   await server.close();
 }
-console.log(`Wrote ${STATES.length * 2} screenshots to ${outDir}`);
+if (failures.length) throw Error(`Pi screen-fit rule failed. Content must fit 1280x720 without scrolling or clipped controls. Split forms or paginate long lists; do not hide overflowing actions.\n${failures.join("\n")}`);
+console.log(`Wrote and checked ${captures} screenshots to ${outDir}; every page fits 1280x720.`);

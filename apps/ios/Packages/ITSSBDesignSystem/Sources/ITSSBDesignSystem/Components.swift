@@ -25,6 +25,7 @@ public extension View {
     /// Lists and forms on the page background, so every screen shares one background.
     func crosswalkList() -> some View {
         scrollContentBackground(.hidden)
+            .contentMargins(.bottom, AppSpacing.lg, for: .scrollContent)
             .background(AppColors.background)
     }
 }
@@ -78,7 +79,19 @@ public struct StatusPill: View {
 
 // MARK: Buttons
 
-/// Full-width primary action: brand fill, ink label, 52pt tall.
+public extension View {
+    /// Liquid Glass on iOS 26 and later, optionally tinted; the given fill on earlier iOS.
+    @ViewBuilder
+    func glassBackground(_ fill: Color, tint: Color? = nil, in shape: some Shape) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            glassEffect(.regular.tint(tint).interactive(), in: shape)
+        } else {
+            background(fill, in: shape)
+        }
+    }
+}
+
+/// Full-width primary action: brand-tinted glass (brand fill before iOS 26), ink label, 52pt tall.
 public struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -91,13 +104,14 @@ public struct PrimaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: AppSpacing.buttonHeight)
             .padding(.horizontal, AppSpacing.lg)
             .foregroundStyle(isEnabled ? AppColors.onBrand : AppColors.textSecondary)
-            .background(isEnabled ? AppColors.brand : AppColors.surfaceMuted,
-                        in: .rect(cornerRadius: AppRadius.md, style: .continuous))
+            .glassBackground(isEnabled ? AppColors.brand : AppColors.surfaceMuted,
+                             tint: isEnabled ? AppColors.brand : nil,
+                             in: .rect(cornerRadius: AppRadius.md, style: .continuous))
             .opacity(configuration.isPressed ? 0.85 : 1)
     }
 }
 
-/// Full-width secondary action: surface fill, hairline border, ink label.
+/// Full-width secondary action: clear glass (surface and hairline border before iOS 26), ink label.
 public struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     let destructive: Bool
@@ -112,27 +126,53 @@ public struct SecondaryButtonStyle: ButtonStyle {
             .padding(.horizontal, AppSpacing.lg)
             .foregroundStyle(!isEnabled ? AppColors.textTertiary
                              : destructive ? AppColors.statusStale : AppColors.textPrimary)
-            .background(AppColors.surface, in: .rect(cornerRadius: AppRadius.md, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
-                .strokeBorder(isEnabled ? AppColors.borderStrong : AppColors.border, lineWidth: AppStroke.hairline))
+            .modifier(SecondaryBackground(isEnabled: isEnabled))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
-/// A compact control over the map ("Follow bus", "Check in"): raised capsule, 44pt tall.
+private struct SecondaryBackground: ViewModifier {
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+        if #available(iOS 26, macOS 26, *) {
+            content.glassEffect(.regular.interactive(), in: shape)
+        } else {
+            content
+                .background(AppColors.surface, in: shape)
+                .overlay(shape.strokeBorder(isEnabled ? AppColors.borderStrong : AppColors.border,
+                                            lineWidth: AppStroke.hairline))
+        }
+    }
+}
+
+/// A control over the map, like a toolbar button: an icon in a 44pt glass circle
+/// (a raised circle before iOS 26). Give it an accessibility label with its words.
 public struct MapControlButtonStyle: ButtonStyle {
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(AppFonts.subheadline.weight(.semibold))
+            .labelStyle(.iconOnly)
+            .font(AppFonts.headline)
             .foregroundStyle(AppColors.textPrimary)
-            .padding(.horizontal, AppSpacing.md)
-            .frame(minWidth: AppSpacing.touchTarget, minHeight: AppSpacing.touchTarget)
-            .background(AppColors.surfaceRaised, in: .capsule)
-            .overlay(Capsule().strokeBorder(AppColors.border, lineWidth: AppStroke.hairline))
-            .elevation(.overlay)
+            .frame(width: AppSpacing.touchTarget, height: AppSpacing.touchTarget)
+            .modifier(MapControlBackground())
             .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+private struct MapControlBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            content
+                .background(AppColors.surfaceRaised, in: .circle)
+                .overlay(Circle().strokeBorder(AppColors.border, lineWidth: AppStroke.hairline))
+                .elevation(.overlay)
+        }
     }
 }
 

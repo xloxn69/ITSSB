@@ -1,3 +1,4 @@
+import ITSSBDesignSystem
 import SwiftUI
 
 // The map-first layout (docs/18 §Layout): one map fills the screen and a
@@ -9,6 +10,8 @@ extension EnvironmentValues {
     @Entry var sheetCollapsedHeight: (CGFloat) -> Void = { _ in }
     /// Set by the Track tab: its header reports where it ends.
     @Entry var sheetHeaderBottom: (CGFloat) -> Void = { _ in }
+    /// Measured space reserved below every tab for navigation.
+    @Entry var sheetNavigationHeight: CGFloat = 0
     /// True while the sheet rests at its smallest height: only the header is shown, nothing half-cut below it.
     @Entry var sheetIsCollapsed = false
 }
@@ -51,4 +54,47 @@ enum SheetStop: String {
     /// `-ITSSBSheet collapsed|medium|large`, for screenshots.
     static var launch: SheetStop? { DebugLaunch.value(after: "-ITSSBSheet").flatMap(SheetStop.init(rawValue:)) }
     #endif
+}
+
+/// The sheet's tab bar: the three tabs on one glass capsule, the selected one highlighted.
+struct SheetTabBar: View {
+    @Binding var selection: AppTab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppTab.navigationTabs, id: \.self) { item in
+                let selected = item == selection
+                Button { selection = item } label: {
+                    VStack(spacing: AppSpacing.xxs) {
+                        Image(systemName: item.symbol)
+                            .font(AppFonts.headline)
+                        Text(item.title)
+                            .font(AppFonts.caption.weight(.medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selected ? AppColors.brandText : AppColors.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: AppSpacing.touchTarget)
+                    .padding(.vertical, AppSpacing.xs)
+                    .background {
+                        if selected { Capsule().fill(AppColors.brandWash) }
+                    }
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                // Like the system tab bar: a fixed size, with the large content viewer for big text.
+                .accessibilityShowsLargeContentViewer {
+                    Label(item.title, systemImage: item.symbol)
+                }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .padding(AppSpacing.xs)
+        .glassBackground(AppColors.surfaceRaised, in: .capsule)
+        .padding(.horizontal, AppSpacing.screen)
+        .padding(.bottom, AppSpacing.xs)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+    }
 }

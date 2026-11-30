@@ -183,7 +183,7 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
             "div",
             { class: "card" },
             h("h2", {}, "Who is driving?"),
-            ...drivers.map((d) =>
+            h("div", { class: "list choices" }, ...drivers.map((d) =>
               h(
                 "button",
                 {
@@ -192,7 +192,7 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
                 },
                 d.displayName,
               ),
-            ),
+            )),
             // Beside the keypad rather than under it, so the whole screen fits without scrolling.
             button(lockout > 0 ? `Try again in ${lockout} s` : "Unlock", () => c.unlock(), {
               primary: true,
@@ -218,26 +218,27 @@ export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
   return h(
     "main",
     { class: "page" },
-    header("Routes on this device", () => c.go(null)),
-    message(ui),
     h(
       "div",
       { class: "row" },
+      button("Back", () => c.go(null)),
+      h("h1", {}, "Saved routes"),
       recording
         ? button(`Continue recording: ${recording.name}`, () => c.openDraft(recording), { primary: true })
         : button("Record a new route", () => c.go("D07"), { primary: true, disabled: blocked !== null }),
       blocked && !recording ? h("span", { class: "muted" }, blocked) : null,
       parkedControl(o, c, ui),
     ),
+    message(ui),
     h(
       "div",
       { class: "card list" },
-      h("p", { class: "muted" }, "Approved routes come from the school server, which does not send them to this device yet. These are drafts recorded here."),
+      h("p", { class: "muted" }, "Route recordings saved on this device."),
       ...(ui.drafts === null
         ? [h("p", {}, "Loading…")]
         : ui.drafts.length === 0
           ? [h("p", {}, "No route drafts recorded on this device.")]
-          : ui.drafts.slice(0, 6).map((d) =>
+          : ui.drafts.map((d) =>
               h(
                 "button",
                 { class: "item", onclick: () => c.openDraft(d) },
@@ -451,13 +452,6 @@ function draftFacts(d: DraftDetail): HTMLElement {
   );
 }
 
-function stopList(d: DraftDetail): HTMLElement[] {
-  return [
-    h("ul", { class: "stops" }, ...d.stops.slice(0, 4).map((s) => h("li", { class: "one-line" }, `${s.position}. ${s.name}`))),
-    ...(d.stops.length > 4 ? [h("p", { class: "muted" }, `and ${d.stops.length - 4} more (Edit stops shows all)`)] : []),
-  ];
-}
-
 function draftMap(d: DraftDetail): HTMLElement {
   return h("div", { class: "card map" }, d.path.length + d.stops.length > 0 ? routeSvg(d.path, d.stops, 720, 400) : h("p", { class: "muted" }, "No points were recorded."));
 }
@@ -482,7 +476,6 @@ export function reviewView(o: Observed, ui: UiState, c: Controller, nowMs = Date
         { class: "card" },
         h("div", { class: `banner lv-${status.level}` }, status.text),
         draftFacts(d),
-        ...stopList(d),
         h(
           "div",
           { class: "row" },
@@ -539,7 +532,6 @@ export function awaitingView(_o: Observed, ui: UiState, c: Controller, nowMs = D
             ["Decided", x?.reviewedAtMs ? formatAge(Math.max(0, nowMs - x.reviewedAtMs)) : "not yet"],
           ].flatMap(([k, v]) => [h("dt", {}, k ?? ""), h("dd", {}, v ?? "")]),
         ),
-        ...stopList(d),
         h(
           "div",
           { class: "row" },
@@ -607,7 +599,7 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
         "div",
         { class: "card" },
         h("h2", {}, "Route"),
-        ...(routes.length === 0
+        h("div", { class: "list choices" }, ...(routes.length === 0
           ? [h("p", { class: "muted" }, "No approved routes are assigned to you on this device.")]
           : routes.map((r) =>
               h(
@@ -615,7 +607,7 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
                 { class: `choice${ui.routeVersionId === r.routeVersionId ? " selected" : ""}`, onclick: () => c.set({ routeVersionId: r.routeVersionId }) },
                 r.label,
               ),
-            )),
+            ))),
         button(pending ? "Resend start" : "Start run", () => c.startRun(), { primary: true, disabled: ui.busy || blockers.length > 0 }),
         blockers[0] ? h("span", { class: "muted" }, blockers[0]) : null,
       ),

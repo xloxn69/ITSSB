@@ -66,7 +66,8 @@ MAX_BODY_BYTES = 16 * 1024
 
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+    "img-src 'self' data: https://tile.openstreetmap.org; "
+    "connect-src 'self'; frame-ancestors 'none'; "
     "base-uri 'none'; form-action 'none'"
 )
 STATIC_TYPES = {
@@ -377,6 +378,8 @@ class DriverApi:
             return _json(HTTPStatus.OK, self.status(session))
         if session.driver is None:
             return _error(HTTPStatus.FORBIDDEN, "LOCKED", "Unlock with your driver PIN first.")
+        if path == "/api/map":
+            return self._live_map(session)
         if path == "/api/roster" and self.students is not None:
             # Never behind an unknown or moving bus (docs/05 §3).
             if not self.judge.parked():
@@ -403,6 +406,55 @@ class DriverApi:
         return _error(HTTPStatus.NOT_FOUND, "NOT_FOUND", "Not found.")
 
     # ── Writes ───────────────────────────────────────────────────────
+
+    def _live_map(self, session: KioskSession) -> Response:
+        """Read-only, including while moving. Never returns students or credentials.
+
+        The existing grant/active-run checks apply to route geometry as well.
+        GPS is this process's own measurement, aged with the monotonic clock.
+        """
+        driver = session.driver
+        with self._db() as db:
+            run_id = db.active_run_id()
+        roster: dict[str, Any] = {}
+        if run_id is not None and self.students is not None:
+            status, roster = self.students.roster(session)
+            if status != HTTPStatus.OK:
+                return _error(
+                    status,
+                    roster.get("code", "MAP_UNAVAILABLE"),
+                    roster.get("message", "Route map unavailable."),
+                )
+            # A run may have ended or changed while the cloud request was in flight.
+            with self._db() as db:
+                if db.active_run_id() != run_id:
+                    return _error(HTTPStatus.CONFLICT, "RUN_CHANGED", "The run changed.")
+        if session.driver is None or session.driver is not driver:
+            return _error(HTTPStatus.FORBIDDEN, "LOCKED", "Unlock with your driver PIN first.")
+        latest = self.latest.get()
+        fix = latest.fix if latest else None
+        age = max(0, round((self.mono() - latest.received_mono) * 1000)) if latest else None
+        return _json(
+            HTTPStatus.OK,
+            {
+                "runId": run_id,
+                "generatedAtMs": self.now_ms(),
+                "routeMap": roster.get("routeMap"),
+                "stops": roster.get("stops", []),
+                "routeAgeMs": roster.get("ageMs"),
+                "serverNowMs": roster.get("serverNowMs"),
+                "routeStale": roster.get("stale", False),
+                "position": {
+                    "latitude": fix.latitude,
+                    "longitude": fix.longitude,
+                    "capturedAtMs": fix.captured_at_ms,
+                    "ageMs": age,
+                    "current": age is not None and age <= FIX_FRESH_S * 1000,
+                }
+                if fix
+                else None,
+            },
+        )
 
     def _fresh_fix(self) -> Fix | None:
         lf = self.latest.get()
