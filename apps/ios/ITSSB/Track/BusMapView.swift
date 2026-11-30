@@ -72,7 +72,11 @@ struct BusMapView: View {
         .onChange(of: route?.routeVersionId) { frameSelection() }
         .onChange(of: bus != nil) { frameSelection() }
         .onChange(of: bus?.eventId) {
-            if following, let bus { camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500)) }
+            if isPreview {
+                frameSelection()
+            } else if following, let bus {
+                camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
+            }
         }
     }
 
@@ -142,9 +146,8 @@ extension LivePosition {
 enum MapFraming {
     static func selection(route: RouteGeometry?, stop: AssignedStop, bus: LivePosition?,
                           framesApprovedPath: Bool) -> MKMapRect {
-        let coordinates = framesApprovedPath || bus == nil
-            ? (route?.path.map(\.location) ?? []) + [stop.coordinate.location]
-            : [stop.coordinate.location] + (bus.map { [$0.location] } ?? [])
+        let path = framesApprovedPath || bus == nil ? (route?.path.map(\.location) ?? []) : []
+        let coordinates = path + [stop.coordinate.location] + (bus.map { [$0.location] } ?? [])
         return rect(coordinates)
     }
 

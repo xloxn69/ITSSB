@@ -63,6 +63,7 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
       shoot "trackFit-$scenario-$stop" -ITSSBScenario "$scenario" -ITSSBSheet "$stop"
     done
   done
+  shoot trackFit-offRoute-large -ITSSBScenario offRoute -ITSSBSheet large
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   for stop in collapsed medium large; do
     shoot "trackFit-largeText-$stop" -ITSSBScenario eta -ITSSBSheet "$stop"
