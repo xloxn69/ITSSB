@@ -55,13 +55,14 @@ targets:
         # Wire config into the app without hardcoding (see Config/*.xcconfig).
         ConvexURL: $(CONVEX_URL)
         ClerkPublishableKey: $(CLERK_PUBLISHABLE_KEY)
+        InvitationLinkHosts: $(ITSSB_INVITATION_LINK_HOSTS)
         # Build identity (App/BuildInfo.swift, docs/14 §1-2).
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSSBEnvironment: $(ITSSB_ENVIRONMENT)
         ITSSBSourceRevision: $(ITSSB_SOURCE_REVISION)
-        # Trip check-in scans the code on the bus screen (docs/09 §6).
-        NSCameraUsageDescription: ITSSB uses the camera to scan the check-in code shown on your bus.
+        # School invitations and trip check-in use the same camera recovery (docs/09).
+        NSCameraUsageDescription: ITSSB uses the camera to scan school invitations and the check-in code shown on your bus.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(ITSSB_BUNDLE_ID)

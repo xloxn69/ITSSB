@@ -4,7 +4,8 @@ import Foundation
 
 extension PreviewEnrollmentSource.Variant {
     var usesPreviewCamera: Bool {
-        [.cameraReady, .cameraPreparing, .cameraFailed, .cameraTorchFailure].contains(self)
+        [.cameraReady, .cameraPreparing, .cameraFailed, .cameraTorchFailure,
+         .cameraRouteInvitation, .cameraGuardianInvitation, .cameraMalformedInvitation].contains(self)
     }
 }
 
@@ -21,6 +22,11 @@ final class PreviewScannerDriver: ScannerDriver, @unchecked Sendable {
         switch variant {
         case .cameraPreparing: break
         case .cameraFailed: receive(.failed)
+        case .cameraRouteInvitation:
+            receive(.code("https://example.invalid/join?token=ABCDEFGHJKMNPQRSTVWX"))
+        case .cameraGuardianInvitation:
+            receive(.code("https://example.invalid/link?token=ABCDEFGHJKMNPQRSTVWX"))
+        case .cameraMalformedInvitation: receive(.code("not-an-invitation"))
         default: receive(.ready(torchAvailable: true))
         }
     }

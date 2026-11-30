@@ -8,6 +8,7 @@ struct PreviewEnrollmentSource: EnrollmentSource {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
         case requestsRetry
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
+        case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
     var variant: Variant = .normal
     private let requestRecovery = PreviewRequestRecovery()
@@ -121,6 +122,12 @@ enum PreviewScreens {
     static func view(_ screen: FamilyScreen, source: any EnrollmentSource,
                      onViewTrips: (() -> Void)? = nil) -> some View {
         switch screen {
+        case .joinScan:
+            JoinRouteView(model: JoinRouteViewModel(source: source), camera: camera(source),
+                          scannerDriver: { scanner(source) })
+        case .linkScan:
+            LinkStudentView(model: LinkStudentViewModel(source: source), camera: camera(source),
+                            scannerDriver: { scanner(source) })
         case .joinForm: JoinRouteView(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinExpired: JoinRouteView(model: join(source, code: "EXPX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinSent, .joinUnconfirmed:
@@ -151,10 +158,16 @@ enum PreviewScreens {
         case .cameraDenied: .previewDenied
         case .cameraUnavailable:
             CameraPermission(status: { .authorized }, hasCamera: { false }, request: { false })
-        case .cameraReady, .cameraPreparing, .cameraFailed, .cameraTorchFailure:
+        case .cameraReady, .cameraPreparing, .cameraFailed, .cameraTorchFailure,
+             .cameraRouteInvitation, .cameraGuardianInvitation, .cameraMalformedInvitation:
             CameraPermission(status: { .authorized }, hasCamera: { true }, request: { true })
         default: .system
         }
+    }
+
+    private static func scanner(_ source: any EnrollmentSource) -> any ScannerDriver {
+        let variant = (source as? PreviewEnrollmentSource)?.variant ?? .normal
+        return variant.usesPreviewCamera ? PreviewScannerDriver(variant: variant) : CameraCapture()
     }
 
     private static func join(_ source: any EnrollmentSource, code: String) -> JoinRouteViewModel {

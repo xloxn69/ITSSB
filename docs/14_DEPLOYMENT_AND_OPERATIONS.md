@@ -34,6 +34,8 @@ Convex supports development and production deployments, with options for preview
 | iOS build configuration | Backend URL, bundle identifier, associated domain, build environment, supported protocol version. |
 | Web configuration | Backend URL, permitted origin, map authorization configuration, environment label. |
 
+For native invitation scanning, set `ITSSB_INVITATION_LINK_HOSTS` in the private iOS build configuration to the exact school website host(s), separated by commas, without schemes or paths. Test a school-issued route and guardian QR against that installed build. This allowlist does not enable Universal Links: website/app association and signed-out/signed-in external-link acceptance remain a separate domain rollout. With no school host configured, families can still type the school code after signing in.
+
 In the initial device arrangement, an authorized administrator installs `device.env` as a root-owned `0600` file. The system service manager reads it and supplies the required environment to the non-root `itssb` process. The application does not receive sudo access or rewrite `/etc` in order to provision itself. An eventual pairing flow needs a separately reviewed privileged installation mechanism; the concept screen does not implement that mechanism.
 
 Use the current secret-management facilities of the chosen backend deployment. Convex exposes deployment environment variables for server functions; keep private values out of public frontend build variables. See [Convex environment variables](https://docs.convex.dev/production/environment-variables). Do not paste secrets into support screenshots or command histories.

@@ -64,13 +64,16 @@ struct QRScannerView: View {
     @State private var model: ScannerModel
     let onCancel: () -> Void
     let onManual: () -> Void
+    let purpose: ScopedToken.Purpose
     @Environment(\.scenePhase) private var scenePhase
 
-    init(driver: any ScannerDriver = CameraCapture(), onCancel: @escaping () -> Void,
+    init(driver: any ScannerDriver = CameraCapture(), purpose: ScopedToken.Purpose = .tripCheckIn,
+         onCancel: @escaping () -> Void,
          onManual: @escaping () -> Void, onCode: @escaping (String) -> Void) {
         _model = State(initialValue: ScannerModel(driver: driver, onCode: onCode))
         self.onCancel = onCancel
         self.onManual = onManual
+        self.purpose = purpose
     }
 
     var body: some View {
@@ -79,11 +82,11 @@ struct QRScannerView: View {
                 VStack(spacing: AppSpacing.lg) {
                     if model.state == .failed {
                         EmptyStateView("Camera couldn't start", symbol: AppSymbols.failed,
-                                       detail: "Enter the check-in code instead, or ask the driver to record you.",
+                                       detail: purpose.cameraRecovery,
                                        tint: AppColors.statusOffline)
                         .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        Text("Scan the check-in code displayed on this bus.")
+                        Text(purpose.scanInstruction)
                             .font(AppFonts.body).foregroundStyle(AppColors.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                         ZStack {
@@ -98,7 +101,7 @@ struct QRScannerView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: AppSpacing.scannerPreviewMinimum, maxHeight: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.card))
-                        .accessibilityLabel("Check-in camera preview")
+                        .accessibilityLabel(purpose.cameraLabel)
                         if model.torchAvailable {
                             Button(model.torchOn ? "Turn flashlight off" : "Turn flashlight on") { model.toggleTorch() }
                                 .buttonStyle(.secondary)
@@ -115,7 +118,7 @@ struct QRScannerView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AppColors.background)
-            .navigationTitle("Scan check-in code")
+            .navigationTitle(purpose.scanTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

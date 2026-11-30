@@ -37,6 +37,10 @@ A conceptual link might use `https://example.invalid/join?token=example-token`. 
 
 The client performs basic parsing: allowed HTTPS host/path, bounded length, supported purpose, and expected encoding. The backend then verifies authenticity/reference, expiration, revocation, intended scope, and caller eligibility. The client never grants access just because a QR decoded successfully.
 
+Native Join and Link offer purpose-labelled invitation scanning and typed/pasted code entry. Scanning only fills a draft: Join still requires Check code and route review; Link still requires the guardian's name and an explicit submission. A mismatched link purpose, unknown host or malformed payload leaves the previous code unchanged. Camera denial, missing hardware and capture failure retain manual entry; leaving the screen or locking an unanswered command cancels camera entry. Bare codes carry no visible purpose, so the server remains authoritative. A scanned invitation never records attendance.
+
+The iOS build's `ITSSB_INVITATION_LINK_HOSTS` contains exact controlled HTTPS hosts, comma-separated, without schemes or paths. The documentation host remains available for fictional fixtures. An empty configuration supports bare school codes; it does not trust arbitrary websites. This setting configures scanned-link parsing only, not Universal Links.
+
 If the system supports Universal Links, configure the corresponding website/app association. Incoming link parameters still require validation. Apple's guidance specifically warns against allowing incoming links to perform sensitive actions without appropriate handling. [Universal Links](https://developer.apple.com/documentation/xcode/supporting-universal-links-in-your-app).
 
 Avoid logging the full token in analytics, request logs, or screenshots. When a token expires, show an understandable rescan/code-entry action. An expired invitation must not become a permanent fallback link merely because the bus loses internet.
@@ -45,7 +49,7 @@ Avoid logging the full token in analytics, request logs, or screenshots. When a 
 
 ### Step 1 — Sign in
 
-The applicant completes the configured account verification flow. The iPhone remembers the intended invitation long enough to resume review after sign-in, under a short-lived handling policy. It must validate the invitation again after authentication, because it may have expired during that interval.
+The applicant completes the configured account verification flow. On native iOS, sign in first, then open Join a route or Link a student and scan or enter the school code. The native app does not yet receive external website invitations through Universal Links; the controlled domain and website/app association must be configured and accepted before claiming that handoff. School website links use the web entry flow, which retains the intended invitation through sign-in. Typed school codes remain the complete native fallback. Every submission revalidates the invitation on the server because it may have expired during sign-in or review.
 
 Before collecting the child profile, choose **I'm a student joining my route** or **I'm a parent or guardian requesting my child's enrollment**. Guardians who already have a school-issued child code use **Connect to your child** instead. A guardian uses their own sign-in and gives their own name separately. These choices express requested relationships; only school approval grants access. Show available signed-in account context, with explicit unknown/verification wording when claims are unavailable.
 

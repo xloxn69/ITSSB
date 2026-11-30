@@ -7,6 +7,7 @@ enum FamilyScreen: String, Hashable, Sendable {
     #if DEBUG
     case joinForm, joinSent, joinRefused, joinUnconfirmed, joinExpired, linkSent, linkUnconfirmed
     case checkInRoute, checkInAccepted
+    case joinScan, linkScan
     #endif
 }
 
@@ -107,6 +108,8 @@ struct FamilyActionsView: View {
 struct LinkStudentView: View {
     @Bindable var model: LinkStudentViewModel
     var onViewTrips: (() -> Void)?
+    var camera: CameraPermission = .system
+    var scannerDriver: () -> any ScannerDriver = { CameraCapture() }
 
     var body: some View {
         Form {
@@ -124,10 +127,10 @@ struct LinkStudentView: View {
                 }
             } else {
                 Section {
-                    TextField("ABCD-EFGH-JKMN-PQRS-TVWX", text: $model.codeText)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .font(AppFonts.numeric)
+                    InvitationCodeInput(purpose: .guardianLink, codeText: $model.codeText,
+                                        locked: model.fieldsLocked, camera: camera,
+                                        scannerDriver: scannerDriver,
+                                        accept: { model.useScannedInvitation($0) })
                 } header: {
                     Text("Guardian code")
                 } footer: {
