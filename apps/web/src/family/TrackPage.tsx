@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { readInstant } from "../tracking/clock";
+import { useEffect, useSyncExternalStore } from "react";
+import { useTick } from "./useTick";
 import {
   capturedTime,
   currentNotices,
@@ -21,16 +21,6 @@ import { AlertsPanel } from "./AlertsPanel";
 import { ServiceNoticeContent } from "./ServiceNoticeContent";
 import { RouteDiagram } from "./RouteDiagram";
 import { RouteDetails } from "./RouteDetails";
-
-/** Re-renders every second so the age advances without a new update (docs/06 §9). */
-function useTick(): ReturnType<typeof readInstant> {
-  const [now, setNow] = useState(readInstant);
-  useEffect(() => {
-    const id = setInterval(() => setNow(readInstant()), 1_000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
-}
 
 function useStore(store: TrackStore) {
   // The store replaces `state` on every change, so its identity is the snapshot.
@@ -91,7 +81,7 @@ export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: ()
           case "loading":
             return <Message title="Finding your bus…" detail="Loading your approved trip." busy />;
           case "no_active_run":
-            return <NoTrip context={state.context} clock={state.clock} />;
+            return <NoTrip context={state.context} clock={state.clock} connectionLost={store.connectionLost} />;
           case "access_unavailable":
             return (
               <Message
@@ -157,15 +147,17 @@ function ContextHeader({ context }: { context: TrackContext }) {
 }
 
 /** I19/I27: today's cancelled or completed trip, a calendar notice, or no trip. No bus marker. */
-function NoTrip({ context, clock }: { context: TrackContext; clock: ServerClock }) {
+function NoTrip({ context, clock, connectionLost }: { context: TrackContext; clock: ServerClock; connectionLost: boolean }) {
   const now = useTick();
-  const notices = currentNotices(context.notices, clock, now);
-  const copy = noTripCopy(notices);
+  const notices = connectionLost ? context.notices : currentNotices(context.notices, clock, now);
+  const copy = noTripCopy(notices, undefined, { connectionLost, receivedAtWallMs: context.receivedAtWallMs });
   // A calendar notice under a cancellation or completion, which takes the card's title.
   const extra = notices.endedRun ? notices.serviceNotice : null;
   return (
     <>
-      <ContextHeader context={context} />
+      <div id="current-trip" tabIndex={-1}>
+        <ContextHeader context={context} />
+      </div>
       <section className="card message" aria-live="polite" aria-atomic="true">
         <div className="message-icon" aria-hidden>
           i
@@ -174,16 +166,16 @@ function NoTrip({ context, clock }: { context: TrackContext; clock: ServerClock 
         <p className="muted">{copy.detail}</p>
         {copy.age && <p className="muted small age">{copy.age}</p>}
       </section>
-      {extra && <NoticeCard notice={extra} />}
+      {extra && <NoticeCard notice={extra} historical={connectionLost} />}
     </>
   );
 }
 
-function NoticeCard({ notice }: { notice: ServiceNotice }) {
+function NoticeCard({ notice, historical = false }: { notice: ServiceNotice; historical?: boolean }) {
   return (
     <section className="card stack" style={{ gap: "var(--space-xs)" }} aria-live="polite">
-      <p className="muted small">From your school</p>
-      <ServiceNoticeContent notice={notice} />
+      <p className="muted small">{historical ? "Last school notice" : "From your school"}</p>
+      <ServiceNoticeContent notice={notice} historical={historical} />
     </section>
   );
 }
@@ -210,7 +202,9 @@ function Tracking({
   const delay = reportedDelayLine(run, clock, now);
   return (
     <>
-      <ContextHeader context={context} />
+      <div id="current-trip" tabIndex={-1}>
+        <ContextHeader context={context} />
+      </div>
       <div className="track-grid">
         <div className="card">
           {context.route ? (

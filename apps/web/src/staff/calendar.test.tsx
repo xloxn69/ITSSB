@@ -26,6 +26,13 @@ describe("service exception presentation", () => {
     expect(preview).toContain(family.age!);
   });
 
+  it("shows a disconnected notice as historical while keeping its recorded date and zone", () => {
+    const html = renderToStaticMarkup(<ServiceNoticeContent notice={notice} historical />);
+    expect(html).toContain("Notice for 2027-03-14");
+    expect(html).toContain("2027-03-14 (America/New_York)");
+    expect(html).not.toContain("No bus service today");
+  });
+
   it("keeps older responses without the optional zone readable, without guessing a browser zone", () => {
     const { timezone: _zone, ...old } = notice;
     const snapshot = runSnapshot({ schemaVersion: 1, status: "no_active_run", serverNowMs: 1805000000000, assignmentId: "a", routeVersionId: "r", run: null, serviceNotice: old });

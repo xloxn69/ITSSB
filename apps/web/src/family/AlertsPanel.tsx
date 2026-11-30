@@ -4,6 +4,7 @@ import { AlertsStore } from "../tracking/alerts";
 import { alertCurrency, alertCurrencyText, type TripNow } from "../tracking/alertDetail";
 import { alertRow, capturedTime } from "../tracking/presentation";
 import type { TrackingSource } from "../tracking/store";
+import { useTick } from "./useTick";
 
 const MINUTE_CHOICES = [2, 3, 5, 7, 10, 15].filter((m) => m >= APPROACHING_MINUTES_MIN && m <= APPROACHING_MINUTES_MAX);
 
@@ -12,6 +13,7 @@ const MINUTE_CHOICES = [2, 3, 5, 7, 10, 15].filter((m) => m >= APPROACHING_MINUT
  * The web app gets no push; this list is where web families see alerts.
  */
 export function AlertsPanel({ source, assignmentId, trip }: { source: TrackingSource; assignmentId: string; trip: TripNow }) {
+  const now = useTick();
   const store = useMemo(() => new AlertsStore(source), [source]);
   const state = useSyncExternalStore(
     (cb) => store.subscribe(cb),
@@ -70,7 +72,7 @@ export function AlertsPanel({ source, assignmentId, trip }: { source: TrackingSo
               {state.alerts.map((a) => {
                 const row = alertRow(a);
                 // I21 alert details: whether this alert still describes the trip.
-                const currency = alertCurrencyText(alertCurrency(a, trip), (ms) => capturedTime(ms));
+                const currency = alertCurrencyText(alertCurrency(a, trip, now), (ms) => capturedTime(ms));
                 return (
                   <li key={a.alertId}>
                     <details className="stack" style={{ gap: "var(--space-xs)" }}>
@@ -83,6 +85,13 @@ export function AlertsPanel({ source, assignmentId, trip }: { source: TrackingSo
                         <br />
                         <span className="muted small">{currency.detail}</span>
                       </p>
+                      {a.assignmentId === assignmentId && (
+                        <button type="button" className="btn" onClick={() => {
+                          const current = document.getElementById("current-trip");
+                          current?.scrollIntoView();
+                          current?.focus();
+                        }}>View current trip</button>
+                      )}
                       <p className="muted small">
                         Stop: {a.stopLabel}. Estimated arrival {capturedTime(a.predictedArrivalAtMs)}, estimate made at{" "}
                         {capturedTime(a.predictionGeneratedAtMs)}, alert sent {new Date(a.createdAtMs).toLocaleString()}. Sent by

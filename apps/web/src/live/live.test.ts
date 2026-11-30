@@ -107,7 +107,7 @@ describe("connection loss (no error from the SDK)", () => {
     expect(connectionNotice(store.state, store.connectionLost)).toBeNull();
     setConnected(false);
     expect(store.state.kind).toBe("no_active_run");
-    expect(connectionNotice(store.state, store.connectionLost)).toBe("replace");
+    expect(connectionNotice(store.state, store.connectionLost)).toBe("history");
     setConnected(true);
     expect(connectionNotice(store.state, store.connectionLost)).toBeNull();
   });

@@ -1,6 +1,7 @@
 import { enrollmentRequestRefused } from "@itssb/contracts/fixtures";
 import { describe, expect, it } from "vitest";
-import { alertCurrency, tripNow } from "../tracking/alertDetail";
+import { alertCurrency as evaluateCurrency, tripNow, type TripNow } from "../tracking/alertDetail";
+import type { ServerClock } from "../tracking/clock";
 import type { TrackState } from "../tracking/store";
 import type { AlertItem, TrackedRun } from "../tracking/model";
 import { clearsOnEdit, commandView, enrollmentRequestArgs } from "./enrollmentModel";
@@ -31,13 +32,19 @@ describe("A07: recovery after a stop_not_eligible refusal", () => {
   });
 });
 
+const clock: ServerClock = { kind: "verified", serverNowMs: 1_035_000,
+  at: { wallMs: 1_035_000, monoMs: 0 }, uncertaintyMs: 0 };
+function alertCurrency(alert: AlertItem, trip: TripNow) {
+  return evaluateCurrency(alert, trip, { wallMs: 1_035_000, monoMs: 0 });
+}
+
 const alert: AlertItem = {
   alertId: "al_1",
   assignmentId: "a_1",
   runId: "run_1",
   stopLabel: "Oak & Pine",
   createdAtMs: 1_000_000,
-  predictedArrivalAtMs: 1_300_000,
+  predictedArrivalAtMs: 1_400_000,
   predictionGeneratedAtMs: 1_000_000,
 };
 const run = (over: Partial<TrackedRun> = {}): TrackedRun => ({
@@ -47,8 +54,9 @@ const run = (over: Partial<TrackedRun> = {}): TrackedRun => ({
   busLabel: "Bus 12",
   lastDeviceContactAtMs: null,
   gpsStatus: "valid",
-  position: null,
-  assignedStop: { stopId: "s1", label: "Oak & Pine", latitude: 34.1, longitude: -83.9, status: "unknown" },
+  position: { eventId: "ev_1", latitude: 34.1, longitude: -83.9, capturedAtMs: 1_000_000,
+    receivedAtMs: 1_000_000, speedMps: null, headingDegrees: null, horizontalAccuracyM: null },
+  assignedStop: { stopId: "s1", label: "Oak & Pine", latitude: 34.1, longitude: -83.9, status: "upcoming" },
   nextStopId: null,
   eta: { arrivalAtMs: 1_400_000, generatedAtMs: 1_000_000, validUntilMs: 1_060_000, algorithmVersion: "baseline-v1", sourceEventId: "ev_1" },
   ...over,
@@ -58,17 +66,17 @@ describe("alert details (I21 on the web)", () => {
   it("is never current before the live run answers", () => {
     expect(alertCurrency(alert, { kind: "checking" }).kind).toBe("checking");
     expect(alertCurrency(alert, { kind: "unknown" }).kind).toBe("unknown");
-    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_other", run: run() }).kind).toBe("unknown");
+    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_other", run: run(), clock }).kind).toBe("unknown");
   });
 
   it("names an ended trip, a newer estimate, and the latest one", () => {
     expect(alertCurrency(alert, { kind: "no_active_run", assignmentId: "a_1" }).kind).toBe("trip_ended");
-    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: run({ runId: "run_2" }) }).kind).toBe("trip_ended");
-    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: run({ state: "completed" }) }).kind).toBe("trip_ended");
+    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: run({ runId: "run_2" }), clock }).kind).toBe("trip_ended");
+    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: run({ state: "completed" }), clock }).kind).toBe("trip_ended");
     const newer = run({ eta: { ...run().eta!, generatedAtMs: 1_030_000 } });
-    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: newer })).toEqual({ kind: "superseded", newerEstimateAtMs: 1_030_000 });
-    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: run() }).kind).toBe("latest");
-    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: run({ eta: null }) }).kind).toBe("running_no_estimate");
+    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: newer, clock })).toEqual({ kind: "superseded", newerEstimateAtMs: 1_030_000 });
+    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: run(), clock }).kind).toBe("latest");
+    expect(alertCurrency(alert, { kind: "run", assignmentId: "a_1", run: run({ eta: null }), clock }).kind).toBe("running_no_estimate");
   });
 });
 
@@ -77,7 +85,7 @@ describe("alert details while disconnected (review)", () => {
     const tracking = {
       kind: "tracking",
       context: { assignment: { assignmentId: "a_1" } },
-      run: run(),
+      run: run(), clock,
     } as unknown as TrackState;
     expect(alertCurrency(alert, tripNow(tracking, false)).kind).toBe("latest");
     expect(alertCurrency(alert, tripNow(tracking, true)).kind).toBe("unconfirmed");

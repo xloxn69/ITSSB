@@ -65,6 +65,38 @@ enum PreviewFixtures {
                   predictionGeneratedAt: now.addingTimeInterval(-70))
     }
 
+    /// One anchor shared by the inbox and run streams, so matching estimates are exact.
+    static let certaintyClock = ServerClock(serverNow: .now, receivedAt: .now, isVerified: true, monotonicAt: .now)
+    static var certaintyNow: Date { certaintyClock.serverNow }
+
+    static var certaintyAlert: AlertItem {
+        AlertItem(alertId: "demo_alert_certainty", assignmentId: assignment.assignmentId, runId: "demo_run_001",
+                  stopLabel: stop.label, createdAt: certaintyNow.addingTimeInterval(-2),
+                  predictedArrivalAt: certaintyNow.addingTimeInterval(360),
+                  predictionGeneratedAt: certaintyNow.addingTimeInterval(-2))
+    }
+
+    static func certaintyRun(_ scenario: PreviewScenario) -> TrackedRun {
+        let position = position(capturedSecondsAgo: scenario == .alertStale ? 300 : 4, now: certaintyNow)
+        let validFor: TimeInterval = switch scenario {
+        case .alertExpired: -1
+        case .alertExpiring: 10
+        case .alertStale: 600
+        default: 60
+        }
+        let eta = RunEta(arrivalAt: certaintyAlert.predictedArrivalAt,
+                         generatedAt: certaintyAlert.predictionGeneratedAt,
+                         validUntil: certaintyNow.addingTimeInterval(validFor), algorithmVersion: "baseline-v1",
+                         sourceEventId: position.eventId)
+        let base = run(state: scenario == .alertCompleted ? .completed : .active, position: position,
+                       gpsStatus: scenario == .alertNoFix ? .noFix : .valid,
+                       contactAt: .some(certaintyNow.addingTimeInterval(-2)), stopStatus: .upcoming, eta: eta)
+        return TrackedRun(runId: scenario == .alertNewRun ? "demo_run_002" : base.runId, state: base.state,
+                          liveRevision: base.liveRevision, busLabel: base.busLabel,
+                          lastDeviceContactAt: base.lastDeviceContactAt, gpsStatus: base.gpsStatus,
+                          position: base.position, assignedStop: base.assignedStop, eta: base.eta)
+    }
+
     /// Fictional ended trips and calendar notices, valid until tomorrow so the screen keeps them.
     static func notices(_ scenario: PreviewScenario) -> TripNotices {
         let today = Date.now.formatted(.iso8601.year().month().day())
@@ -74,16 +106,18 @@ enum PreviewFixtures {
                      validUntil: Date.now.addingTimeInterval(86_400))
         }
         let notice = { (kind: ServiceNotice.Kind, text: String) in
-            ServiceNotice(serviceDate: today, kind: kind, notice: text, validUntil: Date.now.addingTimeInterval(86_400))
+            ServiceNotice(serviceDate: today, kind: kind, notice: text,
+                          validUntil: Date.now.addingTimeInterval(86_400))
         }
         switch scenario {
-        case .cancelled: return TripNotices(endedRun: ended(.cancelled, false), serviceNotice: nil)
-        case .replacementPending: return TripNotices(endedRun: ended(.cancelled, true), serviceNotice: nil)
+        case .cancelled, .cancelledOffline: return TripNotices(endedRun: ended(.cancelled, false), serviceNotice: nil)
+        case .replacementPending, .replacementPendingOffline:
+            return TripNotices(endedRun: ended(.cancelled, true), serviceNotice: nil)
         case .completed: return TripNotices(endedRun: ended(.completed, false), serviceNotice: nil)
-        case .noService:
+        case .noService, .noServiceOffline:
             return TripNotices(endedRun: nil, serviceNotice: notice(
                 .noService, "No buses today: the school is closed for a teacher workday."))
-        case .lateStart:
+        case .lateStart, .lateStartOffline:
             return TripNotices(endedRun: nil, serviceNotice: notice(
                 .lateStart(minutes: 20), "Buses run 20 minutes late this morning because of fog."))
         default: return .none
@@ -109,6 +143,21 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     /// A recent position, but the phone has just lost its own connection (I25).
     case offline
     case noActiveRun
+    case noActiveRunOffline
+    case cancelledOffline
+    case replacementPendingOffline
+    case noServiceOffline
+    case lateStartOffline
+    case alertValid
+    case alertExpiring
+    case alertExpired
+    case alertNoFix
+    case alertOffline
+    case alertStale
+    case alertNewRun
+    case alertCompleted
+    case alertUnverified
+
     /// Staff cancelled today's trip (I27); with a replacement bus sent but not started.
     case cancelled
     case replacementPending
@@ -121,6 +170,16 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case accessUnavailable
     case sessionExpired
     case failed
+
+    var isAlertCertainty: Bool { rawValue.hasPrefix("alert") && self != .alerts }
+
+    var isDisconnected: Bool {
+        switch self {
+        case .offline, .atStopOffline, .noActiveRunOffline, .cancelledOffline,
+             .replacementPendingOffline, .noServiceOffline, .lateStartOffline, .alertOffline: true
+        default: false
+        }
+    }
 }
 
 /// A `LiveRunSource` that replays one scenario. Times are relative to when the
@@ -132,7 +191,7 @@ struct PreviewLiveRunSource: LiveRunSource {
         let scenario = scenario
         return AsyncStream { continuation in
             continuation.yield(true)
-            if scenario == .offline || scenario == .atStopOffline { continuation.yield(false) }
+            if scenario.isDisconnected { continuation.yield(false) }
         }
     }
 
@@ -149,6 +208,22 @@ struct PreviewLiveRunSource: LiveRunSource {
     }
 
     func run(assignmentId: String) -> AsyncThrowingStream<RunSnapshot, Error> {
+        if scenario.isAlertCertainty {
+            return Self.stream { continuation in
+                var clock = PreviewFixtures.certaintyClock
+                if scenario == .alertUnverified {
+                    clock.isVerified = false
+                    clock.monotonicAt = nil
+                }
+                continuation.yield(.ready(assignmentId: assignmentId,
+                                          routeVersionId: PreviewFixtures.route.routeVersionId,
+                                          run: PreviewFixtures.certaintyRun(scenario), clock: clock, notices: .none))
+            }
+        }
+        return standardRun(assignmentId: assignmentId)
+    }
+
+    private func standardRun(assignmentId: String) -> AsyncThrowingStream<RunSnapshot, Error> {
         let scenario = scenario
         return Self.stream { continuation in
             let routeVersionId = PreviewFixtures.route.routeVersionId
@@ -157,10 +232,10 @@ struct PreviewLiveRunSource: LiveRunSource {
                                           run: run, clock: .deviceOnly, notices: .none))
             }
             switch scenario {
-            case .loading, .accessUnavailable, .sessionExpired:
-                break
             // The second guardian student has no trip; it must come before `.guardians` below.
-            case .noActiveRun, .cancelled, .replacementPending, .completed, .noService, .lateStart,
+            case .noActiveRun, .noActiveRunOffline, .cancelled, .cancelledOffline,
+                 .replacementPending, .replacementPendingOffline, .completed,
+                 .noService, .noServiceOffline, .lateStart, .lateStartOffline,
                  .guardians where assignmentId == PreviewFixtures.guardianAssignments[1].assignmentId:
                 continuation.yield(.noActiveRun(assignmentId: assignmentId, routeVersionId: routeVersionId,
                                                 clock: .deviceOnly, notices: PreviewFixtures.notices(scenario)))
@@ -183,6 +258,7 @@ struct PreviewLiveRunSource: LiveRunSource {
                                                             gpsStatus: .noFix))
             case .failed:
                 continuation.finish(throwing: TrackingError.transport)
+            default: break
             }
         }
     }
@@ -209,7 +285,8 @@ struct PreviewNotificationSource: NotificationSource {
     var scenario: PreviewScenario = .live
 
     func alerts() -> AsyncThrowingStream<[AlertItem]?, Error> {
-        let items = scenario == .alerts || scenario == .eta ? [PreviewFixtures.alert()] : []
+        let items = scenario.isAlertCertainty ? [PreviewFixtures.certaintyAlert]
+            : scenario == .alerts || scenario == .eta ? [PreviewFixtures.alert()] : []
         return AsyncThrowingStream { continuation in continuation.yield(items) }
     }
 
