@@ -85,6 +85,87 @@ describe("historical expected roster", () => {
     await expectOriginal(s);
   });
 
+  it("records using an active student's replacement approval without changing the captured roster", async () => {
+    const s = await setup();
+    const before = await s.t.run((ctx) => ctx.db.query("runRoster").collect());
+    expect(await s.staffClient.mutation(api.routes.removeAssignment, {
+      requestId: "remove-for-reapproval", assignmentId: s.firstAssignment, reason: "Fictional reapproval",
+    })).toMatchObject({ status: "accepted" });
+    const replacement = await s.t.run(async (ctx) => {
+      const original = await ctx.db.get(s.firstAssignment);
+      if (!original) throw new Error("Missing fixture assignment");
+      await ctx.db.patch(original.studentId, { displayName: "Alex Changed Later" });
+      const stopId = await ctx.db.insert("stops", {
+        routeVersionId: s.route, label: "Changed Stop", latitude: 34.11, longitude: -83.91,
+      });
+      return await ctx.db.insert("assignments", {
+        studentId: original.studentId, routeVersionId: s.route, stopId, status: "approved",
+        approvedByUserId: s.staff, approvedAtMs: Date.now(), seatLabel: "9Z", driverNote: "Changed note",
+      });
+    });
+    const view = await s.staffClient.query(api.checkIns.runAttendance, { runId: s.runId });
+    if (view.status !== "ready") throw new Error("Attendance unavailable");
+    const student = view.students.find((row) => row.studentDisplayName === "Alex Example");
+    expect(student).toMatchObject({
+      assignmentId: replacement, stopLabel: "Maple Court", seatLabel: null, driverNote: null, current: null, history: [],
+    });
+    if (!student) throw new Error("Missing captured student");
+    const args = { runId: s.runId, assignmentId: student.assignmentId, status: "boarded" as const };
+    const result = await s.staffClient.mutation(api.checkIns.staffRecord, args);
+    expect(result).toMatchObject({ status: "accepted", checkIn: { source: "staff_recorded", status: "boarded" } });
+    if (result.status !== "accepted") throw new Error("Recording refused");
+    expect(await s.staffClient.mutation(api.checkIns.staffRecord, args)).toMatchObject({
+      status: "already_recorded", checkIn: result.checkIn,
+    });
+    expect(await s.staffClient.mutation(api.checkIns.staffRecord, { ...args, assignmentId: s.firstAssignment }))
+      .toMatchObject({ status: "refused", code: "not_found" });
+    expect(await s.t.run((ctx) => ctx.db.query("checkIns").collect()))
+      .toMatchObject([{ assignmentId: replacement }]);
+    // A returned target is not authority: revoke it before the next mutation.
+    expect(await s.staffClient.mutation(api.routes.removeAssignment, {
+      requestId: "remove-reapproval-again", assignmentId: replacement, reason: "Fictional withdrawal",
+    })).toMatchObject({ status: "accepted" });
+    expect(await s.staffClient.mutation(api.checkIns.staffRecord, args)).toMatchObject({ status: "refused", code: "not_found" });
+    expect((await post(s.t, {
+      schemaVersion: 1, type: "endRun", requestId: "9b1f3c2e-5d4a-4e6b-8c7d-0a1b2c3d4e5f", driverOperatingGrant: GRANT,
+      runId: s.runId, capturedAtMs: Date.now(), lastRunSequence: null,
+    })).status).toBe(200);
+    await expectOriginal(s);
+    expect(await s.t.run((ctx) => ctx.db.query("runRoster").collect())).toEqual(before);
+    const completed = await s.staffClient.query(api.checkIns.runAttendance, { runId: s.runId });
+    expect(completed).toMatchObject({ students: [{
+      assignmentId: s.firstAssignment, studentDisplayName: "Alex Example", stopLabel: "Maple Court",
+      seatLabel: null, driverNote: null, current: result.checkIn,
+    }, {}, {}] });
+  });
+
+  it.each([false, true])("refuses a captured student's recording without current same-route approval (other route: %s)", async (otherRoute) => {
+    const s = await setup();
+    await s.staffClient.mutation(api.routes.removeAssignment, {
+      requestId: "remove-no-current-approval", assignmentId: s.firstAssignment, reason: "Fictional withdrawal",
+    });
+    const otherAssignment = otherRoute ? await s.t.run(async (ctx) => {
+      const original = await ctx.db.get(s.firstAssignment);
+      if (!original) throw new Error("Missing fixture assignment");
+      const routeVersionId = await ctx.db.insert("routeVersions", { label: "Fictional Other Route", path: [] });
+      const stopId = await ctx.db.insert("stops", { routeVersionId, label: "Other Stop", latitude: 34.2, longitude: -83.8 });
+      return await ctx.db.insert("assignments", { studentId: original.studentId, routeVersionId, stopId, status: "approved" });
+    }) : null;
+    const view = await s.staffClient.query(api.checkIns.runAttendance, { runId: s.runId });
+    if (view.status !== "ready") throw new Error("Attendance unavailable");
+    const student = view.students.find((row) => row.assignmentId === s.firstAssignment);
+    expect(student).toMatchObject({ studentDisplayName: "Alex Example", current: null });
+    if (!student) throw new Error("Missing captured student");
+    for (const assignmentId of [student.assignmentId, ...(otherAssignment ? [otherAssignment] : [])]) {
+      expect(await s.staffClient.mutation(api.checkIns.staffRecord, { runId: s.runId, assignmentId, status: "boarded" }))
+        .toMatchObject({ status: "refused", code: "not_found" });
+    }
+    expect(await s.t.run((ctx) => ctx.db.query("checkIns").collect())).toHaveLength(0);
+    expect(await s.staffClient.query(api.checkIns.recentRuns, {})).toMatchObject({
+      runs: [{ expectedRosterAvailable: true, assignedCount: 3, boardedCount: 0 }],
+    });
+  });
+
   it("later enrollment does not add a no-record student to a completed trip", async () => {
     expect.hasAssertions();
     const s = await setup();

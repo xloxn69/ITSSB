@@ -116,8 +116,13 @@ Staff attendance uses those saved riders and labels, including riders with
 no record. Revoking an assignment or approving a later enrollment does not
 change them or the expected count, during or after the run. Live assignment
 authorization remains separate: historical membership never restores tracking
-or recording access after revocation. The driver's operational roster still
-uses current approved assignments and current seat notes.
+or recording access after revocation. For an active trip, a staff attendance
+row targets the currently approved assignment for the same student and route
+version when one exists, including a replacement approval after removal. Its
+saved labels and expected membership stay unchanged. Without current approval,
+recording remains refused; the mutation rechecks it even after the query. A
+completed trip retains the saved assignment reference. The driver's operational
+roster still uses current approved assignments and current seat notes.
 
 An authorized attendance event for a student outside the saved roster remains
 visible with its source and time; it does not add an expected rider. Its

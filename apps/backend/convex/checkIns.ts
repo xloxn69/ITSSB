@@ -202,6 +202,16 @@ export const runAttendance = query({
         driverNote: assignment?.driverNote,
       });
     }
+    // Active rows target today's approval for recording, while labels and the
+    // expected roster stay frozen. The mutation rechecks approval at write time.
+    const recordingAssignments = new Map<Id<"students">, Id<"assignments">>();
+    if (run.state === "active" && versionId) {
+      const assignments = await ctx.db.query("assignments")
+        .withIndex("by_route_version", (q) => q.eq("routeVersionId", versionId)).collect();
+      for (const assignment of assignments) {
+        if (assignment.status === "approved") recordingAssignments.set(assignment.studentId, assignment._id);
+      }
+    }
     for (const [studentId, member] of members) {
       const history = await historyFor(ctx, run._id, studentId);
       const current = currentOf(history);
@@ -214,7 +224,7 @@ export const runAttendance = query({
         rows.push({ ...toRecord(row), recordedByName: names.get(row.recordedByUserId) ?? null, reason: row.reason ?? null });
       }
       students.push({
-        assignmentId: member.assignmentId,
+        assignmentId: recordingAssignments.get(studentId) ?? member.assignmentId,
         studentDisplayName: member.studentDisplayName,
         stopLabel: member.stopLabel,
         seatLabel: member.seatLabel ?? null,
