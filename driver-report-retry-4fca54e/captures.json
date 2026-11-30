@@ -1,0 +1,85 @@
+{
+  "fictional": true,
+  "captures": [
+    {
+      "file": "dark-normal-report-chosen.png",
+      "sha256": "c0575b4ea57b9e960bf56f47ce2b7f6c5edbcf432dd76d76f0f8c28b353df6c6"
+    },
+    {
+      "file": "dark-normal-report-return.png",
+      "sha256": "749bfc9151086a3dc8a23930277681b449bae3cff41a0e1fd50f933fd8f20881"
+    },
+    {
+      "file": "dark-normal-report-timeout-1.png",
+      "sha256": "554d6d1904399da73781e64308846262400ee07fe59b22411bd42d8a14d70c25"
+    },
+    {
+      "file": "dark-normal-report-timeout-2.png",
+      "sha256": "554d6d1904399da73781e64308846262400ee07fe59b22411bd42d8a14d70c25"
+    },
+    {
+      "file": "dark-normal-report.png",
+      "sha256": "c4828030eff9075e29ef088b92a6b46f041f9fe75c5c44216069c99fce1574c0"
+    },
+    {
+      "file": "dark-wide-report-chosen.png",
+      "sha256": "5728f82856023aac7f4d957817480ea12e7df657933c95fd4668b7c546665163"
+    },
+    {
+      "file": "dark-wide-report-return.png",
+      "sha256": "339509c99b5721a74d943bfb0073f789f6a94da2730dfa3c982652a78d4a9ce5"
+    },
+    {
+      "file": "dark-wide-report-timeout-1.png",
+      "sha256": "37a779ec25447c3d24aa2b457dcf1c24af7549960ac01fbaf5fc0829f544bdfe"
+    },
+    {
+      "file": "dark-wide-report-timeout-2.png",
+      "sha256": "37a779ec25447c3d24aa2b457dcf1c24af7549960ac01fbaf5fc0829f544bdfe"
+    },
+    {
+      "file": "dark-wide-report.png",
+      "sha256": "d23deb50c755e835af0bcb4ef9f13a10cb8b5293f5d242533668e8648006b95d"
+    },
+    {
+      "file": "light-normal-report-chosen.png",
+      "sha256": "e18cd9f6d1e463679b55240faaff84d62a5be280b55d4c5a7c9ee119b1431e86"
+    },
+    {
+      "file": "light-normal-report-return.png",
+      "sha256": "9e59a7eefb7c272d836389462b5c40de5bf9a4490561708d495fb578a1c28f6b"
+    },
+    {
+      "file": "light-normal-report-timeout-1.png",
+      "sha256": "2bd570dc73729a83e6a9438601dc6fcfb4a93ad7c7448dcc29b3f0dc5213bab9"
+    },
+    {
+      "file": "light-normal-report-timeout-2.png",
+      "sha256": "2bd570dc73729a83e6a9438601dc6fcfb4a93ad7c7448dcc29b3f0dc5213bab9"
+    },
+    {
+      "file": "light-normal-report.png",
+      "sha256": "7095f59e895a610b0e56ea43a5b63350a36971febfb3e0677cf356ae14b89dbc"
+    },
+    {
+      "file": "light-wide-report-chosen.png",
+      "sha256": "d923e9d3f6ef174af576375e9df0638966a52b43d61286c7ae953cf4260a324b"
+    },
+    {
+      "file": "light-wide-report-return.png",
+      "sha256": "c9ac168843831fa02b16bec0818fc2a9b74321432332c4fc0ff875b34495c1c8"
+    },
+    {
+      "file": "light-wide-report-timeout-1.png",
+      "sha256": "56c9c43b6ba2cd9180d2fba295bacb9f73225c112528cbe2de414b164809fdb5"
+    },
+    {
+      "file": "light-wide-report-timeout-2.png",
+      "sha256": "56c9c43b6ba2cd9180d2fba295bacb9f73225c112528cbe2de414b164809fdb5"
+    },
+    {
+      "file": "light-wide-report.png",
+      "sha256": "df9adee79575f1c87deafa3519983761a9109555d9d1b09a9238b893b1997314"
+    }
+  ]
+}
