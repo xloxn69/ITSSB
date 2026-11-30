@@ -629,6 +629,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
 
   let correctionAttempted = false;
   return {
+    serverTime: async () => Date.now(),
     act: async (name, args) => act(name, args),
     watch(name, args, onValue, onError) {
       if (variant === "staff-loading") return () => {};

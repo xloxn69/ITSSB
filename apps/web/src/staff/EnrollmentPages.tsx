@@ -27,6 +27,7 @@ import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
 import type { StaffSource } from "./source";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
+import { useInvitationClock, unconfirmedExpiry, type InvitationClock } from "./useInvitationClock";
 
 /**
  * Staff pages for enrollment, guardian links, invitations, students,
@@ -282,6 +283,7 @@ function CreatedCode({ raw, purpose }: { raw: unknown; purpose: "route_enrollmen
 }
 
 export function InvitationsPage({ source }: { source: StaffSource }) {
+  const clock = useInvitationClock(source);
   const routes = useStaffQuery<Ready<ListRoutesResult>>(source, "routes:list");
   const { state } = useStaffQuery<Ready<ListInvitationsResult>>(source, "enrollment:listInvitations");
   const { busy, outcome, last, act } = useMutation(source);
@@ -336,8 +338,9 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
       </section>
       <section className="card stack">
         <h2>Issued invitations</h2>
+        {!clock.checking && !clock.confirmed && <button type="button" className="btn" onClick={clock.refresh}>Refresh expiry</button>}
         <Loaded state={state}>
-          {({ invitations, serverNowMs }) =>
+          {({ invitations }) =>
             invitations.length === 0 ? (
               <Empty text="No invitations yet." />
             ) : (
@@ -353,7 +356,7 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
                 </thead>
                 <tbody>
                   {invitations.map((i) => (
-                    <InvitationRow key={i.invitationId} source={source} invitation={i} serverNowMs={serverNowMs} />
+                    <InvitationRow key={i.invitationId} source={source} invitation={i} clock={clock} />
                   ))}
                 </tbody>
               </table>
@@ -368,26 +371,29 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
 function InvitationRow({
   source,
   invitation: i,
-  serverNowMs,
+  clock,
 }: {
   source: StaffSource;
   invitation: Ready<ListInvitationsResult>["invitations"][number];
-  serverNowMs: number;
+  clock: InvitationClock;
 }) {
   const { busy, outcome, run } = useMutation(source);
   const state = i.revoked
     ? "Revoked"
     : i.usedAtMs !== null
       ? `Used ${dateTime(i.usedAtMs)}`
-      : i.expiresAtMs <= serverNowMs
+      : clock.nowMs !== null && i.expiresAtMs <= clock.nowMs
         ? "Expired"
-        : `Valid until ${dateTime(i.expiresAtMs)}`;
-  const live = !i.revoked && i.usedAtMs === null && i.expiresAtMs > serverNowMs;
+        : !clock.confirmed ? unconfirmedExpiry(clock) : `Valid until ${dateTime(i.expiresAtMs)}`;
+  const live = !i.revoked && i.usedAtMs === null && (clock.nowMs === null || i.expiresAtMs > clock.nowMs);
   return (
     <tr>
       <td data-label="For">{i.routeLabel ?? i.studentDisplayName ?? "—"}</td>
       <td data-label="Kind">{i.purpose === "route_enrollment" ? "Route" : "Guardian (single use)"}</td>
-      <td data-label="State">{state}</td>
+      <td data-label="State"><div>
+        <span>{state}</span>
+        {(!live || !clock.confirmed) && <div className="muted small">Expires {dateTime(i.expiresAtMs)}</div>}
+      </div></td>
       <td data-label="Issued">
         {dateTime(i.issuedAtMs)}
         {i.issuedByName && <div className="muted small">by {i.issuedByName}</div>}
