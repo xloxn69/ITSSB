@@ -5,6 +5,8 @@ import type {
   MyGuardianLinkRequestsResult,
   PreviewInvitationResult,
   StudentDirectoryResult,
+  EnrollmentRequestsPageResult,
+  GuardianLinkRequestsPageResult,
 } from "./enrollment.js";
 
 /**
@@ -113,7 +115,18 @@ export const myGuardianLinkRequestsReady: MyGuardianLinkRequestsResult = {
   ],
 };
 
+export const enrollmentRequestsPageReady: EnrollmentRequestsPageResult = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795608000000, nextCursor: null,
+  requests: [{ enrollmentRequestId: "demo_enrollment_request_001", routeId: "demo_route_001", routeLabel: "Route 17 Morning", direction: "to_school", studentName: "Alex Fictional", address: "12 Fictional Lane", note: null, requestedStopId: null, requestedStopLabel: null, eligibleStops: [], status: "pending", submittedAtMs: 1795607000000, decidedAtMs: null, reviewerName: null, decisionReason: null, assignmentId: null }],
+};
+export const guardianLinkRequestsPageReady: GuardianLinkRequestsPageResult = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795608000000, nextCursor: null,
+  requests: [{ linkRequestId: "demo_link_request_001", studentId: "demo_student_001", studentDisplayName: "Alex Fictional", guardianName: "Jordan Guardian", status: "pending", submittedAtMs: 1795607000000, decidedAtMs: null, reviewerName: null, decisionReason: null }],
+};
+
 export const enrollmentFixtureFiles = {
+  "enrollment.pageRequests.ready": enrollmentRequestsPageReady,
+  "guardianLinks.pageRequests.ready": guardianLinkRequestsPageReady,
   "enrollment.preview.ready": previewInvitationReady,
   "enrollment.preview.expired": previewInvitationExpired,
   "enrollment.request.submitted": enrollmentRequestSubmitted,

@@ -9,10 +9,14 @@ import enrollment_myRequests_ready from "../fixtures/enrollment.myRequests.ready
 import guardianLinks_request_submitted from "../fixtures/guardianLinks.request.submitted.json" with { type: "json" };
 import guardianLinks_myRequests_ready from "../fixtures/guardianLinks.myRequests.ready.json" with { type: "json" };
 
+import enrollment_page_ready from "../fixtures/enrollment.pageRequests.ready.json" with { type: "json" };
+import guardianLinks_page_ready from "../fixtures/guardianLinks.pageRequests.ready.json" with { type: "json" };
 
 const HOSTS = ["example.invalid"];
 
 const JSON_FILES = {
+  "enrollment.pageRequests.ready": enrollment_page_ready,
+  "guardianLinks.pageRequests.ready": guardianLinks_page_ready,
   "enrollment.preview.ready": enrollment_preview_ready,
   "enrollment.preview.expired": enrollment_preview_expired,
   "enrollment.request.submitted": enrollment_request_submitted,

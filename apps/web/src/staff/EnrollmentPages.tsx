@@ -1,4 +1,6 @@
 import { useTripHistory } from "./useTripHistory";
+import { useRequestHistory } from "./useRequestHistory";
+import { RequestHistoryControls } from "./RequestHistoryControls";
 import { useStudentDirectory } from "./useStudentDirectory";
 import {
   type CheckInRecord,
@@ -7,8 +9,8 @@ import {
   type EnrollmentRelationship,
   type GuardianLinkRequestForReview,
   type GetStudentResult,
-  type ListEnrollmentRequestsResult,
-  type ListGuardianLinkRequestsResult,
+  type EnrollmentRequestsPageResult,
+  type GuardianLinkRequestsPageResult,
   type ListInvitationsResult,
   type ListRoutesResult,
   MAX_STUDENT_NAME_LENGTH,
@@ -67,7 +69,8 @@ function useRequestId(): [string, () => void] {
 // MARK: Enrollment requests
 
 export function EnrollmentPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListEnrollmentRequestsResult>>(source, "enrollment:listRequests");
+  const history = useRequestHistory<Ready<EnrollmentRequestsPageResult>>(source, "enrollment:pageRequests");
+  const { state } = history;
   return (
     <section className="card stack">
       <h1>Enrollment requests</h1>
@@ -75,18 +78,21 @@ export function EnrollmentPage({ source }: { source: StaffSource }) {
         Families ask to join a route with the student's name and address. Nobody can track a bus until you approve.
         Addresses are private: they appear only here.
       </p>
+      <RequestHistoryControls history={history} source={source} enrollment />
       <Loaded state={state}>
-        {({ requests }) =>
+        {({ requests, nextCursor }) => <>
+          <p className="muted small">Page {history.page} · {requests.length} requests on this page · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
+          {
           requests.length === 0 ? (
-            <Empty text="No enrollment requests yet. They appear here when a family uses a route invitation." />
+            <Empty text="No matching requests." />
           ) : (
             <div className="stack">
               {requests.map((r) => (
                 <EnrollmentRequestCard key={r.enrollmentRequestId} source={source} request={r} />
               ))}
             </div>
-          )
-        }
+          )}
+        </>}
       </Loaded>
     </section>
   );
@@ -186,7 +192,8 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
 // MARK: Guardian link requests
 
 export function GuardianLinksPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListGuardianLinkRequestsResult>>(source, "guardianLinks:listRequests");
+  const history = useRequestHistory<Ready<GuardianLinkRequestsPageResult>>(source, "guardianLinks:pageRequests");
+  const { state } = history;
   return (
     <section className="card stack">
       <h1>Guardian link requests</h1>
@@ -194,18 +201,21 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
         A guardian redeems a single-use invitation you issued for one student. Check them against school records before
         approving. Knowing a student's name is never enough.
       </p>
+      <RequestHistoryControls history={history} source={source} />
       <Loaded state={state}>
-        {({ requests }) =>
+        {({ requests, nextCursor }) => <>
+          <p className="muted small">Page {history.page} · {requests.length} requests on this page · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
+          {
           requests.length === 0 ? (
-            <Empty text="No link requests. Issue a guardian invitation from Students." />
+            <Empty text="No matching requests." />
           ) : (
             <div className="stack">
               {requests.map((r) => (
                 <LinkRequestCard key={r.linkRequestId} source={source} request={r} />
               ))}
             </div>
-          )
-        }
+          )}
+        </>}
       </Loaded>
     </section>
   );

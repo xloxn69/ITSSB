@@ -9,6 +9,7 @@ import {
   type EnrollmentRequestResult,
   type InvitationSummary,
   type ListEnrollmentRequestsResult,
+  type EnrollmentRequestsPageResult,
   type ListInvitationsResult,
   MAX_ADDRESS_LENGTH,
   MAX_ENROLLMENT_INVITATION_TTL_MS,
@@ -27,6 +28,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, stopLabel, tokenProblem } from "./lib/family";
 import { audit, denied, insertAudit, staffCaller } from "./lib/staff";
+import { requestPageArgs, requestDateRange } from "./lib/requestHistory";
 import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
 
 /**
@@ -253,36 +255,57 @@ export const listRequests = query({
       ...(await ctx.db.query("enrollmentRequests").withIndex("by_status", (q) => q.eq("status", "approved")).order("desc").take(50)),
       ...(await ctx.db.query("enrollmentRequests").withIndex("by_status", (q) => q.eq("status", "rejected")).order("desc").take(50)),
     ].sort((a, b) => (b.reviewedAtMs ?? 0) - (a.reviewedAtMs ?? 0));
-    const requests: EnrollmentRequestForReview[] = [];
-    for (const r of [...pending, ...decided]) {
-      const route = await ctx.db.get(r.routeId);
-      const reviewer = r.reviewedByUserId ? await ctx.db.get(r.reviewedByUserId) : null;
-      requests.push({
-        enrollmentRequestId: r._id,
-        routeId: r.routeId,
-        routeLabel: route?.label ?? "Route",
-        direction: route?.direction ?? "to_school",
-        ...(r.relationship ? { relationship: r.relationship } : {}),
-        ...(r.approvedRelationship ? { approvedRelationship: r.approvedRelationship } : {}),
-        ...(r.applicantName ? { applicantName: r.applicantName } : {}),
-        ...(r.applicantAccount ? { applicantAccount: r.applicantAccount } : {}),
-        studentName: r.studentName,
-        address: r.address,
-        note: r.note ?? null,
-        requestedStopId: r.requestedStopId ?? null,
-        requestedStopLabel: await stopLabel(ctx, r.requestedStopId),
-        eligibleStops: route?.currentVersionId ? await eligibleStops(ctx, route.currentVersionId) : [],
-        status: r.status,
-        submittedAtMs: r.submittedAtMs,
-        decidedAtMs: r.reviewedAtMs ?? null,
-        reviewerName: reviewer?.displayName ?? null,
-        decisionReason: r.decisionReason ?? null,
-        assignmentId: r.assignmentId ?? null,
-      });
-    }
+    const requests = await Promise.all([...pending, ...decided].map(r => reviewRequest(ctx, r)));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), requests };
   },
 });
+
+/** Complete bounded staff history, newest submission first. */
+export const pageRequests = query({
+  args: { ...requestPageArgs, routeId: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<EnrollmentRequestsPageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const { from, until } = requestDateRange(args);
+    const status = args.status ?? "pending";
+    const routeId = args.routeId ? ctx.db.normalizeId("routes", args.routeId) : null;
+    if (args.routeId && !routeId) throw new Error("Choose a valid route.");
+    const rows = routeId
+      ? ctx.db.query("enrollmentRequests").withIndex("by_route_status", q => q.eq("routeId", routeId).eq("status", status).gte("submittedAtMs", from).lt("submittedAtMs", until))
+      : ctx.db.query("enrollmentRequests").withIndex("by_status", q => q.eq("status", status).gte("submittedAtMs", from).lt("submittedAtMs", until));
+    const result = await rows.order("desc").paginate({ cursor: args.cursor ?? null, numItems: 10 });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      requests: await Promise.all(result.page.map(r => reviewRequest(ctx, r))),
+      nextCursor: result.isDone ? null : result.continueCursor };
+  },
+});
+
+async function reviewRequest(ctx: QueryCtx, r: Doc<"enrollmentRequests">): Promise<EnrollmentRequestForReview> {
+  const route = await ctx.db.get(r.routeId);
+  const reviewer = r.reviewedByUserId ? await ctx.db.get(r.reviewedByUserId) : null;
+  return {
+    enrollmentRequestId: r._id,
+    routeId: r.routeId,
+    routeLabel: route?.label ?? "Route",
+    direction: route?.direction ?? "to_school",
+    ...(r.relationship ? { relationship: r.relationship } : {}),
+    ...(r.approvedRelationship ? { approvedRelationship: r.approvedRelationship } : {}),
+    ...(r.applicantName ? { applicantName: r.applicantName } : {}),
+    ...(r.applicantAccount ? { applicantAccount: r.applicantAccount } : {}),
+    studentName: r.studentName,
+    address: r.address,
+    note: r.note ?? null,
+    requestedStopId: r.requestedStopId ?? null,
+    requestedStopLabel: await stopLabel(ctx, r.requestedStopId),
+    eligibleStops: route?.currentVersionId ? await eligibleStops(ctx, route.currentVersionId) : [],
+    status: r.status,
+    submittedAtMs: r.submittedAtMs,
+    decidedAtMs: r.reviewedAtMs ?? null,
+    reviewerName: reviewer?.displayName ?? null,
+    decisionReason: r.decisionReason ?? null,
+    assignmentId: r.assignmentId ?? null,
+  };
+}
 
 function sameName(a: string, b: string): boolean {
   const norm = (x: string) => x.trim().replace(/\s+/g, " ").toLocaleLowerCase();

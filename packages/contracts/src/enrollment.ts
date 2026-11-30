@@ -295,6 +295,10 @@ export type ListGuardianLinkRequestsResult =
   | Ready<{ requests: GuardianLinkRequestForReview[] }>
   | AccessUnavailable;
 
+/** New staff-only history queries; existing list endpoints remain compatible. */
+export type EnrollmentRequestsPageResult = Ready<{ requests: EnrollmentRequestForReview[]; nextCursor: string | null }> | AccessUnavailable;
+export type GuardianLinkRequestsPageResult = Ready<{ requests: GuardianLinkRequestForReview[]; nextCursor: string | null }> | AccessUnavailable;
+
 export const DECISION_REFUSAL_CODES = [
   "not_found",
   "already_decided",

@@ -4,6 +4,7 @@ import {
   type GuardianLinkRequestForReview,
   type GuardianLinkRequestResult,
   type ListGuardianLinkRequestsResult,
+  type GuardianLinkRequestsPageResult,
   MAX_REASON_LENGTH,
   MAX_STUDENT_NAME_LENGTH,
   type MyGuardianLinkRequestsResult,
@@ -12,10 +13,11 @@ import {
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { action, mutation, query } from "./_generated/server";
+import { action, mutation, query, type QueryCtx } from "./_generated/server";
 import { refusedDecision } from "./enrollment";
 import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, tokenProblem } from "./lib/family";
 import { audit, denied, insertAudit, staffCaller } from "./lib/staff";
+import { requestPageArgs, requestDateRange } from "./lib/requestHistory";
 import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
 
 /**
@@ -156,25 +158,42 @@ export const listRequests = query({
       ...(await ctx.db.query("guardianLinkRequests").withIndex("by_status", (q) => q.eq("status", "approved")).order("desc").take(50)),
       ...(await ctx.db.query("guardianLinkRequests").withIndex("by_status", (q) => q.eq("status", "rejected")).order("desc").take(50)),
     ];
-    const requests: GuardianLinkRequestForReview[] = [];
-    for (const r of rows) {
-      const student = await ctx.db.get(r.studentId);
-      const reviewer = r.reviewedByUserId ? await ctx.db.get(r.reviewedByUserId) : null;
-      requests.push({
-        linkRequestId: r._id,
-        guardianName: r.guardianName,
-        studentId: r.studentId,
-        studentDisplayName: student?.displayName ?? "Student",
-        status: r.status,
-        submittedAtMs: r.submittedAtMs,
-        decidedAtMs: r.reviewedAtMs ?? null,
-        reviewerName: reviewer?.displayName ?? null,
-        decisionReason: r.decisionReason ?? null,
-      });
-    }
+    const requests = await Promise.all(rows.map(r => reviewRequest(ctx, r)));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), requests };
   },
 });
+
+/** Complete bounded staff history, newest submission first. */
+export const pageRequests = query({
+  args: { ...requestPageArgs },
+  handler: async (ctx, args): Promise<GuardianLinkRequestsPageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const { from, until } = requestDateRange(args);
+    const status = args.status ?? "pending";
+    const rows = ctx.db.query("guardianLinkRequests").withIndex("by_status", q => q.eq("status", status).gte("submittedAtMs", from).lt("submittedAtMs", until));
+    const result = await rows.order("desc").paginate({ cursor: args.cursor ?? null, numItems: 10 });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      requests: await Promise.all(result.page.map(r => reviewRequest(ctx, r))),
+      nextCursor: result.isDone ? null : result.continueCursor };
+  },
+});
+
+async function reviewRequest(ctx: QueryCtx, r: Doc<"guardianLinkRequests">): Promise<GuardianLinkRequestForReview> {
+  const student = await ctx.db.get(r.studentId);
+  const reviewer = r.reviewedByUserId ? await ctx.db.get(r.reviewedByUserId) : null;
+  return {
+    linkRequestId: r._id,
+    guardianName: r.guardianName,
+    studentId: r.studentId,
+    studentDisplayName: student?.displayName ?? "Student",
+    status: r.status,
+    submittedAtMs: r.submittedAtMs,
+    decidedAtMs: r.reviewedAtMs ?? null,
+    reviewerName: reviewer?.displayName ?? null,
+    decisionReason: r.decisionReason ?? null,
+  };
+}
 
 export const approve = mutation({
   args: { linkRequestId: v.string() },
