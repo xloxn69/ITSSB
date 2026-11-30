@@ -1,3 +1,4 @@
+import { useTripHistory } from "./useTripHistory";
 import { useStudentDirectory } from "./useStudentDirectory";
 import {
   type CheckInRecord,
@@ -11,7 +12,7 @@ import {
   type ListInvitationsResult,
   type ListRoutesResult,
   MAX_STUDENT_NAME_LENGTH,
-  type RecentRunsResult,
+  type RecentRun,
   type RequestStatus,
   type RunAttendanceResult,
   type RunAttendanceStudent,
@@ -589,17 +590,37 @@ function GuardianRow({
 // MARK: Attendance
 
 export function AttendancePage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<RecentRunsResult>>(source, "checkIns:recentRuns");
+  const history = useTripHistory(source);
+  const { state } = history;
   return (
     <section className="card stack">
       <h1>Attendance</h1>
       <p className="muted small">
         A check-in records a student's QR claim or a staff action. It does not prove a child boarded.
       </p>
+      <p className="muted small">Newest server-created trips first; start times are shown separately.</p>
+      <div className="row">
+        <label>
+          Trip state
+          <select aria-label="Trip state" value={history.filter} onChange={e => history.setFilter(e.target.value as RecentRun["state"] | "")}>
+            <option value="">All states</option>
+            <option value="scheduled">Scheduled</option>
+            <option value="active">Running</option>
+            <option value="completed">Finished</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </label>
+      </div>
+      <div className="row" aria-label="Trip history pages">
+        <button type="button" className="btn" disabled={history.page === 1} onClick={history.first}>Newest trips</button>
+        <button type="button" className="btn" disabled={history.page === 1} onClick={history.previous}>Newer trips</button>
+        <button type="button" className="btn" disabled={state.kind !== "ready" || !state.value.nextCursor} onClick={history.next}>Older trips</button>
+      </div>
       <Loaded state={state}>
-        {({ runs }) =>
-          runs.length === 0 ? (
-            <Empty text="No trips yet." />
+        {({ runs, nextCursor }) => <>
+          <p className="muted small">Page {history.page} · {runs.length} trips on this page · {nextCursor ? "Older trips available." : "End of matching history."} This is not a total count.</p>
+          {runs.length === 0 ? (
+            <Empty text="No matching trips." />
           ) : (
             <table className="responsive-table">
               <thead>
@@ -630,8 +651,8 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                 ))}
               </tbody>
             </table>
-          )
-        }
+          )}
+        </>}
       </Loaded>
     </section>
   );

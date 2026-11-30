@@ -21,7 +21,10 @@ import checkIns_recentRuns_mixed from "../fixtures/checkIns.recentRuns.mixed.jso
 import staffCorrect_request from "../fixtures/checkIns.staffCorrect.request.json" with { type: "json" };
 import staffCorrect_accepted from "../fixtures/checkIns.staffCorrect.accepted.json" with { type: "json" };
 
+import staff_trip_page from "../fixtures/checkIns.tripPage.ready.json" with { type: "json" };
+
 const JSON_FILES = {
+  "checkIns.tripPage.ready": staff_trip_page,
   "checkIns.staffCorrect.request": staffCorrect_request,
   "checkIns.staffCorrect.accepted": staffCorrect_accepted,
   "checkIns.runAttendance.legacy": checkIns_runAttendance_legacy,

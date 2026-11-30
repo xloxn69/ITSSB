@@ -404,6 +404,11 @@ export interface RecentRun {
 
 export type RecentRunsResult = (Envelope & { status: "ready"; runs: RecentRun[] }) | AccessUnavailable;
 
+/** Staff web only. Receipt-order history page; Pi and iOS never consume this endpoint. */
+export type StaffTripPageResult =
+  | (Envelope & { status: "ready"; runs: RecentRun[]; nextCursor: string | null })
+  | AccessUnavailable;
+
 export type StaffActionResult =
   | (Envelope & { status: "accepted" | "already_recorded"; checkIn: CheckInRecord | null })
   | (Envelope & { status: "refused"; code: "not_found" | "run_not_active" | "reason_required" | "already_removed" | "correction_target_invalid"; message: string })
