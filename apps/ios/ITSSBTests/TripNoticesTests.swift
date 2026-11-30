@@ -43,6 +43,22 @@ final class TripNoticesTests: XCTestCase {
         XCTAssertEqual(late.validUntil, endOfDay)
     }
 
+    func testServiceZoneDecodesAndOlderNoticesRemainReadable() throws {
+        for name in ["myRun.noService", "myRun.lateStart"] {
+            let data = try ContractFixture.data(name)
+            let dto = try JSONDecoder().decode(MyRunDTO.NoActiveRun.self, from: data)
+            XCTAssertEqual(dto.serviceNotice?.timezone, "America/New_York")
+            var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            var notice = try XCTUnwrap(root["serviceNotice"] as? [String: Any])
+            notice.removeValue(forKey: "timezone")
+            root["serviceNotice"] = notice
+            let olderData = try JSONSerialization.data(withJSONObject: root)
+            let olderDTO = try JSONDecoder().decode(MyRunDTO.NoActiveRun.self, from: olderData)
+            XCTAssertNil(olderDTO.serviceNotice?.timezone)
+            XCTAssertEqual(try notices(data: olderData), try notices(data: data))
+        }
+    }
+
     /// Older deployments omit the new keys; today's responses still decode in this build.
     func testMissingKeysMeanNoNotices() throws {
         XCTAssertEqual(try notices(data: removing(["endedRun", "serviceNotice"], from: "myRun.noActiveRun")), .none)

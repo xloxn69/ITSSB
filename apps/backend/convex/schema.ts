@@ -620,11 +620,15 @@ export default defineSchema({
     // Convex orders every index by _creationTime last: oldest job per state.
     .index("by_state_created", ["state"]),
 
-  /**
-   * Service calendar exceptions (docs/12 §3, §7): one row per date with no
-   * service or a late start, and the family-facing notice. Days without a
-   * row are normal operating days.
-   */
+  /** Staff-configured service zone for this deployment's single school. */
+  schoolServiceSettings: defineTable({
+    scope: v.literal("school"),
+    serviceTimezone: v.string(),
+    setByUserId: v.id("users"),
+    setAtMs: v.number(),
+  }).index("by_scope", ["scope"]),
+
+  /** School-wide service exceptions; existing rows retain their announced zones. */
   serviceDays: defineTable({
     serviceDate: v.string(),
     timezone: v.string(),

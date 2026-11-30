@@ -148,6 +148,8 @@ export interface EndedRun {
 /** Today's service-calendar entry (docs/12 §3). District-wide: it names no route. */
 export interface ServiceNotice {
   serviceDate: string;
+  /** Recorded service zone; absent on older backends. */
+  timezone?: string;
   status: "no_service" | "late_start";
   /** Whole minutes for `late_start`; null for `no_service`. */
   lateStartMinutes: number | null;

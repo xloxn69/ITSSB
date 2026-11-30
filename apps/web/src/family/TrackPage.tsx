@@ -7,7 +7,6 @@ import {
   etaView,
   livePresentation,
   noTripCopy,
-  serviceNoticeTitle,
   showsMarker,
   statusCopy,
   stopProgressText,
@@ -19,6 +18,7 @@ import type { ServerClock } from "../tracking/clock";
 import { reportedDelayLine } from "../tracking/delay";
 import { tripNow } from "../tracking/alertDetail";
 import { AlertsPanel } from "./AlertsPanel";
+import { ServiceNoticeContent } from "./ServiceNoticeContent";
 import { RouteDiagram } from "./RouteDiagram";
 import { RouteDetails } from "./RouteDetails";
 
@@ -175,8 +175,7 @@ function NoticeCard({ notice, historical = false }: { notice: ServiceNotice; his
   return (
     <section className="card stack" style={{ gap: "var(--space-xs)" }} aria-live="polite">
       <p className="muted small">{historical ? "Last school notice" : "From your school"}</p>
-      <h2>{historical ? `Notice for ${notice.serviceDate}` : serviceNoticeTitle(notice)}</h2>
-      <p>{notice.notice}</p>
+      <ServiceNoticeContent notice={notice} historical={historical} />
     </section>
   );
 }
