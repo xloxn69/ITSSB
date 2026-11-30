@@ -84,7 +84,7 @@ final class TrackSheetUITests: XCTestCase {
         XCTAssertTrue(account.isHittable)
         capture("track-fit-accessibility-expanded-account", app: app)
         account.tap()
-        XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 5))
+        assertAccountOpens(app)
     }
 
     func testAccessibilityNotificationExpansionKeepsAccountReachable() {
@@ -102,7 +102,22 @@ final class TrackSheetUITests: XCTestCase {
         XCTAssertTrue(account.isHittable)
         capture("track-fit-accessibility-notification-account", app: app)
         account.tap()
-        XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 5))
+        assertAccountOpens(app)
+    }
+
+    private func assertAccountOpens(_ app: XCUIApplication) {
+        XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 5))
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
+        let signOut = app.buttons["Sign out"]
+        // Form creates its offscreen rows lazily; large text puts this action below the initial viewport.
+        for _ in 0..<6 {
+            if signOut.exists, signOut.isHittable { break }
+            form.swipeUp()
+        }
+        XCTAssertTrue(signOut.exists)
+        XCTAssertTrue(signOut.isHittable)
+        capture("track-fit-accessibility-account-sign-out", app: app)
     }
 
     private func assertSummaryFits(_ summary: XCUIElement, app: XCUIApplication) {
