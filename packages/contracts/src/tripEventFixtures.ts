@@ -1,3 +1,4 @@
+import { rosterResponse } from "./checkInFixtures.js";
 import type { RequestError } from "./index.js";
 import type { EndRunRequest, StartRunRequest, TripEventAccepted } from "./tripEvents.js";
 
@@ -71,7 +72,14 @@ export const tripEventEndRunCancelled: RequestError = {
   },
 };
 
+export const preparedStartRun: TripEventAccepted = {
+  ...startRunAccepted,
+  preparedRoster: { ...rosterResponse, runId: startRunAccepted.runId, serverNowMs: startRunAccepted.serverNowMs,
+    students: rosterResponse.students.map(student => ({ ...student, checkIn: null })) },
+};
+
 export const tripEventFixtureFiles = {
+  "tripEvent.startRun.prepared": preparedStartRun,
   "tripEvent.startRun.request": startRunRequest,
   "tripEvent.startRun.accepted": startRunAccepted,
   "tripEvent.endRun.request": endRunRequest,

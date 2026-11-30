@@ -1,3 +1,4 @@
+import type { RosterResponse } from "./checkIns.js";
 import type { RunState } from "./index.js";
 
 /**
@@ -54,6 +55,8 @@ export interface TripEventAccepted {
   /** Server time the run ended; `null` while active. */
   endedAtMs: number | null;
   serverNowMs: number;
+  /** Optional on older servers. Only an active, currently authorized start includes this. */
+  preparedRoster?: RosterResponse;
 }
 
 /**

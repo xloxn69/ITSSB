@@ -3,8 +3,9 @@ actions (docs/08 §9.2, docs/09 §6-§9, docs/05 D15-D19).
 
 Rules enforced here (driver_api.py adds the session, unlock and parked checks):
 
-- Everything belongs to the device's active run and the unlocked driver's
-  operating grant. The grant goes to the backend in a request body only; it
+- Attendance and the run roster belong to the device's active run and the unlocked driver's
+  operating grant. Route-enrollment codes may instead name an approved route before departure.
+  The grant goes to the backend in a request body only; it
   is never returned to the browser, put in a URL, or logged.
 - QR codes are issued by the backend, cached in memory per purpose for the
   active run, reused until shortly before they expire, then refreshed. An
@@ -199,7 +200,7 @@ class DeviceGrantClient:
 @dataclass(slots=True)
 class _CachedQr:
     code: QrCode
-    run_id: str
+    run_id: str | None
     driver_id: str
     route_version_id: str | None
     fetched_at_ms: int
@@ -410,7 +411,11 @@ class StudentDesk:
         # only by the server, because an offline device answers from its
         # cache: another route's driver must never see this run's names.
         route = StudentDesk._route_version(db, run_id)
-        if route is None or route not in {r.route_version_id for r in driver.route_versions}:
+        if (
+            route is None
+            or not isinstance(route, str)
+            or route not in {r.route_version_id for r in driver.route_versions}
+        ):
             return _error(
                 HTTPStatus.FORBIDDEN,
                 "NOT_YOUR_ROUTE",
@@ -452,6 +457,22 @@ class StudentDesk:
                 "BAD_PURPOSE",
                 "Choose Check in for this trip or Join this route.",
             )
+        if purpose == "route_enrollment" and "routeVersionId" in data:
+            driver = session.driver
+            route = data.get("routeVersionId")
+            if (
+                driver is None
+                or not driver.operating_grant
+                or not isinstance(route, str)
+                or route not in {r.route_version_id for r in driver.route_versions}
+            ):
+                return _error(
+                    HTTPStatus.FORBIDDEN, "NOT_YOUR_ROUTE", "Choose one of your authorized routes."
+                )
+            with self._qr_lock:
+                return self._qr_locked(
+                    purpose, None, driver.driver_id, driver.operating_grant, route
+                )
         db = self._db()
         try:
             ctx = self.run_context(session, db)
@@ -467,13 +488,17 @@ class StudentDesk:
             return self._qr_locked(purpose, ctx.run_id, ctx.driver_id, ctx.grant, route)
 
     def _qr_locked(
-        self, purpose: str, run_id: str, driver_id: str, grant: str, route: str | None
+        self, purpose: str, run_id: str | None, driver_id: str, grant: str, route: str | None
     ) -> Reply:
         # Lifetimes run on the monotonic clock: a wall clock stepping back
         # must never make an expired code valid again.
         now = self.mono_ms()
         cached = self._qr.get(purpose)
-        if cached is not None and (cached.run_id != run_id or cached.driver_id != driver_id):
+        if cached is not None and (
+            cached.run_id != run_id
+            or cached.driver_id != driver_id
+            or cached.route_version_id != route
+        ):
             cached = None
             self._qr.pop(purpose, None)
         if cached is not None and cached.remaining_ms(now) > QR_REFRESH_BEFORE_MS:

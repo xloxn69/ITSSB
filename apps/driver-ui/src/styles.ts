@@ -341,4 +341,20 @@ button.field.active { border-color: var(--color-brand); }
   font: inherit; color: var(--color-text-primary); }
 .draft-library-rows .item { flex: 1; min-width: 0; }
 .draft-library-rows .row { flex-wrap: nowrap; }
+
+.preparation-page { gap: var(--space-sm); }
+.preparation-page .card { padding: var(--space-md); gap: var(--space-sm); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.preparation-page .split { min-width: 0; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.preparation-page .list { min-width: 0; }
+.preparation-page .row .btn { white-space: normal; padding-inline: var(--space-sm); flex: 1; }
+.preparation-page > .row .btn { flex: none; padding-inline: var(--space-xl); }
+.preparation-page .item { min-width: 0; padding: var(--space-sm); }
+.preparation-page .who { min-width: 0; flex: 1; }
+.preparation-page .who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preparation-page .choice { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preparation-detail { overflow-wrap: anywhere; }
+.roster-page { grid-template-columns: minmax(0, 1fr); }
+.roster-page .student .who { min-width: 0; flex: 1; }
+.roster-page .student .who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster-page .student > .row { flex: none; }
 `;

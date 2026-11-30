@@ -1,3 +1,4 @@
+import type { PreparationState } from "./preparation.js";
 import type { DraftFilter, DraftPage } from "./draftLibrary.js";
 import type { DeviceSnapshot, DraftDetail, DraftStop, DraftSummary } from "./snapshot.js";
 import type { RunReport, StopResponse } from "./stopViews.js";
@@ -191,11 +192,12 @@ export const api = {
   reviewStatus: () =>
     post<{ checked: boolean; problem: string | null; drafts: DraftSummary[] }>("/api/recordings/review-status"),
   startRun: (requestId: string, routeVersionId: string) =>
-    post<{ status: "accepted" | "unknown"; runId?: string; message?: string }>("/api/runs/start", {
+    post<{ status: "accepted" | "unknown"; runId?: string; message?: string; rosterPrepared?: boolean }>("/api/runs/start", {
       requestId,
       routeVersionId,
     }),
-  qrCode: (purpose: QrPurpose) => post<DeviceQrCode>("/api/qr-codes", { purpose }),
+  routeRoster: (routeVersionId: string) => post<NonNullable<PreparationState["data"]>>("/api/route-roster", { routeVersionId }),
+  qrCode: (purpose: QrPurpose, routeVersionId?: string) => post<DeviceQrCode>("/api/qr-codes", { purpose, ...(routeVersionId ? { routeVersionId } : {}) }),
   roster: () => get<RosterResponse>("/api/roster"),
   stop: () => get<StopResponse>("/api/stop"),
   report: (requestId: string, category: string, minutes: number | null) =>

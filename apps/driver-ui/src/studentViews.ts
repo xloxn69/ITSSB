@@ -173,7 +173,7 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
       { class: "row" },
       button("Back", () => c.go(null)),
       h("h1", {}, "Show QR code"),
-      ...QR_MODES.map((m) =>
+      ...QR_MODES.filter(m => runId !== null || m.purpose === "route_enrollment").map((m) =>
         h(
           "button",
           { class: `choice${m.purpose === mode.purpose ? " selected" : ""}`, onclick: () => c.chooseQr(m.purpose), label: m.label },
@@ -211,7 +211,7 @@ export function rosterView(ui: StudentUi, c: StudentController, now: number): HT
   const orphan = r === null && ui.orphanActions.length > 0;
   return h(
     "main",
-    { class: "page" },
+    { class: "page roster-page" },
     header("Students", () => c.go(null)),
     message(ui),
     ui.rosterError ? banner("problem", ui.rosterError) : null,

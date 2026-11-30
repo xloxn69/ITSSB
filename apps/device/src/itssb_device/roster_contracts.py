@@ -116,6 +116,33 @@ class Roster:
 
 
 @dataclass(frozen=True, slots=True)
+class RouteRoster:
+    route_version_id: str
+    route_label: str
+    direction: str | None
+    server_now_ms: int
+    authorized_until_ms: int
+
+    @staticmethod
+    def from_wire(d: dict[str, Any]) -> RouteRoster:
+        if d["direction"] not in (None, "to_school", "from_school") or not isinstance(
+            d["students"], list
+        ):
+            raise ValueError("route roster")
+        for student in d["students"]:
+            RosterStudent.from_wire({**student, "checkIn": None})
+        for stop in d["stops"]:
+            RosterStop.from_wire(stop)
+        return RouteRoster(
+            str(d["routeVersionId"]),
+            str(d["routeLabel"]),
+            d["direction"],
+            int(d["serverNowMs"]),
+            int(d["authorizedUntilMs"]),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class QrCode:
     purpose: Literal["trip_check_in", "route_enrollment"]
     token: str

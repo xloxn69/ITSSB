@@ -3,6 +3,19 @@ import XCTest
 
 /// Decodes the shared contract fixtures (docs/08 §10) and maps them into domain types.
 final class ContractDecodingTests: XCTestCase {
+    func testDevicePreparationAndAdditiveStartRosterDecode() throws {
+        let preparation = try ContractFixture.decode(DeviceRouteRosterDTO.self, "routeRoster.response")
+        XCTAssertEqual(preparation.direction, "to_school")
+        XCTAssertEqual(preparation.students.count, 2)
+        XCTAssertTrue(preparation.students.allSatisfy { $0.checkIn == nil })
+        XCTAssertGreaterThan(preparation.authorizedUntilMs, preparation.serverNowMs)
+        let receipt = try ContractFixture.decode(DeviceTripReceiptDTO.self, "tripEvent.startRun.prepared")
+        XCTAssertEqual(receipt.preparedRoster?.runId, receipt.runId)
+        XCTAssertEqual(receipt.preparedRoster?.students.count, 2)
+        let older = try ContractFixture.decode(DeviceTripReceiptDTO.self, "tripEvent.startRun.accepted")
+        XCTAssertNil(older.preparedRoster)
+    }
+
     private let received = Date(timeIntervalSince1970: 1_795_609_085.6)
 
     private func runSnapshot(_ name: String) throws -> RunSnapshot {

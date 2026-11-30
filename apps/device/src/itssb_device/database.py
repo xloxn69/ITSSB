@@ -237,7 +237,13 @@ class Database:
         return json.loads(row["payload"]) if row else None
 
     def resolve_start_request(
-        self, request_id: str, accepted_run_id: str | None, error: str | None = None
+        self,
+        request_id: str,
+        accepted_run_id: str | None,
+        error: str | None = None,
+        *,
+        prepared_roster: dict | None = None,
+        fetched_at_ms: int | None = None,
     ) -> None:
         """Accepted: record the server-issued run as active in the same transaction.
         Rejected: keep the request with its reason. Never creates a run otherwise."""
@@ -256,6 +262,24 @@ class Database:
                     "WHERE local_runs.state='scheduled'",
                     (accepted_run_id,),
                 )
+                if prepared_roster is not None and fetched_at_ms is not None:
+                    # Persist the manifest with the accepted run, before the
+                    # UI can report success or a restart can lose its roster.
+                    tx.execute(
+                        "CREATE TABLE IF NOT EXISTS roster_cache (run_id TEXT PRIMARY KEY, "
+                        "body TEXT NOT NULL, fetched_at_ms INTEGER NOT NULL)"
+                    )
+                    tx.execute("DELETE FROM roster_cache WHERE run_id<>?", (accepted_run_id,))
+                    tx.execute(
+                        "INSERT INTO roster_cache(run_id,body,fetched_at_ms) VALUES(?,?,?) "
+                        "ON CONFLICT(run_id) DO UPDATE SET body=excluded.body,"
+                        "fetched_at_ms=excluded.fetched_at_ms",
+                        (
+                            accepted_run_id,
+                            json.dumps(prepared_roster, separators=(",", ":")),
+                            fetched_at_ms,
+                        ),
+                    )
             else:
                 tx.execute(
                     "UPDATE run_start_requests SET status='rejected', last_error=? "

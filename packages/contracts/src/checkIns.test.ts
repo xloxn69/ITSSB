@@ -9,6 +9,7 @@ import checkIns_forAssignment_ready from "../fixtures/checkIns.forAssignment.rea
 import qrCode_request from "../fixtures/qrCode.request.json" with { type: "json" };
 import qrCode_response from "../fixtures/qrCode.response.json" with { type: "json" };
 import roster_request from "../fixtures/roster.request.json" with { type: "json" };
+import routeRoster_response from "../fixtures/routeRoster.response.json" with { type: "json" };
 import roster_response from "../fixtures/roster.response.json" with { type: "json" };
 import rosterAction_recordAttendance_request from "../fixtures/rosterAction.recordAttendance.request.json" with { type: "json" };
 import rosterAction_removeAssignment_request from "../fixtures/rosterAction.removeAssignment.request.json" with { type: "json" };
@@ -24,6 +25,7 @@ import staffCorrect_accepted from "../fixtures/checkIns.staffCorrect.accepted.js
 import staff_trip_page from "../fixtures/checkIns.tripPage.ready.json" with { type: "json" };
 
 const JSON_FILES = {
+  "routeRoster.response": routeRoster_response,
   "checkIns.tripPage.ready": staff_trip_page,
   "checkIns.staffCorrect.request": staffCorrect_request,
   "checkIns.staffCorrect.accepted": staffCorrect_accepted,
