@@ -95,7 +95,7 @@ Finishing a recording creates a draft. Review its direction, endpoint, stop sequ
 On the Pi, how submission works today (docs/08 §7.1):
 - **D10, Submit for review.** Needs an unlocked driver with an operating grant, the bus parked, a finished recording and at least one stop. The draft is saved on the device first and reads **Waiting to send … Not submitted yet** (with the number of tries) until the school server accepts it.
 - **Refused.** A refusal shows the reason and offers **Submit again**.
-- **Frozen after Submit.** Once Submit is pressed the stops can't be changed. To change a submitted or rejected route, record it again.
+- **Frozen after Submit.** Once Submit is pressed the stops can't be changed. The original remains immutable. After staff rejection, **Create revision** copies its measured path and stops into an unsubmitted, editable successor. Stop names and order can be corrected there; **Original review** retains access to the rejected record and its complete school-feedback panel. Feedback is not parsed into an inferred stop or coordinate. Positions and invalid path segments require **Record new path**, with real GPS capture. Each successor gets its own submission command and review; approval never implies it has been assigned to this driver/device. **Start trip** lists actual assigned choices.
 - **D11, review status.** Shows **Awaiting approval**, **Approved**, or **Rejected** with staff's reason. Each comes with when the device last read it from the server, re-read about every 30 s while the screen is open and on **Check again**.
 - **Route library (D06).** Each draft shows the same state in one line.
 

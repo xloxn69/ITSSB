@@ -134,14 +134,15 @@ describe("D10/D11 review wording", () => {
     expect(submissionLabel(draft("submitted"))).toBe("Awaiting approval");
   });
 
-  it("approved and rejected carry the decision, the reason and its age", () => {
+  it("approval keeps assignment separate and rejection directs drivers to feedback", () => {
     const ok = submissionStatus(draft("approved", { reviewCheckedAtMs: NOW - 5_000 }), NOW);
     expect(ok.level).toBe("ok");
     expect(ok.text).toContain("a run already started keeps its route");
     const no = submissionStatus(draft("rejected", { reviewCheckedAtMs: NOW, decisionReason: "Stop 2 is on the wrong side of the road." }), NOW);
     expect(no.level).toBe("problem");
-    expect(no.text).toContain("Stop 2 is on the wrong side of the road. Record");
-    expect(no.text).toContain("Record the route again");
+    expect(no.text).toContain("Read school feedback");
+    expect(no.text).toContain("record a new path to change positions");
+    expect(ok.text).toContain("Approval does not assign it to this bus");
   });
 
   it("only drafts the server holds open D11; anything submitted is frozen", () => {

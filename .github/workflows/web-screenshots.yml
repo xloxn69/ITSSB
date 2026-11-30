@@ -114,6 +114,9 @@ jobs:
       - name: Complete driver draft library and recovery
         working-directory: apps/driver-ui
         run: DRAFT_LIBRARY_SCREENSHOTS=build/screenshots bun scripts/draft-library-smoke.ts
+      - name: Rejected route revisions and identical retries
+        working-directory: apps/driver-ui
+        run: REVISION_CAPTURES=build/screenshots-revisions bun scripts/draft-revision-smoke.ts
       - name: Driver draft library with wider fallback fonts
         working-directory: apps/driver-ui
         run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' DRAFT_LIBRARY_SCREENSHOTS=build/screenshots-wide bun scripts/draft-library-smoke.ts
@@ -129,4 +132,5 @@ jobs:
             apps/driver-ui/build/screenshots/*.png
             apps/driver-ui/build/screenshots-wide/*.png
             apps/driver-ui/build/screenshots-navigation/*.png
+            apps/driver-ui/build/screenshots-revisions/*.png
           retention-days: 30

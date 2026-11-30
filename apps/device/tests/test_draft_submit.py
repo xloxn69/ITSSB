@@ -439,3 +439,34 @@ def test_review_status_rotation_survives_the_clock_stepping_back(tmp_path, pin_h
         code, body = env.post("/api/recordings/review-status")
         assert code == 200 and body["checked"] is True
     assert env.draft(last)["submission"] == "approved"
+
+
+def test_rejected_stop_name_revision_resubmits_without_changing_original(
+    tmp_path, pin_hash, backend
+):
+    env = Env(tmp_path, pin_hash, backend)
+    did = env.record()
+    env.submit(did)
+    env.tick()
+    server_id = next(iter(backend.route_drafts))
+    backend.decide_draft(server_id, "rejected", "Rename stop 1 to Cedar Corner.")
+    env.advance(STATUS_REFRESH_MS)
+    env.post("/api/recordings/review-status")
+    original = env.draft(did)
+    original_payload = backend.route_drafts[server_id]["body"].copy()
+    code, successor = env.post(f"/api/recordings/{did}/revise", {"requestId": rid()})
+    assert code == 200, successor
+    new_id = successor["draftId"]
+    stop_id = env.draft(new_id)["stops"][0]["stopId"]
+    assert env.post(f"/api/recordings/{new_id}/stops/{stop_id}", {"name": "Cedar Corner"})[0] == 200
+    assert env.submit(new_id)[1]["submission"] == "pending"
+    assert env.tick() == 1
+    assert env.draft(new_id)["submission"] == "submitted"
+    assert env.draft(did) == original
+    assert backend.route_drafts[server_id]["body"] == original_payload
+    copies = [
+        d["body"] for d in backend.route_drafts.values() if d["body"]["deviceDraftId"] == new_id
+    ]
+    assert len(copies) == 1
+    assert copies[0]["stops"][0]["label"] == "Cedar Corner"
+    assert copies[0]["path"] == original_payload["path"]
