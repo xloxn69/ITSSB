@@ -42,10 +42,13 @@ export function mountLiveMap(root: HTMLElement, o: Observed, observation: MapObs
     tileCaption = document.createElement("div"); tileCaption.className = "tile-note";
   } else if (host.parentElement !== slot) slot.replaceChildren(host);
   if (tileCaption) { tileCaption.hidden = !tileFailure; tileCaption.textContent = tileFailure ? "Street tiles unavailable · route and GPS still shown" : ""; slot.append(tileCaption); }
+  // Measure the current layout before choosing a camera center.
+  map!.invalidateSize({ animate: false, pan: false });
+  const viewport = `${slot.clientWidth}x${slot.clientHeight}`;
   const d = observation.data;
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   const palette = colors[dark ? "dark" : "light"];
-  const geometry = JSON.stringify([d.runId, d.routeMap?.path, d.stops, dark]);
+  const geometry = JSON.stringify([d.runId, d.routeMap?.path, d.stops, dark, viewport]);
   if (geometry !== lastGeometry) {
     drawn!.clearLayers();
     const path = d.routeMap?.path ?? [];
@@ -66,10 +69,8 @@ export function mountLiveMap(root: HTMLElement, o: Observed, observation: MapObs
     const markerIcon = L.divIcon({ html: el, className: "bus-marker-wrap", iconSize: [48, 48], iconAnchor: [24, 24] });
     if (!marker) marker = L.marker(latlng, { icon: markerIcon, interactive: false, keyboard: false }).addTo(map!);
     else marker.setLatLng(latlng).setIcon(markerIcon);
-    const positionKey = `${d.position.capturedAtMs}:${d.runId}`;
+    const positionKey = `${d.position.capturedAtMs}:${d.runId}:${viewport}`;
     if (followed !== positionKey) { map!.setView(latlng, 15, { animate: false }); followed = positionKey; }
   } else if (marker) { marker.remove(); marker = null; }
 
-  // The slot can move to the parked or read-only driving layout without losing map state.
-  map!.invalidateSize({ animate: false, pan: false });
 }
