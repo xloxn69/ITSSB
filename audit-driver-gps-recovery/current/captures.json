@@ -1,0 +1,42 @@
+[
+  {
+    "file": "audit-driver-gps-recovery/current/configured-dark.png",
+    "sha256": "ce7a1e82014f00b8a7c3f7054ad1ddcf7bf24bcece85094783c776c321c1def8"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/configured-light.png",
+    "sha256": "dc124a8512b2434fec9605a2ca43becc2eff8ece9128d971e9d44c5156f5e918"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/lost-dark.png",
+    "sha256": "a0fd31983fb14ef8b92d815c5ac8f339769d62d4ac62495c49bdbfa15f467bdc"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/lost-light.png",
+    "sha256": "b2a5c966bf0481b7adfd0105ed6660d6ba034c0662f05cb6e284c5ae9d4d692e"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/maximum-dark.png",
+    "sha256": "a6ca5aa94d8fd56b9ce96b2c71db4cdb8a3292246e805869c62503dc30384c73"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/maximum-light.png",
+    "sha256": "dac2a81524d9010fa0c094757ac34a56cc007c162b5152df58966f9e3665ef79"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/restarted-dark.png",
+    "sha256": "a09f6760f80d53b2f253fff52aba948c6565cc9f57ff4ed956540af0694d1399"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/restarted-light.png",
+    "sha256": "1f62c4affd75b108757673f4cfc91edcab51d71bd5b64bdf1f7c60a071bbd629"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/restored-dark.png",
+    "sha256": "1e9bb2b80c9e1915a5745a3acf699a3b746d4ec43651c4be98ec355d3324cafb"
+  },
+  {
+    "file": "audit-driver-gps-recovery/current/restored-light.png",
+    "sha256": "f383e8b572ee9eb6dc925bf2e98cf223900aeaa80b46cdeb9c750471f76d33a8"
+  }
+]
