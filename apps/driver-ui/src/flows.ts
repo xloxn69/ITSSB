@@ -6,6 +6,7 @@ import { routeSvg } from "./routeMap.js";
 import { editBlocked, parked, type ScreenId, unlockOfferedWhileStopped, recordingActive } from "./screens.js";
 import { serviceAnswering, type DraftDetail, type DraftSummary, type EndedRun, type Observed } from "./snapshot.js";
 import { h } from "./views.js";
+import { textKeyboard } from "./textEntry.js";
 
 /**
  * Driver unlock (D04), route recording (D06-D10) and review status (D11). Views only: every
@@ -273,21 +274,9 @@ export function libraryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
 
 // ── D07 record a new route ──────────────────────────────────────────
 
-export function keyboard(value: string, onChange: (v: string) => void, max = 60): HTMLElement {
-  const rows = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
-  const press = (k: string) => onChange((value + k).slice(0, max));
-  return h(
-    "div",
-    { class: "keyboard" },
-    ...rows.map((r) => h("div", { class: "keys" }, ...[...r].map((k) => h("button", { class: "key", onclick: () => press(k) }, k)))),
-    h(
-      "div",
-      { class: "keys" },
-      h("button", { class: "key wide", onclick: () => press(" ") }, "Space"),
-      h("button", { class: "key", onclick: () => onChange(value.slice(0, -1)) }, "Delete"),
-      h("button", { class: "key", onclick: () => onChange("") }, "Clear"),
-    ),
-  );
+export function keyboard(value: string, onChange: (v: string) => void, max = 60,
+  context = "route-name", label = "Edit route name"): HTMLElement {
+  return textKeyboard(value, onChange, max, context, label);
 }
 
 export function newRecordingView(o: Observed, ui: UiState, c: Controller): HTMLElement {
@@ -300,7 +289,7 @@ export function newRecordingView(o: Observed, ui: UiState, c: Controller): HTMLE
     message(ui),
     h(
       "div",
-      { class: "split" },
+      { class: "split text-entry-layout" },
       h(
         "div",
         { class: "card" },
@@ -398,7 +387,7 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
       header(`Rename stop ${renaming.position}`, () => c.set({ renameStopId: null })),
       h(
         "div",
-        { class: "split" },
+        { class: "split text-entry-layout" },
         h(
           "div",
           { class: "card" },
@@ -407,7 +396,7 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
           draftReadNotice(ui, c) ?? message(ui),
           button("Save name", () => c.renameStop(renaming.stopId), { primary: true, disabled: ui.busy || blocked !== null || ui.name.trim() === "" }),
         ),
-        keyboard(ui.name, (v) => c.set({ name: v })),
+        keyboard(ui.name, (v) => c.set({ name: v }), 60, `stop-${renaming.stopId}`, "Edit stop name"),
       ),
     );
   }

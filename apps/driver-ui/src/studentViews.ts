@@ -300,7 +300,7 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
       message(ui),
       h(
         "div",
-        { class: "split" },
+        { class: "split text-entry-layout" },
         h(
           "div",
           { class: "card confirm" },
@@ -318,7 +318,8 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
             button(`Remove ${row.name}`, () => c.remove(), { danger: true, disabled: ui.busy || ui.reason.trim() === "" }),
           ),
         ),
-        keyboard(ui.reason, (v) => c.setStudents({ reason: v }), TEXT_MAX),
+        keyboard(ui.reason, (v) => c.setStudents({ reason: v }), TEXT_MAX,
+          `remove-${row.assignmentId}`, "Removal reason"),
       ),
     );
   }
@@ -334,7 +335,7 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
     message(ui),
     h(
       "div",
-      { class: "split" },
+      { class: "split text-entry-layout" },
       h(
         "div",
         { class: "card" },
@@ -349,7 +350,8 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
           button("Save seat and note", () => c.saveSeatNote(), { primary: true, disabled: ui.busy || removalPending }),
         ),
       ),
-      keyboard(editing, (v) => c.setStudents(ui.field === "note" ? { note: v } : { seat: v }), limit),
+      keyboard(editing, (v) => c.setStudents(ui.field === "note" ? { note: v } : { seat: v }), limit,
+        `${row.assignmentId}-${ui.field}`, ui.field === "note" ? "Edit driver note" : "Edit seat"),
     ),
   );
 }
@@ -373,7 +375,7 @@ export function correctionView(_o: Observed, ui: StudentUi, c: StudentController
     message(ui),
     h(
       "div",
-      { class: "split" },
+      { class: "split text-entry-layout" },
       h(
         "div",
         { class: "card" },
@@ -385,11 +387,28 @@ export function correctionView(_o: Observed, ui: StudentUi, c: StudentController
             h("button", { class: `choice${ui.correctStatus === s ? " selected" : ""}`, onclick: () => c.setStudents({ correctStatus: s }) }, STATUS_WORDS[s]),
           ),
         ),
-        fieldBox("Reason (required)", ui.reason, true, () => undefined, "Type the reason"),
+        correctionReason(ui.reason, reason => c.setStudents({ reason })),
         h("p", { class: "muted" }, "Adds a correction; keeps the original."),
         button("Save correction", () => c.correct(), { primary: true, disabled: ui.busy || ui.reason.trim() === "" }),
       ),
-      keyboard(ui.reason, (v) => c.setStudents({ reason: v }), TEXT_MAX),
+      keyboard(ui.reason, (v) => c.setStudents({ reason: v }), TEXT_MAX,
+        `correction-${row.assignmentId}`, "Correction reason"),
     ),
   );
+}
+
+const CORRECTION_REASONS = ["Tapped the wrong student", "Recorded the wrong attendance", "Checked with the student"];
+function correctionReason(reason: string, onChange: (reason: string) => void): HTMLElement {
+  const select = document.createElement("select");
+  select.className = "field";
+  select.setAttribute("aria-label", "Common correction reason");
+  for (const text of ["Other reason — type on the right", ...CORRECTION_REASONS]) {
+    const option = document.createElement("option");
+    option.textContent = text;
+    option.value = CORRECTION_REASONS.includes(text) ? text : "";
+    select.append(option);
+  }
+  select.value = CORRECTION_REASONS.includes(reason) ? reason : "";
+  select.onchange = event => onChange((event.currentTarget as HTMLSelectElement).value);
+  return h("label", {}, h("span", { class: "muted" }, "Reason (required)"), select);
 }

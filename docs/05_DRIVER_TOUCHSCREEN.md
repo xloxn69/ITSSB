@@ -140,7 +140,9 @@ Keep the moving view short. A large next-stop label matters more than an intrica
 
 The local route line and stop coordinates can render without online map tiles. If the selected mapping provider's basemap is unavailable, show a plain route/progress view with an explicit map-background status. Do not claim offline map support unless the provider permits caching and the chosen tile data is actually stored. Maps and QR patterns in the visual atlas are illustrative, not credentials or production mapping assets.
 
-Text entry can use the installed on-screen keyboard or a suitable application component. Test that it appears when needed, does not cover Save/Cancel, and disappears when leaving the stopped workflow. Do not rely on a hardware keyboard in ordinary bus operation.
+Stopped text editors use a native editable field with an application keyboard: upper/lowercase letters, numbers and punctuation, accented letters, cursor movement and deletion at the selection. The remaining-length count follows the field's existing limit. Clearing more than a seat-length draft requires a second confirmation; typing, changing keyboard mode or moving the cursor cancels that confirmation. Physical and alternative text input remain available, including composition across status polls. Attendance corrections offer common reasons and an editable Other reason. Long draft previews can shorten visually; the editable field retains the complete text.
+
+Test that the editor does not cover Save/Cancel at 1280×720, retains text and selection across polling and save failures, and disappears when motion or locking ends the stopped workflow. Do not rely on a hardware keyboard in ordinary bus operation.
 
 ## 10. Errors and recovery
 
