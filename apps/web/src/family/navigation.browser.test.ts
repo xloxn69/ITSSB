@@ -77,6 +77,26 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family return navigatio
   });
 
   for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) {
+    it(`keeps the staff brand inside staff navigation at ${width} ${colorScheme}`, async () => {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });
+      page.setDefaultTimeout(4000);
+      try {
+        await page.goto(`${url}?fixture=staff#/staff/routes`);
+        await page.getByRole("navigation", { name: "Staff sections", exact: true }).waitFor();
+        await page.getByRole("link", { name: "Buses & devices", exact: true }).click();
+        const home = page.getByRole("link", { name: "ITSSB home", exact: true });
+        expect(await home.getAttribute("href")).toBe("#/staff/routes");
+        await home.click();
+        await page.waitForURL("**#/staff/routes");
+        await page.locator('nav[aria-label="Staff sections"] a[href="#/staff/routes"][aria-current="page"]').waitFor();
+        expect(await page.getByRole("link", { name: "Routes", exact: true }).getAttribute("aria-current")).toBe("page");
+        if (process.env.FAMILY_NAV_SCREENSHOTS) await page.screenshot({ path: `${process.env.FAMILY_NAV_SCREENSHOTS}/staff-brand-${width}-${colorScheme}.png`, fullPage: true });
+        await page.evaluate(() => { location.hash = "#/join"; });
+        await page.waitForFunction(() => document.querySelector(".brand")?.getAttribute("href") === "#/");
+        await page.evaluate(() => { location.hash = "#/staff/devices"; });
+        await page.waitForFunction(() => document.querySelector(".brand")?.getAttribute("href") === "#/staff/routes");
+      } finally { await page.close(); }
+    });
     it(`reaches Track from family task states at ${width} ${colorScheme}`, async () => {
       const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });
       page.setDefaultTimeout(4000);
