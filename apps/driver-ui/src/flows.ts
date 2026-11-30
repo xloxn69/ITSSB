@@ -1,4 +1,4 @@
-import type { SessionInfo } from "./api.js";
+import type { LockoutState, SessionInfo } from "./api.js";
 import { formatAge, formatDuration } from "./format.js";
 import { cloudIndicator, gpsIndicator, type Indicator, networkIndicator, queueIndicator, storageIndicator } from "./indicators.js";
 import { routeSvg } from "./routeMap.js";
@@ -14,6 +14,9 @@ import { h } from "./views.js";
 export interface UiState {
   draftId: string | null;
   detail: DraftDetail | null;
+  detailAt: number | null;
+  detailError: string | null;
+  detailLoading: boolean;
   drafts: DraftSummary[] | null;
   pinDriverId: string | null;
   pin: string;
@@ -38,6 +41,7 @@ export interface Controller {
   finish(): void;
   submitDraft(): void;
   refreshReview(): void;
+  refreshDetail(): void;
   renameStop(stopId: string): void;
   moveStop(stopId: string, position: number): void;
   removeStop(stopId: string): void;
@@ -150,9 +154,10 @@ export function parkedControl(o: Observed, c: Controller, ui: UiState): HTMLElem
 
 // ── D04 driver unlock ────────────────────────────────────────────────
 
-export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState, c: Controller): HTMLElement {
+export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState, c: Controller,
+  lockoutState: LockoutState = { remainingS: session?.lockoutRemainingS ?? 0, checking: session === null, error: null }): HTMLElement {
   const drivers = session?.drivers ?? [];
-  const lockout = session?.lockoutRemainingS ?? 0;
+  const lockout = lockoutState.remainingS;
   const keypad = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "Delete"].map((k) =>
     h(
       "button",
@@ -168,7 +173,6 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
     "main",
     { class: "page" },
     header("Driver unlock", () => c.go(null)),
-    message(ui),
     drivers.length === 0
       ? h(
           "div",
@@ -194,11 +198,12 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
               ),
             )),
             // Beside the keypad rather than under it, so the whole screen fits without scrolling.
-            button(lockout > 0 ? `Try again in ${lockout} s` : "Unlock", () => c.unlock(), {
+            button(lockout > 0 ? `Try again in ${lockout} s` : lockoutState.checking ? "Checking lockout…" : "Unlock", () => c.unlock(), {
               primary: true,
-              disabled: ui.busy || lockout > 0 || ui.pinDriverId === null || ui.pin.length < 4,
+              disabled: ui.busy || lockout > 0 || lockoutState.checking || ui.pinDriverId === null || ui.pin.length < 4,
             }),
-            h("p", { class: "muted" }, "Forgot your PIN? Ask your transport office to reset it."),
+            h("p", { class: lockoutState.error || ui.message?.kind === "problem" ? "check-line lv-problem" : "muted" },
+              lockoutState.error ?? ui.message?.text ?? "Forgot your PIN? Ask your transport office to reset it."),
           ),
           h(
             "div",
@@ -325,7 +330,7 @@ export function recordingView(o: Observed, ui: UiState, c: Controller, nowMs: nu
     h(
       "div",
       { class: "drive" },
-      h("div", { class: "card map" }, d && d.path.length + d.stops.length > 0 ? routeSvg(d.path, d.stops, 720, 400) : h("p", { class: "muted" }, "No points yet. Points appear once the GPS has a fix.")),
+      h("div", { class: "card map" }, draftReadNotice(ui, c) ?? (d && d.path.length + d.stops.length > 0 ? routeSvg(d.path, d.stops, 720, 400) : h("p", { class: "muted" }, "No points yet. Points appear once the GPS has a fix."))),
       h(
         "div",
         { class: "card" },
@@ -368,9 +373,10 @@ export function recordingView(o: Observed, ui: UiState, c: Controller, nowMs: nu
 // ── D09 edit stops ──────────────────────────────────────────────────
 
 export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElement {
+  if (!ui.detail) return emptyDraftView("Stops in order", ui, c);
   const stops = ui.detail?.stops ?? [];
   const blocked =
-    ui.detail && draftFrozen(ui.detail) ? "This draft was submitted for review and can't be changed. Record the route again to change it." : editBlocked(o);
+    draftFrozen(ui.detail) ? "This draft was submitted for review and can't be changed. Record the route again to change it." : ui.detailError ?? editBlocked(o);
   const renaming = stops.find((s) => s.stopId === ui.renameStopId);
   const back = () => c.go(ui.detail?.status === "recording" ? "D08" : "D10");
   if (renaming) {
@@ -378,15 +384,15 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
       "main",
       { class: "page" },
       header(`Rename stop ${renaming.position}`, () => c.set({ renameStopId: null })),
-      message(ui),
       h(
         "div",
         { class: "split" },
         h(
           "div",
           { class: "card" },
-          h("span", { class: "muted" }, `Now: ${renaming.name}`),
+          !ui.detailError ? h("span", { class: "muted" }, `Now: ${renaming.name}`) : null,
           h("div", { class: "field" }, ui.name || "Type a name"),
+          draftReadNotice(ui, c) ?? message(ui),
           button("Save name", () => c.renameStop(renaming.stopId), { primary: true, disabled: ui.busy || blocked !== null || ui.name.trim() === "" }),
         ),
         keyboard(ui.name, (v) => c.set({ name: v })),
@@ -398,6 +404,7 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
     { class: "page" },
     header("Stops in order", back),
     message(ui),
+    draftReadNotice(ui, c),
     blocked ? h("p", { class: "muted" }, blocked) : null,
     h(
       "div",
@@ -437,6 +444,27 @@ export function editStopsView(o: Observed, ui: UiState, c: Controller): HTMLElem
 
 // ── D10 review ──────────────────────────────────────────────────────
 
+function draftReadNotice(ui: UiState, c: Controller): HTMLElement | null {
+  if (!ui.detailError) return null;
+  const age = ui.detailAt === null ? "" : ` Last loaded ${formatAge(Math.max(0, performance.now() - ui.detailAt))}.`;
+  return h("div", { class: "banner lv-problem row" },
+    h("span", {}, `${ui.detail ? "Could not refresh. " : ""}${ui.detailError}${age}`),
+    button("Retry draft", () => c.refreshDetail(), { disabled: ui.detailLoading }),
+  );
+}
+
+function emptyDraftView(title: string, ui: UiState, c: Controller): HTMLElement {
+  return h("main", { class: "page" }, header(title, () => c.go("D06")),
+    draftReadNotice(ui, c) ?? h("p", {}, "Loading…"));
+}
+
+/** Keep retained geometry explicitly aged without pushing recovery controls below the panel. */
+function failedDraftView(title: string, ui: UiState, c: Controller): HTMLElement {
+  return h("main", { class: "page" }, header(title, () => c.go("D06")),
+    h("div", { class: "drive" }, draftMap(ui.detail!),
+      h("div", { class: "card" }, draftReadNotice(ui, c))));
+}
+
 function draftFacts(d: DraftDetail): HTMLElement {
   const minutes = d.finishedAtMs ? formatDuration(d.finishedAtMs - d.startedAtMs) : "still recording";
   return h(
@@ -458,7 +486,8 @@ function draftMap(d: DraftDetail): HTMLElement {
 
 export function reviewView(o: Observed, ui: UiState, c: Controller, nowMs = Date.now()): HTMLElement {
   const d = ui.detail;
-  if (!d) return h("main", { class: "page" }, header("Review route", () => c.go("D06")), h("p", {}, "Loading…"));
+  if (!d) return emptyDraftView("Review route", ui, c);
+  if (ui.detailError) return failedDraftView(`Review: ${d.name}`, ui, c);
   const status = submissionStatus(d, nowMs);
   const canSubmit = d.submission === "not_submitted" || d.submission === "refused";
   const blocked = canSubmit ? submitBlocked(o, d) : null;
@@ -506,7 +535,8 @@ const REVIEW_TITLES: Partial<Record<DraftSummary["submission"], string>> = {
 
 export function awaitingView(_o: Observed, ui: UiState, c: Controller, nowMs = Date.now()): HTMLElement {
   const d = ui.detail;
-  if (!d) return h("main", { class: "page" }, header("Route review", () => c.go("D06")), h("p", {}, "Loading…"));
+  if (!d) return emptyDraftView("Route review", ui, c);
+  if (ui.detailError) return failedDraftView(`Route review: ${d.name}`, ui, c);
   const status = submissionStatus(d, nowMs);
   const x = d.submissionDetail ?? null;
   return h(

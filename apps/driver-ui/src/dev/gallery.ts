@@ -343,6 +343,9 @@ const library: DraftSummary[] = [
 const draftUi = (detail: DraftDetail | null): UiState => ({
   draftId: detail?.draftId ?? null,
   detail,
+  detailAt: detail ? performance.now() : null,
+  detailError: null,
+  detailLoading: false,
   drafts: library,
   pinDriverId: null,
   pin: "",
@@ -366,6 +369,7 @@ const draftCtl: Controller = {
   finish: () => {},
   submitDraft: () => {},
   refreshReview: () => {},
+  refreshDetail: () => {},
   renameStop: () => {},
   moveStop: () => {},
   removeStop: () => {},
