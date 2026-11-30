@@ -39,11 +39,23 @@ struct EligibleStop: Sendable, Equatable, Identifiable {
     let instructions: String?
 }
 
+enum EnrollmentRelationship: String, Sendable, Equatable {
+    case student, guardian
+
+    var title: String { self == .guardian ? "Guardian access" : "Student's own account" }
+}
+
+struct EnrollmentApplicantAccount: Sendable, Equatable, Decodable {
+    let displayName: String?
+    let verifiedEmail: String?
+}
+
 struct InvitationPreview: Sendable, Equatable {
     let routeLabel: String
     let towardSchool: Bool
     let expiresAt: Date
     let stops: [EligibleStop]
+    var applicantAccount: EnrollmentApplicantAccount?
 }
 
 enum PreviewResult: Sendable, Equatable {
@@ -118,6 +130,7 @@ struct EnrollmentRequestItem: Sendable, Equatable, Identifiable {
     let status: RequestStatus
     let submittedAt: Date
     let decisionReason: String?
+    var relationship: EnrollmentRelationship?
 }
 
 struct LinkRequestItem: Sendable, Equatable, Identifiable {
@@ -153,6 +166,8 @@ struct EnrollmentRequestInput: Sendable, Equatable {
     /// nil asks the school to choose (manual review).
     let stopId: String?
     let note: String?
+    var relationship: EnrollmentRelationship?
+    var applicantName: String?
 }
 
 enum EnrollmentAccessError: Error, Equatable {

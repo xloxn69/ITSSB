@@ -39,6 +39,9 @@ jobs:
       - name: Family return navigation
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/navigation.browser.test.ts
+      - name: Enrollment relationships and exact retries
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/enrollment.browser.test.ts src/staff/enrollmentIdentity.browser.test.ts
       - name: Tracking announcements and aging
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/announcements.browser.test.ts

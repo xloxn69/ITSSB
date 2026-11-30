@@ -1,4 +1,9 @@
-"""Internal models. Wire field names follow docs/08_DATA_CONTRACTS_AND_API.md."""
+"""Internal models. Wire field names follow docs/08_DATA_CONTRACTS_AND_API.md.
+
+Family enrollment relationship/account fields and staff student search are not
+consumed by the Pi. Only school-approved assignments enter its roster; enrollment
+intent never changes driver authority or authorizes a student QR claim.
+"""
 
 from __future__ import annotations
 

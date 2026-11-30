@@ -2,6 +2,7 @@ import {
   type CheckInRecord,
   type CheckInSource,
   type EnrollmentRequestForReview,
+  type EnrollmentRelationship,
   formatToken,
   type GuardianLinkRequestForReview,
   type GetStudentResult,
@@ -21,6 +22,7 @@ import {
 import { useState } from "react";
 import { StudentRecordEntry } from "./StudentRecordForm";
 import type { StudentRecordCommands } from "./studentRecordCommand";
+import { EnrollmentIdentityReview } from "./EnrollmentIdentityReview";
 import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
 import type { StaffSource } from "./source";
@@ -93,11 +95,18 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
   const { busy, outcome, run } = useMutation(source);
   const [stopId, setStopId] = useState(r.requestedStopId ?? "");
   const [reason, setReason] = useState("");
+  const [relationship, setRelationship] = useState<EnrollmentRelationship | "">(r.relationship ?? "");
+  const [recordChoice, setRecordChoice] = useState<"new" | "existing" | "">("");
+  const [selectedStudent, setSelectedStudent] = useState<StudentSummary | null>(null);
+  const [verified, setVerified] = useState(false);
+  const canApprove = r.eligibleStops.some(s => s.stopId === stopId) && relationship && verified && (recordChoice === "new" || (recordChoice === "existing" && selectedStudent));
   const approve = () => {
     const stop = r.eligibleStops.find((s) => s.stopId === stopId);
-    if (!stop) return;
-    if (window.confirm(`Approve ${r.studentName} on ${r.routeLabel} at ${stop.label}? They can then track this route.`)) {
-      void run("enrollment:approve", { enrollmentRequestId: r.enrollmentRequestId, stopId }, "Approved. The family can now track this route.");
+    if (!stop || !canApprove || !relationship) return;
+    const child = recordChoice === "existing" ? selectedStudent!.displayName : r.studentName;
+    if (window.confirm(`Approve ${relationship === "guardian" ? "guardian access" : "the student's own account"} for ${child} on ${r.routeLabel} at ${stop.label}? ${recordChoice === "new" ? "This creates a separate school child record." : "This uses the school record you selected."}`)) {
+      void run("enrollment:approve", { enrollmentRequestId: r.enrollmentRequestId, stopId, relationship,
+        ...(recordChoice === "existing" ? { existingStudentId: selectedStudent!.studentId } : {}) }, "Approved. The verified relationship can now track this route.");
     }
   };
   return (
@@ -127,9 +136,14 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
       </dl>
       {r.status === "pending" ? (
         <>
+          <EnrollmentIdentityReview source={source} request={r} relationship={relationship} recordChoice={recordChoice}
+            selectedStudent={selectedStudent} verified={verified} disabled={busy}
+            onRelationship={(value) => { setRelationship(value); setVerified(false); }}
+            onRecordChoice={(value) => { setRecordChoice(value); setSelectedStudent(null); setVerified(false); }}
+            onStudent={(value) => { setSelectedStudent(value); setVerified(false); }} onVerified={setVerified} />
           <label>
             Approve at stop
-            <select value={stopId} onChange={(e) => setStopId(e.target.value)}>
+            <select aria-label="Approve at stop" value={stopId} onChange={(e) => { setStopId(e.target.value); setVerified(false); }}>
               <option value="">Choose an approved stop…</option>
               {r.eligibleStops.map((s) => (
                 <option key={s.stopId} value={s.stopId}>
@@ -139,7 +153,7 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
             </select>
           </label>
           {r.eligibleStops.length === 0 && <p className="muted small">This route has no approved stops, so it can't be approved yet.</p>}
-          <button type="button" className="btn btn-primary" disabled={busy || !stopId} onClick={approve}>
+          <button type="button" className="btn btn-primary" disabled={busy || !stopId || !canApprove} onClick={approve}>
             Approve
           </button>
           <label>
@@ -158,6 +172,7 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
       ) : (
         <p className="muted small">
           {REQUEST_LABEL[r.status]}
+          {` · ${r.approvedRelationship === "guardian" ? "Guardian access" : r.approvedRelationship === "student" ? "Student's own account" : "Relationship not recorded"}`}
           {r.reviewerName && ` by ${r.reviewerName}`} · {dateTime(r.decidedAtMs)}
           {r.decisionReason && ` · ${r.decisionReason}`}
         </p>

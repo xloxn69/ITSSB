@@ -86,6 +86,8 @@ export function clearsOnEdit(view: CommandView | null): boolean {
 
 /** The `enrollment:request` arguments. `"none"` is "the school chooses": no stop is sent. */
 export function enrollmentRequestArgs(form: {
+  relationship?: "student" | "guardian";
+  applicantName?: string;
   requestId: string;
   token: string;
   studentName: string;
@@ -94,6 +96,8 @@ export function enrollmentRequestArgs(form: {
   note: string;
 }) {
   return {
+    ...(form.relationship ? { relationship: form.relationship } : {}),
+    ...(form.applicantName ? { applicantName: form.applicantName } : {}),
     requestId: form.requestId,
     token: form.token,
     studentName: form.studentName,

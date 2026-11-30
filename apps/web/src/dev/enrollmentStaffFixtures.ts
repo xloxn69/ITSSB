@@ -48,6 +48,9 @@ export function enrollmentFixtureState(empty: boolean) {
   }
   const requests: EnrollmentRequestForReview[] = [
     {
+      relationship: "guardian",
+      applicantName: "Jordan Guardian",
+      applicantAccount: { displayName: "Jordan Guardian", verifiedEmail: "jordan@example.invalid" },
       enrollmentRequestId: "demo_enrollment_request_001",
       routeId: "demo_route_017",
       routeLabel: "Route 17 Morning",
@@ -398,8 +401,9 @@ export function enrollmentMutate(state: State, name: string, args: Record<string
       const r = state.requests.find((x) => x.enrollmentRequestId === args.enrollmentRequestId);
       if (!r) return refuse("not_found", "That request doesn't exist.");
       if (r.status !== "pending") return refuse("already_decided", "This request has already been decided.");
+      if (!args.relationship || (r.relationship && args.relationship !== r.relationship)) return refuse("account_conflict", "Verify the applicant's relationship before approving.");
       if (!r.eligibleStops.some((s) => s.stopId === args.stopId)) return refuse("stop_not_eligible", "Choose one of the route's current approved stops.");
-      Object.assign(r, { status: "approved", decidedAtMs: Date.now(), reviewerName: "Riley Staff", assignmentId: "demo_assignment_new" });
+      Object.assign(r, { approvedRelationship: args.relationship, status: "approved", decidedAtMs: Date.now(), reviewerName: "Riley Staff", assignmentId: "demo_assignment_new" });
       return env({ status: "approved", assignmentId: "demo_assignment_new", guardianLinkId: null });
     }
     case "enrollment:reject": {

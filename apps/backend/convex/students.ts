@@ -1,4 +1,4 @@
-import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary } from "@itssb/contracts";
+import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, type SearchStudentsResult, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary } from "@itssb/contracts";
 import { v } from "convex/values";
 import { eligibleStops } from "./enrollment";
 import { boundedText, isRequestId } from "./lib/family";
@@ -20,6 +20,22 @@ export const list = query({
     for (const student of await ctx.db.query("students").take(500)) students.push(await summarizeStudent(ctx, student));
     students.sort((a, b) => a.displayName.localeCompare(b.displayName));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), students };
+  },
+});
+
+/** Staff lookup for deliberate enrollment linking, independent of the directory cap. */
+export const search = query({
+  args: { text: v.string() },
+  handler: async (ctx, { text }): Promise<SearchStudentsResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text.trim();
+    const matches = term.length >= 2 && term.length <= MAX_STUDENT_NAME_LENGTH
+      ? await ctx.db.query("students").withSearchIndex("search_display_name", q => q.search("displayName", term)).take(21)
+      : [];
+    const students: StudentSummary[] = [];
+    for (const student of matches.slice(0, 20)) students.push(await summarizeStudent(ctx, student));
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), students, hasMore: matches.length > 20 };
   },
 });
 

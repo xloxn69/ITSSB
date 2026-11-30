@@ -4,6 +4,7 @@ import {
   type DecisionResult,
   type EligibleStop,
   type EnrollmentRefusalCode,
+  type EnrollmentApplicantAccount,
   type EnrollmentRequestForReview,
   type EnrollmentRequestResult,
   type InvitationSummary,
@@ -65,6 +66,14 @@ async function stopInVersion(ctx: QueryCtx, rawStopId: string, versionId: Id<"ro
   return stop && stop.routeVersionId === versionId ? stop : null;
 }
 
+async function applicantAccount(ctx: QueryCtx): Promise<EnrollmentApplicantAccount> {
+  const identity = await ctx.auth.getUserIdentity();
+  return {
+    displayName: typeof identity?.name === "string" ? identity.name : null,
+    verifiedEmail: identity?.emailVerified === true && typeof identity.email === "string" ? identity.email : null,
+  };
+}
+
 export const previewInvitation = query({
   args: { token: v.string() },
   handler: async (ctx, { token }): Promise<PreviewInvitationResult> => {
@@ -77,6 +86,7 @@ export const previewInvitation = query({
       schemaVersion: SCHEMA_VERSION,
       status: "ready",
       serverNowMs: now(),
+      applicantAccount: await applicantAccount(ctx),
       routeLabel: route.label,
       direction: route.direction,
       expiresAtMs: resolved.token.expiresAtMs,
@@ -87,6 +97,8 @@ export const previewInvitation = query({
 
 export const request = mutation({
   args: {
+    relationship: v.optional(v.union(v.literal("student"), v.literal("guardian"))),
+    applicantName: v.optional(v.string()),
     requestId: v.string(),
     token: v.string(),
     studentName: v.string(),
@@ -98,6 +110,8 @@ export const request = mutation({
     const applicant = await callerIdentity(ctx);
     if (!applicant) return denied("unauthenticated");
 
+    const applicantName = args.applicantName === undefined ? undefined : boundedText(args.applicantName, MAX_STUDENT_NAME_LENGTH);
+    if ((args.relationship === "guardian" && !applicantName) || applicantName === null) return refusedRequest("invalid_details", "Enter your own name separately from the child's name.");
     const studentName = boundedText(args.studentName, MAX_STUDENT_NAME_LENGTH);
     const address = boundedText(args.address, MAX_ADDRESS_LENGTH);
     const note = args.note === null || args.note.trim() === "" ? null : boundedText(args.note, MAX_NOTE_LENGTH);
@@ -116,6 +130,8 @@ export const request = mutation({
       const invitation = await ctx.db.get(prior.invitationId);
       const same =
         invitation?.tokenHash === (await tokenHash(args.token)) &&
+        prior.relationship === args.relationship &&
+        prior.applicantName === applicantName &&
         prior.studentName === studentName &&
         prior.address === address &&
         (prior.note ?? null) === note &&
@@ -137,19 +153,23 @@ export const request = mutation({
       stopId = stop._id;
     }
 
-    if (await isEnrolledOn(ctx, applicant, versionId)) {
+    if (args.relationship !== "guardian" && await isEnrolledOn(ctx, applicant, versionId)) {
       return refusedRequest("already_enrolled", "This account is already approved for this route.");
     }
     const mine = await ctx.db
       .query("enrollmentRequests")
       .withIndex("by_applicant", (q) => q.eq("applicantTokenIdentifier", applicant))
       .collect();
-    if (mine.some((r) => r.status === "pending" && r.routeId === route._id)) {
+    if (mine.some((r) => r.status === "pending" && r.routeId === route._id &&
+      (args.relationship === "guardian" ? r.relationship === "guardian" && sameName(r.studentName, studentName) && r.address === address : r.relationship !== "guardian"))) {
       return refusedRequest("already_requested", "A request for this route is already waiting for the school.");
     }
 
     const id = await ctx.db.insert("enrollmentRequests", {
       applicantTokenIdentifier: applicant,
+      ...(args.relationship ? { relationship: args.relationship } : {}),
+      ...(applicantName ? { applicantName } : {}),
+      applicantAccount: await applicantAccount(ctx),
       requestId: args.requestId,
       invitationId: resolved.token._id,
       routeId: route._id,
@@ -205,6 +225,7 @@ export const myRequests = query({
         enrollmentRequestId: r._id as string,
         routeLabel: route?.label ?? "Route",
         direction: route?.direction ?? "to_school",
+        ...(r.approvedRelationship ?? r.relationship ? { relationship: r.approvedRelationship ?? r.relationship } : {}),
         studentName: r.studentName,
         requestedStopLabel: await stopLabel(ctx, r.requestedStopId),
         status: r.status,
@@ -241,6 +262,10 @@ export const listRequests = query({
         routeId: r.routeId,
         routeLabel: route?.label ?? "Route",
         direction: route?.direction ?? "to_school",
+        ...(r.relationship ? { relationship: r.relationship } : {}),
+        ...(r.approvedRelationship ? { approvedRelationship: r.approvedRelationship } : {}),
+        ...(r.applicantName ? { applicantName: r.applicantName } : {}),
+        ...(r.applicantAccount ? { applicantAccount: r.applicantAccount } : {}),
         studentName: r.studentName,
         address: r.address,
         note: r.note ?? null,
@@ -274,8 +299,9 @@ async function pendingRequest(ctx: MutationCtx, raw: string) {
  * is chosen by staff (usually the one requested) and rechecked here.
  */
 export const approve = mutation({
-  args: { enrollmentRequestId: v.string(), stopId: v.string() },
-  handler: async (ctx, { enrollmentRequestId, stopId }): Promise<DecisionResult> => {
+  args: { enrollmentRequestId: v.string(), stopId: v.string(),
+    relationship: v.optional(v.union(v.literal("student"), v.literal("guardian"))), existingStudentId: v.optional(v.string()) },
+  handler: async (ctx, { enrollmentRequestId, stopId, relationship, existingStudentId }): Promise<DecisionResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) {
       await audit(ctx, caller.user, "enrollment.approve", "enrollmentRequests", enrollmentRequestId, "denied");
@@ -289,38 +315,49 @@ export const approve = mutation({
     const stop = await stopInVersion(ctx, stopId, route.currentVersionId);
     if (!stop) return refusedDecision("stop_not_eligible", "Choose one of the route's current approved stops.");
 
-    const account = await approvedFamilyUser(ctx, r.applicantTokenIdentifier, r.studentName);
-    if (!account) {
-      return refusedDecision("account_conflict", "This sign-in belongs to a staff or driver account.");
+    if (!relationship || (r.relationship && r.relationship !== relationship)) {
+      return refusedDecision("account_conflict", "Verify the applicant's student or guardian relationship before approving. A declared guardian request cannot become a student account.");
     }
-    const existingStudent = await ctx.db
-      .query("students")
-      .withIndex("by_user", (q) => q.eq("userId", account._id))
-      .first();
-    // The enrolling account is the student's own (docs/17). An account that
-    // already belongs to one student never gains a second, differently named
-    // one: that would hand the first student's guardians the other's route.
-    if (existingStudent && sameName(existingStudent.displayName, r.studentName) === false) {
-      return refusedDecision(
-        "account_conflict",
-        `This sign-in already belongs to ${existingStudent.displayName}. Each student enrolls with their own account.`,
-      );
+    const selectedId = existingStudentId ? ctx.db.normalizeId("students", existingStudentId) : null;
+    const selected = selectedId ? await ctx.db.get(selectedId) : null;
+    if (existingStudentId && !selected) return refusedDecision("not_found", "That school student record is unavailable. Review the selection.");
+    // Verify identity conflicts before creating an account or changing a child record.
+    const user = await ctx.db.query("users").withIndex("by_token", q => q.eq("tokenIdentifier", r.applicantTokenIdentifier)).unique();
+    if (user && user.role !== "family") return refusedDecision("account_conflict", "This sign-in belongs to a staff or driver account.");
+    const ownStudent = user ? await ctx.db.query("students").withIndex("by_user", q => q.eq("userId", user._id)).first() : null;
+    if (relationship === "student" && ((selected?.userId && selected.userId !== user?._id) ||
+      (ownStudent && ownStudent._id !== selected?._id))) {
+      return refusedDecision("account_conflict", "This student or sign-in already belongs to a different account. Verify the school record before linking.");
     }
-    const studentId = existingStudent?._id ?? (await ctx.db.insert("students", { displayName: r.studentName, userId: account._id }));
-
-    const t = now();
-    const assignmentId = await ctx.db.insert("assignments", {
-      studentId,
-      routeVersionId: route.currentVersionId,
-      stopId: stop._id,
-      status: "approved",
-      approvedByUserId: caller.user._id,
-      approvedAtMs: t,
-      enrollmentRequestId: r._id,
+    const existingStudent = selected;
+    const assignments = existingStudent ? await ctx.db.query("assignments").withIndex("by_student", q => q.eq("studentId", existingStudent._id)).collect() : [];
+    const assigned = assignments.find(a => a.status === "approved" && a.routeVersionId === route.currentVersionId);
+    if (assigned && assigned.stopId !== stop._id) return refusedDecision("stop_not_eligible", "This child already has a different approved stop. Review their current assignment before approving.");
+    const account = await approvedFamilyUser(ctx, r.applicantTokenIdentifier,
+      relationship === "guardian" ? r.applicantName ?? r.applicantAccount?.displayName ?? "Family account" : r.studentName);
+    if (!account) return refusedDecision("account_conflict", "This sign-in belongs to a staff or driver account.");
+    const studentId = existingStudent?._id ?? await ctx.db.insert("students", {
+      displayName: r.studentName, ...(relationship === "student" ? { userId: account._id } : {}),
     });
-    await ctx.db.patch(r._id, { status: "approved", reviewedByUserId: caller.user._id, reviewedAtMs: t, assignmentId });
+    if (relationship === "student" && existingStudent && !existingStudent.userId) await ctx.db.patch(studentId, { userId: account._id });
+    const t = now();
+    const assignmentId = assigned?._id ?? await ctx.db.insert("assignments", {
+      studentId, routeVersionId: route.currentVersionId, stopId: stop._id, status: "approved",
+      approvedByUserId: caller.user._id, approvedAtMs: t, enrollmentRequestId: r._id,
+    });
+    let guardianLinkId: Id<"guardianLinks"> | null = null;
+    if (relationship === "guardian") {
+      const existing = await ctx.db.query("guardianLinks").withIndex("by_guardian_student", q => q.eq("guardianUserId", account._id).eq("studentId", studentId)).first();
+      const approval = { status: "approved" as const, approvedByUserId: caller.user._id, approvedAtMs: t };
+      if (existing) {
+        await ctx.db.patch(existing._id, { ...approval, revokedAtMs: undefined, revokedByUserId: undefined, revokeReason: undefined });
+        guardianLinkId = existing._id;
+      } else guardianLinkId = await ctx.db.insert("guardianLinks", { guardianUserId: account._id, studentId, ...approval });
+    }
+    await ctx.db.patch(r._id, { status: "approved", reviewedByUserId: caller.user._id, reviewedAtMs: t, assignmentId,
+      approvedRelationship: relationship, ...(guardianLinkId ? { guardianLinkId } : {}) });
     await audit(ctx, caller.user, "enrollment.approve", "enrollmentRequests", r._id, "allowed", { source: "staff_web" });
-    return { schemaVersion: SCHEMA_VERSION, status: "approved", serverNowMs: t, assignmentId, guardianLinkId: null };
+    return { schemaVersion: SCHEMA_VERSION, status: "approved", serverNowMs: t, assignmentId, guardianLinkId };
   },
 });
 

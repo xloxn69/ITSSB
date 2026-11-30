@@ -233,6 +233,10 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
   function answer(name: StaffQueryName, args: Record<string, string>): unknown {
     if (variant === "staff-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
     switch (name) {
+      case "students:search": {
+        const matches = (args.text?.trim().length ?? 0) >= 2 ? enrollment.students.filter(s => s.displayName.toLowerCase().includes(args.text!.trim().toLowerCase())) : [];
+        return env({ status: "ready", students: matches.slice(0, 20), hasMore: matches.length > 20 });
+      }
       case "students:get": {
         const student = enrollment.students.find(s => s.studentId === args.studentId);
         return student ? env({ status: "ready", student }) : env({ status: "not_found" });

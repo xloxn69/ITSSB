@@ -75,6 +75,7 @@ final class RemainingStatesTests: XCTestCase {
         ])
         let model = JoinRouteViewModel(source: source, initialCode: "ABCD-EFGH-JKMN-PQRS-TVWX", requestId: "req-7")
         await model.checkCode()
+        model.relationship = .student
         model.studentName = "Alex Fictional"
         model.address = "12 Fictional Lane"
         model.stop = .stop("s_retired")
@@ -98,6 +99,7 @@ final class RemainingStatesTests: XCTestCase {
         let source = GatedEnrollmentSource(answers: [.unconfirmed])
         let model = JoinRouteViewModel(source: source, initialCode: "ABCD-EFGH-JKMN-PQRS-TVWX")
         await model.checkCode()
+        model.relationship = .student
         model.studentName = "Alex Fictional"
         model.address = "12 Fictional Lane"
         model.stop = .stop("s1")
