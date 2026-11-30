@@ -1,0 +1,18 @@
+[
+  {
+    "file": "audit-alert-inbox-context/native/inboxContext-dark.png",
+    "sha256": "7c51738bbf145f5911afeeffd1c0f9123a6d1fbd54af3bc0a42082d843e8e248"
+  },
+  {
+    "file": "audit-alert-inbox-context/native/inboxContext-light.png",
+    "sha256": "ac26243a8bbf03c4340ee99fe87c9aacc6e7a4b27ba0507c08df73d5673e37f2"
+  },
+  {
+    "file": "audit-alert-inbox-context/native/inboxContextDetail-dark.png",
+    "sha256": "1fa362a1686d4869a3a65b3c0e8a66c97bf2f1b512b13688a67e25ec7c9c50b8"
+  },
+  {
+    "file": "audit-alert-inbox-context/native/inboxContextDetail-light.png",
+    "sha256": "b414608567288b25a3a578c033843f9a7ad404eae94b917b6145158d618a62b2"
+  }
+]
