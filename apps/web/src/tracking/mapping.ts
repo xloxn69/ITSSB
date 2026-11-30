@@ -407,3 +407,15 @@ export function preferenceSnapshot(raw: unknown): PreferenceSnapshot {
       throw new MappingError("status");
   }
 }
+
+/** A mutation acknowledgment must be saved; a query result cannot acknowledge a write. */
+export function preferenceSaveSnapshot(raw: unknown): PreferenceSnapshot | { kind: "invalid" } {
+  const env = obj(raw, "setPreferences");
+  checkVersion(env);
+  if (env.status === "invalid") {
+    str(env.message, "setPreferences.message");
+    return { kind: "invalid" };
+  }
+  if (env.status !== "saved" && env.status !== "access_unavailable") throw new MappingError("status");
+  return preferenceSnapshot(raw);
+}

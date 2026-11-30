@@ -57,6 +57,9 @@ jobs:
       - name: Enrollment relationships and exact retries
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/enrollment.browser.test.ts src/staff/enrollmentIdentity.browser.test.ts
+      - name: Alert preference retries and subscription recovery
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertPreferences.browser.test.ts
       - name: Tracking announcements and aging
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/announcements.browser.test.ts

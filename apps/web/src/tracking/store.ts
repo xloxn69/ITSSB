@@ -95,6 +95,8 @@ export function stateForError(error: unknown): TrackState {
 export class TrackStore {
   state: TrackState = { kind: "loading" };
   assignments: AssignmentSummary[] = [];
+  /** False while a restart has not yet received an authoritative assignment result. */
+  assignmentsConfirmed = false;
   selectedAssignmentId: string | null = null;
   private unavailableAssignmentId: string | null = null;
   get requestedTripUnavailable(): boolean {
@@ -163,6 +165,7 @@ export class TrackStore {
     this.connectionLost = false;
     this.clearSelection();
     this.assignments = [];
+    this.assignmentsConfirmed = false;
     this.unavailableAssignmentId = null;
     // A server-time answer still on its way belongs to the stopped session.
     this.clockGeneration += 1;
@@ -216,6 +219,7 @@ export class TrackStore {
       this.fail(error);
       return;
     }
+    this.assignmentsConfirmed = true;
     if (snapshot.kind === "access_unavailable") {
       this.unavailableAssignmentId ??= this.selectedAssignmentId;
       this.assignments = [];

@@ -9,7 +9,8 @@ protocol NotificationSource: Sendable {
     /// One assignment's preference; nil when access is unavailable.
     func preference(assignmentId: String) -> AsyncThrowingStream<NotificationPreference?, Error>
     /// Saves a choice and returns what the server stored.
-    func savePreference(assignmentId: String, enabled: Bool, minutes: Int) async throws -> NotificationPreference
+    func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
+        async throws -> NotificationPreference
     /// Associates this installation's token and permission with the signed-in account.
     /// Returns whether the server can push to it now.
     func registerDevice(installationId: String, token: String?, environment: PushEnvironment,
@@ -27,6 +28,8 @@ protocol ConvexCommanding: Sendable {
 enum NotificationError: Error, Equatable {
     /// The server refused the request as malformed, or access is gone.
     case rejected
+    case invalidPreference
+    case preferenceAccessUnavailable
 }
 
 struct ConvexNotificationSource: NotificationSource {
@@ -44,9 +47,10 @@ struct ConvexNotificationSource: NotificationSource {
                           as: MyPreferenceDTO.self) { try NotificationMapping.preference(from: $0) }
     }
 
-    func savePreference(assignmentId: String, enabled: Bool, minutes: Int) async throws -> NotificationPreference {
+    func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
+        async throws -> NotificationPreference {
         let args: [String: ConvexEncodable?] = [
-            "requestId": UUID().uuidString.lowercased(),
+            "requestId": requestId,
             "assignmentId": assignmentId,
             "approachingEnabled": enabled,
             // Convex numbers are float64: send a Double, never an Int64.
@@ -54,9 +58,16 @@ struct ConvexNotificationSource: NotificationSource {
         ]
         return try await commands.mutation("notifications:setPreferences", args: args,
                                            as: SetPreferencesDTO.self) { dto in
-            guard case .saved(let saved) = dto else { throw NotificationError.rejected }
-            try NotificationMapping.check(saved.schemaVersion)
-            return try NotificationMapping.preference(from: saved.preference)
+            switch dto {
+            case .saved(let saved):
+                try NotificationMapping.check(saved.schemaVersion)
+                return try NotificationMapping.preference(from: saved.preference)
+            case .invalid(let invalid):
+                try NotificationMapping.check(invalid.schemaVersion)
+                throw NotificationError.invalidPreference
+            case .accessUnavailable:
+                throw NotificationError.preferenceAccessUnavailable
+            }
         }
     }
 
