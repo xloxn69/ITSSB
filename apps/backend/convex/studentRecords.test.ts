@@ -59,13 +59,15 @@ describe("school records without phone accounts", () => {
 
   it("checks active staff before options, writes, and receipt replay", async () => {
     const s = await setup();
-    await s.office.mutation(api.students.createAndAssign, s.command);
+    const receipt = await s.office.mutation(api.students.createAndAssign, s.command);
     await s.t.run(ctx => ctx.db.patch(s.staff, { staffAccessActive: false }));
     for (const client of [s.t, s.office, s.t.withIdentity({ tokenIdentifier: "test|family" })]) {
       expect(await client.mutation(api.students.createAndAssign, s.command)).toMatchObject({ status: "access_unavailable" });
       expect(await client.query(api.students.assignmentOptions, { routeId: s.route })).toMatchObject({ status: "access_unavailable" });
     }
-    expect(await s.t.run(ctx => ctx.db.query("students").collect())).toHaveLength(1);
+    await s.t.run(ctx => ctx.db.patch(s.staff, { staffAccessActive: true }));
+    expect(await s.office.mutation(api.students.createAndAssign, s.command)).toEqual(receipt);
+    for (const table of ["students", "assignments", "studentAssignmentRequests"] as const) expect(await s.t.run(ctx => ctx.db.query(table).collect())).toHaveLength(1);
   });
 
   it("refuses obsolete versions and wrong-route stops without leaving orphaned children; refusals have immutable retries", async () => {

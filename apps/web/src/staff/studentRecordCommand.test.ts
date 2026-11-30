@@ -21,6 +21,26 @@ describe("student record command ownership", () => {
     await command.send(source, draft);
     expect(calls[2]?.requestId).not.toEqual(calls[0]?.requestId);
   });
+  it.each(["students:createAndAssign", "students:assign"] as const)("retains %s through a lost answer and access denial", async name => {
+    const calls: StaffArgs[] = [];
+    const receipt = { schemaVersion: 1, status: "accepted", studentId: "fictional-child", assignmentId: "fictional-assignment" };
+    const source = { mutate: async (_name, args) => {
+      calls.push(args);
+      if (calls.length === 1) throw Error("committed, answer lost");
+      return calls.length === 2 ? { schemaVersion: 1, status: "access_unavailable", reason: "not_permitted" } : receipt;
+    } } as StaffSource;
+    const command = new StudentRecordCommand();
+    await command.send(source, { ...draft, name });
+    await command.send(source, { ...draft, name });
+    expect(command.getSnapshot().resolved).toBe(false);
+    expect(command.reset()).toBe(false);
+    await command.send(source, { ...draft, name, args: { ...draft.args, displayName: "Changed draft" } });
+    expect(calls).toHaveLength(3);
+    expect(calls[1]).toEqual(calls[0]);
+    expect(calls[2]).toEqual(calls[0]);
+    expect(command.getSnapshot()).toMatchObject({ resolved: true, answer: receipt });
+    expect(command.reset()).toBe(true);
+  });
   it("does not discard an unreadable accepted response or allow two simultaneous sends", async () => {
     let finish!: (raw: unknown) => void;
     const calls: StaffArgs[] = [];

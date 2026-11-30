@@ -14,6 +14,7 @@ const fixture = staffFixtureSource('staff');
 const mode=new URLSearchParams(location.search).get('mode');
 const calls=[];
 let lost=true;
+let writeAccess=true;
 const source={...fixture,
  watch:(name,args,value,error)=>{
   if(name==='students:assignmentOptions') {
@@ -26,6 +27,7 @@ const source={...fixture,
  if(name.startsWith('students:')) {
   if(mode==='refused')return {schemaVersion:1,status:'refused',code:'route_changed',message:'The approved route changed. Review the current route and stop before starting a new request.'};
   calls.push({name,args:{...args}});
+  if(!writeAccess)return {schemaVersion:1,status:'access_unavailable',reason:'not_permitted'};
   const answer=await fixture.mutate(name,args);
   if(lost) {lost=false; throw Error('acknowledgement lost');}
   return answer;
@@ -34,10 +36,10 @@ const source={...fixture,
 }};
 const root=createRoot(document.getElementById('root'));
 root.render(<main className="shell"><StaffApp source={source}/></main>);
-window.studentTest={calls,deny:()=>{source.watch=(_n,_a,value)=>{value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});return()=>{};};}, unmount:async()=>{globalThis.IS_REACT_ACT_ENVIRONMENT=true;await act(()=>root.unmount());globalThis.IS_REACT_ACT_ENVIRONMENT=false;}};
+window.studentTest={calls,setWriteAccess:value=>{writeAccess=value;},deny:()=>{source.watch=(_n,_a,value)=>{value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});return()=>{};};}, unmount:async()=>{globalThis.IS_REACT_ACT_ENVIRONMENT=true;await act(()=>root.unmount());globalThis.IS_REACT_ACT_ENVIRONMENT=false;}};
 `;
 
-declare global { interface Window { studentTest: { calls: {name:string;args:Record<string,string>}[]; deny():void; unmount():Promise<void> } } }
+declare global { interface Window { studentTest: { calls: {name:string;args:Record<string,string>}[]; setWriteAccess(value:boolean):void; deny():void; unmount():Promise<void> } } }
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records in the mounted staff surface", () => {
   let server: ViteDevServer;
@@ -96,6 +98,35 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
         await page.getByLabel('Approved route and direction').first().selectOption('demo_route_017');
         await page.getByRole('heading',{name:'Staff access needed',exact:true}).waitFor();
         await capture('access-denied');
+      }finally{await page.close();}
+    },20_000);
+    it(`preserves an unanswered creation across access denial and recovery ${width} ${colorScheme}`,async()=>{
+      const page=await browser.newPage({viewport:{width,height:844},colorScheme});page.setDefaultTimeout(5000);
+      try{
+        await page.goto(`${url}school-student-test?case=access-recovery#/staff/students`);
+        await page.getByRole('button',{name:'Add a student without an account',exact:true}).click();
+        await page.getByLabel("Student's name").fill('Alex Recovery');
+        await page.getByLabel('Approved route and direction').selectOption('demo_route_017');
+        await page.getByLabel('Approved stop').selectOption('student-stop-demo_route_017');
+        await page.getByRole('button',{name:'Save student and route',exact:true}).click();
+        await page.getByText('Waiting for confirmation.',{exact:false}).waitFor();
+        await page.evaluate(()=>window.studentTest.setWriteAccess(false));
+        await page.getByRole('button',{name:'Retry same request',exact:true}).click();
+        await page.getByText('Access is unavailable.',{exact:false}).waitFor();
+        expect(await page.getByRole('button',{name:'Review and start a new request',exact:true}).count()).toBe(0);
+        expect(await page.getByRole('button',{name:'Start another request',exact:true}).count()).toBe(0);
+        if(process.env.STUDENT_RECORD_SCREENSHOTS)await page.screenshot({path:`${process.env.STUDENT_RECORD_SCREENSHOTS}/write-access-unconfirmed-${width}-${colorScheme}.png`,fullPage:true});
+        await page.getByRole('link',{name:'Routes',exact:true}).click();
+        await page.getByRole('link',{name:'Students',exact:true}).click();
+        await page.getByText('Access is unavailable.',{exact:false}).waitFor();
+        await page.evaluate(()=>window.studentTest.setWriteAccess(true));
+        await page.getByRole('button',{name:'Retry same request',exact:true}).click();
+        await page.getByText('Saved by the school.',{exact:false}).waitFor();
+        const calls=await page.evaluate(()=>window.studentTest.calls);
+        expect(calls).toHaveLength(3);expect(calls[1]).toEqual(calls[0]);expect(calls[2]).toEqual(calls[0]);
+        expect(await page.getByRole('heading',{name:'Alex Recovery',exact:true}).count()).toBe(1);
+        if(process.env.STUDENT_RECORD_SCREENSHOTS)await page.screenshot({path:`${process.env.STUDENT_RECORD_SCREENSHOTS}/write-access-restored-${width}-${colorScheme}.png`,fullPage:true});
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
       }finally{await page.close();}
     },20_000);
     it(`shows loading, no stops, failure and refusal without saving ${width} ${colorScheme}`,async()=>{

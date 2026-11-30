@@ -22,7 +22,7 @@ export class StudentRecordCommand {
     let answer: unknown = null;
     try { answer = await source.mutate(submission.name, submission.args); } catch { /* An unanswered write keeps the exact command. */ }
     const env = answer as { schemaVersion?: unknown; status?: unknown; studentId?: unknown; assignmentId?: unknown } | null;
-    const resolved = env?.schemaVersion === 1 && (env.status === "refused" || env.status === "access_unavailable" ||
+    const resolved = env?.schemaVersion === 1 && (env.status === "refused" ||
       (env.status === "accepted" && typeof env.studentId === "string" && typeof env.assignmentId === "string"));
     this.update({ submission, busy: false, answer, resolved });
   }

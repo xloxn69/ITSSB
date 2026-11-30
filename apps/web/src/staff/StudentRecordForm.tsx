@@ -25,6 +25,7 @@ function StudentRecordForm({ source, command, student, onClose }: { source: Staf
   const [stopId, setStopId] = useState(String(saved?.stopId ?? ""));
   const routes = useStaffQuery<Ready<ListRoutesResult>>(source, "routes:list");
   const locked = state.submission !== null;
+  const accessUnavailable = (state.answer as { status?: string } | null)?.status === "access_unavailable";
   const accepted = state.resolved && (state.answer as { status?: string } | null)?.status === "accepted";
   const reset = () => { if (command.reset()) { setDisplayName(""); setRouteId(""); setStopId(""); } };
   return <section className="card stack">
@@ -33,7 +34,7 @@ function StudentRecordForm({ source, command, student, onClose }: { source: Staf
     {locked ? <>
       <p>{state.submission!.summary}</p>
       {accepted ? <p role="status">Saved by the school. {student ? "The new route appears on this student's card." : "The new student card has the guardian invitation action."}</p> : state.resolved ? <Outcome outcome={mutationOutcome(state.answer, "Saved by the school.")} /> :
-        <p role="status">{state.busy ? "Sending to the school…" : "Waiting for confirmation. The record may already be saved. Retry this exact request before starting another."}</p>}
+        <p role="status">{state.busy ? "Sending to the school…" : accessUnavailable ? "Access is unavailable. The record may already be saved. Ask a school administrator to restore your access, then retry this exact request. It stays waiting for confirmation." : "Waiting for confirmation. The record may already be saved. Retry this exact request before starting another."}</p>}
       {state.resolved ? <button type="button" className="btn" onClick={reset}>{accepted ? "Start another request" : "Review and start a new request"}</button> :
         <button type="button" className="btn" disabled={state.busy} onClick={() => void command.send(source, state.submission!)}>Retry same request</button>}
     </> : <>
