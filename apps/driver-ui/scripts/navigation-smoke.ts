@@ -38,10 +38,15 @@ try {
   for (const appearance of ["light", "dark"] as const) for (const wide of [false, true]) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme: appearance });
     let unlocked = true, active = false, parked = true, longLabels = false;
-    const errors: string[] = [], writes: string[] = [];
+    const errors: string[] = [], writes: string[] = [], reports: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
+      if (url.pathname === "/api/run-reports") {
+        reports.push(route.request().postData() ?? "");
+        await route.abort("timedout");
+        return;
+      }
       if (route.request().method() !== "GET" && url.pathname !== "/api/recordings/review-status") writes.push(url.pathname);
       let body: unknown = {};
       if (url.pathname === "/api/status") body = snapshot({ generatedAtMs: Date.now(),
@@ -97,6 +102,22 @@ try {
     await page.getByRole("heading", { name: "Report: weather", exact: true }).waitFor();
     if (!await page.getByText(/Staff and families will see:.*15 min/).count()) throw Error("Leaving the report lost its selected reason or minutes");
     await check(page, "D20", "Report delay", `${prefix}-report-return`);
+    const send = page.getByRole("button", { name: "Send report", exact: true });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await send.click();
+      await page.getByText("No answer from the device. Tap Send again to retry the same report.", { exact: true }).waitFor();
+      await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>(".report-delay .primary")?.disabled);
+      await check(page, "D20", "Report delay", `${prefix}-report-timeout-${attempt + 1}`);
+      const usable = await send.evaluate(el => {
+        const button = el.getBoundingClientRect();
+        const page = el.closest(".page")!.getBoundingClientRect();
+        const nav = document.querySelector(".bottom-nav")!.getBoundingClientRect();
+        const minimum = Number.parseFloat(getComputedStyle(el).getPropertyValue("--touch-driver-control"));
+        return button.height >= minimum && button.top >= page.top && button.bottom <= page.bottom && button.bottom <= nav.top;
+      });
+      if (!usable) throw Error("Report retry must retain its full touch target above navigation");
+    }
+    if (reports.length !== 2 || reports[0] !== reports[1]) throw Error("Report retry changed its request identity or selected delay");
     parked = false;
     await page.locator("[data-screen=D13]").waitFor();
     if (await nav.count() || await page.getByRole("button", { name: "Send report", exact: true }).count()) throw Error("Motion retained parked navigation/report controls");
