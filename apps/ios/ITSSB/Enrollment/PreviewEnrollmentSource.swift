@@ -8,12 +8,14 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
         case requestsRetry
         case receipts, receiptsCorrected, receiptsEmpty, receiptsDenied, receiptsFailure, receiptsRetry
+        case receiptsCollapse
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
     var variant: Variant = .normal
     private let requestRecovery = PreviewRequestRecovery()
     private let receiptRecovery = PreviewRequestRecovery()
+    private let receiptRestarts = PreviewReceiptRestarts()
 
     static let stops = [
         EligibleStop(id: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner"),
@@ -78,6 +80,7 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
     }
 
     func tripCheckIn(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
+        if variant == .receiptsCollapse { return receiptRestarts.stream(assignmentId: assignmentId) }
         if variant == .receiptsDenied {
             return AsyncThrowingStream { $0.finish(throwing: EnrollmentAccessError.notPermitted) }
         }
@@ -135,6 +138,26 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
         if token.hasPrefix("EXP") { return .problem(.expired) }
         return .recorded(CheckInRecord(id: "c9", boarded: true, source: .studentQrClaim, recordedAt: Date()),
                          alreadyRecorded: false)
+    }
+}
+
+/// A fresh source outcome is available only after the previous read actually stops.
+private final class PreviewReceiptRestarts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stoppedAssignments: Set<String> = []
+
+    func stream(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
+        let restarted = lock.withLock { stoppedAssignments.contains(assignmentId) }
+        return AsyncThrowingStream { continuation in
+            continuation.onTermination = { [self] _ in
+                _ = lock.withLock { stoppedAssignments.insert(assignmentId) }
+            }
+            continuation.yield(TripCheckIn(runId: "demo_run_001", record: CheckInRecord(
+                id: restarted ? "restarted_record" : "first_record", boarded: !restarted,
+                source: restarted ? .staffCorrection : .studentQrClaim,
+                recordedAt: Date(timeIntervalSince1970: 1_796_092_200),
+                receivedAt: Date(timeIntervalSince1970: 1_796_092_220))))
+        }
     }
 }
 

@@ -36,6 +36,26 @@ final class FamilyReceiptUITests: XCTestCase {
         capture("receipt-guardian-other-child", app: app)
     }
 
+    func testCollapsingGuardianSheetStopsReadsAndExpansionGetsAFreshRecord() {
+        let app = launch(variant: "receiptsCollapse", guardian: true)
+        XCTAssertTrue(app.staticTexts["Student scan recorded"].firstMatch.waitForExistence(timeout: 15))
+        let grabber = app.buttons["Sheet Grabber"].firstMatch
+        XCTAssertTrue(grabber.isHittable)
+        let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        let history = app.buttons["family-receipts-demo_assignment_001"].firstMatch
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: history)
+        waitForExpectations(timeout: 5)
+        capture("receipt-guardian-collapsed", app: app)
+        let lowered = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        lowered.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
+        // The fixture changes only after the old subscription's termination callback.
+        // Hiding accessibility alone cannot make the correction appear.
+        XCTAssertTrue(app.staticTexts["Corrected to not boarded by staff"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(history.exists)
+        capture("receipt-guardian-expanded-fresh-record", app: app)
+    }
+
     func testOlderAndNewerPagesReplaceEachOther() {
         let app = launch(variant: "receipts", history: true)
         let list = app.collectionViews.firstMatch

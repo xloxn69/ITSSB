@@ -169,7 +169,8 @@ struct GuardianDashboardView: View {
                             .listRowBackground(AppColors.surface)
                             if let receipts {
                                 FamilyReceiptSummary(assignment: assignment, source: receipts,
-                                                     isActive: isActive, connectionLost: connectionLost)
+                                                     isActive: isActive && !collapsed,
+                                                     connectionLost: connectionLost)
                                     .id(assignment.assignmentId)
                             }
                         }
