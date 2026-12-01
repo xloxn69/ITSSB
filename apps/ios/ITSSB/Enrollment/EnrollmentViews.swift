@@ -20,6 +20,7 @@ struct FamilyActionsView: View {
     var selectedAssignmentId: String?
     var onSelectAssignment: ((String) -> Void)?
     var onViewTrips: (() -> Void)?
+    @Environment(\.tabIsActive) private var tabIsActive
     @State private var path: [FamilyScreen]
     @State private var joinModel: JoinRouteViewModel
 
@@ -69,7 +70,10 @@ struct FamilyActionsView: View {
                 }
             }
             .navigationDestination(for: FamilyScreen.self) { screen in
-                destination(screen).navigationBarTitleDisplayMode(.inline)
+                destination(screen)
+                    .environment(\.tabIsActive, tabIsActive)
+                    .accessibilityHidden(!tabIsActive)
+                    .navigationBarTitleDisplayMode(.inline)
             }
         }
     }
@@ -174,6 +178,8 @@ struct LinkStudentView: View {
         }
         .crosswalkList()
         .navigationTitle("Link a student")
+        .accessibilityHidden(!tabIsActive)
+        .disabled(!tabIsActive)
         .onChange(of: tabIsActive) { if !tabIsActive { nameFocused = false } }
     }
 }

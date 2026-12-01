@@ -40,6 +40,8 @@ struct CheckInListView: View {
         .navigationTitle("Check in")
         .navigationDestination(item: $selectedAssignment) { assignment in
             CheckInView(model: CheckInViewModel(source: source, assignment: assignment))
+                .environment(\.tabIsActive, tabIsActive)
+                .accessibilityHidden(!tabIsActive)
         }
         .task(id: tabIsActive) {
             guard tabIsActive else { return }
@@ -103,6 +105,8 @@ struct CheckInView: View {
         }
         .crosswalkList()
         .navigationTitle(model.assignment.routeLabel)
+        .accessibilityHidden(!tabIsActive)
+        .disabled(!tabIsActive)
         .navigationBarTitleDisplayMode(.inline)
         // Keep the run identity current until this destination is popped, including while hidden.
         .task { await model.watch() }
@@ -113,7 +117,10 @@ struct CheckInView: View {
                 cameraEntry.disappear()
             }
         }
-        .onDisappear { cameraEntry.disappear() }
+        .onDisappear {
+            manualEntryFocused = false
+            cameraEntry.disappear()
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             // Leaving the app stops the camera (docs/06 §10).

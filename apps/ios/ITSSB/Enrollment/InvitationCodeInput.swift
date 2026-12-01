@@ -50,6 +50,7 @@ struct InvitationCodeInput: View {
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
                 .focused($manualFocused)
+                .accessibilityHidden(!tabIsActive)
                 .accessibilityLabel(purpose == .routeEnrollment ? "Route invitation code" : "Guardian invitation code")
             if problem {
                 Text("That isn't a supported \(purpose == .routeEnrollment ? "route" : "guardian") invitation. "
@@ -57,7 +58,7 @@ struct InvitationCodeInput: View {
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             }
         }
-        .disabled(locked)
+        .disabled(locked || !tabIsActive)
         .onChange(of: tabIsActive, initial: true) { _, active in
             if active { cameraEntry.appear() } else {
                 manualFocused = false
@@ -70,7 +71,10 @@ struct InvitationCodeInput: View {
             if DebugLaunch.opens == "invitationCamera" { await cameraEntry.open { !locked } }
             #endif
         }
-        .onDisappear { cameraEntry.disappear() }
+        .onDisappear {
+            manualFocused = false
+            cameraEntry.disappear()
+        }
         .onChange(of: locked) { _, value in if value { cameraEntry.cancel() } }
         .onChange(of: codeText) { problem = false }
         .onChange(of: scenePhase) { _, phase in

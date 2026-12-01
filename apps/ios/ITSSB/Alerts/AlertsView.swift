@@ -14,7 +14,6 @@ struct AlertsView: View {
     @State private var section = AlertSection.activity
     @Environment(\.tabIsActive) private var tabIsActive
     @Environment(\.tabRefresh) private var tabRefresh
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
 
@@ -47,6 +46,8 @@ struct AlertsView: View {
                                         tracking: tracking, childLabel: ChildTrips.groups(model.assignments).first {
                                             $0.trips.contains { $0.assignmentId == alert.assignmentId }
                                         }?.label)
+                            .environment(\.tabIsActive, tabIsActive)
+                            .accessibilityHidden(!tabIsActive)
                             .onChange(of: tabIsActive, initial: true) { _, active in
                                 if active { readMarks.markRead(alertId) }
                             }
@@ -74,9 +75,6 @@ struct AlertsView: View {
         .onChange(of: tabIsActive, initial: true) { _, active in model.setVisible(active) }
         .onChange(of: tabRefresh) { if tabIsActive, model.needsRecovery { model.reload() } }
         .onDisappear { model.stop() }
-        .onChange(of: scenePhase) { _, phase in
-            if tabIsActive, phase == .active, model.needsRecovery { model.reload() }
-        }
     }
 
     @ViewBuilder

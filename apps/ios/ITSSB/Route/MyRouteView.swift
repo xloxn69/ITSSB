@@ -29,10 +29,14 @@ struct MyRouteView: View {
             .background(AppColors.background)
             .navigationDestination(item: $selectedStopId) { stopId in
                 StopDetailsView(model: model, stopId: stopId)
+                    .environment(\.tabIsActive, tabIsActive)
+                    .accessibilityHidden(!tabIsActive)
             }
             .navigationDestination(item: $checkInAssignment) { assignment in
                 if let enrollment {
                     CheckInView(model: CheckInViewModel(source: enrollment, assignment: assignment))
+                        .environment(\.tabIsActive, tabIsActive)
+                        .accessibilityHidden(!tabIsActive)
                 }
             }
             .onChange(of: model.state, initial: true) { _, state in
