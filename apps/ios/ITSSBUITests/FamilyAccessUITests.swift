@@ -4,8 +4,8 @@ import XCTest
 @MainActor
 final class FamilyAccessUITests: XCTestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
-        let app = launch(variant: "empty")
-        app.buttons["Join a route"].tap()
+        let (app, joinRoute) = launch(variant: "empty")
+        joinRoute.tap()
         XCTAssertTrue(app.navigationBars["Join a route"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["Route invitation code"].exists)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
@@ -13,7 +13,7 @@ final class FamilyAccessUITests: XCTestCase {
     }
 
     func testGuardianCanOpenStudentLinkDirectlyFromTrack() {
-        let app = launch(variant: "empty")
+        let app = launch(variant: "empty").app
         app.buttons["Link a student"].tap()
         XCTAssertTrue(app.navigationBars["Link a student"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["Guardian invitation code"].exists)
@@ -22,7 +22,7 @@ final class FamilyAccessUITests: XCTestCase {
     }
 
     func testRelaunchWhilePendingKeepsSchoolDecisionAndHistoryReachable() {
-        let app = launch(variant: "normal", scenario: "accessUnavailable")
+        let app = launch(variant: "normal", scenario: "accessUnavailable").app
         XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
@@ -35,7 +35,7 @@ final class FamilyAccessUITests: XCTestCase {
     }
 
     func testRequestFailureDoesNotClaimNoRequestsAndCanRecover() {
-        let app = launch(variant: "requestsRetry", scenario: "accessUnavailable")
+        let app = launch(variant: "requestsRetry", scenario: "accessUnavailable").app
         XCTAssertTrue(app.staticTexts["Couldn't check your requests"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["View my requests"].exists)
         app.buttons["Try requests again"].tap()
@@ -44,14 +44,14 @@ final class FamilyAccessUITests: XCTestCase {
     }
 
     func testConfirmedEmptyAssignmentsKeepInvitationActions() {
-        let app = launch(variant: "empty", scenario: "accessUnavailable")
+        let app = launch(variant: "empty", scenario: "accessUnavailable").app
         XCTAssertTrue(app.staticTexts["No approved trips"].exists)
         XCTAssertTrue(app.buttons["Link a student"].isHittable)
         XCTAssertTrue(app.buttons["View my requests"].isHittable)
     }
 
     func testUnprovisionedAccountCanViewItsRequestsWithoutTrackingAccess() {
-        let app = launch(variant: "normal")
+        let app = launch(variant: "normal").app
         let title = app.staticTexts["Tracking not available"]
         XCTAssertTrue(title.exists)
         let explanation = app.staticTexts["This account can't access the requested trip. "
@@ -87,15 +87,18 @@ final class FamilyAccessUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
     }
 
-    private func launch(variant: String, scenario: String = "accessDenied") -> XCUIApplication {
+    private func launch(variant: String, scenario: String = "accessDenied")
+        -> (app: XCUIApplication, joinRoute: XCUIElement) {
         continueAfterFailure = false
         let app = XCUIApplication()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", scenario, "-ITSSBEnrollmentVariant", variant]
         app.launch()
-        XCTAssertTrue(app.buttons["Join a route"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["Join a route"].isHittable)
-        return app
+        let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
+        let joinRoute = sheet.buttons["Join a route"].firstMatch
+        XCTAssertTrue(joinRoute.waitForExistence(timeout: 15))
+        XCTAssertTrue(joinRoute.isHittable)
+        return (app, joinRoute)
     }
 
     private func capture(_ name: String, app: XCUIApplication) {
