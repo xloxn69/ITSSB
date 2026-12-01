@@ -90,6 +90,8 @@ export const STOP_STATUSES = ["upcoming", "at_stop", "passed", "unknown"] as con
 export type StopStatus = (typeof STOP_STATUSES)[number];
 
 export interface AssignedStop {
+  /** School-authored stop guidance; optional for older deployments and stops without guidance. */
+  instructions?: string;
   stopId: string;
   label: string;
   latitude: number;

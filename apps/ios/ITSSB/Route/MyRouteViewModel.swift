@@ -45,10 +45,16 @@ final class MyRouteViewModel {
         if assignmentsTask == nil { start() }
     }
 
+    struct CurrentStop {
+        let stop: AssignedStop
+        let routeLabel: String
+        let direction: TripDirection?
+    }
+
     /// The assigned stop while access is current; nil as soon as it isn't (I14 follows this).
-    func currentStop(id stopId: String) -> (stop: AssignedStop, routeLabel: String)? {
-        guard case let .ready(_, route) = state, route.assignedStop.stopId == stopId else { return nil }
-        return (route.assignedStop, route.routeLabel)
+    func currentStop(id stopId: String) -> CurrentStop? {
+        guard case let .ready(assignment, route) = state, route.assignedStop.stopId == stopId else { return nil }
+        return CurrentStop(stop: route.assignedStop, routeLabel: route.routeLabel, direction: assignment.direction)
     }
 
     func start() {

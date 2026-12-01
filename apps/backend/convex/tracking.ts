@@ -115,6 +115,7 @@ const lastPosition = v.object({
 });
 
 const assignedStopFields = {
+  instructions: v.optional(v.string()),
   stopId: v.string(),
   label: v.string(),
   latitude: v.number(),
@@ -345,6 +346,7 @@ export const myRoute = query({
       routeLabel: route.label,
       path: route.path,
       assignedStop: {
+        ...(stop.instructions !== undefined ? { instructions: stop.instructions } : {}),
         stopId: stop._id,
         label: stop.label,
         latitude: stop.latitude,

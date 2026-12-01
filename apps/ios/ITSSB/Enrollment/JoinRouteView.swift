@@ -115,7 +115,7 @@ struct JoinRouteView: View {
         .disabled(model.fieldsLocked)
         .onChange(of: model.studentName) { model.edited() }
         .onChange(of: model.address) { model.edited() }
-        Section("Pickup stop") {
+        Section(preview.towardSchool ? "Pickup stop" : "Drop-off stop") {
             ForEach(preview.stops) { stop in
                 choiceRow(stop.label, detail: stop.instructions, selected: model.stop == .stop(stop.id)) {
                     model.stop = .stop(stop.id)

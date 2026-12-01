@@ -304,7 +304,7 @@ function RequestForm({
         <span className="muted small">Only school staff see this. It's used to check the right stop.</span>
       </label>
       <fieldset disabled={locked} className="stack flush" style={{ border: "none", padding: 0, gap: "var(--space-xs)" }}>
-        <legend>Pickup stop</legend>
+        <legend>{preview.direction === "from_school" ? "Drop-off stop" : "Pickup stop"}</legend>
         {preview.stops.map((s: EligibleStop) => (
           <label key={s.stopId} className="choice">
             <input type="radio" name="stop" value={s.stopId} checked={stopId === s.stopId} onChange={() => edit({ stopId: s.stopId })} />

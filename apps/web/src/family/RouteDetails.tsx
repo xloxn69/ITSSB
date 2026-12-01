@@ -10,6 +10,8 @@ export function RouteDetails({ context }: { context: TrackContext }) {
   const route = context.route;
   if (!route) return null;
   const stop = route.assignedStop;
+  const direction = context.assignment.direction;
+  const stopTitle = direction === "to_school" ? "Pickup stop" : direction === "from_school" ? "Drop-off stop" : "Assigned stop";
   return (
     <details className="card stack">
       <summary>
@@ -26,10 +28,19 @@ export function RouteDetails({ context }: { context: TrackContext }) {
           <dd>{route.routeLabel}</dd>
         </div>
         <div>
-          <dt className="muted small">Stop</dt>
+          <dt className="muted small">{stopTitle}</dt>
           <dd>{stop.label}</dd>
         </div>
       </dl>
+      <div className="stack" style={{ gap: "var(--space-xs)" }}>
+        <strong>School stop instructions</strong>
+        <p>{stop.instructions?.trim() || "No stop instructions from the school yet."}</p>
+      </div>
+      <details>
+        <summary>Ask the school about this stop</summary>
+        <p>Contact your school's office using its usual phone number, email or family portal. ITSSB doesn't have the school's contact details.</p>
+        <p className="muted small">Ask the school to review your stop. This page doesn't change your approved assignment.</p>
+      </details>
       <p className="muted small">The line is the route your school approved, not driving directions.</p>
       <p>
         <a className="btn" href={walkingDirectionsUrl(stop)} target="_blank" rel="noopener noreferrer">

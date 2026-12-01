@@ -6,7 +6,7 @@ import Foundation
 struct PreviewEnrollmentSource: EnrollmentSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
-        case requestsRetry
+        case requestsRetry, homeward
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
@@ -23,7 +23,7 @@ struct PreviewEnrollmentSource: EnrollmentSource {
     func preview(token: String) async throws -> PreviewResult {
         if token.hasPrefix("EXP") { return .problem(.expired) }
         if token.hasPrefix("GRD") { return .problem(.wrongPurpose) }
-        return .ready(InvitationPreview(routeLabel: "Route 17 Morning", towardSchool: true,
+        return .ready(InvitationPreview(routeLabel: "Route 17 Morning", towardSchool: variant != .homeward,
                                         expiresAt: Date().addingTimeInterval(3 * 86_400), stops: Self.stops,
                                         applicantAccount: variant == .noAccountInfo ? nil : EnrollmentApplicantAccount(
                                             displayName: guardianEnrollment ? "Jordan Guardian" : "Alex Fictional",

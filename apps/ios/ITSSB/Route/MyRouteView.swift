@@ -81,6 +81,7 @@ struct MyRouteView: View {
                 } label: {
                     LabeledContent("Stop", value: route.assignedStop.label)
                 }
+                .accessibilityIdentifier("approved-stop-details")
                 if model.assignments.count > 1 {
                     AssignmentPicker(assignments: model.assignments, selected: model.selectedAssignmentId) {
                         model.select(assignmentId: $0)
@@ -88,9 +89,10 @@ struct MyRouteView: View {
                     }
                 }
             }
-            Section("Your stop") {
+            Section(assignment.direction?.stopTitle ?? "Assigned stop") {
                 Label(route.assignedStop.label, systemImage: AppSymbols.stop)
                     .font(AppFonts.headline)
+                SchoolStopInstructions(stop: route.assignedStop)
                 Button {
                     WalkingDirections.open(to: route.assignedStop)
                 } label: {
@@ -98,19 +100,25 @@ struct MyRouteView: View {
                 }
             }
             checkInSection(assignment)
-            Section("Help") {
-                DisclosureGroup("About your route") {
-                    Text("The blue line is the route your school approved. The live bus is on Track.")
-                    Text("Walking directions open Apple Maps, which plans the walk. "
-                         + "ITSSB doesn't check the walking path or its timing.")
-                }
-                .font(AppFonts.callout)
-            }
+            routeHelp(assignment, route)
         }
         .font(AppFonts.body)
         .crosswalkList()
         .navigationDestination(isPresented: $showsStop) {
             StopDetailsView.destination(model: model, stop: route.assignedStop)
+        }
+    }
+
+    private func routeHelp(_ assignment: AssignmentSummary, _ route: RouteGeometry) -> some View {
+        Section("Help") {
+            RequestSchoolHelp(details: "I need help with the approved stop \(route.assignedStop.label) "
+                              + "on \(route.routeLabel) (\(assignment.directionTitle)).")
+            DisclosureGroup("About your route") {
+                Text("The blue line is the route your school approved. The live bus is on Track.")
+                Text("Walking directions open Apple Maps, which plans the walk. "
+                     + "ITSSB doesn't check the walking path or its timing.")
+            }
+            .font(AppFonts.callout)
         }
     }
 
@@ -170,7 +178,7 @@ struct StopDetailsView: View {
     var body: some View {
         switch content {
         case let .available(stop, routeLabel):
-            StopDetailsContent(stop: stop, routeLabel: routeLabel)
+            StopDetailsContent(stop: stop, routeLabel: routeLabel, direction: model.currentStop(id: stopId)?.direction)
         case .noLongerAvailable:
             FitOrScroll {
                 EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,
@@ -183,6 +191,7 @@ struct StopDetailsView: View {
 private struct StopDetailsContent: View {
     let stop: AssignedStop
     let routeLabel: String
+    let direction: TripDirection?
 
     var body: some View {
         List {
@@ -197,8 +206,10 @@ private struct StopDetailsContent: View {
                 .accessibilityLabel("Map of \(stop.label)")
             }
             Section {
-                LabeledContent("Stop", value: stop.label)
+                LabeledContent(direction?.stopTitle ?? "Assigned stop", value: stop.label)
+                LabeledContent("Direction", value: direction?.title ?? "Direction unavailable")
                 LabeledContent("Route", value: routeLabel)
+                SchoolStopInstructions(stop: stop)
             }
             Section {
                 Button {
@@ -208,6 +219,9 @@ private struct StopDetailsContent: View {
                 }
             } footer: {
                 Text("Opens Apple Maps. Maps plans the walk; ITSSB doesn't check the path or how long it takes.")
+            }
+            Section("Help") {
+                RequestSchoolHelp(details: "I need help with the approved stop \(stop.label) on \(routeLabel).")
             }
         }
         .font(AppFonts.body)
@@ -235,5 +249,19 @@ enum WalkingDirections {
 
 #Preview { NavigationStack { MyRouteView(source: PreviewLiveRunSource(scenario: .live)) } }
 #Preview("Stop") {
-    NavigationStack { StopDetailsContent(stop: PreviewFixtures.stop, routeLabel: "Route 17 Morning") }
+    NavigationStack {
+        StopDetailsContent(stop: PreviewFixtures.stop, routeLabel: "Route 17 Morning", direction: .toSchool)
+    }
+}
+
+private struct SchoolStopInstructions: View {
+    let stop: AssignedStop
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("School stop instructions").font(AppFonts.headline)
+            Text(stop.schoolInstructions ?? "No stop instructions from the school yet.")
+                .foregroundStyle(AppColors.textSecondary)
+        }
+    }
 }

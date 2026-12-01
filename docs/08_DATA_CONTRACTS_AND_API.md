@@ -334,7 +334,7 @@ Three queries make up the family tracking contract. TypeScript types live in `pa
 | --- | --- | --- |
 | `tracking:myAssignments` | `{}` | `ready` with the caller's own and approved-guardian-linked `assignments` (`assignmentId`, `relationship: "self" \| "guardian"`, `studentDisplayName`, `routeLabel`, `stopLabel`, optional `studentId` and `direction: "to_school" \| "from_school"`), or `access_unavailable`. `studentId` groups approved assignments for the same school child; never group by display name. Direction comes from the stable route, never its label; legacy versions without that route omit it. Absent identity keeps each legacy assignment separate and absent direction remains unknown. |
 | `tracking:myRun` | `{ assignmentId }` | The compact live envelope below. |
-| `tracking:myRoute` | `{ assignmentId }` | `ready` with `routeVersionId`, `routeLabel`, the approved `path` (ordered `{ latitude, longitude }`, at most 2000 points), and `assignedStop` (`stopId`, `label`, `latitude`, `longitude`), or `access_unavailable`. Geometry for a `routeVersionId` never changes, so clients cache it by that ID. |
+| `tracking:myRoute` | `{ assignmentId }` | `ready` with `routeVersionId`, `routeLabel`, the approved `path` (ordered `{ latitude, longitude }`, at most 2000 points), and `assignedStop` (`stopId`, `label`, `latitude`, `longitude`, optional school-authored `instructions`), or `access_unavailable`. Missing or blank instructions mean no guidance has been supplied; never infer them from the route. Direction labels use the authorized assignment summary, with legacy direction left unknown. Geometry for a `routeVersionId` never changes, so clients cache it by that ID. |
 
 Every envelope carries `schemaVersion` and `serverNowMs`.
 

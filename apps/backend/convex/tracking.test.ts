@@ -56,7 +56,7 @@ async function setup({ withRun = true, revoked = false } = {}) {
           startedAtMs: NOW - 60_000,
         })
       : null;
-    return { assignmentId, deviceId, runId, routeVersionId };
+    return { assignmentId, deviceId, runId, routeVersionId, stopId };
   });
   return { t, ...ids };
 }
@@ -214,8 +214,31 @@ describe("tracking.serverTime", () => {
 });
 
 describe("tracking.myRoute", () => {
+  it("keeps school stop guidance after approval without exposing it after access loss", async () => {
+    const { t, assignmentId, stopId } = await setup();
+    await t.run(ctx => ctx.db.patch(stopId, { instructions: "North corner beside the fictional library" }));
+    for (const tokenIdentifier of [STUDENT, GUARDIAN]) {
+      const result = await t.withIdentity({ tokenIdentifier }).query(api.tracking.myRoute, { assignmentId });
+      expect(result).toMatchObject({ status: "ready", assignedStop: {
+        instructions: "North corner beside the fictional library",
+      } });
+    }
+    await t.run(ctx => ctx.db.patch(assignmentId, { status: "revoked" }));
+    const denied = await t.withIdentity({ tokenIdentifier: GUARDIAN }).query(api.tracking.myRoute, { assignmentId });
+    expect(denied.status).toBe("access_unavailable");
+    expect(denied).not.toHaveProperty("assignedStop");
+  });
+
+  it("leaves missing school guidance absent", async () => {
+    const { t, assignmentId } = await setup();
+    const result = await t.withIdentity({ tokenIdentifier: STUDENT }).query(api.tracking.myRoute, { assignmentId });
+    expect(result.status).toBe("ready");
+    expect(result).not.toHaveProperty("assignedStop.instructions");
+  });
+
   it("returns the approved path and stop in the docs/08 shape", async () => {
-    const { t, assignmentId, routeVersionId } = await setup();
+    const { t, assignmentId, routeVersionId, stopId } = await setup();
+    await t.run(ctx => ctx.db.patch(stopId, { instructions: "North corner beside the fictional library" }));
     const r = await t.withIdentity({ tokenIdentifier: GUARDIAN }).query(api.tracking.myRoute, { assignmentId });
     expect(r).toMatchObject({ status: "ready", routeVersionId, routeLabel: "Route 17 Morning" });
     expect(shape(r)).toEqual(shape(myRouteReady));

@@ -240,6 +240,7 @@ export const myRouteReady: MyRouteResult = {
   routeLabel: "Route 17 Morning",
   path: [...DEMO_ROUTE_PATH],
   assignedStop: {
+    instructions: "North corner beside the fictional library",
     stopId: "demo_stop_003",
     label: "Oak & Pine",
     ...DEMO_ROUTE_POINTS.assignedStop,

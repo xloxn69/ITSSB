@@ -23,7 +23,7 @@ const source = {
   watch(name, args, emit) {
     if (name === 'enrollment:previewInvitation') {
       preview = emit;
-      emit({schemaVersion: 1, status: 'ready', routeLabel: 'Fictional morning route', direction: 'to_school',
+      emit({schemaVersion: 1, status: 'ready', routeLabel: 'Fictional morning route', direction: params.has('homeward')?'from_school':'to_school',
         expiresAtMs: 1900000000000, serverNowMs: 1000, stops: [
           {stopId: 'stopA', label: 'Fictional Oak stop', sequence: 0},
           {stopId: 'stopB', label: 'Fictional Pine stop', sequence: 1}
@@ -145,6 +145,19 @@ async function capture(page: Page, name: string) {
 }
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("immutable enrollment entry wiring", () => {
+  for (const direction of ["to_school", "from_school"]) for (const colorScheme of ["light", "dark"] as const) it(`names the enrollment stop for ${direction} ${colorScheme}`, async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme });
+    page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}enrollment-test?flow=join${direction === "from_school" ? "&homeward=1" : ""}#/join`);
+      await page.getByLabel("Route code", { exact: true }).fill(code);
+      await page.getByLabel("I'm a student joining my route", { exact: true }).check();
+      const legend = page.locator("legend").filter({ hasText: direction === "from_school" ? /^Drop-off stop$/ : /^Pickup stop$/ });
+      await legend.waitFor();
+      expect(await legend.textContent()).toBe(direction === "from_school" ? "Drop-off stop" : "Pickup stop");
+      await capture(page, `stop-guidance-enrollment-${direction}-${colorScheme}`);
+    } finally { await page.close(); }
+  });
   it("rejects direct and stale reset actions while a command is unresolved", () => withPage("link", async (page) => {
     expect(await page.evaluate(() => window.enrollmentTest.probeReset())).toBe(false);
     await page.evaluate(() => window.enrollmentTest.probeSend());

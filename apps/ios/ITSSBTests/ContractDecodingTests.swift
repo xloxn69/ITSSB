@@ -121,6 +121,20 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(route.path, PreviewFixtures.route.path)
         XCTAssertEqual(route.assignedStop.coordinate, PreviewFixtures.stop.coordinate)
         XCTAssertEqual(route.assignedStop.stopId, "demo_stop_003")
+        XCTAssertEqual(route.assignedStop.schoolInstructions, "North corner beside the fictional library")
+    }
+
+    func testOlderRouteWithoutStopInstructionsStillDecodes() throws {
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: ContractFixture.data("myRoute.ready"))
+                                 as? [String: Any])
+        var stop = try XCTUnwrap(root["assignedStop"] as? [String: Any])
+        stop.removeValue(forKey: "instructions")
+        root["assignedStop"] = stop
+        let data = try JSONSerialization.data(withJSONObject: root)
+        let dto = try JSONDecoder().decode(MyRouteDTO.self, from: data)
+        guard case let .ready(route) = try DomainMapping.route(from: dto) else { return XCTFail("expected ready") }
+        XCTAssertNil(route.assignedStop.schoolInstructions)
+        XCTAssertEqual(route.assignedStop.stopId, "demo_stop_003")
     }
 
     func testAssignments() throws {

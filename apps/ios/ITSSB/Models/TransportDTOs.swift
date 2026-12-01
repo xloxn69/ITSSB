@@ -148,6 +148,7 @@ struct PositionDTO: Decodable {
 }
 
 struct StopDTO: Decodable {
+    let instructions: String?
     let stopId: String
     let label: String
     @ConvexFloat var latitude: Double
