@@ -83,7 +83,8 @@ export const listDevices = query({
           busLabel: nullable(v.string()),
           revoked: v.boolean(),
           activeRun: nullable(
-            v.object({ runId: v.string(), routeLabel: nullable(v.string()), startedAtMs: nullable(v.number()) }),
+            v.object({ runId: v.string(), routeLabel: nullable(v.string()), startedAtMs: nullable(v.number()),
+              startShift: v.optional(v.object({ expiresAtMs: v.number(), withdrawn: v.boolean() })) }),
           ),
           lastContactAtMs: nullable(v.number()),
         }),
@@ -108,13 +109,17 @@ export const listDevices = query({
         : null;
       const versionId = run ? ctx.db.normalizeId("routeVersions", run.routeVersionId) : null;
       const version = versionId ? await ctx.db.get(versionId) : null;
+      // The grant that started the run, so the office can see a trip whose
+      // driver shift has ended or was withdrawn before the trip did.
+      const startGrant = run?.startGrantId ? await ctx.db.get(run.startGrantId) : null;
       devices.push({
         deviceId: device._id,
         label: device.label,
         busLabel: device.busLabel ?? null,
         revoked: device.revoked,
         activeRun: run
-          ? { runId: run._id, routeLabel: version?.label ?? null, startedAtMs: run.startedAtMs ?? null }
+          ? { runId: run._id, routeLabel: version?.label ?? null, startedAtMs: run.startedAtMs ?? null,
+            ...(startGrant ? { startShift: { expiresAtMs: startGrant.expiresAtMs, withdrawn: startGrant.revoked } } : {}) }
           : null,
         lastContactAtMs: await lastContactAtMs(ctx, device._id, live?.receivedAtMs),
       });

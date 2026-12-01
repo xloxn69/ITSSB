@@ -30,6 +30,16 @@ import { cancelledAt } from "./telemetry";
 /** How far before the server clock a start may have been captured. */
 export const MAX_START_AGE_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * Narrow completion (docs/08 §6): how long after its driver grant expires the
+ * run that grant started may still be ended with it. Equal to the oldest start
+ * capture the server accepts, so an end saved offline for a run started just
+ * before expiry can still arrive. Only `endRun` of that one run on that device;
+ * every other device action keeps refusing the expired grant, and a revoked
+ * grant is refused outright.
+ */
+export const END_AFTER_GRANT_EXPIRY_MS = MAX_START_AGE_MS;
+
 export type TripEventOutcome =
   | { ok: true; body: TripEventAccepted }
   | {
@@ -246,7 +256,10 @@ async function endRun(
     return accepted(run, "endRun", r.requestId, nowMs);
   }
 
-  if (grant.expiresAtMs <= nowMs) return GRANT_DENIED;
+  // An expired grant may still end the one run it started (narrow completion);
+  // it never starts, reads, records or ends anything else.
+  const expired = grant.expiresAtMs <= nowMs;
+  if (expired && (run.startGrantId !== grant._id || nowMs > grant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS)) return GRANT_DENIED;
   const routeVersionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
   if (!routeVersionId || !grant.routeVersionIds.includes(routeVersionId)) return GRANT_DENIED;
   if (run.state === "cancelled") {
@@ -282,16 +295,20 @@ async function endRun(
     lastRunSequence: r.lastRunSequence,
     endedByDriverUserId: grant.driverUserId,
     endGrantId: grant._id,
+    ...(expired ? { endGrantExpiredAtMs: grant.expiresAtMs } : {}),
   });
   // A completed run's alerts are obsolete; stop their delivery jobs now.
   await stopJobsForRun(ctx, run._id, nowMs);
   await ctx.db.insert("auditLog", {
     actor: { kind: "device", deviceId: device._id },
-    action: "runs.end",
+    // A distinct action, with the bus capture time, so staff history shows the
+    // trip was completed under the narrow rule rather than a current shift.
+    action: expired ? "runs.endAfterShiftExpiry" : "runs.end",
     resourceType: "runs",
     resourceId: run._id,
     result: "allowed",
     atMs: nowMs,
+    ...(expired ? { capturedAtMs: r.capturedAtMs } : {}),
   });
   const ended = await ctx.db.get(run._id);
   if (!ended) throw new Error("run vanished inside its own transaction");

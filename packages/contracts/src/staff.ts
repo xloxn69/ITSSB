@@ -163,7 +163,18 @@ export interface DeviceSummary {
   label: string;
   busLabel: string | null;
   revoked: boolean;
-  activeRun: { runId: string; routeLabel: string | null; startedAtMs: number | null } | null;
+  activeRun: {
+    runId: string;
+    routeLabel: string | null;
+    startedAtMs: number | null;
+    /**
+     * The driver shift (grant) that started this run. After `expiresAtMs` the
+     * driver can still end only this run for a bounded time (docs/08 §6);
+     * `withdrawn` means the office revoked it and only staff can end the trip.
+     * Absent for runs started before grants were recorded.
+     */
+    startShift?: { expiresAtMs: number; withdrawn: boolean };
+  } | null;
   /** Last telemetry receipt for the active run; null when unknown. Never shown as live without its age. */
   lastContactAtMs: number | null;
 }
