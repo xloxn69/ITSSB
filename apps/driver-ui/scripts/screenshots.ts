@@ -46,6 +46,8 @@ const STATES = [
   "detail",
   "detail-confirm-remove",
   "correction",
+  "correction-changed",
+  "correction-unanswered",
   "dashboard-changes",
   "dashboard-cancelled",
   "summary-cancelled",

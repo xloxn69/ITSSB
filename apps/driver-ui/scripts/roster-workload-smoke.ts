@@ -130,6 +130,30 @@ try {
       assert.deepEqual(writes[2], writes[1]); assert.equal(writes[1]?.expectedCurrentCheckInId, "record_1");
       assert.equal(actions.length, 3); assert.match(await rows().innerText(), /Not boarded · Staff correction/);
       await fit(page, `${prefix}-corrected-record`);
+      // A full correction keeps the record the driver reviewed; a newer record is never corrected unseen.
+      await rows().getByRole("button", { name: "Details" }).click(); await button("Correct attendance").click();
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Not boarded · Staff correction/);
+      const reasonBox = () => page.getByRole("textbox", { name: "Correction reason" });
+      await reasonBox().fill("Checked with the office");
+      students[31]!.checkIn = { checkInId: "office_newer", status: "boarded", source: "staff_correction", recordedAtMs: now(), receivedAtMs: now() + 1_000_000 };
+      await tick(4000);
+      await page.getByText(/^Changed while open\. Now: Boarded · Staff correction\./).waitFor();
+      assert.equal(await button("Save correction").count(), 0); // nothing can be saved against the unseen record
+      assert.equal(await reasonBox().inputValue(), "Checked with the office");
+      await fit(page, `${prefix}-correction-changed`);
+      const reviewedAt = writes.length;
+      await button("Review the new record").click();
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Boarded · Staff correction/);
+      loseCorrection = true; await button("Save correction").click();
+      await page.getByText("No answer from the device. Tap again to retry the same change.", { exact: true }).waitFor();
+      await button("Retry same correction").waitFor();
+      assert.equal(await reasonBox().count(), 0); // the unanswered command is frozen
+      await fit(page, `${prefix}-correction-unanswered`);
+      await button("Retry same correction").click(); await button("Correct attendance").waitFor();
+      assert.deepEqual(writes[reviewedAt + 1], writes[reviewedAt]);
+      assert.equal(writes[reviewedAt]?.expectedCurrentCheckInId, "office_newer");
+      assert.equal(writes[reviewedAt]?.reason, "Checked with the office");
+      await page.getByRole("button", { name: /Back$/ }).click();
       await filters(); await button("Clear all filters").click(); await search("Example 035");
       await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").click();
       refuseCorrection = true; await button("Record not boarded").click();
@@ -153,5 +177,5 @@ try {
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
   }
-  console.log(`PASS: ${checked} mounted roster workload states across both themes/fonts; current-stop, filters, search, undo, immutable retry, refusal, expiry and motion/lock gates.`);
+  console.log(`PASS: ${checked} mounted roster workload states across both themes/fonts; current-stop, filters, search, undo, reviewed-record corrections, immutable retry, refusal, expiry and motion/lock gates.`);
 } finally { await browser.close(); await server.close(); }

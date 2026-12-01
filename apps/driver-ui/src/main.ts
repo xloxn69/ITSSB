@@ -533,7 +533,8 @@ async function loadRoster(): Promise<void> {
   }
 }
 
-function studentAction(key: string, body: Record<string, unknown>, after?: (action: RosterAction) => void): void {
+function studentAction(key: string, body: Record<string, unknown>, after?: (action: RosterAction) => void,
+  refused?: () => void): void {
   if (sui.busy) return;
   const state = sui;
   sui.busy = true;
@@ -557,10 +558,7 @@ function studentAction(key: string, body: Record<string, unknown>, after?: (acti
     .catch((err: unknown) => {
       if (!noAnswer(err)) ids.answered(key);
       if (sui !== state) return;
-      if (!noAnswer(err) && body.expectedCurrentCheckInId !== undefined) {
-        sui.lastTap = null;
-        sui.rosterPanel = "list";
-      }
+      if (!noAnswer(err)) refused?.();
       sui.message = {
         kind: "problem",
         text: err instanceof ApiError ? err.message : "No answer from the device. Tap again to retry the same change.",
@@ -665,9 +663,12 @@ const stopCtl: StopController & ReportController = {
 const sctl: StudentController = {
   go(screen) {
     sui.message = null;
-    if (screen === "D19") {
+    if (screen === "D19" && sui.correctionCommand?.assignmentId !== sui.assignmentId) {
+      // Pin the record the driver is looking at now. An unanswered correction
+      // for this student keeps its own frozen target instead.
       const row = sui.roster && sui.assignmentId ? rosterRows(sui.roster).find((r) => r.assignmentId === sui.assignmentId) : undefined;
       sui.reason = "";
+      sui.correctionBaseline = row?.checkIn ?? null;
       sui.correctStatus = row?.checkIn?.status === "boarded" ? "not_boarded" : "boarded";
     }
     if (screen === "D18") sui.confirmRemove = false;
@@ -727,6 +728,9 @@ const sctl: StudentController = {
       expectedCurrentCheckInId: command.expectedCurrentCheckInId }, () => {
       sui.lastTap = null;
       sui.rosterPanel = "list";
+    }, () => {
+      sui.lastTap = null;
+      sui.rosterPanel = "list";
     });
   },
   saveSeatNote() {
@@ -738,13 +742,36 @@ const sctl: StudentController = {
   },
   correct() {
     const id = sui.assignmentId;
-    const reason = sui.reason.trim();
-    if (!id || !reason) return;
-    const status = sui.correctStatus;
-    studentAction(`correct:${id}:${status}:${reason}`, { type: "correctAttendance", assignmentId: id, status, reason }, () => {
+    if (!id) return;
+    let command = sui.correctionCommand?.assignmentId === id ? sui.correctionCommand : null;
+    if (!command) {
+      const reason = sui.reason.trim();
+      const baseline = sui.correctionBaseline;
+      const row = sui.roster ? rosterRows(sui.roster).find((r) => r.assignmentId === id) : undefined;
+      // Never retarget: a record that changed since review must be reviewed again first.
+      if (!reason || !baseline || row?.checkIn?.checkInId !== baseline.checkInId) return;
+      command = { requestId: crypto.randomUUID(), assignmentId: id, expectedCurrentCheckInId: baseline.checkInId, status: sui.correctStatus, reason };
+      sui.correctionCommand = command;
+    }
+    const sent = command;
+    studentAction(`correct:${sent.requestId}`, { requestId: sent.requestId, type: "correctAttendance", assignmentId: sent.assignmentId,
+      status: sent.status, reason: sent.reason, expectedCurrentCheckInId: sent.expectedCurrentCheckInId }, () => {
+      if (sui.correctionCommand === sent) sui.correctionCommand = null;
       sui.reason = "";
       ctl.go("D18");
+    }, () => {
+      // A definite refusal ends this command; the typed reason stays for a reviewed retry.
+      if (sui.correctionCommand === sent) sui.correctionCommand = null;
+      sui.reason = sent.reason;
     });
+  },
+  reviewCorrectionTarget() {
+    const row = sui.roster && sui.assignmentId ? rosterRows(sui.roster).find((r) => r.assignmentId === sui.assignmentId) : undefined;
+    if (!row?.checkIn || sui.correctionCommand) return;
+    sui.correctionBaseline = row.checkIn;
+    sui.correctStatus = row.checkIn.status === "boarded" ? "not_boarded" : "boarded";
+    sui.message = null;
+    render();
   },
   remove() {
     const id = sui.assignmentId;

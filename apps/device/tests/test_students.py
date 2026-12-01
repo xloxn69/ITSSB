@@ -557,6 +557,7 @@ def test_a_correction_names_the_current_record(tmp_path, pin_hash, backend):
         assignmentId="demo_assignment_002",
         status="not_boarded",
         reason="Stayed home today",
+        expectedCurrentCheckInId=current["checkIn"]["checkInId"],
     )
     assert code == 200
     env.tick()
@@ -574,8 +575,35 @@ def test_a_correction_needs_an_existing_record(tmp_path, pin_hash, backend):
         assignmentId="demo_assignment_002",
         status="boarded",
         reason="Was on board",
+        expectedCurrentCheckInId="fake_unseen_record",
     )
     assert (code, body["error"]) == (409, "NOTHING_TO_CORRECT")
+
+
+def test_a_correction_must_name_the_record_the_driver_reviewed(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    request_id = rid()
+    code, body = env.action(
+        requestId=request_id,
+        type="correctAttendance",
+        assignmentId="demo_assignment_002",
+        status="not_boarded",
+        reason="Stayed home",
+    )
+    assert (code, body["error"]) == (400, "BAD_INPUT")
+    db = Database(env.db_path)
+    try:
+        assert (
+            db.conn.execute(
+                "SELECT 1 FROM roster_actions WHERE request_id=?", (request_id,)
+            ).fetchone()
+            is None
+        )
+    finally:
+        db.close()
 
 
 def test_same_request_id_returns_the_saved_action_and_new_content_conflicts(
@@ -783,12 +811,14 @@ def test_a_record_synced_before_the_roster_refreshed_can_be_corrected(tmp_path, 
     )
     assert code == 200
     env.tick()  # accepted; the cached roster still has no record for this student
+    accepted = backend.check_ins[(env.run_id, "demo_assignment_002")][-1]["checkInId"]
     backend.mode = "down"  # so the roster can't refresh
     code, body = env.action(
         type="correctAttendance",
         assignmentId="demo_assignment_002",
         status="not_boarded",
         reason="Stayed home",
+        expectedCurrentCheckInId=accepted,
     )
     assert code == 200, body
     assert body["action"]["sync"] == "pending"
@@ -812,13 +842,14 @@ def test_another_routes_driver_sees_no_names_in_the_change_summary(tmp_path, pin
     assert "Example" not in json.dumps(env.status())
 
 
-def test_a_correction_targets_the_newest_record_from_any_source(tmp_path, pin_hash, backend):
+def test_a_newer_record_from_another_source_is_never_corrected_unseen(tmp_path, pin_hash, backend):
     env = Env(tmp_path, pin_hash, backend)
     env.roster()
     env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
-    env.tick()  # the device's record A is accepted
-    # Staff then correct it on the server (record B, received later).
+    env.tick()  # the device's record A is accepted; the driver reviews A
     rows = backend.check_ins[(env.run_id, "demo_assignment_002")]
+    reviewed = rows[-1]["checkInId"]
+    # Staff then correct it on the server (record B, received later).
     newer = {
         **rows[-1],
         "checkInId": "fake_check_in_staff",
@@ -830,17 +861,23 @@ def test_a_correction_targets_the_newest_record_from_any_source(tmp_path, pin_ha
     env.advance(ROSTER_REUSE_MS + 1)
     assert env.roster()[0] == 200  # the roster now shows B
     request_id = rid()
-    code, body = env.action(
-        requestId=request_id,
-        type="correctAttendance",
-        assignmentId="demo_assignment_002",
-        status="boarded",
-        reason="Was aboard after all",
-    )
+    correction = {
+        "requestId": request_id,
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "boarded",
+        "reason": "Was aboard after all",
+    }
+    # The driver's form still names A: conflict, nothing queued, B untouched.
+    code, body = env.action(**correction, expectedCurrentCheckInId=reviewed)
+    assert (code, body["error"]) == (409, "CORRECTION_CHANGED")
+    assert request_id not in backend.action_bodies
+    # After reviewing B, the same intent targets B.
+    code, body = env.action(**correction, expectedCurrentCheckInId="fake_check_in_staff")
     assert code == 200, body
     env.tick()
     sent = json.loads(backend.action_bodies[request_id][-1])
-    assert sent["correctsCheckInId"] == "fake_check_in_staff"
+    assert sent["correctsCheckInId"] == sent["expectedCurrentCheckInId"] == "fake_check_in_staff"
 
 
 def test_replaying_another_routes_request_id_reveals_nothing(tmp_path, pin_hash, backend):

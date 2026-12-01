@@ -128,6 +128,7 @@ const roster = (actions: RosterAction[], stale = false): RosterResponse => ({
 });
 
 const pending = action({ requestId: "r1" });
+const reviewedRecord = { checkInId: "c1", status: "boarded" as const, source: "student_qr_claim" as const, recordedAtMs: at(6), receivedAtMs: at(6) };
 const synced = action({
   requestId: "r2",
   assignmentId: "demo_assignment_004",
@@ -162,10 +163,19 @@ const states: Record<string, Partial<StudentUi>> = {
   "roster-rejected": { roster: roster([rejected]), rosterAt: NOW },
   detail: { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", seat: "4A", note: "Sits near the front" },
   "detail-confirm-remove": { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_002", confirmRemove: true, field: "reason", reason: "Moved schools" },
-  correction: { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctStatus: "not_boarded", field: "reason", reason: "Scanned but stayed home" },
+  correction: { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctStatus: "not_boarded", field: "reason", reason: "Scanned but stayed home",
+    correctionBaseline: reviewedRecord },
+  // School staff changed the record after the driver opened the form: Save waits for review.
+  "correction-changed": { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctStatus: "not_boarded", field: "reason", reason: "Scanned but stayed home",
+    correctionBaseline: { ...reviewedRecord, checkInId: "c0", source: "staff_recorded", recordedAtMs: at(9), receivedAtMs: at(9) } },
+  // The device never answered: the exact command is locked for an identical retry.
+  "correction-unanswered": { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctionBaseline: reviewedRecord,
+    correctionCommand: { requestId: "fictional-correction", assignmentId: "demo_assignment_001", expectedCurrentCheckInId: "c1", status: "not_boarded", reason: "Scanned but stayed home" },
+    message: { kind: "problem", text: "No answer from the device. Tap again to retry the same change." } },
 };
 
 const noop: StudentController = {
+  reviewCorrectionTarget: () => {},
   go: (_s: ScreenId | null) => {},
   setStudents: () => {},
   chooseQr: () => {},

@@ -245,10 +245,14 @@ def _intent(data: dict[str, Any]) -> dict[str, Any]:
         intent["status"] = data["status"]
     if kind in ("correctAttendance", "removeAssignment"):
         intent["reason"] = _text(data.get("reason"), MAX_TEXT_LENGTH, required=True)
-    if kind == "correctAttendance" and "expectedCurrentCheckInId" in data:
-        target = data["expectedCurrentCheckInId"]
+    if kind == "correctAttendance":
+        # Every correction names the record the driver reviewed, so a newer
+        # record (staff, a scan, another device) is never corrected unseen.
+        target = data.get("expectedCurrentCheckInId")
         if not isinstance(target, str) or not _ID.match(target):
-            raise ActionInputError("Choose the attendance record to correct.")
+            raise ActionInputError(
+                "Review the attendance record you are correcting, then try again."
+            )
         intent["expectedCurrentCheckInId"] = target
     if kind == "setSeatNote":
         intent["seatLabel"] = _text(data.get("seatLabel"), MAX_SEAT_LABEL_LENGTH, required=False)
@@ -740,8 +744,7 @@ class StudentDesk:
                         "NOTHING_TO_CORRECT",
                         "There is no record to correct yet. Record boarded or not boarded.",
                     )
-                expected = intent.get("expectedCurrentCheckInId")
-                if expected is not None and expected != current["checkInId"]:
+                if intent["expectedCurrentCheckInId"] != current["checkInId"]:
                     return _error(
                         HTTPStatus.CONFLICT,
                         "CORRECTION_CHANGED",

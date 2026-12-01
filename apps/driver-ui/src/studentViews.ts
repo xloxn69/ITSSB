@@ -5,6 +5,7 @@ import type { ScreenId } from "./screens.js";
 import type { Observed } from "./snapshot.js";
 import {
   type AttendanceStatus,
+  type CheckIn,
   actionText,
   checkInText,
   countdownText,
@@ -59,6 +60,10 @@ export interface StudentUi {
   note: string;
   reason: string;
   correctStatus: AttendanceStatus;
+  /** The record the driver reviewed when the correction form opened (or re-reviewed after a change). */
+  correctionBaseline: CheckIn | null;
+  /** A full correction sent without an answer: retried exactly, never rebuilt from the form. */
+  correctionCommand: CorrectionCommand | null;
   confirmRemove: boolean;
   editingStudent?: boolean;
   historyOpen?: boolean;
@@ -86,10 +91,26 @@ export function emptyStudentUi(): StudentUi {
     note: "",
     reason: "",
     correctStatus: "boarded",
+    correctionBaseline: null,
+    correctionCommand: null,
     confirmRemove: false,
     message: null,
     busy: false,
   };
+}
+
+export interface CorrectionCommand {
+  requestId: string;
+  assignmentId: string;
+  expectedCurrentCheckInId: string;
+  status: AttendanceStatus;
+  reason: string;
+}
+
+/** True when the record on screen is no longer the one the driver reviewed. */
+export function correctionTargetChanged(ui: StudentUi, current: CheckIn | null): boolean {
+  if (ui.correctionCommand) return false;
+  return ui.correctionBaseline !== null && current?.checkInId !== ui.correctionBaseline.checkInId;
 }
 
 export interface StudentController {
@@ -101,6 +122,7 @@ export interface StudentController {
   undoTap(): void;
   saveSeatNote(): void;
   correct(): void;
+  reviewCorrectionTarget(): void;
   remove(): void;
 }
 
@@ -422,7 +444,9 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
 
 export function correctionView(_o: Observed, ui: StudentUi, c: StudentController): HTMLElement {
   const row = selectedRow(ui);
-  if (!row || !row.checkIn) {
+  const command = ui.correctionCommand?.assignmentId === row?.assignmentId ? ui.correctionCommand : null;
+  const baseline = command ? { checkInId: command.expectedCurrentCheckInId } : ui.correctionBaseline;
+  if (!row || (!row.checkIn && !command) || !baseline) {
     return h(
       "main",
       { class: "page" },
@@ -430,11 +454,18 @@ export function correctionView(_o: Observed, ui: StudentUi, c: StudentController
       h("p", { class: "muted" }, "There is no record to correct for this student yet."),
     );
   }
+  const changed = correctionTargetChanged(ui, row.checkIn);
+  const reviewed = ui.correctionBaseline;
+  // Sent and not answered: the payload is frozen; only an identical retry is offered.
+  const unanswered = command !== null && !ui.busy;
   return h(
     "main",
     { class: "page student-form" },
     h("div", { class: "row" }, header("Correct attendance", () => c.go("D18")), button("View changes", () => { c.setStudents({ historyOpen: true }); c.go("D18"); })),
     message(ui),
+    changed
+      ? banner("warn", `Changed while open. Now: ${checkInText(row.checkIn)}. Review it before saving.`)
+      : null,
     h(
       "div",
       { class: "split text-entry-layout" },
@@ -442,22 +473,32 @@ export function correctionView(_o: Observed, ui: StudentUi, c: StudentController
         "div",
         { class: "card" },
         h("h2", {}, row.name),
-        h("span", {}, `Now: ${checkInText(row.checkIn)}`),
+        h("span", {}, reviewed ? `Correcting: ${checkInText(reviewed)} · ${recordedAt(reviewed.recordedAtMs)}` : "Correcting the record you reviewed"),
         h(
           "div",
           { class: "row" },
           ...(["boarded", "not_boarded"] as const).map((s) =>
-            h("button", { class: `choice${ui.correctStatus === s ? " selected" : ""}`, onclick: () => c.setStudents({ correctStatus: s }) }, STATUS_WORDS[s]),
+            h("button", { class: `choice${(command?.status ?? ui.correctStatus) === s ? " selected" : ""}`, disabled: command !== null,
+              onclick: () => c.setStudents({ correctStatus: s }) }, STATUS_WORDS[s]),
           ),
         ),
-        correctionReason(ui.reason, reason => c.setStudents({ reason })),
-        h("p", { class: "muted" }, "Adds a correction; keeps the original."),
-        button("Save correction", () => c.correct(), { primary: true, disabled: ui.busy || ui.reason.trim() === "" }),
+        command ? h("p", { class: "muted" }, `Reason: ${command.reason}`) : correctionReason(ui.reason, reason => c.setStudents({ reason })),
+        changed ? null : h("p", { class: "muted" }, unanswered
+          ? "No answer from the device yet. Retry sends this same correction; it cannot add a second one."
+          : "Adds a correction to the record above; keeps the original."),
+        changed
+          ? button("Review the new record", () => c.reviewCorrectionTarget(), { primary: true, disabled: ui.busy })
+          : button(unanswered ? "Retry same correction" : "Save correction", () => c.correct(),
+            { primary: true, disabled: ui.busy || (!command && ui.reason.trim() === "") }),
       ),
-      keyboard(ui.reason, (v) => c.setStudents({ reason: v }), TEXT_MAX,
+      command ? null : keyboard(ui.reason, (v) => c.setStudents({ reason: v }), TEXT_MAX,
         `correction-${row.assignmentId}`, "Correction reason"),
     ),
   );
+}
+
+function recordedAt(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 const CORRECTION_REASONS = ["Tapped the wrong student", "Recorded the wrong attendance", "Checked with the student"];
