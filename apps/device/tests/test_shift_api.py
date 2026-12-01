@@ -249,3 +249,89 @@ def test_queued_recording_rechecks_shift_expiry_and_lock_stays_immediate(
     with closing(Database(env.db_path)) as db:
         assert db.conn.execute("SELECT COUNT(*) FROM route_drafts").fetchone()[0] == 0
     assert_rollback_restart_denied(env, school)
+
+
+@pytest.mark.parametrize("outcome", ["accepted", "rejected", "unknown"])
+@pytest.mark.parametrize("restart", [False, True])
+def test_worker_resolves_saved_start_after_expiry_without_restoring_pin(env, outcome, restart):
+    from itssb_device.trips import HttpTripEvents
+    from itssb_device.uploader import HttpResponse
+
+    class LostStart:
+        def __init__(self):
+            self.bodies = []
+
+        def post(self, path, body, headers):
+            self.bodies.append(body)
+            if len(self.bodies) == 1 or outcome == "unknown":
+                return HttpResponse(503, {}, b"{}")
+            if outcome == "rejected":
+                return HttpResponse(403, {}, b'{"error":{"code":"DRIVER_GRANT_DENIED"}}')
+            return HttpResponse(
+                200, {}, b'{"status":"accepted","runId":"fictional_run_1","state":"active"}'
+            )
+
+    desk, school, kiosk = install_for_api(env)
+    transport = LostStart()
+    events = HttpTripEvents(transport, "EXAMPLE_ONLY_DEVICE_TOKEN")
+    desk.trip_events = events
+    env.api.trip_events = events
+    env.api.service_timezone = "America/New_York"
+    env.gps(0.0)
+    kiosk.post("/api/motion/parked")
+    command = {
+        "requestId": "00000000-0000-4000-8000-000000000141",
+        "routeVersionId": "fictional_route_1",
+    }
+    kiosk.post("/api/runs/start", command, expect=202)
+    with closing(Database(env.db_path)) as db:
+        saved = db.pending_start()["payload"]
+        assert db.active_run_id() is None
+    env.clock.t += 3601
+    assert kiosk.get("/api/shift")["status"] == "expired"
+    kiosk.post("/api/runs/start", command, expect=403)
+    kiosk.post("/api/shift", {"requestId": "replacement", "pin": PIN}, expect=409)
+    if restart:
+        desk = ShiftDesk(
+            env.db_path,
+            env.api.sessions,
+            school,
+            lambda: True,
+            now_ms=lambda: T0 + 60_000,
+            monotonic=env.clock,
+        )
+        desk.trip_events = events
+        env.api.shifts = desk
+        env.api._start_lock = desk.operation_lock
+        kiosk = Kiosk(env.api)
+    desk.sync_once()
+    assert len(transport.bodies) == 2
+    assert transport.bodies[1] == transport.bodies[0]
+    assert json.loads(transport.bodies[1]) == saved
+    assert kiosk.get("/api/shift")["status"] == "expired"
+    env.gps(0.0)
+    kiosk.post("/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403)
+    with closing(Database(env.db_path)) as db:
+        assert db.conn.execute("SELECT local_expired FROM driver_shift_requests").fetchone()[0] == 1
+        result = db.start_request(command["requestId"])
+        assert result["status"] == ("pending" if outcome == "unknown" else outcome)
+        assert db.active_run_id() == ("fictional_run_1" if outcome == "accepted" else None)
+    if outcome == "rejected":
+        kiosk.post("/api/shift", {"requestId": "replacement", "pin": PIN})
+        assert kiosk.get("/api/shift")["status"] == "saved"
+    else:
+        kiosk.post("/api/shift", {"requestId": "replacement", "pin": PIN}, expect=409)
+    if outcome != "unknown":
+        desk.sync_once()
+        assert len(transport.bodies) == 2
+    if outcome == "unknown":
+        outcome = "rejected"
+        desk.sync_once()
+        assert transport.bodies == [transport.bodies[0]] * 3
+        with closing(Database(env.db_path)) as db:
+            assert db.pending_start() is None
+            assert db.start_request(command["requestId"])["status"] == "rejected"
+        kiosk.post(
+            "/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403
+        )
+        kiosk.post("/api/shift", {"requestId": "replacement", "pin": PIN})

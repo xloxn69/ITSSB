@@ -25,6 +25,7 @@ from .drafts import Drafts
 from .local_auth import Driver, SessionManager, hash_pin, valid_pin_format
 from .shift_contracts import DriverSessionAnswer
 from .students import DeviceGrantClient
+from .trips import HttpTripEvents, retry_pending_start
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +67,7 @@ class ShiftDesk:
         now_ms: Callable[[], int] = lambda: time.time_ns() // 1_000_000,
         monotonic: Callable[[], float] = time.monotonic,
         wake: threading.Event | None = None,
+        trip_events: HttpTripEvents | None = None,
     ) -> None:
         self.database_path = database_path
         self.sessions = sessions
@@ -74,6 +76,7 @@ class ShiftDesk:
         self.now_ms = now_ms
         self.mono = monotonic
         self.wake = wake or threading.Event()
+        self.trip_events = trip_events
         self.operation_lock = threading.RLock()
         self._sync_lock = threading.Lock()
         self._enabled: tuple[str, str] | None = None
@@ -344,6 +347,15 @@ class ShiftDesk:
         if self.client is None:
             return
         with self._sync_lock:
+            # A lost start acknowledgement must not require a still-valid PIN
+            # to reconcile. Keep the same lock as manual starts and replacement
+            # installation, and never replace the saved command with new inputs.
+            with self.operation_lock, closing(Database(self.database_path)) as db:
+                row = self._current(db)
+                if row is not None:
+                    self._expire_if_due(db, row)
+                if self.trip_events is not None:
+                    retry_pending_start(db, self.trip_events, self.now_ms())
             # A bounded sequence handles an ordinary approval in one round;
             # every step is persisted and can resume after a crash/timeout.
             for _ in range(4):

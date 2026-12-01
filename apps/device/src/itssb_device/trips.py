@@ -117,27 +117,33 @@ def start_run_online(
 ) -> StartRunResult:
     db.save_start_request(request.request_id, request.to_wire(), now_ms)
     result = starter.start_run(request)
+    _record_start_result(db, request.request_id, result, now_ms)
+    return result
+
+
+def _record_start_result(
+    db: Database, request_id: str, result: StartRunResult, now_ms: int
+) -> None:
     if result.status == "accepted" and result.run_id and result.state == "active":
         db.resolve_start_request(
-            request.request_id,
+            request_id,
             result.run_id,
             prepared_roster=result.prepared_roster,
             fetched_at_ms=now_ms,
         )
-        log.info("run start accepted: runId=%s requestId=%s", result.run_id, request.request_id)
+        log.info("run start accepted: runId=%s requestId=%s", result.run_id, request_id)
     elif result.status in ("rejected", "unavailable"):
         # Unavailable = never sent; close it so it isn't mistaken for in flight.
-        db.resolve_start_request(request.request_id, None, result.code or "REJECTED")
+        db.resolve_start_request(request_id, None, result.code or "REJECTED")
         log.warning(
             "run start %s (%s) requestId=%s; no run recorded",
             result.status,
             result.code,
-            request.request_id,
+            request_id,
         )
     else:
         # Unknown outcome: keep the request pending and resend the same requestId.
-        log.warning("run start outcome unknown requestId=%s; will reuse it", request.request_id)
-    return result
+        log.warning("run start outcome unknown requestId=%s; will reuse it", request_id)
 
 
 # ── HTTP trip events ─────────────────────────────────────────────────
@@ -235,6 +241,23 @@ class HttpRunStarter:
                 prepared = None
             return StartRunResult("accepted", r.run_id, r.state, None, prepared)
         return StartRunResult(r.status, code=r.code)
+
+
+def retry_pending_start(db: Database, events: HttpTripEvents, now_ms: int) -> None:
+    """Reconcile only a previously authorized saved command, even after PIN expiry.
+
+    The caller holds the start/install operation lock. No session or new grant
+    is created here; the backend decides the immutable command's outcome.
+    """
+    payload = db.pending_start_request()
+    if payload is None:
+        return
+    reply = events.send(payload)
+    prepared = reply.prepared_roster
+    if prepared is not None and prepared.get("routeVersionId") != payload["routeVersionId"]:
+        prepared = None
+    result = StartRunResult(reply.status, reply.run_id, reply.state, reply.code, prepared)
+    _record_start_result(db, payload["requestId"], result, now_ms)
 
 
 def end_run(

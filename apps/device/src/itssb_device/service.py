@@ -164,6 +164,7 @@ class Service:
             # Before a trip an indoor/no-fix setup is allowed, as for unlock.
             # ShiftDesk also checks local runs, saved starts and recordings.
             lambda: self.judge.state() != "moving",
+            trip_events=trip_events,
         )
         driver_api = DriverApi(
             self.board,
