@@ -71,6 +71,7 @@ private struct FamilyInvitationActions: View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             Text("Have an invitation?").font(AppFonts.headline)
             Button("Join a route") { onOpen(.join) }.buttonStyle(.secondary)
+                .accessibilityIdentifier("family-invitation-join")
             Text("For a student or guardian with a route invitation from the school.")
                 .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             Button("Link a student") { onOpen(.link) }.buttonStyle(.secondary)
