@@ -280,10 +280,12 @@ function Tracking({
           </div>
           {eta && <p className="muted small age">{eta.madeText}. Estimates can change.</p>}
         </div>
-        {serviceNotice && <div className="stack-sm">
-          <p className="muted small">From your school</p>
-          <ServiceNoticeContent notice={serviceNotice} />
-        </div>}
+        <div className={serviceNotice ? "stack-sm" : "empty-announcement"} aria-live="polite" aria-atomic="true">
+          {serviceNotice && <>
+            <p className="muted small">From your school</p>
+            <ServiceNoticeContent notice={serviceNotice} />
+          </>}
+        </div>
       </section>
       <div className="track-grid">
         <section className="card" aria-label="Route map">
