@@ -5,7 +5,6 @@ import XCTest
 final class InvitationScanningUITests: XCTestCase {
     func testRouteScanFillsDraftAndRequiresReview() {
         let app = launch("joinScan", variant: "cameraRouteInvitation")
-        defer { app.terminate() }
         app.buttons["Scan route invitation"].tap()
         let field = app.textFields["Route invitation code"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -22,7 +21,6 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testGuardianScanFillsDraftWithoutSending() {
         let app = launch("linkScan", variant: "cameraGuardianInvitation")
-        defer { app.terminate() }
         app.buttons["Scan guardian invitation"].tap()
         let field = app.textFields["Guardian invitation code"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -51,7 +49,6 @@ final class InvitationScanningUITests: XCTestCase {
 
     private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldName: String) {
         let app = launch(screen, variant: variant)
-        defer { app.terminate() }
         let field = app.textFields[fieldName]
         field.tap()
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
@@ -66,11 +63,15 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testDeniedCameraKeepsManualGuardianEntryAvailable() {
         let app = launch("linkScan", variant: "cameraDenied")
-        defer { app.terminate() }
         XCTAssertTrue(app.buttons["Open Settings"].exists)
         XCTAssertFalse(app.buttons["Scan guardian invitation"].exists)
-        let field = app.textFields["Guardian invitation code"]
+        let field = app.textFields["invitation.manual.guardian"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
+        capture("invitation-denied-before-entry", app: app)
         field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("invitation-denied-keyboard-ready", app: app)
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
         capture("invitation-denied-manual", app: app)
@@ -78,7 +79,6 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testScannerKeepsManualEscapeAtLargestText() {
         let app = launch("linkScan", variant: "cameraReady", largeText: true)
-        defer { app.terminate() }
         app.buttons["Scan guardian invitation"].tap()
         let manual = app.buttons["Enter code"]
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
