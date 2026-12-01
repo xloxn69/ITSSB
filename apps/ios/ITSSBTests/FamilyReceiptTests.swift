@@ -73,6 +73,50 @@ final class FamilyReceiptTests: XCTestCase {
         XCTAssertEqual(model.state, .ready(nextRun), "a previous run's outcome cannot carry into the next run")
     }
 
+    func testTrackingRunChangeHidesEarlierRecordBeforeReceiptDelivery() async throws {
+        let source = ControlledReceiptSource()
+        let model = CurrentFamilyRecordModel()
+        var requests = source.current.stream.makeAsyncIterator()
+        let task = Task { await model.watch(source: source, assignmentId: "a") }
+        defer { task.cancel() }
+        let requestValue = await requests.next()
+        let request = try XCTUnwrap(requestValue)
+        let first = TripCheckIn(runId: "r1", record: scan)
+        await deliver({ model.state }) { request.continuation.yield(first) }
+        XCTAssertEqual(model.displayedState(for: "r1"), .ready(first))
+        XCTAssertEqual(model.displayedState(for: "r2"), .loading,
+                       "tracking advances before the receipt stream; the old scan must disappear immediately")
+        await deliver({ model.state }) { request.continuation.yield(TripCheckIn(runId: "r1", record: correction)) }
+        XCTAssertEqual(model.displayedState(for: "r2"), .loading, "a late old-run correction stays hidden")
+        let next = TripCheckIn(runId: "r2", record: nil)
+        await deliver({ model.state }) { request.continuation.yield(next) }
+        XCTAssertEqual(model.displayedState(for: "r2"), .ready(next))
+        XCTAssertEqual(model.displayedState(for: nil), .loading,
+                       "ending the displayed trip hides its record before the receipt stream catches up")
+        let ended = TripCheckIn(runId: nil, record: nil)
+        await deliver({ model.state }) { request.continuation.yield(ended) }
+        XCTAssertEqual(model.displayedState(for: nil), .ready(ended))
+    }
+
+    func testReceiptDeliveryWaitsForTheDisplayedTrackingRun() async throws {
+        let source = ControlledReceiptSource()
+        let model = CurrentFamilyRecordModel()
+        var requests = source.current.stream.makeAsyncIterator()
+        let task = Task { await model.watch(source: source, assignmentId: "a") }
+        defer { task.cancel() }
+        let requestValue = await requests.next()
+        let request = try XCTUnwrap(requestValue)
+        let newer = TripCheckIn(runId: "r2", record: correction)
+        await deliver({ model.state }) { request.continuation.yield(newer) }
+        XCTAssertEqual(model.displayedState(for: "r1"), .loading,
+                       "a new-run correction cannot appear under the previous tracking run")
+        XCTAssertEqual(model.displayedState(for: "r2"), .ready(newer))
+        request.continuation.finish(throwing: EnrollmentAccessError.notPermitted)
+        await task.value
+        XCTAssertEqual(model.displayedState(for: "r2"), .notPermitted,
+                       "the run gate cannot replace an access denial with loading")
+    }
+
     func testSupersededAssignmentCannotRepopulateCurrentRecord() async throws {
         let source = ControlledReceiptSource()
         let model = CurrentFamilyRecordModel()

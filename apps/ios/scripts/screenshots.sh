@@ -73,6 +73,9 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   # Read-only family receipts: current source/correction, history and recovery states.
   shoot receipts-guardian -ITSSBScenario guardians -ITSSBSheet large -ITSSBEnrollmentVariant receiptsCorrected
   shoot receipts-current -ITSSBScenario eta -ITSSBSheet large -ITSSBEnrollmentVariant receipts
+  shoot receipts-waiting-run -ITSSBScenario eta -ITSSBSheet large -ITSSBEnrollmentVariant receiptsPreviousRun
+  shoot receipts-guardian-waiting-run -ITSSBScenario guardians -ITSSBSheet large \
+    -ITSSBEnrollmentVariant receiptsPreviousRun
   for variant in receipts receiptsCorrected receiptsEmpty receiptsDenied receiptsFailure; do
     shoot "receipts-history-$variant" -ITSSBScenario eta -ITSSBSheet large \
       -ITSSBEnrollmentVariant "$variant" -ITSSBReceiptHistory demo_assignment_001

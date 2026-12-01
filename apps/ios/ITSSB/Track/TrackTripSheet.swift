@@ -15,6 +15,7 @@ struct TripSheet: View {
     var noticeIsHistorical = false
     var delay: String?
     var receiptSource: (any FamilyReceiptSource)?
+    var receiptRunId: String?
     var receiptsAreActive = true
     var connectionLost = false
     var checkIn: CheckInEntry = .none
@@ -55,7 +56,8 @@ struct TripSheet: View {
                         .accessibilityIdentifier("track-stop-detail")
                         CheckInButton(entry: checkIn, action: onCheckIn)
                         if let receiptSource {
-                            FamilyReceiptSummary(assignment: context.assignment, source: receiptSource,
+                            FamilyReceiptSummary(assignment: context.assignment, displayedRunId: receiptRunId,
+                                                 source: receiptSource,
                                                  isActive: receiptsAreActive, connectionLost: connectionLost)
                                 .id(context.assignment.assignmentId)
                                 .padding(AppSpacing.lg)

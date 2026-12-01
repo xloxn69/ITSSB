@@ -152,6 +152,12 @@ struct GuardianDashboardView: View {
         self.onSelect = onSelect
     }
 
+    private func displayedRunId(for assignmentId: String) -> String? {
+        guard !model.failed.contains(assignmentId), let snapshot = model.snapshots[assignmentId],
+              case let .ready(_, _, run, _, _) = snapshot else { return nil }
+        return run.runId
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             List {
@@ -168,7 +174,9 @@ struct GuardianDashboardView: View {
                             .tint(AppColors.textPrimary)
                             .listRowBackground(AppColors.surface)
                             if let receipts {
-                                FamilyReceiptSummary(assignment: assignment, source: receipts,
+                                FamilyReceiptSummary(assignment: assignment,
+                                                     displayedRunId: displayedRunId(for: assignment.assignmentId),
+                                                     source: receipts,
                                                      isActive: isActive && !collapsed,
                                                      connectionLost: connectionLost)
                                     .id(assignment.assignmentId)

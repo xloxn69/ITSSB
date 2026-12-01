@@ -123,7 +123,7 @@ struct TrackView: View {
                     progress: EtaPresentation.stopProgress(run, presentation: presentation),
                     notice: context.notices.current(at: clock.ageClock(at: timeline.date)).serviceNotice,
                     delay: ReportedDelayPresentation.line(run: run, clock: clock, now: timeline.date),
-                    receiptSource: enrollment as? any FamilyReceiptSource,
+                    receiptSource: enrollment as? any FamilyReceiptSource, receiptRunId: run.runId,
                     receiptsAreActive: isActive, connectionLost: model.connectionLost,
                     checkIn: enrollment == nil ? .none
                         : CheckInEntry.make(relationship: context.assignment.relationship, run: run,

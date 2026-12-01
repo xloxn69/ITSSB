@@ -38,6 +38,12 @@ final class CurrentFamilyRecordModel {
     private(set) var state: FamilyReceiptState<TripCheckIn> = .loading
     private var generation = 0
 
+    /// Tracking and check-in subscriptions can arrive in either order.
+    func displayedState(for runId: String?) -> FamilyReceiptState<TripCheckIn> {
+        guard case let .ready(trip) = state else { return state }
+        return trip.runId == runId ? state : .loading
+    }
+
     func clear() {
         generation += 1
         state = .loading

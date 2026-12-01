@@ -4,6 +4,7 @@ import SwiftUI
 /// Family access to recorded facts, with no check-in submission controls.
 struct FamilyReceiptSummary: View {
     let assignment: AssignmentSummary
+    let displayedRunId: String?
     let source: any FamilyReceiptSource
     var isActive = true
     var connectionLost = false
@@ -51,7 +52,7 @@ struct FamilyReceiptSummary: View {
     }
 
     @ViewBuilder private var current: some View {
-        switch model.state {
+        switch model.displayedState(for: displayedRunId) {
         case .loading:
             ProgressView("Loading check-in record…")
         case let .ready(trip):

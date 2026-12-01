@@ -8,7 +8,7 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
         case requestsRetry
         case receipts, receiptsCorrected, receiptsEmpty, receiptsDenied, receiptsFailure, receiptsRetry
-        case receiptsCollapse
+        case receiptsCollapse, receiptsPreviousRun
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
@@ -87,12 +87,13 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
         if variant == .receiptsFailure {
             return AsyncThrowingStream { $0.finish(throwing: URLError(.notConnectedToInternet)) }
         }
-        if variant == .receipts || variant == .receiptsCorrected {
+        if variant == .receipts || variant == .receiptsCorrected || variant == .receiptsPreviousRun {
             if assignmentId == "demo_assignment_002" {
                 return AsyncThrowingStream { $0.yield(TripCheckIn(runId: nil, record: nil)) }
             }
             let corrected = variant == .receiptsCorrected
-            return AsyncThrowingStream { $0.yield(TripCheckIn(runId: "demo_run_001", record: CheckInRecord(
+            let runId = variant == .receiptsPreviousRun ? "demo_previous_run" : "demo_run_001"
+            return AsyncThrowingStream { $0.yield(TripCheckIn(runId: runId, record: CheckInRecord(
                 id: "current_receipt", boarded: !corrected, source: corrected ? .staffCorrection : .studentQrClaim,
                 recordedAt: Date().addingTimeInterval(-240), receivedAt: Date().addingTimeInterval(-200)))) }
         }
