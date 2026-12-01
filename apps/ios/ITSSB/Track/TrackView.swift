@@ -14,6 +14,8 @@ import SwiftUI
 struct TrackMap: View {
     let model: TrackViewModel
     var isPreview = false
+    var showsControls = true
+    var followRequest = 0
 
     var body: some View {
         switch model.state {
@@ -26,13 +28,14 @@ struct TrackMap: View {
                            bus: presentation.showsMarker ? run.position : nil,
                            busLabel: run.busLabel, busTone: presentation.markerTone,
                            busAge: run.position?.age(at: timeline.date, clock: clock),
-                           framesApprovedPath: isPreview, isPreview: isPreview)
+                           framesApprovedPath: isPreview, isPreview: isPreview,
+                           showsControls: showsControls, followRequest: followRequest)
             }
         case let .noActiveRun(context, _):
             if let route = context.route {
                 // The approved route and stop stay useful; there is no bus marker.
                 BusMapView(route: route, stop: route.assignedStop, bus: nil,
-                           framesApprovedPath: isPreview, isPreview: isPreview)
+                           framesApprovedPath: isPreview, isPreview: isPreview, showsControls: showsControls)
             } else {
                 AppColors.background
             }
@@ -53,6 +56,7 @@ struct TrackView: View {
     let enrollment: (any EnrollmentSource)?
     let onSignIn: () -> Void
     var onSetup: ((FamilyScreen) -> Void)?
+    var onExpandSheet: () -> Void = {}
     @State private var checkingIn = false
     @Environment(\.sheetCollapsedHeight) private var reportCollapsedHeight
     @State private var headerBottom: CGFloat = 0
@@ -72,7 +76,8 @@ struct TrackView: View {
                     showsDashboard = false
                 }
             } else if showsDashboard, model.dashboardAvailable {
-                GuardianDashboardView(source: source, assignments: model.assignments) { id in
+                GuardianDashboardView(source: source, assignments: model.assignments,
+                                      onExpand: onExpandSheet) { id in
                     model.select(assignmentId: id)
                     showsDashboard = false
                 }
@@ -184,6 +189,32 @@ struct TrackView: View {
         AssignmentPicker(assignments: model.assignments, selected: model.selectedAssignmentId,
                          onShowAll: { showsDashboard = true },
                          onSelect: { model.select(assignmentId: $0) })
+    }
+}
+
+/// The expanded sheet controls the same background map, without a second camera or bus.
+struct TrackFollowButton: View {
+    let model: TrackViewModel
+    let action: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            if case let .tracking(_, run, clock) = model.state {
+                let presentation = LivePresentation.make(run: run, clock: clock, now: timeline.date)
+                    .whileDisconnected(model.connectionLost)
+                if presentation.showsMarker, run.position != nil {
+                    let current = presentation.markerTone == .fresh || presentation.markerTone == .aging
+                    Button(action: action) {
+                        Label(current ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
+                            .labelStyle(.iconOnly)
+                            .font(AppFonts.headline)
+                            .frame(width: AppSpacing.touchTarget, height: AppSpacing.touchTarget)
+                    }
+                    .accessibilityLabel(current ? "Follow bus" : "Show last position")
+                    .accessibilityIdentifier("sheet-follow")
+                }
+            }
+        }
     }
 }
 

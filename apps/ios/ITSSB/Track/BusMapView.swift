@@ -20,6 +20,8 @@ struct BusMapView: View {
     var framesApprovedPath = false
     /// A noninteractive overview inside the full-height trip sheet.
     var isPreview = false
+    var showsControls = true
+    var followRequest = 0
 
     /// Transient camera state belongs to the map (docs/06 §6).
     @State private var camera: MapCameraPosition = .automatic
@@ -30,7 +32,7 @@ struct BusMapView: View {
     var body: some View {
         map
             .toolbar {
-                if !isPreview {
+                if !isPreview, showsControls {
                     ToolbarItem(placement: .topBarTrailing) { followButton }
                 }
             }
@@ -61,9 +63,8 @@ struct BusMapView: View {
                 .annotationTitles(.hidden)
             }
         }
-        // Standard colors, like Apple Maps; no points of interest, so the route, the stop and the bus stand out.
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .mapControls { if !isPreview { MapCompass() } }
+        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapControls { if !isPreview, showsControls { MapCompass() } }
         .onMapCameraChange(frequency: .onEnd) { _ in
             if camera.positionedByUser { following = false }
         }
@@ -71,6 +72,7 @@ struct BusMapView: View {
         .onChange(of: stop.stopId) { frameSelection() }
         .onChange(of: route?.routeVersionId) { frameSelection() }
         .onChange(of: bus != nil) { frameSelection() }
+        .onChange(of: followRequest) { if !isPreview { followBus() } }
         .onChange(of: bus?.eventId) {
             if isPreview {
                 frameSelection()
@@ -87,19 +89,22 @@ struct BusMapView: View {
     }
 
     @ViewBuilder private var followButton: some View {
-        if let bus, !following {
-            Button {
-                following = true
-                let motion = MapMotion.followTransaction(systemReduceMotion: systemReduceMotion,
-                                                         appReduceMotion: appReduceMotion)
-                withTransaction(motion) {
-                    camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
-                }
-            } label: {
+        if bus != nil, !following {
+            Button(action: followBus) {
                 Label(isCurrent ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
             }
             .labelStyle(.iconOnly)
             .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
+        }
+    }
+
+    private func followBus() {
+        guard let bus else { return }
+        following = true
+        let motion = MapMotion.followTransaction(systemReduceMotion: systemReduceMotion,
+                                                 appReduceMotion: appReduceMotion)
+        withTransaction(motion) {
+            camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
         }
     }
 }

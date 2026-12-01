@@ -27,12 +27,6 @@ struct TripSheet: View {
                     header
                         .id("track-sheet-top")
                     if !collapsed {
-                        if sheetStop == .large, context.route != nil, !textSize.isAccessibilitySize {
-                            TrackMap(model: model, isPreview: true)
-                                .frame(height: AppSpacing.mapPreview)
-                                .clipShape(.rect(cornerRadius: AppRadius.card))
-                                .accessibilityLabel("Map overview of the approved route and your stop")
-                        }
                         if let progress {
                             Label(progress, systemImage: AppSymbols.stop)
                                 .font(AppFonts.callout.weight(.semibold))
@@ -44,17 +38,33 @@ struct TripSheet: View {
                                 .foregroundStyle(AppColors.textPrimary)
                         }
                         if let notice { schoolNotice(notice) }
-                        SheetTile(symbol: AppSymbols.stop, label: "Your stop") {
-                            Text(stopLabel)
+                        HStack(spacing: AppSpacing.md) {
+                            Image(systemName: AppSymbols.stop)
                                 .font(AppFonts.headline)
-                                .foregroundStyle(AppColors.textPrimary)
+                                .foregroundStyle(AppColors.textSecondary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                                Text("Your stop")
+                                    .font(AppFonts.footnote)
+                                    .foregroundStyle(AppColors.textSecondary)
+                                Text(stopLabel)
+                                    .font(AppFonts.headline)
+                                    .foregroundStyle(AppColors.textPrimary)
+                            }
                         }
+                        .padding(.vertical, AppSpacing.sm)
+                        .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("track-stop-detail")
                         CheckInButton(entry: checkIn, action: onCheckIn)
-                        SheetTile {
-                            Text(copy.detail)
-                                .font(AppFonts.callout)
-                                .foregroundStyle(AppColors.textSecondary)
+                        Text(copy.detail)
+                            .font(AppFonts.callout)
+                            .foregroundStyle(AppColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if sheetStop == .large, context.route != nil, !textSize.isAccessibilitySize {
+                            TrackMap(model: model, isPreview: true)
+                                .frame(height: AppSpacing.mapPreview)
+                                .clipShape(.rect(cornerRadius: AppRadius.card))
+                                .accessibilityLabel("Map overview of the approved route and your stop")
                         }
                     }
                 }
@@ -117,7 +127,7 @@ private struct StatusHeader: View {
             HStack(alignment: .top, spacing: AppSpacing.sm) {
                 VStack(alignment: .leading, spacing: AppSpacing.xxs) {
                     Text(ChildTrips.label(for: context.assignment, in: picker.assignments))
-                        .font(AppFonts.subheadline.weight(.semibold))
+                        .font(compact ? AppFonts.subheadline.weight(.semibold) : AppFonts.title)
                         .foregroundStyle(AppColors.textPrimary)
                     Text("\(context.assignment.directionTitle) · \(context.assignment.routeLabel)")
                         .font(AppFonts.footnote)
@@ -152,7 +162,7 @@ private struct StatusHeader: View {
                 }
             } else if !compact, copy.tone == .fresh || copy.tone == .aging {
                 Text("Arrival estimate unavailable")
-                    .font(AppFonts.headline)
+                    .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
             }
         }

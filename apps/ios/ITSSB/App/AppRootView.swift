@@ -93,6 +93,7 @@ struct SignedInTabs: View {
     let session: SessionStore
     @State private var tab: AppTab
     @State private var showsAccount = false
+    @State private var mapFollowRequest = 0
     @State private var track: TrackViewModel
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
@@ -135,30 +136,39 @@ struct SignedInTabs: View {
     var body: some View {
         NavigationStack {
             GeometryReader { screen in
-                TrackMap(model: track)
+                TrackMap(model: track, showsControls: stop == .collapsed && !showsAccount,
+                         followRequest: mapFollowRequest)
                     // Frames the route and bus above the sheet; native toolbars reserve the top.
                     .safeAreaPadding(.bottom, mapInset(screen))
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { selectedRouteControl }
-                ToolbarItem(placement: .topBarTrailing) { accountButton }
+                if stop == .collapsed, !showsAccount {
+                    ToolbarItem(placement: .topBarLeading) { selectedRouteControl }
+                    ToolbarItem(placement: .topBarTrailing) { accountButton }
+                }
             }
         }
         .sheet(isPresented: .constant(true)) {
             tabs
                 .accessibilityIdentifier("persistent-map-sheet")
-                // At full height the map toolbar is covered, so keep the same action reachable here.
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if stop == .large {
-                        HStack {
+                    if stop != .collapsed {
+                        HStack(spacing: AppSpacing.sm) {
+                            selectedRouteControl
                             Spacer()
-                            accountButton.buttonStyle(.mapControl)
+                            if tab == .track {
+                                TrackFollowButton(model: track) { mapFollowRequest += 1 }
+                            }
+                            accountButton
+                                .frame(width: AppSpacing.touchTarget, height: AppSpacing.touchTarget)
                                 .accessibilityIdentifier("sheet-account")
                         }
+                        .buttonStyle(.plain)
                         .padding(.horizontal, AppSpacing.screen)
                         .padding(.top, AppSpacing.xs)
+                        .background(AppColors.background)
                     }
                 }
                 .sheet(isPresented: $showsAccount) {
@@ -167,10 +177,12 @@ struct SignedInTabs: View {
                                     showsAccount = false
                                     showApprovedTrips()
                                 })
+                        .presentationBackground(AppColors.background)
                 }
                 .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                .presentationBackground(AppColors.background)
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
                 .environment(\.sheetIsCollapsed, stop == .collapsed)
@@ -230,7 +242,7 @@ struct SignedInTabs: View {
     }
 
     /// The tab's page with our own glass tab bar under it. The system tab view paints an
-    /// opaque page inside a sheet, which hides the sheet's glass.
+    /// opaque page inside a sheet; every page uses the same app background.
     private var tabs: some View {
         VStack(spacing: 0) {
             ZStack {
@@ -240,6 +252,8 @@ struct SignedInTabs: View {
                               routeDestination = screen
                               tab = .route
                               stop = .large
+                          }, onExpandSheet: {
+                              stop = textSize.isAccessibilitySize ? .large : .medium
                           })
                     .environment(\.sheetNavigationHeight, navigationHeight)
                     .opacity(tab == .track ? 1 : 0)
@@ -270,6 +284,7 @@ struct SignedInTabs: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { navigationHeight = $0 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AppColors.background)
         // brandText, not brand: the selected tab and every link stay readable (6.65:1).
         .tint(AppColors.brandText)
     }

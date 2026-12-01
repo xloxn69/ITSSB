@@ -158,25 +158,19 @@ navigation. It rests at three heights:
 |---|---|---|
 | Collapsed | The Track header (student · route, status, age) and the tab bar, with `sheetInset` above and below the header. Sized from the measured header, so it fits any text size, and never lower than `sheetCollapsedMinimum` | Framed above it |
 | Medium (default for Track) | Compact child/trip identity, status and age, arrival estimate with its generation age, stop and check-in. Longer warnings and school notices remain scrollable | Framed in the top half |
-| Large (required for My Route and Alerts) | Track becomes a trip overview with the same truthful route/stop/bus map in a noninteractive preview, followed by stop, check-in and details. The preview is omitted at accessibility text sizes to prioritize text. Other tabs show their full task page | The background map is covered; Track includes an overview |
+| Large (required for My Route and Alerts) | Track becomes a trip overview with stop, check-in and details, followed by the same truthful route/stop/bus map in a noninteractive preview. The preview is omitted at accessibility text sizes to prioritize text. Other tabs show their full task page | The background map is covered; Track includes an overview |
 
-Follow is an icon-only native navigation-toolbar item above the map, so iOS
-26 supplies its Liquid Glass and earlier systems use their native toolbar.
-Account opens from the top-right person icon as a dismissible sheet; it is
-not a tab. When the trip sheet covers the map, the same account action stays
-reachable at its top right. The three bottom tabs are Track, My Route and Alerts. Switching from Track to My Route or Alerts expands to large, and those task pages cannot be collapsed. Track uses three sheet heights at standard text sizes and compact/full heights at accessibility sizes, where its compact summary can exceed the system middle stop. Its smallest height includes the measured summary and navigation space without subtracting the screen inset. The tab bar reserves layout space below every page, so the final list row remains reachable above it. Changing tabs keeps form and navigation state mounted.
+At the compact height, Follow and Account are icon-only native toolbar items above the map. At medium and full heights, the background toolbar is hidden and the same actions sit in the sheet header. Follow still controls the background map and keeps reduced-motion preferences; it says Show last position when the marker is historical. Account remains a dismissible sheet, not a tab. The sheet, its header, task pages and navigation footer share `AppColors.background` in light and dark appearance; cards keep the separate surface token. The three bottom tabs are Track, My Route and Alerts. Switching from Track to My Route or Alerts expands to large, and those task pages cannot be collapsed. Track uses three sheet heights at standard text sizes and compact/full heights at accessibility sizes, where its compact summary can exceed the system middle stop. Its smallest height includes the measured summary and navigation space without subtracting the screen inset. The tab bar reserves layout space below every page, so the final list row remains reachable above it. Changing tabs keeps form and navigation state mounted.
 
 Track measures the intrinsic compact summary independently of scroll position and expanded content, so scrolling or expanding the estimate cannot inflate the collapsed height. Collapsing returns the summary to the top. Empty/error states center in the available expanded space and scroll when needed.
 
-The trip's facts sit in sheet tiles (`.cardStyle()` blocks with a symbol and
-label), not in cards floating over the map. Only the bus chip and the Follow
-control float on the map. The map stays drawn on every tab, so the bus
-marker and its age chip keep their meaning while Alerts or Account is open.
-The map uses Apple's standard colors, untinted, with points of interest
-hidden so the route, stop and bus stand out.
+The compact guardian overview names the first two authorized school records, counts any others and opens to the trip list when tapped. It never substitutes a selected bus's status for another student. Medium height shows each student's direction, route, status and complete freshness/estimate detail; full height adds stop context. The compact header is measured separately and returns to the top after scrolling.
 
-The selected route lives in the native map toolbar, with Follow and the Account
-icon beside it. Account opens a sheet rather than a tab. Tracking makes a
+The selected trip uses one identity/status header, a plain stop row and a check-in action. Explanatory detail is plain text; school notices retain a separate surface. Full height adds the route map after the trip facts. Only the bus chip and, at compact height, the native controls float on the map. The map stays drawn on every tab, so the bus
+marker and its age chip keep their meaning while Alerts or Account is open.
+The map uses Apple's muted standard style, with points of interest hidden. No color overlay changes the map, route line or freshness colors.
+
+The selected route shares the active toolbar with Follow and Account: above the map when compact, inside the sheet when expanded. Account opens a sheet rather than a tab. Tracking makes a
 valid arrival estimate the largest value, paired with its generation age;
 no-fix, stale or disconnected states suppress that estimate. Stop proximity
 wording and check-in emphasis use the same verified, connected, fresh

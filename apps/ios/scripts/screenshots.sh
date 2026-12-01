@@ -62,6 +62,11 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   for scenario in live aging stale gpsUnavailable noActiveRun guardians; do
     shoot "$scenario-collapsed" -ITSSBScenario "$scenario" -ITSSBSheet collapsed
   done
+  shoot guardians-large -ITSSBScenario guardians -ITSSBSheet large
+  for stop in collapsed large; do
+    shoot "guardians-largeText-$stop" -ITSSBScenario guardians -ITSSBSheet "$stop" \
+      -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  done
   shoot live-large -ITSSBScenario eta -ITSSBSheet large
   # Compare the same facts at every height, including warnings and no active trip.
   for stop in collapsed medium large; do

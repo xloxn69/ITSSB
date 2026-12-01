@@ -134,58 +134,113 @@ final class GuardianDashboardModel {
 struct GuardianDashboardView: View {
     let assignments: [AssignmentSummary]
     @State private var model: GuardianDashboardModel
+    let onExpand: () -> Void
     let onSelect: (String) -> Void
     @Environment(\.sheetIsCollapsed) private var collapsed
+    @Environment(\.trackSheetStop) private var sheetStop
 
-    init(source: any LiveRunSource, assignments: [AssignmentSummary], onSelect: @escaping (String) -> Void) {
+    private var children: [ChildTrips] { ChildTrips.groups(assignments) }
+
+    init(source: any LiveRunSource, assignments: [AssignmentSummary], onExpand: @escaping () -> Void,
+         onSelect: @escaping (String) -> Void) {
         _model = State(initialValue: GuardianDashboardModel(source: source))
         self.assignments = assignments
+        self.onExpand = onExpand
         self.onSelect = onSelect
     }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            List {
-                ForEach(ChildTrips.groups(assignments)) { child in
-                    Section(child.label) {
-                        ForEach(child.trips) { assignment in
-                            let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
-                                            failed: model.failed.contains(assignment.assignmentId),
-                                            now: timeline.date, connectionLost: model.connectionLost,
-                                            receivedAt: model.receivedAt[assignment.assignmentId])
-                            Button { onSelect(assignment.assignmentId) } label: {
-                                StudentRow(assignment: assignment, row: row)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                        header.id("guardian-sheet-top")
+                        if !collapsed {
+                            ForEach(children) { child in
+                                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                                    Text(child.label)
+                                        .font(AppFonts.title)
+                                        .foregroundStyle(AppColors.textPrimary)
+                                        .accessibilityAddTraits(.isHeader)
+                                    ForEach(child.trips) { assignment in
+                                        let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
+                                                        failed: model.failed.contains(assignment.assignmentId),
+                                                        now: timeline.date, connectionLost: model.connectionLost,
+                                                        receivedAt: model.receivedAt[assignment.assignmentId])
+                                        if assignment.id != child.trips.first?.id { Divider() }
+                                        Button { onSelect(assignment.assignmentId) } label: {
+                                            StudentRow(assignment: assignment, row: row,
+                                                       expanded: sheetStop == .large)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("dashboard-trip-\(assignment.assignmentId)")
+                                    }
+                                }
+                                .cardStyle()
                             }
-                            .tint(AppColors.textPrimary)
-                            .listRowBackground(AppColors.surface)
                         }
                     }
+                    .padding(.horizontal, AppSpacing.screen)
+                    .padding(.bottom, collapsed ? AppSpacing.sheetInset : AppSpacing.lg)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .accessibilityIdentifier("guardian-dashboard")
+                .onChange(of: collapsed) { _, small in
+                    if small { reader.scrollTo("guardian-sheet-top", anchor: .top) }
                 }
             }
-            // No page background: the sheet's glass shows through, as on the trip.
-            .scrollContentBackground(.hidden)
-            // The smallest sheet shows only the title, never rows half-cut by the tab bar.
-            .opacity(collapsed ? 0 : 1)
-            .accessibilityHidden(collapsed)
-        }
-        .safeAreaInset(edge: .top) {
-            Text("Your students")
-                .font(AppFonts.title)
-                .foregroundStyle(AppColors.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, AppSpacing.screen)
-                .padding(.top, AppSpacing.sheetInset)
-                .sheetHeader()
         }
         .onAppear { model.update(assignmentIds: assignments.map(\.assignmentId)) }
         .onChange(of: assignments.map(\.assignmentId)) { _, ids in model.update(assignmentIds: ids) }
         .onDisappear { model.stop() }
+    }
+
+    @ViewBuilder private var header: some View {
+        if collapsed {
+            Button(action: onExpand) { compactHeader }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("guardian-compact-summary")
+                .sheetHeader()
+                .accessibilityHint("Shows the students' approved trips")
+        } else {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text("Your students").font(AppFonts.title)
+                Text("Choose a trip to see its bus on the map.")
+                    .font(AppFonts.callout)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+            .foregroundStyle(AppColors.textPrimary)
+            .padding(.top, AppSpacing.sheetInset)
+            .background(alignment: .topLeading) {
+                compactHeader.hidden().allowsHitTesting(false).accessibilityHidden(true).sheetHeader()
+            }
+        }
+    }
+
+    private var compactHeader: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("Your students")
+                .font(AppFonts.footnote)
+                .foregroundStyle(AppColors.textSecondary)
+            Text(children.prefix(2).map(\.label).joined(separator: " · "))
+                .font(AppFonts.headline)
+                .foregroundStyle(AppColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(children.count > 2 ? "+\(children.count - 2) more · View trips" : "View trips")
+                .font(AppFonts.footnote)
+                .foregroundStyle(AppColors.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, AppSpacing.sheetInset)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct StudentRow: View {
     let assignment: AssignmentSummary
     let row: DashboardRow
+    let expanded: Bool
 
     var body: some View {
         HStack(spacing: AppSpacing.md) {
@@ -193,7 +248,7 @@ private struct StudentRow: View {
                 Text(assignment.directionTitle)
                     .font(AppFonts.headline)
                     .foregroundStyle(AppColors.textPrimary)
-                Text("\(assignment.routeLabel) · \(assignment.stopLabel)")
+                Text(assignment.routeLabel)
                     .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
                 Text(row.status)
@@ -205,6 +260,11 @@ private struct StudentRow: View {
                         .foregroundStyle(color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if expanded {
+                    Label(assignment.stopLabel, systemImage: AppSymbols.stop)
+                        .font(AppFonts.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                }
             }
             Spacer()
             Image(systemName: AppSymbols.chevron)
@@ -212,6 +272,8 @@ private struct StudentRow: View {
                 .foregroundStyle(AppColors.textSecondary)
                 .accessibilityHidden(true)
         }
+        .frame(minHeight: AppSpacing.touchTarget)
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
