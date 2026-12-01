@@ -1,0 +1,111 @@
+{
+  "sourceCommit": "68c641ea04d1eeabb04666982a2985f55ab35af7",
+  "captureRun": 46531255527,
+  "fixtures": "fictional",
+  "files": [
+    {
+      "file": "accessUnavailable-light.png",
+      "sha256": "6bb2d7f5f3f2e3f44dda29ce15565a677c8a90e5c002df303e054b24d3376ea4"
+    },
+    {
+      "file": "accessDenied-light.png",
+      "sha256": "193a7808388b47db9214b3029f08de6f0ac9e700d2e0a3953197db8fad3b83e3"
+    },
+    {
+      "file": "sessionExpired-light.png",
+      "sha256": "cdfe054b2883e56d1833e191c7e261bc0a8362e86f5276c50614dcdb5448bfe0"
+    },
+    {
+      "file": "failed-light.png",
+      "sha256": "f94e6ab5deb809e06475e0a7a101362abde3730e904b431947cbb4bb25436786"
+    },
+    {
+      "file": "firstUsePending-light.png",
+      "sha256": "50ee70c92b071f5ba75c80ad5112f6f107021e30337c2d701339c2b0f9c9fa1f"
+    },
+    {
+      "file": "firstUseOffline-light.png",
+      "sha256": "7276c54cea03fb1a8747b245f57f7a4d85cbf7c5694d3246a267f1c4d7369dda"
+    },
+    {
+      "file": "firstUseLargeText-light.png",
+      "sha256": "288fd058f74bd74f4e7a53d035623622722ad63fc283601ad45723ba53ef9592"
+    },
+    {
+      "file": "enroll-joinForm-light.png",
+      "sha256": "b582ed9d8a7c4e4d1617e35b59389658dd7943d7d155c32974f5b33346aa4eb6"
+    },
+    {
+      "file": "enroll-requests-light.png",
+      "sha256": "7426a2a87d8322536cc5f2f8608c9c6d02e894df531eea582adc14d58273b2a6"
+    },
+    {
+      "file": "accessUnavailable-dark.png",
+      "sha256": "8ac5b0ac54f5b7e23f3c03972bb120adcd5e4c6f4acb6e4b2b42007e0a60993e"
+    },
+    {
+      "file": "accessDenied-dark.png",
+      "sha256": "833d26cdd2b13e17bbf22bdecf8d5a395b07340d93ef7e1ae97e6ba5f8b8dc4e"
+    },
+    {
+      "file": "sessionExpired-dark.png",
+      "sha256": "60a7bc088ec10aea68b1266721df22c695350a31c4fd53c8cd0e47667413698e"
+    },
+    {
+      "file": "failed-dark.png",
+      "sha256": "4336a00588c1523cacb15fd3d15b2c4cdc603f6b7a172c8c92e0cc2112bb3492"
+    },
+    {
+      "file": "firstUsePending-dark.png",
+      "sha256": "682e216a26f744b0e2600d6a001903047a38d0502ddbcd79e2dcb9ada4afa506"
+    },
+    {
+      "file": "firstUseOffline-dark.png",
+      "sha256": "b2fe8ea46501e5ed65a1af2b39e40fb1f5ffc56a59c38cca88b5837052f104d5"
+    },
+    {
+      "file": "firstUseLargeText-dark.png",
+      "sha256": "a78b7ca7cdae48cfbbbbadf8866529774cf4718ca8fad4dbea16d2ba4f8d0e7f"
+    },
+    {
+      "file": "enroll-joinForm-dark.png",
+      "sha256": "957b39ed0d0e5b45f6f3e1a5f31d3e6adef467504588ca631004045cb2ccf3b1"
+    },
+    {
+      "file": "enroll-requests-dark.png",
+      "sha256": "a8d35f0b8d2fb0797fcbc5050259db608c71bb1cd0cf4b0df50b1d611a3c08a9"
+    },
+    {
+      "file": "enroll-link-light.png",
+      "sha256": "d63f990bd87f0a847e08c711dcac04e36f8a2689b1bf4cca69868ebfca9ec907"
+    },
+    {
+      "file": "enroll-requestsEmpty-light.png",
+      "sha256": "47359299e854026b85105952f198e862e6b5779119b0dcbb3e10f9777dd685a9"
+    },
+    {
+      "file": "enroll-link-dark.png",
+      "sha256": "2a24a453c8b8ec64ddaa7ec0f2242f87f25782950f3c0e923bf275c5c834adc3"
+    },
+    {
+      "file": "enroll-requestsEmpty-dark.png",
+      "sha256": "e3dde7e81576231779b83ad96e7658fb3d41cdeb90f3b5b12f56bfe685164ee2"
+    },
+    {
+      "file": "itssb-first-use-68c641e-sheet-1.png",
+      "sha256": "28cdff871946babeff88edee86932698adcbcb3bd65d68e4c9132053d67d6ac6"
+    },
+    {
+      "file": "itssb-first-use-68c641e-sheet-2.png",
+      "sha256": "50c6a74f3a4b16b07000a7c9fef2fc33c7b47562f2e8fb023307eb50752e64b6"
+    },
+    {
+      "file": "itssb-first-use-68c641e-sheet-3.png",
+      "sha256": "eb7095756b13c33570a5c8ef50459b6c2945985f151279d2774795bd50f8f69b"
+    },
+    {
+      "file": "itssb-first-use-68c641e-sheet-4.png",
+      "sha256": "13acdf3c671b7e15b386105aee44c200b4b806df2adcc4dde1bc708786caf9a5"
+    }
+  ]
+}
