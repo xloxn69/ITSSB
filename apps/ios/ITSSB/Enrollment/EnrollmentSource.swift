@@ -19,7 +19,7 @@ protocol EnrollmentSource: Sendable {
 ///
 /// `@unchecked Sendable`: `ConvexClient` isn't annotated, but its FFI client
 /// and Combine subjects are thread-safe, and this type stores nothing mutable.
-final class ConvexEnrollmentSource: EnrollmentSource, @unchecked Sendable {
+final class ConvexEnrollmentSource: EnrollmentSource, FamilyReceiptSource, @unchecked Sendable {
     private let client: ConvexClient
 
     init(client: ConvexClient) {
@@ -85,6 +85,13 @@ final class ConvexEnrollmentSource: EnrollmentSource, @unchecked Sendable {
     func tripCheckIn(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
         subscribe("checkIns:forAssignment", ["assignmentId": assignmentId], AssignmentCheckInDTO.self,
                   EnrollmentMapping.tripCheckIn)
+    }
+
+    func receipts(assignmentId: String, cursor: String?) -> AsyncThrowingStream<FamilyReceiptPage, Error> {
+        var args = ["assignmentId": assignmentId]
+        if let cursor { args["cursor"] = cursor }
+        return subscribe("checkIns:receiptsForAssignment", args, FamilyTripReceiptsDTO.self,
+                         EnrollmentMapping.receipts)
     }
 
     private func command(_ name: String, _ args: [String: String?]) async throws -> CommandOutcome {

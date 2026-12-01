@@ -104,6 +104,12 @@ ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/checkin.browser.test.ts
 
 Without `ITSSB_BROWSER_TESTS=1`, the ordinary repository test command skips these browser cases. CI enables them explicitly after installing Chromium. The store unit test `tracking/tracking.test.ts` separately delivers a previous student's callback after selection changes and checks that it is discarded; the mounted trip-selection suite does not deliver that delayed callback. Backend suites such as `historicalRoster.test.ts` separately exercise immutable trip rosters and authorization through local mutations. Browser sources and authentication are simulated; camera cleanup uses synthetic streams. Live sign-in, real camera permissions, screen-reader speech and deployed cross-client/device behavior need their own acceptance evidence.
 
+### Read-only family trip records
+
+`FamilyReceiptTests` exercises production receipt models with controlled streams: scan-to-correction replacement with both timestamps, next-run reset, assignment/page callback fencing, revoked access, malformed/duplicate rows, nonadvancing cursors, failure-versus-empty recovery and hidden-content clearing. These model tests can run on a macOS host; they do not establish installed SwiftUI behavior. Receipt DTO tests map the canonical contract fixture, preserve missing outcomes and reject unknown schema/state/source or access denial.
+
+`FamilyReceiptUITests` specifies installed guardian child selection without check-in controls, captured stop/source/times, Older/Newer page replacement, failed-history retry, denied-versus-empty history and largest-text explanation bounds/Done dismissal. `screenshots.sh` includes current records, corrections, two children, empty, failure, denial and largest-text history in both appearances. Test source and a capture command are not evidence of successful execution: inspect current-head result bundles and images before release. Live authentication, school permission changes, APNs and physical iPhone behavior remain separate acceptance.
+
 ## 7. iPhone-specific acceptance
 
 Use unit tests for domain formatting/state transitions, repository tests with fixture streams, and UI tests for important user journeys. Exercise hardware-specific camera, permission, push, and connectivity behavior on real iPhones; simulator-only success does not establish all of those behaviors.

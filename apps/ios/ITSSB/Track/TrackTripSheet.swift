@@ -14,6 +14,9 @@ struct TripSheet: View {
     var notice: ServiceNotice?
     var noticeIsHistorical = false
     var delay: String?
+    var receiptSource: (any FamilyReceiptSource)?
+    var receiptsAreActive = true
+    var connectionLost = false
     var checkIn: CheckInEntry = .none
     var onCheckIn: () -> Void = {}
     @Environment(\.sheetIsCollapsed) private var collapsed
@@ -51,6 +54,14 @@ struct TripSheet: View {
                         }
                         .accessibilityIdentifier("track-stop-detail")
                         CheckInButton(entry: checkIn, action: onCheckIn)
+                        if let receiptSource {
+                            FamilyReceiptSummary(assignment: context.assignment, source: receiptSource,
+                                                 isActive: receiptsAreActive, connectionLost: connectionLost)
+                                .id(context.assignment.assignmentId)
+                                .padding(AppSpacing.lg)
+                                .background(AppColors.surfaceMuted,
+                                            in: .rect(cornerRadius: AppRadius.card, style: .continuous))
+                        }
                         SheetTile {
                             Text(copy.detail)
                                 .font(AppFonts.callout)

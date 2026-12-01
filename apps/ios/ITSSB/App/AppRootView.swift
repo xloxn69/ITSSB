@@ -232,7 +232,7 @@ struct SignedInTabs: View {
             ZStack {
                 TrackView(model: track, source: source, showsDashboard: $showsDashboard,
                           showsTripChoices: $showsTripChoices,
-                          enrollment: enrollment, onSignIn: onSignIn)
+                          enrollment: enrollment, onSignIn: onSignIn, isActive: tab == .track)
                     .environment(\.sheetNavigationHeight, navigationHeight)
                     .opacity(tab == .track ? 1 : 0)
                     .allowsHitTesting(tab == .track)

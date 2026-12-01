@@ -52,6 +52,7 @@ struct TrackView: View {
     /// For the student's own check-in from the trip (I12, I16). Nil hides it.
     let enrollment: (any EnrollmentSource)?
     let onSignIn: () -> Void
+    var isActive = true
     @State private var checkingIn = false
     @Environment(\.sheetCollapsedHeight) private var reportCollapsedHeight
     @State private var headerBottom: CGFloat = 0
@@ -71,7 +72,9 @@ struct TrackView: View {
                     showsDashboard = false
                 }
             } else if showsDashboard, model.dashboardAvailable {
-                GuardianDashboardView(source: source, assignments: model.assignments) { id in
+                GuardianDashboardView(source: source, assignments: model.assignments,
+                                      receipts: enrollment as? any FamilyReceiptSource,
+                                      isActive: isActive, connectionLost: model.connectionLost) { id in
                     model.select(assignmentId: id)
                     showsDashboard = false
                 }
@@ -120,6 +123,8 @@ struct TrackView: View {
                     progress: EtaPresentation.stopProgress(run, presentation: presentation),
                     notice: context.notices.current(at: clock.ageClock(at: timeline.date)).serviceNotice,
                     delay: ReportedDelayPresentation.line(run: run, clock: clock, now: timeline.date),
+                    receiptSource: enrollment as? any FamilyReceiptSource,
+                    receiptsAreActive: isActive, connectionLost: model.connectionLost,
                     checkIn: enrollment == nil ? .none
                         : CheckInEntry.make(relationship: context.assignment.relationship, run: run,
                                             presentation: presentation),
@@ -147,7 +152,9 @@ struct TrackView: View {
                           stopLabel: context.assignment.stopLabel,
                           // The notice is the title when nothing ended; otherwise it sits below.
                           notice: notices.endedRun == nil ? nil : notices.serviceNotice,
-                          noticeIsHistorical: model.connectionLost)
+                          noticeIsHistorical: model.connectionLost,
+                          receiptSource: enrollment as? any FamilyReceiptSource,
+                          receiptsAreActive: isActive, connectionLost: model.connectionLost)
             }
         case .accessUnavailable:
             SheetMessage {

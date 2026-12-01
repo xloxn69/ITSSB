@@ -3,15 +3,17 @@
 import Foundation
 
 /// Fictional enrollment answers for previews and screenshots only.
-struct PreviewEnrollmentSource: EnrollmentSource {
+struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
         case requestsRetry
+        case receipts, receiptsCorrected, receiptsEmpty, receiptsDenied, receiptsFailure, receiptsRetry
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
     var variant: Variant = .normal
     private let requestRecovery = PreviewRequestRecovery()
+    private let receiptRecovery = PreviewRequestRecovery()
 
     static let stops = [
         EligibleStop(id: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner"),
@@ -76,6 +78,21 @@ struct PreviewEnrollmentSource: EnrollmentSource {
     }
 
     func tripCheckIn(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
+        if variant == .receiptsDenied {
+            return AsyncThrowingStream { $0.finish(throwing: EnrollmentAccessError.notPermitted) }
+        }
+        if variant == .receiptsFailure {
+            return AsyncThrowingStream { $0.finish(throwing: URLError(.notConnectedToInternet)) }
+        }
+        if variant == .receipts || variant == .receiptsCorrected {
+            if assignmentId == "demo_assignment_002" {
+                return AsyncThrowingStream { $0.yield(TripCheckIn(runId: nil, record: nil)) }
+            }
+            let corrected = variant == .receiptsCorrected
+            return AsyncThrowingStream { $0.yield(TripCheckIn(runId: "demo_run_001", record: CheckInRecord(
+                id: "current_receipt", boarded: !corrected, source: corrected ? .staffCorrection : .studentQrClaim,
+                recordedAt: Date().addingTimeInterval(-240), receivedAt: Date().addingTimeInterval(-200)))) }
+        }
         let record = variant == .recorded || variant == .corrected
             ? CheckInRecord(id: "c1", boarded: variant != .corrected,
                             source: variant == .corrected ? .staffCorrection : .studentQrClaim,
@@ -83,6 +100,34 @@ struct PreviewEnrollmentSource: EnrollmentSource {
             : nil
         let trip = TripCheckIn(runId: variant == .noTrip ? nil : "demo_run_001", record: record)
         return AsyncThrowingStream { $0.yield(trip) }
+    }
+
+    func receipts(assignmentId: String, cursor: String?) -> AsyncThrowingStream<FamilyReceiptPage, Error> {
+        if variant == .receiptsDenied {
+            return AsyncThrowingStream { $0.finish(throwing: EnrollmentAccessError.notPermitted) }
+        }
+        if variant == .receiptsFailure || (variant == .receiptsRetry && receiptRecovery.failFirst()) {
+            return AsyncThrowingStream { $0.finish(throwing: URLError(.notConnectedToInternet)) }
+        }
+        let rows: [FamilyTripReceipt] = variant == .receiptsEmpty ? [] : (0..<12).map { index in
+            let received = Date(timeIntervalSince1970: 1_796_092_200 - Double(index) * 86_400)
+            let source: CheckInSource = index % 3 == 0
+                ? .staffCorrection : index % 3 == 1 ? .studentQrClaim : .staffRecorded
+            let record = index % 4 == 3 ? nil : CheckInRecord(id: "record_\(index)", boarded: index % 3 != 0,
+                source: source, recordedAt: received.addingTimeInterval(-300), receivedAt: received)
+            let secondChild = assignmentId == "demo_assignment_002"
+            return FamilyTripReceipt(id: "receipt_\(index)",
+                routeLabel: secondChild ? "Route 4 Afternoon" : "Route 17 Morning",
+                studentDisplayName: secondChild ? "Riley Example" : "Sam Example",
+                stopLabel: index == 0 ? "Former Oak stop" : "Oak & Pine", state: .completed,
+                rosterReceivedAt: received,
+                startedAt: received.addingTimeInterval(-1800), endedAt: received.addingTimeInterval(1800),
+                record: record)
+        }
+        let page = cursor == nil ? Array(rows.prefix(10)) : Array(rows.dropFirst(10))
+        return AsyncThrowingStream { $0.yield(FamilyReceiptPage(assignmentId: assignmentId, receipts: page,
+                                                               nextCursor: cursor == nil && rows.count > 10
+                                                                ? "fictional_page_2" : nil)) }
     }
 
     func recordCheckIn(requestId: String, token: String, runId: String) async throws -> CommandOutcome {

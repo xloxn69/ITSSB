@@ -110,7 +110,9 @@ struct AppEnvironment {
                                   notifications: scenario.isPreferenceRecovery
                                     ? PreviewAlertRecoverySource(scenario: scenario)
                                     : PreviewNotificationSource(scenario: scenario), initialTab: tab,
-                                  enrollment: PreviewEnrollmentSource())
+                                  enrollment: PreviewEnrollmentSource(variant:
+                                    value(after: "-ITSSBEnrollmentVariant", in: arguments)
+                                        .flatMap(PreviewEnrollmentSource.Variant.init(rawValue:)) ?? .normal))
         }
         return nil
     }
