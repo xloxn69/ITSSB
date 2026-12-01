@@ -27,6 +27,9 @@ private struct TabPageVisibility: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Retained navigation/form hosts can expose their native controls even
+            // when the page is transparent. Exclude the children at this boundary.
+            .accessibilityElement(children: activity?.isActive == false ? .ignore : .contain)
             .accessibilityHidden(activity?.isActive == false)
             .disabled(activity?.isActive == false)
     }

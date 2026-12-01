@@ -5,7 +5,6 @@ import XCTest
 final class TabLifecycleUITests: XCTestCase {
     func testReturningToFailedAlertsRecoversWithoutResettingOtherTabs() {
         let app = launch(["-ITSSBScenario", "inboxLoadFailure", "-ITSSBTab", "alerts"])
-        defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
         select("route", app: app)
         XCTAssertTrue(app.buttons["Route actions"].waitForExistence(timeout: 10))
@@ -16,7 +15,6 @@ final class TabLifecycleUITests: XCTestCase {
 
     func testReselectingFailedAlertsRecoversInPlace() {
         let app = launch(["-ITSSBScenario", "inboxLoadFailure", "-ITSSBTab", "alerts"])
-        defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
         select("alerts", app: app)
         XCTAssertTrue(app.staticTexts["No alerts yet"].waitForExistence(timeout: 10))
@@ -24,7 +22,6 @@ final class TabLifecycleUITests: XCTestCase {
 
     func testTabSwitchKeepsGuardianDraftAndDismissesItsKeyboard() {
         let app = launch(["-ITSSBEnrollmentScreen", "link"])
-        defer { app.terminate() }
         let code = app.textFields["Guardian invitation code"]
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         code.tap()
@@ -68,14 +65,13 @@ final class TabLifecycleUITests: XCTestCase {
 
     func testApprovedStopNavigationSurvivesTabSwitch() {
         let app = launch(["-ITSSBEnrollmentScreen", "home"])
-        defer { app.terminate() }
-        let stop = app.buttons["approved-stop-details"]
+        let stop = app.buttons["approved-stop-details"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         stop.tap()
-        XCTAssertTrue(app.buttons["Walking directions in Maps"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Walking directions in Maps"].firstMatch.waitForExistence(timeout: 10))
         select("alerts", app: app)
         select("route", app: app)
-        XCTAssertTrue(app.buttons["Walking directions in Maps"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Walking directions in Maps"].firstMatch.waitForExistence(timeout: 10))
         capture("tabs-retained-approved-stop", app: app)
     }
 
@@ -133,7 +129,6 @@ final class TabLifecycleUITests: XCTestCase {
 
     func testAccountDismissalKeepsTheGuardianDraft() {
         let app = launch(["-ITSSBEnrollmentScreen", "link"])
-        defer { app.terminate() }
         let field = app.textFields["Guardian invitation code"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
@@ -153,7 +148,6 @@ final class TabLifecycleUITests: XCTestCase {
 
     func testBackgroundReturnRecoversAlerts() {
         let app = launch(["-ITSSBScenario", "inboxLoadFailure", "-ITSSBTab", "alerts"])
-        defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
         XCUIDevice.shared.press(.home)
         app.activate()
@@ -167,12 +161,12 @@ final class TabLifecycleUITests: XCTestCase {
         addTeardownBlock { app.terminate() }
         app.launchArguments = arguments
         app.launch()
-        XCTAssertTrue(app.buttons["tab-track"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["tab-track"].firstMatch.waitForExistence(timeout: 15))
         return app
     }
 
     private func select(_ tab: String, app: XCUIApplication) {
-        let button = app.buttons["tab-\(tab)"]
+        let button = app.buttons["tab-\(tab)"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         XCTAssertTrue(button.isHittable)
         button.tap()
