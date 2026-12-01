@@ -99,6 +99,29 @@ struct AssignmentCheckInDTO: Decodable {
     let reason: String?
 }
 
+/// `checkIns:receiptsForAssignment`; read-only historical facts, never current custody.
+struct FamilyTripReceiptDTO: Decodable {
+    let runId: String
+    let routeLabel: String
+    let studentDisplayName: String
+    let stopLabel: String
+    let state: String
+    @ConvexFloat var rosterCapturedAtMs: Double
+    @OptionalConvexFloat var startedAtMs: Double?
+    @OptionalConvexFloat var endedAtMs: Double?
+    let checkIn: CheckInRecordDTO?
+}
+
+struct FamilyTripReceiptsDTO: Decodable {
+    @ConvexFloat var schemaVersion: Double
+    @ConvexFloat var serverNowMs: Double
+    let status: String
+    let assignmentId: String?
+    let receipts: [FamilyTripReceiptDTO]?
+    let nextCursor: String?
+    let reason: String?
+}
+
 enum EnrollmentMapping {
     static func date(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
 

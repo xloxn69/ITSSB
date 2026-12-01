@@ -1,0 +1,116 @@
+import type { AssignmentSummary, CheckInRecord } from "@itssb/contracts";
+import { useContext, useEffect, useRef, useState } from "react";
+import { dateTime } from "../staff/format";
+import { directionTitle } from "../tracking/assignmentChoices";
+import type { FamilyArgs, FamilyQueryName, FamilySource } from "./familySource";
+import { FamilyTrackingVisibility } from "./FamilyTrackingVisibility";
+import { currentReceiptState, historyReceiptState, receiptTitle, type ReceiptState } from "./familyReceipts";
+
+type ReadSource = Pick<FamilySource, "watch">;
+function useReceiptQuery<T>(source: ReadSource, name: FamilyQueryName, args: FamilyArgs, attempt: number,
+  decode: (raw: unknown, assignmentId: string, cursor?: string) => ReceiptState<T>) {
+  const key = JSON.stringify(args);
+  const [answer, setAnswer] = useState<{ source: ReadSource; key: string; attempt: number; state: ReceiptState<T> } | null>(null);
+  useEffect(() => {
+    let active = true;
+    const receive = (state: ReceiptState<T>) => { if (active) setAnswer({ source, key, attempt, state }); };
+    const input = JSON.parse(key) as FamilyArgs;
+    let stop = () => {};
+    try {
+      stop = source.watch(name, input, raw => receive(decode(raw, input.assignmentId!, input.cursor ?? undefined)),
+        () => receive({ kind: "failed" }));
+    } catch { receive({ kind: "failed" }); }
+    return () => { active = false; stop(); };
+  }, [source, name, key, attempt, decode]);
+  return answer?.source === source && answer.key === key && answer.attempt === attempt
+    ? answer.state : { kind: "loading" } as const;
+}
+
+export function FamilyTripRecords(props: { source: ReadSource; assignment: AssignmentSummary; expectedRunId: string | null; connectionLost: boolean }) {
+  const trackVisible = useContext(FamilyTrackingVisibility);
+  const [foreground, setForeground] = useState(document.visibilityState !== "hidden");
+  useEffect(() => {
+    const changed = () => setForeground(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", changed);
+    return () => document.removeEventListener("visibilitychange", changed);
+  }, []);
+  return trackVisible && foreground ? <VisibleRecords key={props.assignment.assignmentId} {...props} /> : null;
+}
+
+function RecordFacts({ record }: { record: CheckInRecord }) {
+  return <div className="stack" style={{ gap: "var(--space-xs)" }}>
+    <p><strong>{receiptTitle(record)}</strong></p>
+    <p className="small">Recorded {dateTime(record.recordedAtMs)}</p>
+    <p className="small muted">Received by school {dateTime(record.receivedAtMs)}</p>
+  </div>;
+}
+function ReadProblem({ state }: { state: ReceiptState<unknown> }) {
+  if (state.kind === "signed_out") return <p role="status">Sign in again to view trip records.</p>;
+  if (state.kind === "not_permitted") return <p role="status">Trip records are no longer available for this assignment.</p>;
+  return null;
+}
+function VisibleRecords({ source, assignment, expectedRunId, connectionLost }: {
+  source: ReadSource; assignment: AssignmentSummary; expectedRunId: string | null; connectionLost: boolean;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const [open, setOpen] = useState(false);
+  const response = useReceiptQuery(source, "checkIns:forAssignment", { assignmentId: assignment.assignmentId }, attempt, currentReceiptState);
+  const current = response.kind === "ready" && response.value.runId !== expectedRunId
+    ? { kind: "loading" } as const : response;
+  return <section className="card stack" aria-label="Check-in records">
+    <h2>{connectionLost ? "Last received check-in record" : "Check-in record"}</h2>
+    {current.kind === "loading" && <p role="status">Loading check-in record…</p>}
+    {current.kind === "ready" && (current.value.checkIn ? <RecordFacts record={current.value.checkIn} />
+      : <p>{current.value.runId ? "No check-in recorded" : "No active trip. Recent trip records remain available."}</p>)}
+    {current.kind === "failed" && <div className="stack"><p>Couldn't load the current check-in record.</p>
+      <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Try record again</button></div>}
+    <ReadProblem state={current} />
+    <p className="muted small">A record does not confirm who is on the bus now.</p>
+    <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>Recent trip records</summary>
+      {open && <ReceiptHistory source={source} assignment={assignment} connectionLost={connectionLost} />}
+    </details>
+  </section>;
+}
+function ReceiptHistory({ source, assignment, connectionLost }: {
+  source: ReadSource; assignment: AssignmentSummary; connectionLost: boolean;
+}) {
+  const [cursors, setCursors] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  const top = useRef<HTMLHeadingElement>(null);
+  const cursor = cursors.at(-1);
+  const args = { assignmentId: assignment.assignmentId, ...(cursor ? { cursor } : {}) };
+  let state = useReceiptQuery(source, "checkIns:receiptsForAssignment", args, attempt, historyReceiptState);
+  if (state.kind === "ready" && state.value.nextCursor && cursors.includes(state.value.nextCursor)) state = { kind: "failed" };
+  function page(next: string[]) { setCursors(next); top.current?.focus(); }
+  return <div className="stack" aria-busy={state.kind === "loading"}>
+    <h3 tabIndex={-1} ref={top}>{assignment.studentDisplayName} · {directionTitle(assignment)}</h3>
+    <p className="muted small">Historical records, not current location or custody. Times use this device's time zone.</p>
+    {connectionLost && <p role="status">Connection lost. These are the last received records; they may have changed.</p>}
+    {state.kind === "loading" && <p role="status">Loading trip records…</p>}
+    {state.kind === "ready" && <>
+      {state.value.receipts.length === 0 && <div className="stack"><h4>No recent trip records</h4>
+        <p>Only trips with a captured approved roster appear here. No record does not mean absent.</p></div>}
+      {state.value.receipts.map(receipt => <article key={receipt.runId} data-receipt={receipt.runId} className="card stack">
+        <h4>{receipt.studentDisplayName} · {receipt.routeLabel}</h4>
+        <p>{receipt.stopLabel} · Trip {receipt.state}</p>
+        {receipt.startedAtMs !== null && <p className="small">Started {dateTime(receipt.startedAtMs)}</p>}
+        {receipt.endedAtMs !== null && <p className="small">Ended {dateTime(receipt.endedAtMs)}</p>}
+        <p className="small muted">Roster received {dateTime(receipt.rosterCapturedAtMs)}</p>
+        {receipt.checkIn ? <RecordFacts record={receipt.checkIn} /> : <p>No check-in recorded</p>}
+      </article>)}
+      <p className="small muted">Latest accepted roster first. Late uploads can arrive after a trip's recorded start.</p>
+      <nav className="switcher" aria-label="Trip record pages">
+        <button type="button" className="btn" disabled={!cursors.length} onClick={() => page(cursors.slice(0, -1))}>Newer trips</button>
+        <button type="button" className="btn" disabled={!state.value.nextCursor} onClick={() => {
+          if (state.kind === "ready" && state.value.nextCursor) page([...cursors, state.value.nextCursor]);
+        }}>Older trips</button>
+      </nav>
+    </>}
+    {state.kind === "failed" && <div className="stack"><p>Couldn't load these trip records.</p>
+      <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Try records again</button>
+      {!!cursors.length && <button type="button" className="btn" onClick={() => page(cursors.slice(0, -1))}>Newer trips</button>}
+    </div>}
+    <ReadProblem state={state} />
+  </div>;
+}
