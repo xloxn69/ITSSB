@@ -1,0 +1,1138 @@
+[
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-desktop-dark.png",
+    "sha256": "5169b7f0496d51db55960741bd7ebb26bfd943e116d18b28fa6ed755fd57f783"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-desktop-light.png",
+    "sha256": "91f0b19edc6d03b560890b5a79dfe61edb0d8578da72de74cc5182e6846b3be8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-joined-desktop-dark.png",
+    "sha256": "1ee029fec06c0184ee21e404c9975b9c9d85c32d0f18d41de1e425a0247b281e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-joined-desktop-light.png",
+    "sha256": "8d6639806f86805257e08c920627662642d0c40987de129aa723f6e6bdffb2d2"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-joined-phone-dark.png",
+    "sha256": "d289de0d2e67c57ca673619e465516510d62bb76943ccc6f2eecdfa8c2d15d7c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-joined-phone-light.png",
+    "sha256": "f60c63e1c447badd6774eebbc368f2c6ef7afa0e219cb4c3fe3c38ee4e7da87b"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-phone-dark.png",
+    "sha256": "de5516967ac508518c22f7bad3ccc74b8ec29e25d62919c21fbcd3a8f5c7dc48"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-phone-light.png",
+    "sha256": "3a04eb1b9c920cdf045141b2187f0519680e52eb28c257ea63ef909d7746c569"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-refused-desktop-dark.png",
+    "sha256": "019c872d2c664a5a364a3b01efb75ccc52ab984133ce183d31cdde8276297b2d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-refused-desktop-light.png",
+    "sha256": "47cd7e815e1adeb48c98abce06194c824d76a275a5d443776140f76af65ed4f4"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-refused-phone-dark.png",
+    "sha256": "48be7d3d468055dc8734688f947d8b50463c2de03dfdce4046b6cb310a8c3235"
+  },
+  {
+    "file": "staff-task-navigation-gallery/family-join-staff-refused-phone-light.png",
+    "sha256": "ebb105cd1caf6b3723df37645595000a40582b0ddaa2e790519264cdd45393ba"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-conflict-desktop-dark.png",
+    "sha256": "bb6911d575b7c2dbfd68c3358db3298e098dd6690c2326561746853d70eee2a8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-conflict-desktop-light.png",
+    "sha256": "3e236490d3c6264a0d731775a51b55e4375013a6e70eae52d9bc075500509ad7"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-conflict-phone-dark.png",
+    "sha256": "eaa76f18e106f3d43aeb626ecf1d25b917f350781a6a3845d9356d84265fe9b2"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-conflict-phone-light.png",
+    "sha256": "da059b0391097c496a5715b8c292c20e5730aee13946128ccf59f3b961ce172a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-denied-desktop-dark.png",
+    "sha256": "e259c9b29da00d1d2168f108987ea9c65a60a01bc3ede1aba3a5b89e5490a568"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-denied-desktop-light.png",
+    "sha256": "7eca05b41c13b83e731f6cf90d28c389fa721ae7c9f32f917b42c7308a87c0cc"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-denied-phone-dark.png",
+    "sha256": "fd5393c0e32780909a8c1139ae11d53bd64673ee70c4124d78d9615a87c3fa5a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-denied-phone-light.png",
+    "sha256": "9f692e85cac53b8fe72a3535710ea32a353554b44f79251a0895a6eee4b7e637"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-draft-desktop-dark.png",
+    "sha256": "2e06aa3747a7c8543c338600d85b7de1541175481abbe52dfc78f32eccbf1d71"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-draft-desktop-light.png",
+    "sha256": "75736cb5815e61ae6656b6c7abb111a6c8cc69d9bae7fcdfd3f3cb241fc6b990"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-draft-phone-dark.png",
+    "sha256": "0bd9cf2d1213f9e5319ac783abc63aee65d602cce9b378e3f8e6a6c83ee3a562"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-draft-phone-light.png",
+    "sha256": "52e3280fd5830d8539b52c2c302af29a22e82879abae89b71712b5ff2077d32e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-ended-desktop-dark.png",
+    "sha256": "7f1b81f594f22c88d5594c4de249b07c5774267af32e7a2a4e563846c3b99da5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-ended-desktop-light.png",
+    "sha256": "37c0ee54cb7274c011de56e733f988b1ecc9fb2366996e12a6c5a4b33731bc2a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-ended-phone-dark.png",
+    "sha256": "78affdfdcb5178810a72cdc16edf0c3e0535d56740dd5687199fa7abef944c13"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-ended-phone-light.png",
+    "sha256": "f4e9a2a46acadbb69d5185b037b8535828979bfb3673bf64a4697e005be1b65c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-lost-desktop-dark.png",
+    "sha256": "b976504f9c5a1eb3f218730c12c70915b0b3e101e925da58b5d70a897b18585b"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-lost-desktop-light.png",
+    "sha256": "93105953fe465eed29a3fefae94a6b37f2c75f214c6711ab77f5ca69b4bb0bc1"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-lost-phone-dark.png",
+    "sha256": "c2cab0baf24bdbde5243a9bff0604b09a586b065498d3cf55f943ce835eaf6de"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-lost-phone-light.png",
+    "sha256": "0fb092fde429df5f44aafe88f10f92ce71788f54eeca31ae050a1d31569a0aab"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-preview-desktop-dark.png",
+    "sha256": "bcf2f77529ea6880e58f2f038e1c6e5c0042059ad828928c8285f86cfbe58f2c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-preview-desktop-light.png",
+    "sha256": "275b02839735c249e11c94f96eb1f6e21f8b17441dfadf34303425e8e318f136"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-preview-phone-dark.png",
+    "sha256": "a50664638268ff9919993ddba90a51a21673bb592d52e1a1c2390b7c03616e0b"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-preview-phone-light.png",
+    "sha256": "2fa5aeb25127f294c2c30f84f9d5ee87a779ab0163551bcc6764ad5aee0dd051"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-saved-desktop-dark.png",
+    "sha256": "f52fa07fbd337692b4a226505a6a2216cb8a13516c1ea7083a95419bc8583702"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-saved-desktop-light.png",
+    "sha256": "9e9c4079cd3ad70f3a25881bff2321ab4a40fa6f5941ee0777ab738b17a05dc9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-saved-phone-dark.png",
+    "sha256": "714c37ac105128084b5f9244422e8558abb385392fb24ae5f996a9c4c71b0fe4"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-correction-saved-phone-light.png",
+    "sha256": "c5d0dc59234663cd10d3f57762d3880a17c96d9bc614f0fd64f84f88e738b422"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-desktop-dark.png",
+    "sha256": "87dce1d89dbb35e3901bb2192e0464ba4cb9eb118a8a18e8d8df925d3d4b4366"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-desktop-light.png",
+    "sha256": "4cd50b18eabd0c1438031236604b997ac36962c739d35282e2088e3dcfa5bd3f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-phone-dark.png",
+    "sha256": "7ef92b1d29eef5a32c1ac6f32bd6bcd19a648f5121a5a41ecb5d50b901045270"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-attendance-phone-light.png",
+    "sha256": "922e03487783e45dbf5400dc1b74f214d6bc9ea6b8ae78a6b273a853cab055d3"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-audit-desktop-dark.png",
+    "sha256": "c901a2873fb6cc6616c23a3c2808835e1dd9e77dee951346aaf606df7e78cb9f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-audit-desktop-light.png",
+    "sha256": "d38115db1e55781f3d0617f74b6160012c976308afac7d2ca196b378d09356bb"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-audit-phone-dark.png",
+    "sha256": "f64d11817eb22beebae55e4077f8b43c2e3a2c797f32997146e3230999dc8234"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-audit-phone-light.png",
+    "sha256": "0aa64ea168fe8f46bfa0b8e72a7f7099f4674fd69b114b066c3162c070583630"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-calendar-desktop-dark.png",
+    "sha256": "a31ca33528016d92fa36c43a891ecad4497fc69ee1d05c2a5de2a1e5f70f1b1f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-calendar-desktop-light.png",
+    "sha256": "19e7067fef88fd0ca14cbf6bb694f680e890697b2a5dfdf1217dfdc40c264e55"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-calendar-phone-dark.png",
+    "sha256": "d8b1a1b14e1256e991d01b25440d0893cb0ddfdb80dd0781def85cd5861ef52a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-calendar-phone-light.png",
+    "sha256": "6b87355166daef9df8e43a4ceaa71f25fef60181eb50a9ebba1a77feeea7d5da"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-desktop-dark.png",
+    "sha256": "1d0cfcc6e5e4522d9dfd78651d7289f0887aa7cd75200334da8839074fb31f2a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-desktop-light.png",
+    "sha256": "81df10e2fd4edfdba10e87c505dc2d7a69bd0453f0eed48be71928c7df5af4bc"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-enrollment-desktop-dark.png",
+    "sha256": "d987d6c590219e331fa059201b6c901afc89f08cac563e1bb945b3277fad270e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-enrollment-desktop-light.png",
+    "sha256": "fa5679688e0e15fe26aa9ed65effd179140a1995773324ebcabf7a5881680f96"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-enrollment-phone-dark.png",
+    "sha256": "3d9a344c55387a06583a24e8d838de43fea4898d1d67fa608587a51857058c4d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-enrollment-phone-light.png",
+    "sha256": "6c9e67d54d27d97721a1fb517867c0e1bb71b2c532203abe827717c3da35d8e9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-phone-dark.png",
+    "sha256": "00b3e37513124ec06111895646ab5ebafeb3972516c41447aa74e44fdc8bc25e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-phone-light.png",
+    "sha256": "078138452e8c6374571712ed7bd33bfb2b6c39ddcded40ec3377f5e531347203"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-team-desktop-dark.png",
+    "sha256": "d7f36084a405d94de310529e53e45953b27c58979ed79e7a8d7931ececb9f61d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-team-desktop-light.png",
+    "sha256": "6b54f9e1357130fc4473c23a4fb76ae98f36b030e41441f875ae448abf14d8ed"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-team-phone-dark.png",
+    "sha256": "b111f9deb719347105d199c37cbdc753219d325c2f32e3787e16aa316c1f3375"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-denied-team-phone-light.png",
+    "sha256": "a55230407f3faabde196f3d6a9328e79ad11b089cc704c322c28d4dd18c8a9e6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-add-desktop-dark.png",
+    "sha256": "6d9cc347500cd9cf3ead748a62d6aba45650cf5613c3966c81f5b8ddb43d4f45"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-add-desktop-light.png",
+    "sha256": "c2a198d8987e8029800d235b4cb000c8a641d6adfaea3784e76294600cd686f4"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-add-phone-dark.png",
+    "sha256": "7db2d9ad3475c89989ea4b75f5fac058fa8cc6591837f69d41fbe9563abb096d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-add-phone-light.png",
+    "sha256": "95a8122161c912ff1c5ee654ead62e7efa0eda887dfbeffe790bd706c7b7493f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-add-refused-desktop-dark.png",
+    "sha256": "53d4d7e35736d9fd0885e12c8dcdba36e6bbaeca14563f0db3929f5aa2b54e4e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-add-refused-desktop-light.png",
+    "sha256": "e9b31aa0b4306eb06846229ef22851347244fed95ddbfb1d81f66f4987a93162"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-add-refused-phone-dark.png",
+    "sha256": "27b2b533e965fa6758a4dba62877bac2c1281aa56dbdf2af4dfcac8621a78547"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-add-refused-phone-light.png",
+    "sha256": "b9a6f8bdaf147f71deb6a74ed306000a1c3cb130358904a324e1cc300b851c54"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-credential-desktop-dark.png",
+    "sha256": "d90b7e991d6afb436052279a665f93787e4515a787cef1f35f5f6b943b82d2da"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-credential-desktop-light.png",
+    "sha256": "fe1edc97e16b112aad7ab9633a580fa959261e0f44d51c692c842f808a7c8af2"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-credential-phone-dark.png",
+    "sha256": "a4af4bf3bd855314faf3451d2620dd9270bb64c1e79486e912df21909d397f97"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-device-credential-phone-light.png",
+    "sha256": "266f8c1104cee3ccf96e030911a47a91e0573cd9bd7bca2c8b41b1abd1878d47"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-devices-desktop-dark.png",
+    "sha256": "9f057af95af794254594fe952f762796d1619939e6a4c2615eea62eb4699ee86"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-devices-desktop-light.png",
+    "sha256": "71ab599c2c567459794fdc8a5df145c3bd1ea89c962bf8ecd4c0df030dff09c2"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-devices-phone-dark.png",
+    "sha256": "c53871326e509da08024fb90254feda7259c910e75d28c73c061ce6f7051a798"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-devices-phone-light.png",
+    "sha256": "63be11be6b3f9d6bcdb57118d4e54ffdd927acc3d7e5548a0f1fa03e06b04be6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-diagnostics-desktop-dark.png",
+    "sha256": "229cfbd9936e2ecc5f9972766b51ac6dc183a63229f66cb085505c01140cc058"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-diagnostics-desktop-light.png",
+    "sha256": "65c48d432a8d9bcd97e900c7e638c05691c6206dee3ed49066867c8181581d7f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-diagnostics-phone-dark.png",
+    "sha256": "410f5003e21c16bbb5b20ec21c33ac16506f9dd1b13e90a73a8584f9a0fae48d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-diagnostics-phone-light.png",
+    "sha256": "87f7774555314d67ee5b2728f6d627c3697a78a236aed3a6bcd97a46787ca6e9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-blocked-desktop-dark.png",
+    "sha256": "7c21ddc37c134d60e5988b7f766a0016f43704a2d49e077422289c40f0a8a687"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-blocked-desktop-light.png",
+    "sha256": "4ac854ec5a7127b1971d4fb46281542c6a44fde7b37b5595ba7b852ff4b4bcf1"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-blocked-phone-dark.png",
+    "sha256": "1e4e3922f0af85e4d3c295d52c1d55494075cea266eb4cf27415f985d78ba511"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-blocked-phone-light.png",
+    "sha256": "dc5dfff2843aba57536da0e9f7ae444f8315899b7a6fa705bd8dec24f9683c22"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-gps-lost-desktop-dark.png",
+    "sha256": "747273778f194dc20aeb6d5b050696c80fc780ed27ede6b0b685ffa15475a583"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-gps-lost-desktop-light.png",
+    "sha256": "f594d85ee8ce92d2e37dd1f4abcab8f246c3f12a66ead4ca7fbc76fb228b19b3"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-gps-lost-phone-dark.png",
+    "sha256": "7ab0b320f53803cf359920e028f35189c8c58532521527ec0b2f4566305b725e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-gps-lost-phone-light.png",
+    "sha256": "7f0f5c6800089fc1c8e56745ee80a3422def72017bd0975dac98735b260f4bc9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-missing-desktop-dark.png",
+    "sha256": "aa35614df40d76de1e4da519309a2e63974a94df4aa9c06b354f12c488c4447e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-missing-desktop-light.png",
+    "sha256": "03877b3e11e76efa2b954f175827a127788db200337273ff52e9afc3bccefbe7"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-missing-phone-dark.png",
+    "sha256": "32503f035e352d1ac01c6c7de41a67f11151dc9a1a8c44dc2f65dcc8d58c5368"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-missing-phone-light.png",
+    "sha256": "756908ee8c95f50502dc46365c54d3a6ce1385dba480cc8f5650ced6ce4de937"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-rejected-desktop-dark.png",
+    "sha256": "2566ba1f4f88b890feb41c0b4a7cfa5c59bdb113dbf154515a4464552e15636f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-rejected-desktop-light.png",
+    "sha256": "9ffbae085fbab9396f4e43f6070c5372166eb348a34e364d58442fe56f687e9d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-rejected-phone-dark.png",
+    "sha256": "350ac99567f8e47f906778cb5562dd8a26ec222eaa5ff427bae7e2843de232a6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-rejected-phone-light.png",
+    "sha256": "acdca5932b147ee7c380af0db441044cdabd42e8c42b8b8c042c2f350c710a17"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-warning-desktop-dark.png",
+    "sha256": "4cf5bb536aa22ef69e5ce8b71f8ef3ea7c9ab89000570b2822249c55b0908f47"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-warning-desktop-light.png",
+    "sha256": "f9a0bbacfa24ba0707acefad3e3d00324048fd76b3b507fc281377fcdfd619fc"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-warning-phone-dark.png",
+    "sha256": "1dc4593ead135f7311086f150cb2bef3293b32669cd8d61f3887a2a733aaa07f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-draft-warning-phone-light.png",
+    "sha256": "e1360516d91d1453ca78113adf99d34f4e40448ce025eac3aee2b486c22d0e1a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-add-desktop-dark.png",
+    "sha256": "8e9dd3f2cd75039af7ac1110965e2457946509797acec3f0e213e652f2d2d063"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-add-desktop-light.png",
+    "sha256": "d996c75beebb9e8d325f76dc7b1da1d2d481a0b8c884543cb74b2fd70252d0b5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-add-phone-dark.png",
+    "sha256": "c98f2e4511519862a5c4d9f29f917d8787a1510ad10ae44f9706fee45cfd970b"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-add-phone-light.png",
+    "sha256": "b8b8cb0238492688da58eee08043b8537adbd5f39e7898e9dbff6d530a0c24b9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-grant-form-desktop-dark.png",
+    "sha256": "0bbf956eda3d13cc2a948e258ae84db914cab7bc2137ee6a5f16066d996ee4aa"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-grant-form-desktop-light.png",
+    "sha256": "35d55929f618e20dd428e366862c2a827a618204a38073bb84ecf09590a94aea"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-grant-form-phone-dark.png",
+    "sha256": "fc2ee9c40cdff12c1ce203c096dd3c2a8c4d2f72d34eb097e91cba6d2713fb74"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-grant-form-phone-light.png",
+    "sha256": "c42abda695e1265ca89e97b5a70669cb92409fa141aeb30775c22655a150587a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-grant-issued-desktop-dark.png",
+    "sha256": "3b8889a6280a4dc7e69bf8773b93d80dd9adebd61ed3299ef66839cd118c511d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-grant-issued-desktop-light.png",
+    "sha256": "b3d42da565bd7edb61a4c77b4cbc57b47ae1e44af894c0ce680b62c98ed47927"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-grant-issued-phone-dark.png",
+    "sha256": "a5ccf2806588e001e7e65300cab486d8d421c8723f7f5ae341231d4eec14fb7b"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-driver-grant-issued-phone-light.png",
+    "sha256": "2a431ba2909b5d821dcf0268a4801c2215e72bec29988edcac20c15dc9ca90e0"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-drivers-desktop-dark.png",
+    "sha256": "c82179a4ea968ed04fc77dafc75dc594ee0d5e7240fa43a5561a0f893ccb5484"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-drivers-desktop-light.png",
+    "sha256": "e9bbfbb42a91698bd8cc1f4abdc0a0da4718f22c0a88016dc918984e17bd2d52"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-drivers-phone-dark.png",
+    "sha256": "386110bb0f120e90cd27fb58e7f969309c717c1c6ccdf5a8f29feb672db118a5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-drivers-phone-light.png",
+    "sha256": "446e67e292ffe31d8d1c9209ce3e2319bd22fc320e3fc2dff3db940a7e8755e5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-attendance-desktop-dark.png",
+    "sha256": "38b3d0cb100bb859c75aff7f40f4ecedd3d4d3687fbf0b78893440134640fdb0"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-attendance-desktop-light.png",
+    "sha256": "3cb7af0517c9f0cda315f7a720792ed266d7310386a76506a0a68a56cbf2adf8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-attendance-phone-dark.png",
+    "sha256": "da51e95806f7f38c7f7390258d94b038ce4fa1123dcdde55cdfe0a99a21f5bc7"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-attendance-phone-light.png",
+    "sha256": "fb7bc7db8f1bc58fa722269a6c096ea8009ac6c20d5ba2eba6f73203c3613fab"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-calendar-desktop-dark.png",
+    "sha256": "b02f426ae2fac434ce738a45f4f80e3075015210aaaf8afff8b58e1fc7875d0e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-calendar-desktop-light.png",
+    "sha256": "d947f6c2aeb24244606c0c7c860c88e57ebb5258941d4058d214b11636bb57bc"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-calendar-phone-dark.png",
+    "sha256": "1eaeb7e0e712ccc765d20be2513138893c7efbb83b4ee507fcadad39a512234d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-calendar-phone-light.png",
+    "sha256": "271d91f52da55042ecc95c95d6ee649a1df81ed54df569774d11bcf911ae404d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-devices-desktop-dark.png",
+    "sha256": "c5fa7af93ac93f6e15e10e928c8413fa2512992823955c194a3d55c04c310a24"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-devices-desktop-light.png",
+    "sha256": "c26a534f271bf4185156a95dd26b9c0a5a1b5d5a097d8bbd3fb4dca837a17cdc"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-devices-phone-dark.png",
+    "sha256": "5008886015fc7d8593cbf3b5ea2324a93093c8a37dd9e575d563f0f244a6b235"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-devices-phone-light.png",
+    "sha256": "2317bf03839ac673df8b6ff15307efb4f42b8d0b42a272b28915b5cc792a76c4"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-diagnostics-desktop-dark.png",
+    "sha256": "f76e9864eb01bb4fc70e9d73eacab3c325ea59a1326a16027c69ed3838f59eb7"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-diagnostics-desktop-light.png",
+    "sha256": "7ab479b901c287b766c30bc27f39f62ff5cc1be708a5d083e91aface72b26033"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-diagnostics-phone-dark.png",
+    "sha256": "4b6fa4a2230b80da6aeb25973922009b96e48ec04202bc61a53ffbbd89ae18c6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-diagnostics-phone-light.png",
+    "sha256": "41a04fc89c0ce4edb561c9f3705ca313c0fe132670a93ba6cd63d1aac9bedc3a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-drivers-desktop-dark.png",
+    "sha256": "46c06ed20fc26442d1609a54f25ebc25405491067619558b5173f539667f97ba"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-drivers-desktop-light.png",
+    "sha256": "fd04391f13015d5c5eba1b624401680827cbcfa0a8371dad867cc6fb9c73d2d0"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-drivers-phone-dark.png",
+    "sha256": "54fc9fc0b1ee4f247b6e3e5abe67c28a8bdfc6dcd7fa07e3c13715e1340565d2"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-drivers-phone-light.png",
+    "sha256": "f5cd01f2c5328954ad929b206f86c588454041529c342c2cdd4757ecf1e336a6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-enrollment-desktop-dark.png",
+    "sha256": "f9abda2c91a8d8a6643e6bbcf9b4f28074f951d070aba3f42893209a3741d141"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-enrollment-desktop-light.png",
+    "sha256": "5d9b4da08d281a098b19fc1c1fec40d7d5a614d13b4293e963af2d30e3598fc3"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-enrollment-phone-dark.png",
+    "sha256": "b5b22835f5c0da90b4a59ebea1388892d6bf233f711a8c43f7221f7d76114977"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-enrollment-phone-light.png",
+    "sha256": "6b05fbec9679222842a70f5d6dbcb1bd7f689d6e884d4076c4beab0ef35c60df"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-review-desktop-dark.png",
+    "sha256": "dd7b1fa56c83db112141cab83ec6d38efa2f7fbb58e7b85b87d5cc3d3a2d3e3f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-review-desktop-light.png",
+    "sha256": "abf33b826f5c3ba8018bae645d4689e1f93adc5231dd7e8485796bb232ec41b5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-review-phone-dark.png",
+    "sha256": "f33cff5d78fa52e3dfc170a17a4a70a58bad8c806f78b6040130bf0b235015b6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-review-phone-light.png",
+    "sha256": "2c598c781d688f0af090168e74d5d75806362d6bf040f4a911f22ea1530ea3c9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-routes-desktop-dark.png",
+    "sha256": "08e5383471137a179f525f5472ec82e2e88a3ce20cde95fb11eb20f18e28fcaf"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-routes-desktop-light.png",
+    "sha256": "6ac316de5d577d9db8e9ed1df02d232550368acbcdce60144d1816e5cebcc8ad"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-routes-phone-dark.png",
+    "sha256": "74d97f446878707d673f0265843b4fd7a94105f673fa43d9cdace207adfb05dc"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-routes-phone-light.png",
+    "sha256": "3f6f9552b8cac387e7ea9189b6ae9e460efa3a9a7e7f200f25301a8e6dd57cf0"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-students-desktop-dark.png",
+    "sha256": "d645c26726c8e74b601e3688a4e895693f9f59dd0408515595e2863227d94b8e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-students-desktop-light.png",
+    "sha256": "a515aef27c1a57126dbbb7381d4cbb6bfe6c33cff1e841e8a5f926c3701e6724"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-students-phone-dark.png",
+    "sha256": "364e8a9931f09365a0aa9363a83d4f75c8f411dbb3b3c90974fdc50333082c5c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-students-phone-light.png",
+    "sha256": "48c5fbe777f9874748dd44c8a2f06cd8dba0db29fbc5b975d3a6c7dbc01f9bbf"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-team-desktop-dark.png",
+    "sha256": "b6fff72b8e4e079e1b92d8a3209de31625ce2e6ceca693996f78b8a526508b8e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-team-desktop-light.png",
+    "sha256": "bf1dc6a3269d97de767c52992059ce79820c592a54090ef6fb76fdfea4cf8e9e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-team-phone-dark.png",
+    "sha256": "593f6c4e0b885987dbbce2602f61ecc3334df899d3cbb8dfeec28a49974f1498"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-empty-team-phone-light.png",
+    "sha256": "94d828a66604150f5e23ed9da0dcf027c662a50e0e08d3a2ab566c553191bac7"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-enrollment-desktop-dark.png",
+    "sha256": "72b317cd741fdae8979603ff0eb9ccffe7df0bf933dd77e07ba6bd60830d992d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-enrollment-desktop-light.png",
+    "sha256": "a2697e01e2ef31579e6c525e188620bee85a94a8b1bf6735600df60ff7219ffb"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-enrollment-phone-dark.png",
+    "sha256": "3bb9eb31f32a505f90fe4b19d1b2da1bbad268139f9e1ea6291295a3e7c0a4dd"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-enrollment-phone-light.png",
+    "sha256": "3ea8b65040214ad73cf886a10bcb810eefad5aa004a2a65cf28c762fc3c25ae8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-error-attendance-desktop-dark.png",
+    "sha256": "a90fedcc6a97f3d6db4e8eb5081f1b35462d8b38db5c1b4b36bec5e703a1baf7"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-error-attendance-desktop-light.png",
+    "sha256": "f9c19bf8b91a135b250d264e580ecd0cb5e607845c5a5912f8783d80a43aff73"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-error-attendance-phone-dark.png",
+    "sha256": "d3ae0519f0c6ed9e049e14afe6bebe7a3b21ec8c004638147a1fdd3f0cd0c023"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-error-attendance-phone-light.png",
+    "sha256": "5d8ad16d6f946ad676f8bf751a6abd71edbb793cc6cd7fa2393bc14a7db65652"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-error-desktop-dark.png",
+    "sha256": "4e1c78076b9e0e42ae53e36e4a4260e44b42000b0d0fb983586d2715b45146c1"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-error-desktop-light.png",
+    "sha256": "5ac6017e59290038042316807e58782d906dd93a14728a4f5376321546101b0a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-error-phone-dark.png",
+    "sha256": "f639b12fe3b8909917c1404159cd2a6c1abfab1e1caa4378361e05fb986b42f2"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-error-phone-light.png",
+    "sha256": "9456a6fcc810427d66b084a86888143b0fbe44595dfb5c5f620ea96a0a11aaa1"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-guardian-links-desktop-dark.png",
+    "sha256": "861aa500791c7a8b1bc8b04143eb554388f283ffc4eaa8c0d0a60842eeadceff"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-guardian-links-desktop-light.png",
+    "sha256": "f717a16f04cbb5a8dde6382fbb64c8988464548661d501420652eb5beba19db0"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-guardian-links-phone-dark.png",
+    "sha256": "5615a9b445c8233d8c5c41141d60a72e592aac6b2e6f53fbd82914bcd913deaf"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-guardian-links-phone-light.png",
+    "sha256": "1e5878d668604d3a5a62f9eca542c245d1688dd1b2d925284ee680d3de08a293"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-invitations-desktop-dark.png",
+    "sha256": "8614c12e23038561304a044105fd838c17866d5fae1c35a7122d45068f8e7616"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-invitations-desktop-light.png",
+    "sha256": "6f48cd6c1a7d741dd0c74a4f4916e67f6b1831dd59915ef3459d8ef08edd1271"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-invitations-phone-dark.png",
+    "sha256": "24d3c0c85516a992d6325c250b3d8069f51e1860251b0d19b54c334d23559fe0"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-invitations-phone-light.png",
+    "sha256": "aeb62e6c6f4cee5e14e78a9f08302e3ad89b644e2af055b63cbfdc0dcbc0a06d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-loading-desktop-dark.png",
+    "sha256": "ff4c398ac672ad167c25b4d0e3e66941989393b6aba136d6716fdb4de3c36e05"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-loading-desktop-light.png",
+    "sha256": "e4d69aaa48d83454a0ea860787d752bc669639e3f3baaec961327758e338fd16"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-loading-phone-dark.png",
+    "sha256": "5c941922f38a2c277f55e646a17ad80f5357e44c9699dac0e3395287b5d5e704"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-loading-phone-light.png",
+    "sha256": "3c189c0df95b2e39735795c55f5001d54936ec85f0e00614da6b4eb14e586f75"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-denied-desktop-dark.png",
+    "sha256": "ea0d4fe4b5b8a6dfbd927d21b81341128ed5fe0b0c0bc5b42ab023a1f87cb762"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-denied-desktop-light.png",
+    "sha256": "4904aef20d9a78b718173d90cdd4e9e5871d8bed14511569e776a29448251004"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-denied-phone-dark.png",
+    "sha256": "993eeab94e19faf50a7ba7b93294d9da931334174c80cfd7050ad5a9a7ff3ffa"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-denied-phone-light.png",
+    "sha256": "26b508a681035104821a673d0d2e30d7c67c474cd916926071c60e577cdf6d3c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-desktop-dark.png",
+    "sha256": "47b187b02ea0afc5e345cbfe7a81aabf56f371506041d8ae2545184df36880e8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-desktop-light.png",
+    "sha256": "32e1a24e7167dc2781445d2f14cec706b65aa95c701125b6886ef86215829d4c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-empty-desktop-dark.png",
+    "sha256": "9fa9bea060aec35264a8cb3063b980537d79160104eb0457c812a4619157cfde"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-empty-desktop-light.png",
+    "sha256": "79348472940dbab4d816d1abb6f3943fc36f31d2475e438cb5952e5426d2b9f4"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-empty-phone-dark.png",
+    "sha256": "b5fdb1fa65e2227cead04cbe9b8e8b5947fff0e5add18ac39927ba7451482072"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-empty-phone-light.png",
+    "sha256": "97fc2468e117f86356a7e4c924c29bc05484314f45fe7d31cf890326e2bddc8e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-error-desktop-dark.png",
+    "sha256": "013293cb07da0369ac8aab0c57e378a3cdd9a1e6729a4fef3cf34264fbf8029f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-error-desktop-light.png",
+    "sha256": "e49d2741a2cabf7de0d597283048a9fdd946d468cf12567a70b4f59f50f1bef6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-error-phone-dark.png",
+    "sha256": "a031e7b10123e03a053c627dac779725225dbb0cc047bd58e9db817ee6d8cf67"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-error-phone-light.png",
+    "sha256": "7cac6c33f70f05ddae366f67d60645986ad1a59a390477a059ea4eadc2750060"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-loading-desktop-dark.png",
+    "sha256": "1fda3c1bb21e6dc44cd007b46ee4abd7bb4d4a48323c336bc78619cc6022e46c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-loading-desktop-light.png",
+    "sha256": "bd07f7149fae96aa2737d9bde510bbca06b74ec20213b5ba492759a18ee20476"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-loading-phone-dark.png",
+    "sha256": "af11e54f48bc173b86b3104127b61b2bf58126bbb8b12fb193b6cf60cab5437b"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-loading-phone-light.png",
+    "sha256": "cadbfb61750973b76a2429773fb52413c4a53efa7354bea470c81650c9aae84e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-phone-dark.png",
+    "sha256": "b6adc766687bcec556e8b6343e7f4d45c3791712af1ba6475c701c72816dd74a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-overview-phone-light.png",
+    "sha256": "90c022137bd75bf67f3546f014c67853ba2e171edbe52fd5d6a9a1b46aade11c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-review-desktop-dark.png",
+    "sha256": "16b7e2ce3324cbbeca48e078559ecd265a68125855aca03e311708d7379a0808"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-review-desktop-light.png",
+    "sha256": "a98fbfc1814d0156fe8082929960a0db9ae10bc40eac84b9957e150a0cbaa79f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-review-phone-dark.png",
+    "sha256": "0d2e05b18e9e19db2f4101bc46f8773ef9c50e6ea248f3efef9abbd44c130b49"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-review-phone-light.png",
+    "sha256": "68b305a0222fa25964352b1f8e394a35bfad34f7073e8a7c318a1a240e2cb141"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-routes-desktop-dark.png",
+    "sha256": "dd1ae357de0e243de0ee79cc0393d270bc104513fb0e1be54e0c3f6128a9cda5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-routes-desktop-light.png",
+    "sha256": "9432025687e536f087bcd9d24a365eacb919ab2815cdcdd99f282d444133c63f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-routes-phone-dark.png",
+    "sha256": "04a81f0d0411da2b7c729055398e895b168bb1cb3de35ce505461ec83d24e3a9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-routes-phone-light.png",
+    "sha256": "3c0a2d54ad4ff3ee324adccf80aaa2154ec012a0939d664fd9670779d00cb672"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-actions-desktop-dark.png",
+    "sha256": "7bd1e03ba15a6a369679632324cecadef162e71d1e65591d657921f40384a549"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-actions-desktop-light.png",
+    "sha256": "ad6767a940325a7c935cb19a22284dcbb6bda3cc9355305cc03e9be5091b41e5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-actions-phone-dark.png",
+    "sha256": "c894d6ff302d027f2a4b79069b5db39ffde32c6a397f6d4be30a53a06386c988"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-actions-phone-light.png",
+    "sha256": "d843d5a30c2f51140da20ecf2c7a7b7881ead0a3896c748e3d3e8361b71ba788"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-attendance-desktop-dark.png",
+    "sha256": "9ae8f426ad213efa912e77fbf8d25810df93635f116ef6b2648d09acab1aa94c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-attendance-desktop-light.png",
+    "sha256": "58f70855aab2176810fd52589bcd86d265eba37b7578b3fcecd128858d55f1eb"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-attendance-legacy-desktop-dark.png",
+    "sha256": "548ab98ed6cd9ab902734e251c3118c8dafda2a5d78664b466d80ffa7794dc4d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-attendance-legacy-desktop-light.png",
+    "sha256": "eb20a5075003c1d8bed27326b6717da52da90b669626ccf298e13c46aaee832e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-attendance-legacy-phone-dark.png",
+    "sha256": "0e5e41e2c420693faaf7d9bcfe23caeb5cefd9d99900ce649731f9fabdc7eb26"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-attendance-legacy-phone-light.png",
+    "sha256": "0cd74229dc454db289b50998740bd4dc6b6aad455e8cd308f9eb3df37a5f1c44"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-attendance-phone-dark.png",
+    "sha256": "198d7a10b9c8e221ba237a7006a6ed8142c8c5963c4b5051a8c21d9bb155b1d7"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-attendance-phone-light.png",
+    "sha256": "ffea16b7f41305c73cbb8cb758ab4b9f2ab9edd984e900d49af2f2a0ae4e3c00"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-cancel-refused-desktop-dark.png",
+    "sha256": "20add287f39f58a03bd4799b499f6d72da0c1fa65cb411e30ce071c80e761e17"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-cancel-refused-desktop-light.png",
+    "sha256": "d8c26f1f99c2e92c79e6e5ad5e3ba5436c4b7b00d6fe7415197bd434cde418c9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-cancel-refused-phone-dark.png",
+    "sha256": "93cfaa8ef8bcfd251218bf8f153be9f869494274e1210ff325d7574880db9e1c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-cancel-refused-phone-light.png",
+    "sha256": "64d4bffebd89bf98dcf22e85823172c2b6c2e2699f657241d6b26a7815ab64d2"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-history-cancelled-desktop-dark.png",
+    "sha256": "cf093ae26bd86007189206a8820e8b4a34a31302972aa21a03a8b38941a6a23c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-history-cancelled-desktop-light.png",
+    "sha256": "30194de8c3bbd0bb053efb7a19f90cab03a2d4c9082bd3cde78de5d2ee2cc18a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-history-cancelled-phone-dark.png",
+    "sha256": "26d74c33d46b809c8b8f6df7cc802c0cc4699172baa0af522ffc684ae11e97c0"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-history-cancelled-phone-light.png",
+    "sha256": "1963e3e929b57c66ce6c7297772e38e03332ad1b6d765aa6bcf5dec13c8d07ea"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-history-replacement-desktop-dark.png",
+    "sha256": "c6b68c99fb8e8fe02002a401c1c0a04b1363b9b3b88c0c85c027fa4fadcee496"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-history-replacement-desktop-light.png",
+    "sha256": "aed2165c109046ad54e3b81bcd2cb4174680271d781b47b7127836ea8c996559"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-history-replacement-phone-dark.png",
+    "sha256": "87bd89c3a244d8a71ed729b0ede0ecd5e6af3a695afad8bf2fd040ca5f63b07d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-history-replacement-phone-light.png",
+    "sha256": "27ad771f8ec1114304d5086f19a13571f5730705db2f9f7e10ae2d1d144547a4"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-missing-desktop-dark.png",
+    "sha256": "b0c9a6a23663efa5f5a0f1837809f9edb17f1f1ece1946230eac4407c3619fff"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-missing-desktop-light.png",
+    "sha256": "bb1dd48298b8fad06bdb884c671fd3e64d4a94b3451a395ba202e52e9cec63f8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-missing-phone-dark.png",
+    "sha256": "07bad5a54b7f4417c24c8b895d952dc27a11699ec07e890056d67e46984d0633"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-run-missing-phone-light.png",
+    "sha256": "61167ce4b998e1c644b930baba750078f56a036d92b2681483bb4c0b9f5c2c2f"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-students-desktop-dark.png",
+    "sha256": "6ee6d57523c9df372b68e78eeec8544e09340745e2b984423c316ef88d8237aa"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-students-desktop-light.png",
+    "sha256": "58206d55c2b8e9894ffb7fe783e5a595ee9b8a8d50bd499341cea8a183f48c99"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-students-phone-dark.png",
+    "sha256": "5c3e1c8ceca3497b6a90b371e7f360d4072a52e4e18485cbed1cb8fe9eaaac9c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-students-phone-light.png",
+    "sha256": "8300e7e66bc9f5bcf41c56e5f83aaed8d21863059cef7d560f5b2d89a66a2cf6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-code-desktop-dark.png",
+    "sha256": "dc9f18f2d77719304ad72c77820a61efa688dd91addf5ab27db7cd0f1963c550"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-code-desktop-light.png",
+    "sha256": "57c91b8ec4fb286f935e615f1f5243605f5d242c1237232472a4c31b06a13eec"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-code-phone-dark.png",
+    "sha256": "f1df144368ddf4ea6b454047e83af6ae03cfc40f95aa0493c1bbf8fe4d4898bc"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-code-phone-light.png",
+    "sha256": "6d6038c9d769f1dfcb8810daf167bde2d4bb0b7e4d46af7fd8f63d902735b544"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-deactivate-desktop-dark.png",
+    "sha256": "52f4cfb07b0e7f4f565690d04d3d325deaa6cea0d86d572fdaa8bc5c17b31e35"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-deactivate-desktop-light.png",
+    "sha256": "48f6104d8fe3689df0714620d1a6db075828d6b1c4c2613b0f3560223513a55d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-deactivate-phone-dark.png",
+    "sha256": "69af0dd18a5d54dbcfc46a274c474ff340939c97a327d3c78cccb11e38097027"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-deactivate-phone-light.png",
+    "sha256": "bfaead56886aa98b3b1bbe7c85f504669e58f7f75b2892744d183c9c55c15e11"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-deactivated-desktop-dark.png",
+    "sha256": "7a202d920419ab3761a107f19d9d5084ebcf67961c0247ffa54228a4f1dc1bf9"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-deactivated-desktop-light.png",
+    "sha256": "a4d6f1dd430bd9be50977079bbad89a8e197558f7a0bd6f976ef8c640a774a1a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-deactivated-phone-dark.png",
+    "sha256": "a0bec10fed27b4fcf39481e633fe9309e7365d1177547bc869ed76d5e7575dd3"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-deactivated-phone-light.png",
+    "sha256": "a735300fd9124a4292cbc65999a7c50d9213cc6f17ba2bdfaad5a90d8df603c8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-desktop-dark.png",
+    "sha256": "d766590e88c6a13045aff648142aec53d01abced751a31986fc99be56cfa6042"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-desktop-light.png",
+    "sha256": "ac5074f7ee2fbdcff2eca80003822eb443dd2688f8eed6ff5ff10b62f37099fe"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-error-desktop-dark.png",
+    "sha256": "cc7b3909e6d649ca9d39aefcd10139e3f19763a1852d0e4f076b258e57d5bf8e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-error-desktop-light.png",
+    "sha256": "79f7aaf83a163f2d1ae4477d978155154cf6eaf0513bacb46cd1656fbbb5109d"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-error-phone-dark.png",
+    "sha256": "a2702e116f09792f2088b30f0cd495f2b84cb3086665bc305f41e854eec194c8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-error-phone-light.png",
+    "sha256": "8ce685d58dc7b6549468a0ea3fef39a8847d5227ec55fc30fc56f4966d0e75f5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-last-active-desktop-dark.png",
+    "sha256": "574c867f4517c0b2195fc422afb498ae7f37f1da04876b92633959c089968648"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-last-active-desktop-light.png",
+    "sha256": "5f990992bdf60d5db89f1e38c90a435de04627bc98b5aa6ef0a176ecbd88ba5e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-last-active-phone-dark.png",
+    "sha256": "6e8d94592eda6768f99ebcd05bdc6f4cb684ffc29d6af524c88bc224dda048c7"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-last-active-phone-light.png",
+    "sha256": "b44b8e48d704e226a9a33a8c6daa006ca4bb068664797fec7654c61d7277c135"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-loading-desktop-dark.png",
+    "sha256": "2a92844df13ba940e0e870d24d63d0cad5359ca82c1bf63befb90cea3371fd5b"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-loading-desktop-light.png",
+    "sha256": "aceb3aa7a6c5d5c1bce2c0c07f7fb094ac187debeffd2e9dc56515932e993095"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-loading-phone-dark.png",
+    "sha256": "6c2ef2203146e59c824bbd63a487f225716ca055012bea1f1f9a17822c247c60"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-loading-phone-light.png",
+    "sha256": "ee47ca8a16bc164aaaa99b70cc5ff6d7c64879a386787f2d6e3c46dede887d0c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-phone-dark.png",
+    "sha256": "1a935afb29bb4f8894edf11e7ebae5c78dd600e7ffa3544757404a82f8d22feb"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-phone-light.png",
+    "sha256": "afc5b1b1600a0b6c3af8226ad56a5fee011d71963b6af256476cffa27298e852"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-reactivate-desktop-dark.png",
+    "sha256": "5e4bdea9f3bc0c9609361d9690087c7fe490fb7238c98f38cdac4c71afacc08a"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-reactivate-desktop-light.png",
+    "sha256": "b4f2b32a08d185820beb60ad66dd69538bafd0043931ea22a776cb7be1fcc98e"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-reactivate-phone-dark.png",
+    "sha256": "d347b3b39b35b41398e6d907b4380e30d9c38dd9f62382edda8d3b012541ac19"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-reactivate-phone-light.png",
+    "sha256": "30c0d3d487f207ca2c9c22f970f6a5f91d09808f9a0791127a449b69bbc238b8"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-reactivated-desktop-dark.png",
+    "sha256": "0ab540f84f884bd9caed41e55ffe1457531a7344006d7ac4cc7746dcdaa6072c"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-reactivated-desktop-light.png",
+    "sha256": "8abaa5934225d9a35b122103ff905326c6530f949fcb2af987c170bff9a97e27"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-reactivated-phone-dark.png",
+    "sha256": "61a815404da77d0555bdd3f63be0a1e774312f987170f66429f2a6832ff2c6b6"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-reactivated-phone-light.png",
+    "sha256": "d0c090ea7c325175db33a3168207082b3fc59b7a377e717c1045f7d5d49e06a5"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-unconfirmed-desktop-dark.png",
+    "sha256": "63ba5e7cad9f023013fdf54e528233e2b02651ee4f31972910e2421a369a57e0"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-unconfirmed-desktop-light.png",
+    "sha256": "c524be673f8a7eb3e8788af228f9d58d966c46193e9bb21c24ee8599be2229ac"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-unconfirmed-phone-dark.png",
+    "sha256": "1039c088a55191cfe8ddfc60ab06d47881832766bfc95f8b333fe86a894514cc"
+  },
+  {
+    "file": "staff-task-navigation-gallery/staff-team-unconfirmed-phone-light.png",
+    "sha256": "aa1857fdbe11cd814f1fd586a5bdab8aff258ed038ef1966b662c679b1e2997f"
+  }
+]
