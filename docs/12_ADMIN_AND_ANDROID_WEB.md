@@ -88,9 +88,13 @@ A browser tab may be hidden, suspended, or closed. Do not promise that a web pag
 
 ## 9. Mapping
 
-MapKit JS is a possible Apple Maps implementation for the website. Apple's documentation supports web embedding across platforms including Android, with annotations and overlays; it also specifies Maps-token authorization for initialization and certain API calls. See [MapKit JS](https://developer.apple.com/documentation/mapkitjs).
+The family website uses Leaflet with standard OpenStreetMap street tiles, matching the provider already used by the Pi touchscreen. It needs no browser mapping credential. The map draws only the school's approved path, the authorized assigned stop and a believable reported bus position. Native iOS continues to use SwiftUI MapKit.
 
-That setup is separate from native SwiftUI MapKit. Configure the chosen web mapping provider and its credentials, domain restrictions, terms, and usage limits deliberately. Do not put a private signing key in browser JavaScript.
+View route frames the approved path, stop and shown position. Follow bus centers on actual reported coordinates and follows new observations until the family pans, zooms or chooses View route. Historical or disconnected positions use a gray marker and Show last position wording. Position age stays beside the marker and in the trip facts. Camera changes do not interpolate or invent observations.
+
+The map renderer loads only when the family view is visible; it is removed when the task, workspace or browser document is hidden. Reopening sizes and frames the map again. Closed route details defer their initial framing until visible. Controls work with touch, mouse and keyboard; wheel scrolling remains page scrolling. Both themes use the app's route/marker/control tokens over a lightly desaturated street layer.
+
+The [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/) requires visible attribution, normal browser caching and a Referer. Tile URLs carry zoom/tile coordinates, never student names or credentials. Do not add bulk downloads, offline tile packs, prefetching or cache-bypassing headers. Public tiles have limited capacity and no guaranteed availability: partial/failed loads retain approved overlays and trip text and offer Retry streets; a failed renderer falls back to the route diagram. Reassess the tile service before a broad rollout that outgrows the public service. Paid providers or MapKit JS credentials require a separate configuration decision.
 
 Draw the approved school route. A generic fastest-driving route does not automatically match an ordered school-bus route. If the map cannot load, show the textual stop, trip status, last update time, and appropriate ETA state. Map rendering failure should not hide all useful transportation information.
 
