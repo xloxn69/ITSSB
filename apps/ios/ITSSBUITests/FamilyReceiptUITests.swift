@@ -5,7 +5,8 @@ import XCTest
 final class FamilyReceiptUITests: XCTestCase {
     func testGuardianCanOpenExactChildRecordsWithoutCheckInControls() {
         let app = launch(variant: "receiptsCorrected", guardian: true)
-        let first = dashboard(app).buttons["family-receipts-demo_assignment_001"].firstMatch
+        let first = app.buttons.matching(NSPredicate(
+            format: "identifier == %@", "family-receipts-demo_assignment_001")).firstMatch
         let list = dashboard(app)
         reveal(first, in: list)
         XCTAssertTrue(first.isHittable)
@@ -24,7 +25,8 @@ final class FamilyReceiptUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Check in"].exists)
         capture("receipt-guardian-history", app: app)
         historyDone(app).tap()
-        let second = dashboard(app).buttons["family-receipts-demo_assignment_002"].firstMatch
+        let second = app.buttons.matching(NSPredicate(
+            format: "identifier == %@", "family-receipts-demo_assignment_002")).firstMatch
         reveal(second, in: list)
         second.tap()
         let other = row("receipt_0", app: app)
@@ -43,7 +45,8 @@ final class FamilyReceiptUITests: XCTestCase {
         XCTAssertTrue(grabber.isHittable)
         let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        let history = dashboard(app).buttons["family-receipts-demo_assignment_001"].firstMatch
+        let history = app.buttons.matching(NSPredicate(
+            format: "identifier == %@", "family-receipts-demo_assignment_001")).firstMatch
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: history)
         waitForExpectations(timeout: 5)
         capture("receipt-guardian-collapsed", app: app)
@@ -65,13 +68,15 @@ final class FamilyReceiptUITests: XCTestCase {
         let missing = row("receipt_3", app: app)
         reveal(missing, in: list)
         XCTAssertTrue(missing.label.contains("No check-in recorded"))
-        let older = list.buttons["Older trips"].firstMatch
+        let older = app.buttons.matching(NSPredicate(format: "label == %@", "Older trips")).firstMatch
+        XCTAssertTrue(older.isHittable, "Paging stays reachable without scrolling past every record")
         reveal(older, in: list)
         older.tap()
         let olderRow = row("receipt_10", app: app)
         XCTAssertTrue(olderRow.waitForExistence(timeout: 5))
         XCTAssertFalse(first.exists)
-        let newer = list.buttons["Newer trips"].firstMatch
+        let newer = app.buttons.matching(NSPredicate(format: "label == %@", "Newer trips")).firstMatch
+        XCTAssertTrue(newer.isHittable, "Paging stays reachable after the page changes")
         reveal(newer, in: list)
         XCTAssertTrue(newer.isEnabled)
         XCTAssertFalse(older.isEnabled)
@@ -142,7 +147,7 @@ final class FamilyReceiptUITests: XCTestCase {
     }
 
     private func dashboard(_ app: XCUIApplication) -> XCUIElement {
-        app.collectionViews["persistent-map-sheet"].firstMatch
+        app.collectionViews.matching(identifier: "guardian-trip-list").firstMatch
     }
 
     private func historyList(_ app: XCUIApplication) -> XCUIElement {

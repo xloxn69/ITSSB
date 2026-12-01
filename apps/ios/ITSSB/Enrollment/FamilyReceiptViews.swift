@@ -121,11 +121,30 @@ struct FamilyReceiptHistory: View {
             .accessibilityIdentifier("family-receipt-history-list")
             .onChange(of: model.attempt) { reader.scrollTo("receipt-history-top", anchor: .top) }
         }
+        .safeAreaInset(edge: .bottom) { pagination }
         .navigationTitle("Recent trip records")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(assignment.assignmentId):\(model.attempt):\(scenePhase == .active)") {
             guard scenePhase == .active else { model.clear(); return }
             await model.watch(source: source, assignmentId: assignment.assignmentId)
+        }
+    }
+
+    @ViewBuilder private var pagination: some View {
+        if case let .ready(page) = model.state {
+            HStack(spacing: AppSpacing.sm) {
+                Button("Newer trips") { model.back() }.disabled(model.previous.isEmpty)
+                Button("Older trips") { model.next() }.disabled(page.nextCursor == nil)
+            }
+            .buttonStyle(.secondary)
+            .padding(AppSpacing.screen)
+            .background(AppColors.surface)
+        } else if case .failed = model.state, !model.previous.isEmpty {
+            Button("Newer trips") { model.back() }
+                .buttonStyle(.secondary)
+                .padding(AppSpacing.screen)
+                .frame(maxWidth: .infinity)
+                .background(AppColors.surface)
         }
     }
 
@@ -167,17 +186,11 @@ struct FamilyReceiptHistory: View {
             Section {
                 Text("Latest accepted roster first. Late uploads can arrive after a trip's recorded start.")
                     .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
-                HStack {
-                    Button("Newer trips") { model.back() }.disabled(model.previous.isEmpty)
-                    Spacer()
-                    Button("Older trips") { model.next() }.disabled(page.nextCursor == nil)
-                }
             }
         case .failed:
             Section {
                 Text("Couldn't load these trip records.")
                 Button("Try records again") { model.reload() }
-                if !model.previous.isEmpty { Button("Newer trips") { model.back() } }
             }
         case .signedOut:
             Section { Text("Sign in again to view trip records.") }
