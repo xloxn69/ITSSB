@@ -30,6 +30,7 @@ export type StaffQueryName =
   | "fleet:listMaintenance"
   | "calendar:listDays"
   | "driverGrants:listForStaff"
+  | "driverSessions:forStaff"
   | "staffInvitations:list"
   | "staffAccess:list";
 
@@ -58,6 +59,7 @@ export type StaffMutationName =
   | "calendar:removeDay"
   | "fleet:addDriver"
   | "driverGrants:revokeForStaff"
+  | "driverSessions:approve"
   | "staffInvitations:revoke"
   | "staffAccess:set";
 

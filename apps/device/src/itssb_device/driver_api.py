@@ -30,6 +30,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
 from http import HTTPStatus
@@ -57,6 +58,7 @@ from .motion import FIX_FRESH_S, MotionJudge
 from .predeparture import RoutePreparation
 from .route_geometry import NEAR_STOP_M, nearest_stop
 from .run_reports import RunReportDesk
+from .shifts import ShiftDesk
 from .status import StatusBoard
 from .students import StudentDesk
 from .trips import HttpRunStarter, HttpTripEvents, StartRunRequest, end_run, start_run_online
@@ -156,6 +158,7 @@ class DriverApi:
         students: StudentDesk | None = None,
         draft_desk: DraftDesk | None = None,
         run_reports: RunReportDesk | None = None,
+        shifts: ShiftDesk | None = None,
     ) -> None:
         # Delay and issue reports (run_reports.py); None without a server.
         self.run_reports = run_reports
@@ -169,7 +172,8 @@ class DriverApi:
         # One start at a time: choosing between "resend the saved request" and
         # "build a new one" must not interleave, or two requests with the same
         # requestId could carry different content.
-        self._start_lock = threading.Lock()
+        self.shifts = shifts
+        self._start_lock = shifts.operation_lock if shifts is not None else threading.RLock()
         self.board = board
         self.sessions = sessions
         self.judge = judge
@@ -219,7 +223,22 @@ class DriverApi:
         if not isinstance(data, dict):
             return _error(HTTPStatus.BAD_REQUEST, "BAD_JSON", "Body must be a JSON object.")
         try:
-            return self._post(path, session, data)
+            # Lock must stay immediate even behind a queued database write;
+            # installation itself clears sessions under SessionManager's locks.
+            operation = (
+                self._start_lock
+                if self.shifts is not None
+                and path not in {"/api/session/lock", "/api/session/unlock"}
+                else nullcontext()
+            )
+            with operation:
+                # Expiry or an installation may have invalidated the session
+                # while this action waited behind another operation.
+                if self.sessions.get(session.session_id) is not session:
+                    return _error(
+                        HTTPStatus.UNAUTHORIZED, "NO_SESSION", "Reload the driver screen."
+                    )
+                return self._post(path, session, data)
         except GuardRefused as exc:
             return _error(HTTPStatus.CONFLICT, exc.code, str(exc))
         except DraftError as exc:
@@ -291,7 +310,8 @@ class DriverApi:
         snap = self.board.snapshot()
         unlocked = session.driver is not None
         with self._db() as db:
-            recording = Drafts(db).recording() if unlocked else None
+            local_recording = Drafts(db).recording()
+            recording = local_recording if unlocked else None
             pending = db.pending_start()
             last_start = db.last_start_result()
             last_ended = db.last_ended_run()
@@ -328,6 +348,13 @@ class DriverApi:
                     "driverName": session.driver.display_name if session.driver else None,
                 },
                 "capabilities": {
+                    "manageShift": {
+                        "available": self.shifts is not None
+                        and self.shifts.client is not None
+                        and run is None
+                        and pending is None
+                        and self.judge.state() != "moving"
+                    },
                     "recordRoute": {"available": True},
                     "startRoute": self._start_capability(session),
                     "prepareRoute": {"available": self.preparation is not None and run is None},
@@ -384,6 +411,8 @@ class DriverApi:
         return {"available": True}
 
     def _get(self, path: str, session: KioskSession) -> Response:
+        if path == "/api/shift" and self.shifts is not None:
+            return _json(HTTPStatus.OK, self.shifts.status())
         if path == "/api/status":
             return _json(HTTPStatus.OK, self.status(session))
         if session.driver is None:
@@ -500,6 +529,14 @@ class DriverApi:
             return db.active_run_id() is None
 
     def _post(self, path: str, session: KioskSession, data: dict[str, Any]) -> Response:
+        # A locked page may request office approval; this grants no authority.
+        if path == "/api/shift" and self.shifts is not None:
+            return _json(
+                HTTPStatus.OK,
+                self.shifts.begin(
+                    data.get("requestId"), data.get("pin"), data.get("recordingToSave")
+                ),
+            )
         if path == "/api/session/unlock":
             if self.judge.state() == "moving":
                 return _error(HTTPStatus.CONFLICT, "MOVING", "Unlock when the bus is stopped.")

@@ -144,11 +144,13 @@ class Driver:
     driver_id: str
     display_name: str
     pin_hash: str = field(repr=False)
-    # Server-issued driver operating grant (docs/08 §6), provisioned by an
-    # administrator until /device/v1/driver-session exists. Never sent to
-    # the browser.
+    # Server-authorized driver operating secret (docs/08 §6-7), installed
+    # by the managed shift exchange or legacy technical provisioning.
+    # Never sent to the browser.
     operating_grant: str | None = field(default=None, repr=False)
     route_versions: tuple[RouteChoice, ...] = ()
+    authorized_until_ms: int | None = None
+    expires_mono: float | None = field(default=None, repr=False)
 
 
 def load_drivers(path: Path | None) -> dict[str, Driver]:
@@ -238,9 +240,20 @@ class SessionManager:
             if (
                 s.unlocked_mono is not None
                 and self._mono() - s.unlocked_mono > DRIVER_SESSION_MAX_S
+            ) or (
+                s.driver is not None
+                and s.driver.expires_mono is not None
+                and self._mono() >= s.driver.expires_mono
             ):
                 s.driver, s.unlocked_mono = None, None
             return s
+
+    def replace_drivers(self, drivers: dict[str, Driver]) -> None:
+        """A managed installation invalidates unlocked pages before another PIN can succeed."""
+        with self._attempt_lock, self._lock:
+            self.drivers = drivers
+            for session in self._sessions.values():
+                session.driver, session.unlocked_mono = None, None
 
     @staticmethod
     def csrf_ok(session: KioskSession, token: str | None) -> bool:
@@ -277,6 +290,8 @@ class SessionManager:
         if self.lockout_remaining_s() > 0:
             return UnlockResult.LOCKED_OUT
         driver = self.drivers.get(driver_id)
+        if driver and driver.expires_mono is not None and self._mono() >= driver.expires_mono:
+            driver = None
         # Hash even for an unknown driver so timing does not reveal the roster.
         ok = verify_pin(pin, driver.pin_hash) if driver else (verify_pin(pin, _DUMMY) and False)
         with self._lock:

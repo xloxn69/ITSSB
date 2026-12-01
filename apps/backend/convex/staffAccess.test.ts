@@ -36,6 +36,8 @@ const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][
   ...["routes:list", "routes:listDrafts", "fleet:listDevices", "fleet:listDrivers", "fleet:diagnostics", "fleet:listMaintenance", "students:list", "students:page", "audit:list", "audit:page", "enrollment:listRequests", "enrollment:pageRequests", "enrollment:listInvitations", "guardianLinks:listRequests", "guardianLinks:pageRequests", "checkIns:recentRuns", "checkIns:tripPage", "driverGrants:listForStaff", "staffInvitations:list", "staffAccess:list", "calendar:listDays"].map((name): ["query", string, Record<string, unknown>] => ["query", name, {}]),
   ["query", "students:search", { text: "Fictional" }],
   ["query", "students:get", { studentId: "missing" }],
+  ["query", "driverSessions:forStaff", { deviceId: "missing", requestId: "missing" }],
+  ["mutation", "driverSessions:approve", { deviceId: "missing", pairingCode: "ABCD234567", driverUserId: "missing", routeVersionIds: ["missing"], ttlMs: 3600000 }],
   ["query", "students:assignmentOptions", { routeId: "missing" }],
   ["mutation", "students:createAndAssign", { requestId: "fictional-command", displayName: "Alex Example", routeId: "missing", routeVersionId: "missing", stopId: "missing" }],
   ["mutation", "students:assign", { requestId: "fictional-command", studentId: "missing", routeId: "missing", routeVersionId: "missing", stopId: "missing" }],
