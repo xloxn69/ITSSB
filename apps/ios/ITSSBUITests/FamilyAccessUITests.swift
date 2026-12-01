@@ -52,19 +52,24 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testUnprovisionedAccountCanViewItsRequestsWithoutTrackingAccess() {
         let app = launch(variant: "normal").app
-        let title = app.staticTexts["Tracking not available"]
+        let title = app.staticTexts["Tracking not available"].firstMatch
         XCTAssertTrue(title.exists)
         let explanation = app.staticTexts["This account can't access the requested trip. "
-                                          + "Your school can review or restore access."]
+                                          + "Your school can review or restore access."].firstMatch
         XCTAssertTrue(explanation.exists)
+        let requests = app.buttons["View my requests"].firstMatch
+        let titleFrame = title.frame
+        let explanationFrame = explanation.frame
+        let applicationFrame = app.frame
+        let requestsFrame = requests.frame
         // The explanation must wrap rather than being compressed into the one-line ellipsis seen before.
-        XCTAssertGreaterThan(explanation.frame.height, title.frame.height)
-        XCTAssertGreaterThanOrEqual(explanation.frame.minX, app.frame.minX)
-        XCTAssertLessThanOrEqual(explanation.frame.maxX, app.frame.maxX)
-        XCTAssertLessThanOrEqual(explanation.frame.maxY, app.buttons["View my requests"].frame.minY)
-        XCTAssertFalse(app.buttons["Check in"].exists)
-        app.buttons["View my requests"].tap()
-        XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(explanationFrame.height, titleFrame.height)
+        XCTAssertGreaterThanOrEqual(explanationFrame.minX, applicationFrame.minX)
+        XCTAssertLessThanOrEqual(explanationFrame.maxX, applicationFrame.maxX)
+        XCTAssertLessThanOrEqual(explanationFrame.maxY, requestsFrame.minY)
+        XCTAssertFalse(app.buttons["Check in"].firstMatch.exists)
+        requests.tap()
+        XCTAssertTrue(app.navigationBars["My requests"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
     }
 
