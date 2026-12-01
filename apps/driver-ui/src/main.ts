@@ -23,6 +23,7 @@ import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
 import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
+import { emptyPreparation, preparationView, type PreparationController } from "./preparation.js";
 import { css } from "./styles.js";
 import { clearPages, paginateLists } from "./pagination.js";
 import { guardPressTargets, reconcile } from "./render.js";
@@ -74,6 +75,8 @@ const ui: UiState = {
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
 let sui = emptyStudentUi();
+let preparation = emptyPreparation();
+let preparationGeneration = 0;
 /** D14: where the parked bus is, from the device (its own fix and the run's stops). */
 let stop: StopResponse | null = null;
 let stopAt: number | null = null;
@@ -217,6 +220,11 @@ const ctl: Controller & Nav = {
     }
     if (screen === "D11") void refreshReview().then(render);
     if (screen === "D07") ui.name = "";
+    if (screen === "D25") {
+      const routes = currentSession()?.routes ?? [];
+      if (!routes.some(r => r.routeVersionId === ui.routeVersionId)) ui.routeVersionId = routes[0]?.routeVersionId ?? null;
+      void loadPreparation();
+    }
     if (screen !== null && DETAIL_SCREENS.has(screen)) void refreshDetail().then(render);
     render();
   },
@@ -377,12 +385,13 @@ const ctl: Controller & Nav = {
     if (!route) return;
     void run("startRun", async () => {
       const r = await api.startRun(ids.for("startRun"), route);
+      if (r.status === "accepted") sui.message = { kind: r.rosterPrepared ? "ok" : "problem", text: r.message ?? "Trip started. Roster availability is not confirmed." };
       if (r.status !== "accepted") {
         // No answer: keep this requestId; the device keeps the pending request too.
         throw new ApiError(503, "SERVER_NO_ANSWER", r.message ?? "No answer from the school server.");
       }
-    }, "Run started. The school server accepted it.").then((ok) => {
-      if (ok) ctl.go(null);
+    }).then((ok) => {
+      if (ok) { ctl.go("D17"); void loadRoster().then(render); }
     });
   },
   endRun() {
@@ -406,10 +415,36 @@ const ctl: Controller & Nav = {
   },
 };
 
+async function loadPreparation(): Promise<void> {
+  const route = ui.routeVersionId;
+  const driver = currentSession()?.driver;
+  const generation = ++preparationGeneration;
+  preparation = { ...emptyPreparation(), loading: true };
+  render();
+  if (!route || !driver) { preparation.loading = false; render(); return; }
+  try {
+    const data = await api.routeRoster(route);
+    if (generation === preparationGeneration && ui.routeVersionId === route && currentSession()?.driver === driver && snapshot?.session?.unlocked) {
+      preparation = { data, receivedAt: performance.now(), error: null, loading: false, assignmentId: null };
+    }
+  } catch (error) {
+    if (generation === preparationGeneration) preparation = { ...emptyPreparation(), error: error instanceof ApiError ? error.message : "No answer from the device. Refresh the route roster." };
+  }
+  if (generation === preparationGeneration) preparation.loading = false;
+  render();
+}
+
+const preparationCtl: PreparationController = {
+  back: () => ctl.go("D12"),
+  choose(route) { ui.routeVersionId = route; clearPages(); void loadPreparation(); },
+  reload() { void loadPreparation(); },
+  enrollment() { sctl.chooseQr("route_enrollment"); },
+  details(assignmentId) { preparation.assignmentId = assignmentId; render(); },
+};
+
 // ── QR codes and roster (D15-D19) ───────────────────────────────────
 
-function routeLabel(): string | null {
-  const id = sui.roster?.routeVersionId ?? sui.qr?.routeVersionId ?? null;
+function routeLabel(id: string | null): string | null {
   return currentSession()?.routes?.find((r) => r.routeVersionId === id)?.label ?? null;
 }
 
@@ -420,8 +455,10 @@ async function loadQr(): Promise<void> {
   qrLastTry = performance.now();
   const purpose = sui.qrPurpose;
   try {
-    const code = await api.qrCode(purpose);
-    if (sui.qrPurpose === purpose) {
+    const driver = currentSession()?.driver;
+    const route = snapshot?.run ? undefined : ui.routeVersionId ?? undefined;
+    const code = await api.qrCode(purpose, purpose === "route_enrollment" ? route : undefined);
+    if (sui.qrPurpose === purpose && currentSession()?.driver === driver && snapshot?.session?.unlocked && (purpose !== "route_enrollment" || snapshot?.run || ui.routeVersionId === route)) {
       sui.qr = code;
       sui.qrAt = performance.now();
       sui.qrError = null;
@@ -720,6 +757,8 @@ function render(): void {
     if (!o.snapshot?.session?.unlocked) {
       // A locked screen keeps no names: the roster and the stop's students go.
       sui = emptyStudentUi();
+      preparation = emptyPreparation();
+      preparationGeneration++;
       stop = null;
     }
     showingNotices = false;
@@ -745,15 +784,17 @@ function render(): void {
         return awaitingView(o, ui, ctl, deviceNowMs(o));
       case "D12":
         return preflightView(o, currentSession(), ui, ctl);
+      case "D25":
+        return preparationView(currentSession(), ui.routeVersionId, preparation, preparationCtl, performance.now());
       case "D13":
         return drivingView(o, ctl, [parkedControl(o, ctl, ui)], live);
       case "D15":
       case "D16":
-        return qrView(o, sui, sctl, performance.now(), routeLabel());
+        return qrView(o, sui, sctl, performance.now(), routeLabel(sui.qr?.routeVersionId ?? null));
       case "D17":
         return rosterView(sui, sctl, performance.now());
       case "D18":
-        return detailView(sui, sctl, routeLabel());
+        return detailView(sui, sctl, routeLabel(sui.roster?.routeVersionId ?? null));
       case "D14":
         return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt);
       case "D20":
@@ -834,8 +875,11 @@ async function poll(): Promise<void> {
     }
     receivedAt = performance.now();
     pollFailed = false;
-    const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverName]);
+    const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverId, snapshot.session?.driverName]);
     if (context !== mapContext) {
+      preparationGeneration++;
+      preparation = emptyPreparation();
+      void fetchSession().then(() => { if (requested === "D25") void loadPreparation(); else render(); }, render);
       library.reset();
       if (shown === "D06" && snapshot.session?.unlocked) void refreshDrafts();
       mapContext = context; clearPages(); mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();

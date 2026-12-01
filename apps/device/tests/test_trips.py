@@ -116,3 +116,37 @@ def test_end_run_without_telemetry_sends_explicit_null():
 def test_accepted_start_fixture_has_what_the_flow_requires():
     f = _fixture("tripEvent.startRun.accepted")
     assert f["status"] == "accepted" and f["state"] == "active" and f["runId"]
+
+
+def test_prepared_roster_failure_rolls_back_local_start_and_keeps_retry(db):
+    import sqlite3
+
+    from itssb_device.students import ensure_schema
+
+    ensure_schema(db)
+    db.conn.execute(
+        "CREATE TRIGGER fail_manifest BEFORE INSERT ON roster_cache "
+        "BEGIN SELECT RAISE(ABORT, 'fictional storage failure'); END"
+    )
+    manifest = {
+        "runId": "demo_run_001",
+        "routeVersionId": REQ.route_version_id,
+        "serverNowMs": 1000,
+        "students": [],
+    }
+    starter = Scripted(
+        StartRunResult("accepted", "demo_run_001", "active", prepared_roster=manifest)
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="fictional storage failure"):
+        start_run_online(db, starter, REQ, 1000)
+    assert db.active_run_id() is None
+    assert db.pending_start_request()["requestId"] == REQ.request_id
+    db.conn.execute("DROP TRIGGER fail_manifest")
+    start_run_online(
+        db,
+        Scripted(StartRunResult("accepted", "demo_run_001", "active", prepared_roster=manifest)),
+        REQ,
+        1100,
+    )
+    assert db.active_run_id() == "demo_run_001"
+    assert db.conn.execute("SELECT fetched_at_ms FROM roster_cache").fetchone()[0] == 1100

@@ -3,6 +3,7 @@ import activeRunConflict from "../fixtures/tripEvent.activeRunConflict.json" wit
 import endAccepted from "../fixtures/tripEvent.endRun.accepted.json" with { type: "json" };
 import endRequest from "../fixtures/tripEvent.endRun.request.json" with { type: "json" };
 import endRunCancelled from "../fixtures/tripEvent.endRun.runCancelled.json" with { type: "json" };
+import startPrepared from "../fixtures/tripEvent.startRun.prepared.json" with { type: "json" };
 import startAccepted from "../fixtures/tripEvent.startRun.accepted.json" with { type: "json" };
 import startRequest from "../fixtures/tripEvent.startRun.request.json" with { type: "json" };
 import { tripEventFixtureFiles } from "./tripEventFixtures.js";
@@ -11,6 +12,7 @@ import { endOfLocalDayMs, isValidTimeZone, localDate, validateTripEventRequest }
 const json: Record<keyof typeof tripEventFixtureFiles, unknown> = {
   "tripEvent.startRun.request": startRequest,
   "tripEvent.startRun.accepted": startAccepted,
+  "tripEvent.startRun.prepared": startPrepared,
   "tripEvent.endRun.request": endRequest,
   "tripEvent.endRun.accepted": endAccepted,
   "tripEvent.activeRunConflict": activeRunConflict,

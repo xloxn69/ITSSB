@@ -913,3 +913,103 @@ def test_live_map_drops_geometry_after_server_revokes_grant(tmp_path, pin_hash, 
     status, body = env.get("/api/map")
     assert status == 403
     assert "position" not in body and "stops" not in body
+
+
+def test_preparation_is_read_only_and_route_scoped(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend, start_run=False)
+    code, body = env.post("/api/route-roster", {"routeVersionId": ROUTE})
+    assert code == 200
+    assert body["students"][0]["studentDisplayName"] == STUDENTS[0]["studentDisplayName"]
+    assert all("checkIn" not in student for student in body["students"])
+    assert "runId" not in body and GRANT not in env.last_raw.decode()
+    db = Database(env.db_path)
+    try:
+        assert db.conn.execute("SELECT COUNT(*) FROM local_runs").fetchone()[0] == 0
+    finally:
+        db.close()
+    assert env.post("/api/route-roster", {"routeVersionId": OTHER_ROUTE})[0] == 403
+    assert env.post("/api/route-roster", {"routeVersionId": []})[0] == 403
+    assert env.post("/api/qr-codes", {"purpose": "trip_check_in"})[0] == 409
+    code, code_body = env.post(
+        "/api/qr-codes", {"purpose": "route_enrollment", "routeVersionId": ROUTE}
+    )
+    assert code == 200 and code_body["runId"] is None
+    assert code_body["purpose"] == "route_enrollment" and code_body["routeVersionId"] == ROUTE
+
+
+def test_preparation_cache_expires_on_monotonic_time_and_restart(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend, start_run=False)
+    backend.preparation_ttl_ms = 2000
+    assert env.post("/api/route-roster", {"routeVersionId": ROUTE})[0] == 200
+    backend.mode = "down"
+    env.elapsed_ms += 2001
+    env.now -= 100000  # a wall-clock step cannot renew authority
+    assert env.post("/api/route-roster", {"routeVersionId": ROUTE})[0] == 503
+    backend.mode = "ok"
+    backend.preparation_ttl_ms = 3600000
+    assert env.post("/api/route-roster", {"routeVersionId": ROUTE})[0] == 200
+    env.elapsed_ms += 6000
+    backend.mode = "down"
+    code, body = env.post("/api/route-roster", {"routeVersionId": ROUTE})
+    assert code == 200 and body["stale"] and body["ageMs"] >= 6000
+    env.restart()
+    assert env.post("/api/route-roster", {"routeVersionId": ROUTE})[0] == 503
+
+
+def test_preparation_revocation_clears_the_saved_roster(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend, start_run=False)
+    assert env.post("/api/route-roster", {"routeVersionId": ROUTE})[0] == 200
+    env.elapsed_ms += 6000
+    del backend.grants[GRANT]
+    assert env.post("/api/route-roster", {"routeVersionId": ROUTE})[0] == 403
+    backend.mode = "down"
+    assert env.post("/api/route-roster", {"routeVersionId": ROUTE})[0] == 503
+
+
+def test_start_then_immediate_outage_keeps_roster_without_ever_opening_it(
+    tmp_path, pin_hash, backend
+):
+    backend.prepare_roster_on_start = True
+    env = Env(tmp_path, pin_hash, backend)
+    backend.mode = "down"
+    env.advance(6000)
+    code, body = env.get("/api/roster")
+    assert code == 200 and body["stale"] and body["ageMs"] >= 6000
+    assert len(body["students"]) == len(STUDENTS)
+    env.restart()
+    code, restored = env.get("/api/roster")
+    assert code == 200 and restored["runId"] == body["runId"]
+    assert restored["fetchedAtMs"] == body["fetchedAtMs"]
+
+
+@pytest.mark.parametrize("transition", ["lock", "switch", "move", "start"])
+def test_preparation_does_not_reveal_a_late_reply_after_access_or_motion_changes(
+    tmp_path, pin_hash, backend, monkeypatch, transition
+):
+    env = Env(tmp_path, pin_hash, backend, start_run=False)
+    original_post = env.desk.client.post
+
+    def interrupted(path, body):
+        reply = original_post(path, body)
+        if transition == "lock":
+            env.post("/api/session/lock")
+        elif transition == "switch":
+            env.post("/api/session/unlock", {"driverId": "drv_other", "pin": PIN})
+        elif transition == "start":
+            assert (
+                env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})[0] == 200
+            )
+        else:
+            env.latest.set(Fix(T0, 34.1, -83.98, 6.0, 0.0, 6.0, 3), env.mono)
+        return reply
+
+    monkeypatch.setattr(env.desk.client, "post", interrupted)
+    code, body = env.post("/api/route-roster", {"routeVersionId": ROUTE})
+    assert code == 409 and "students" not in body
+    assert body["error"] == (
+        "NOT_PARKED"
+        if transition == "move"
+        else "RUN_ACTIVE"
+        if transition == "start"
+        else "LOCKED"
+    )

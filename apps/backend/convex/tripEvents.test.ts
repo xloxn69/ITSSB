@@ -452,8 +452,10 @@ describe("review regressions (PR #18)", () => {
     const first = await post(t, "/device/v1/trip-events", SECRET_A, start);
     await post(t, "/device/v1/trip-events", SECRET_A, endBody(first.body.runId as string, { lastRunSequence: null }));
     const retry = await post(t, "/device/v1/trip-events", SECRET_A, start);
-    const { serverNowMs: _a, ...original } = first.body;
+    const { serverNowMs: _a, preparedRoster, ...original } = first.body;
     const { serverNowMs: _b, ...again } = retry.body;
+    expect(preparedRoster).toMatchObject({ runId: first.body.runId });
+    expect(retry.body).not.toHaveProperty("preparedRoster");
     expect(again).toEqual(original);
     expect(again).toMatchObject({ state: "active", endedAtMs: null });
   });
