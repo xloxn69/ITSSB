@@ -284,6 +284,16 @@ describe("tracking.myAssignments", () => {
     expect(r).toMatchObject({ status: "ready", assignments: [] });
   });
 
+  it("keeps an unprovisioned signed-in account out of tracking but allows its request history", async () => {
+    const { t } = await setup();
+    const newcomer = t.withIdentity({ tokenIdentifier: "test|new-family" });
+    expect(await newcomer.query(api.tracking.myAssignments, {})).toMatchObject({
+      status: "access_unavailable", reason: "not_permitted",
+    });
+    expect(await newcomer.query(api.enrollment.myRequests, {})).toMatchObject({ status: "ready", requests: [] });
+    expect(await newcomer.query(api.guardianLinks.myRequests, {})).toMatchObject({ status: "ready", requests: [] });
+  });
+
   it("denies a signed-out caller", async () => {
     const { t } = await setup();
     const r = await t.query(api.tracking.myAssignments, {});
