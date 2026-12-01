@@ -79,14 +79,14 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testScannerKeepsManualEscapeAtLargestText() {
         let app = launch("linkScan", variant: "cameraReady", largeText: true)
-        app.buttons["Scan guardian invitation"].tap()
-        let manual = app.buttons["Enter code"]
+        app.buttons["Scan guardian invitation"].firstMatch.tap()
+        let manual = app.buttons["Enter code"].firstMatch
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
         if !manual.isHittable { app.swipeUp() }
         XCTAssertTrue(manual.isHittable)
         capture("invitation-scanner-large-text", app: app)
         manual.tap()
-        XCTAssertTrue(app.textFields["Guardian invitation code"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["invitation.manual.guardian"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
 
