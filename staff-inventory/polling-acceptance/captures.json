@@ -1,0 +1,42 @@
+[
+  {
+    "file": "staff-inventory/polling-acceptance/dark-normal-maximum-start-offline-roster.png",
+    "sha256": "5a41e5b6f6b4e8ff378535bcb56f2d14bd130f662ee685163f042ac92b4cfd35",
+    "blob": "7c234c7a7fa97fcb4c71a50504c36f52a2ccc039"
+  },
+  {
+    "file": "staff-inventory/polling-acceptance/dark-normal-standard-start-offline-roster.png",
+    "sha256": "8a197788f504646ef2c4f37ca29c915ccbb5ecd1709df537b83ec8dd4b32165b",
+    "blob": "d4e6a36e00d1dbc2a157fa53199fa73edfc654bb"
+  },
+  {
+    "file": "staff-inventory/polling-acceptance/dark-wide-maximum-start-offline-roster.png",
+    "sha256": "8cf41be8aaef1d4b3bc7ef9bbff969cfe162bc56d2cfb24cbd519bea0054edc6",
+    "blob": "5b363659e2bf520ea3b60d64d34e83b360df3919"
+  },
+  {
+    "file": "staff-inventory/polling-acceptance/dark-wide-standard-start-offline-roster.png",
+    "sha256": "8fa3f8785ca94fee4b6e7ffeb6d1511f700dcdf925a034c141f65283612625fd",
+    "blob": "a411d6f69e7f41cb8ef1ee70e720339ea300905f"
+  },
+  {
+    "file": "staff-inventory/polling-acceptance/light-normal-maximum-start-offline-roster.png",
+    "sha256": "c55b965d22eca121d23c73776c4f76cafe14ff240ee01359267ffa6a90809711",
+    "blob": "210364e3f0f88fec7667caf95c9971440f9f11e2"
+  },
+  {
+    "file": "staff-inventory/polling-acceptance/light-normal-standard-start-offline-roster.png",
+    "sha256": "6ffbad5fd9d8b95b495a9fe9d58401efc549396d51bc8c5b01eee4475258fda3",
+    "blob": "e345ee6b6982f75a27a762669adb0dc9ddfdd209"
+  },
+  {
+    "file": "staff-inventory/polling-acceptance/light-wide-maximum-start-offline-roster.png",
+    "sha256": "9a89f60c89a0cf8814a90a1b2bbe4353b5d7cc58ee1c7776a3251bb765f9e0ea",
+    "blob": "efc568d972b93e7ea824f3c9880496156c076178"
+  },
+  {
+    "file": "staff-inventory/polling-acceptance/light-wide-standard-start-offline-roster.png",
+    "sha256": "c1a32bea95ed0712239f119dcc80246acae10dfa8ad50efdbaac3c5b2b4da0ad",
+    "blob": "11e2e7cb061f847ad8182828c95ed82b596f5de8"
+  }
+]
