@@ -1,0 +1,252 @@
+[
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-approved-reason-desktop-dark.png",
+    "sha256": "9f5440619f3e69de6e610835b211774a2b170e10873ae85c8a181981b86801a4",
+    "blob": "1584cd3c836c51264ea2fd1eaeb974ffefe942e3"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-approved-reason-desktop-light.png",
+    "sha256": "c809a6f1ca30675068dcbdcca69f6d788553c673a0a0d145a573da51d33e0bbe",
+    "blob": "75b9bd4246d7b50c35056e5962d0b8cbdf388a8b"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-approved-reason-phone-dark.png",
+    "sha256": "6e76bba9f3e4b60f662e347f00fc94b0671d67fc9b03d76ace8ac8e9d394261a",
+    "blob": "24ea812add3a6c829e59a4fa2ee482cb31b38f5e"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-approved-reason-phone-light.png",
+    "sha256": "ce10957c9c5f0b54b43c9e2ca995baa1b9cbc008f15a471c6b4eeee52a1e3f69",
+    "blob": "87ccd19802e5f1d2199cb3f97c308efb62567568"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-blocked-desktop-dark.png",
+    "sha256": "9ee8ac7240e67162261c47ba3b272823a1d06f36285bec53cfb51c1e92ccbf23",
+    "blob": "50f9f130106a9f6e29935908b8aaa6ecacedf15c"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-blocked-desktop-light.png",
+    "sha256": "cc8898c934d263b6fe386470fa292ed5b20cb0ecde2220791224206445ac9a5e",
+    "blob": "4e1d2886fcd0bd5ebc83552344955966edcca63e"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-blocked-phone-dark.png",
+    "sha256": "e6090333f855832fa2b30b932fee0ecaa5a4f92d8157b57a0f3b16096c7ffc21",
+    "blob": "48b922838459974fb188aaebb62cc7d6231d93c9"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-blocked-phone-light.png",
+    "sha256": "0651692d3eb71db4a9120c2f828e362f8d3f01b49a0726967aa7ac5a897f6045",
+    "blob": "775be5211ed28abd7fe918dd3e728d23d988a93a"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-comparison-desktop-dark.png",
+    "sha256": "5325b6a3ab11daf9d31596ffefaf88fce660ceea26300c89b062facd66fcbc8b",
+    "blob": "5040dcb9079fede23126eec97491b50470f6573c"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-comparison-desktop-light.png",
+    "sha256": "4fc4cd0802cd8c15ec4a938b9dcc3f60a55a7d08d16125c0e17b741d153a8f78",
+    "blob": "0e6cad82fc83d4c7b841a710f431b5d658b8b1da"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-comparison-phone-dark.png",
+    "sha256": "18be96b037bcd00ecf0aecc7ddce73c7c86049a8f837c9f5b9dfb13f5b355cae",
+    "blob": "8a48c1459bc59640d973f28259ddded421b1f884"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-comparison-phone-light.png",
+    "sha256": "e8377e3eab3bd0b069d01b7ca5859607b3438b0d2565213e21471c289a8c2078",
+    "blob": "b0b204d1d3613d013ccd07cdfc9e95c0a9bf6b81"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-decision-unconfirmed-desktop-dark.png",
+    "sha256": "826fffe49e0f34ee15c7ddb9b83eb47c71968c57c8dc21d667265f463a2cd8ae",
+    "blob": "1bf210c605435188b8d9e41f4dab1192cd6f6ffe"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-decision-unconfirmed-desktop-light.png",
+    "sha256": "b87a3a7b22898c0082f56deed94a867d1ebc7b891756830de660b4231ee0a41b",
+    "blob": "b5a6a907e330d27b60a36cdf63ebf8f8f2358572"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-decision-unconfirmed-phone-dark.png",
+    "sha256": "7a4ad205048d531dc03c579d1928eba114149b862a89e6894704e9c7ba640a32",
+    "blob": "5b39f657ee63302fb138d87fba319ea114bb9c21"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-decision-unconfirmed-phone-light.png",
+    "sha256": "3b6b5da76cf49d323dd956d3fda9c9c766dc303c935db68b73e61bf551bdf47e",
+    "blob": "b33ed287de452559b907db310d8813d7d6e4b6e6"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-gps-lost-desktop-dark.png",
+    "sha256": "9280e7e0b41d9029d7d9ac909b08d8aa66ba27da71f06dca076c868dfaa7e445",
+    "blob": "50a78d13b9341549a94504001b44b2aebff97ed5"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-gps-lost-desktop-light.png",
+    "sha256": "54a699a323a886484607f0e47560a5e7620ad9543c52751b4b31ed3726717fd1",
+    "blob": "c19f60b6a86ea9fbc0f93755cf68787945a5664d"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-gps-lost-phone-dark.png",
+    "sha256": "d31c02b441e725e5ce6d4fa3bf561dc2d2d5215d02f837dac5c9d4dd2a2e627c",
+    "blob": "31584a33a0b1e0b496e13b1b4fec5b3da44b0fab"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-gps-lost-phone-light.png",
+    "sha256": "0f178438f2e607b4a7bcbfb8ec6f098d1ac3499d3dad1fcaa9b49f087657e47e",
+    "blob": "f693aed17e48e452131daf6324028e6eabb93e6c"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-missing-desktop-dark.png",
+    "sha256": "aa35614df40d76de1e4da519309a2e63974a94df4aa9c06b354f12c488c4447e",
+    "blob": "96c039f15385ee10aab06f8bc67122c423348be7"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-missing-desktop-light.png",
+    "sha256": "03877b3e11e76efa2b954f175827a127788db200337273ff52e9afc3bccefbe7",
+    "blob": "b4fdf50c34b273a922ebf8c9957a54c11760108f"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-missing-phone-dark.png",
+    "sha256": "32503f035e352d1ac01c6c7de41a67f11151dc9a1a8c44dc2f65dcc8d58c5368",
+    "blob": "c3863559c05eca5b14561371f43ae9656361c950"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-missing-phone-light.png",
+    "sha256": "756908ee8c95f50502dc46365c54d3a6ce1385dba480cc8f5650ced6ce4de937",
+    "blob": "539d0220a151263b17f3fe9c75f372a8d20821ca"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-rejected-desktop-dark.png",
+    "sha256": "cfa663b15ec413beb36000a06846d1b8fc45834c905023bdec72a2ba03fb7afa",
+    "blob": "63c07c9691fd8e521c063c3b165e239005290ef9"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-rejected-desktop-light.png",
+    "sha256": "3e686b10566b6794cf0b29ff20bc5d3a9bd1539f148fd64fbcfb2128f897f0da",
+    "blob": "40d68da47e7f31fef1e7fef628c8a3079d035e8a"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-rejected-phone-dark.png",
+    "sha256": "5033f299636145b747dba51b9b1ff7167c1a3df239adcdf47bebbc4a7bdbbe46",
+    "blob": "2255b55c51959c6f167fc9989efddbdacb138d84"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-rejected-phone-light.png",
+    "sha256": "453057b5e7bd454c2befe35a675ba7a618e28635007654576c39561db7bf190c",
+    "blob": "5cbd191087c8ce8d59b9e76620f70b94ef62921f"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-desktop-dark.png",
+    "sha256": "6920c0469e556e0eba385ff1512f0f863062121033beed342ddc09f9d1aa3649",
+    "blob": "07ead207c3a94706b77ea38b089ec80b1971c1a9"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-desktop-light.png",
+    "sha256": "39e063bffe8e2ee2650c2b45b5cad85f0abf5100777f7cd56d657eac0e0be11f",
+    "blob": "f7e4ef83b8ed7e026abcb211785ea514a041d14a"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-failed-desktop-dark.png",
+    "sha256": "072b4b6033470f8085215aeb9dcd916502cc2ae425e538b6884fbf0881d61c7e",
+    "blob": "d4dc72200ac809e846d6378e15302d81929ab2c7"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-failed-desktop-light.png",
+    "sha256": "4756f8a20d6505b9057a249abb4fa8047bf6898a32063a17ad930486de5078b9",
+    "blob": "ffb3158c7748698137e86650d2803c3880c18a73"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-failed-phone-dark.png",
+    "sha256": "3e7b4e5a095e9f095e939f88788dab6cbbca59450a4d8b2b7256d2a1f4d68fe6",
+    "blob": "b531fec3d0ecfdf055980a4c4f3cf9b5657245f1"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-failed-phone-light.png",
+    "sha256": "6a45a88abc82d6fd61404574f46d6a7ca81e5bd1e0df1b1fed6bc8df4876692f",
+    "blob": "2cd613b031dee7406deda6e8dd2299b7b3a1aec4"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-gap-desktop-dark.png",
+    "sha256": "138d75292dafd51784688d6a4ce4bfbe703162715d652b5e4bce823886e4fa1c",
+    "blob": "57a422f0b9554d75aa69e76e729a6a653ba709fd"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-gap-desktop-light.png",
+    "sha256": "095b68989f468e58043a9cb7e8b1ecc87177f4a89e70001c25708d2a8782c2de",
+    "blob": "1a2f4d6a50ef0e6e85764398fca90034cfae30ae"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-gap-phone-dark.png",
+    "sha256": "05f7245ae36db895eb2d506c71a660dc0a277978d0eb1cf7bd9be7f06bfe8535",
+    "blob": "67fa7a67cc973818d7f7600f2b5f944029d8ecad"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-gap-phone-light.png",
+    "sha256": "e8ec9b010ee5b370de2ee6fdeac41c84ff9ef7d6fc46f0e098007016ca4ce8ec",
+    "blob": "a19559b6f3baec518626f049d1a936014000345b"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-phone-dark.png",
+    "sha256": "c772007a36fa6f2c22ad1b958927570cda1601ecce22d09eb4ad040c812f3b56",
+    "blob": "6a5a1ba535d5eff70114ce971a60f0bde4bbe3a1"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-streets-phone-light.png",
+    "sha256": "9265eec260ad62e38645ff193fd3e91c29dbd58402ea3e5c52b0fda335b2fa94",
+    "blob": "d2e8837674bb9d59c4a2e11eb1a8841a69c3fd65"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-warning-desktop-dark.png",
+    "sha256": "c1172734171bdc15d737ba77826bc8326ab7237b8829f07b1edd80a7dceb83c0",
+    "blob": "41cc4afff40095d8c5c12c309e0d099cefa8cb7f"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-warning-desktop-light.png",
+    "sha256": "58c4d579c4d2230dcda911799994599435a448c141f8e17b350baa3bbb0d41fb",
+    "blob": "60940098ca7a9c348ff480a3968a8e0352c333a3"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-warning-phone-dark.png",
+    "sha256": "bd4245d41eba0704fe3170109da62571c1d205289f724acb8c61cfe88a9e1e7b",
+    "blob": "664ca2bc33f6462f8726e54bf92178abfd727027"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-draft-warning-phone-light.png",
+    "sha256": "e35a06cca18ba0ce0608cabf06583502ee02a8560f5ca1559fbde617a178f19a",
+    "blob": "e9430496b7b28345ac2ca4af4cdd30ff5abcb5de"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-drivers-desktop-dark.png",
+    "sha256": "127c06fa5e0e6866bbc6f0bbbbe25b483091d7f6cb75b76e75c1b64b24387574",
+    "blob": "10a970aa170562b7e8f70798f366cb0034bc0bac"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-drivers-desktop-light.png",
+    "sha256": "47b62724332c1b3c1cc4859d262c7079d0b7ef2aae3e6b95401e05f4a1059be1",
+    "blob": "b491fefe14df362b9cb547c01c8704dc2d3f1d40"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-drivers-phone-dark.png",
+    "sha256": "48cdc5eb2bb334a49864b58ba8ee1bc68e5b3349587ba683e41b39894785f1e2",
+    "blob": "b6a28ae17ee92a87788553a764017daba6ad7e1c"
+  },
+  {
+    "file": "staff-route-review/approved-shift-integration/staff-drivers-phone-light.png",
+    "sha256": "cca7c43d800e590baff447c7694bfdd991dbfccf57ff10afe8b2b1ae6c6eb803",
+    "blob": "d85cc2b2807f63533d343db815358b5a8ec3179b"
+  },
+  {
+    "file": "family-track-priority/school-notice-repair/school-notice-20.png",
+    "sha256": "f06199cbe6df6e4005705f5f3c339690ef39b5709178f151e71950fb73c74fb8",
+    "blob": "eab1f6e92634540434a3b26b2dc8475b2af16141"
+  },
+  {
+    "file": "family-track-priority/school-notice-repair/school-notice-30.png",
+    "sha256": "04f57360cd62bf22f5f1917a2098332b269b60c49aa07904d1d4f2e793f9df2a",
+    "blob": "ce025cf9acbcd5cf5b4334a384d68b197bfc8bbc"
+  }
+]
