@@ -1,3 +1,4 @@
+import ITSSBDesignSystem
 import SwiftUI
 import UIKit
 
@@ -45,7 +46,7 @@ struct RetainedTabPage<Content: View>: UIViewControllerRepresentable {
     @ViewBuilder let content: Content
 
     func makeUIViewController(context: Context) -> RetainedTabController<Content> {
-        let controller = RetainedTabController(content: content, environment: context.environment)
+        let controller = RetainedTabController(content: content, environment: context.environment, isActive: isActive)
         controller.update(content: content, environment: context.environment,
                           isSelected: isSelected, isActive: isActive)
         return controller
@@ -58,26 +59,44 @@ struct RetainedTabPage<Content: View>: UIViewControllerRepresentable {
 }
 
 /// Replacing the root value keeps the same hosting controller and SwiftUI state identity.
-/// Forward the full environment so sheet measurements, refresh, theme and scene activity
-/// keep reaching the page across the hosting boundary.
+/// Forward page inputs explicitly. The hosting controller must own its presentation,
+/// focus and accessibility environment rather than copying another host's internal values.
 private struct RetainedTabRoot<Content: View>: View {
     let content: Content
     let environment: EnvironmentValues
+    let isActive: Bool
 
-    var body: some View { content.environment(\.self, environment) }
+    var body: some View {
+        content
+            .environment(\.scenePhase, environment.scenePhase)
+            .environment(\.colorScheme, environment.colorScheme)
+            .environment(\.dynamicTypeSize, environment.dynamicTypeSize)
+            .environment(\.locale, environment.locale)
+            .environment(\.calendar, environment.calendar)
+            .environment(\.timeZone, environment.timeZone)
+            .environment(\.layoutDirection, environment.layoutDirection)
+            .environment(\.sheetIsCollapsed, environment.sheetIsCollapsed)
+            .environment(\.trackSheetStop, environment.trackSheetStop)
+            .environment(\.sheetCollapsedHeight, environment.sheetCollapsedHeight)
+            .environment(\.tabRefresh, environment.tabRefresh)
+            .tint(AppColors.brandText)
+            .accessibilityHidden(!isActive)
+            .allowsHitTesting(isActive)
+    }
 }
 
 final class RetainedTabController<Content: View>: UIViewController {
     private let host: UIHostingController<RetainedTabRoot<Content>>
     private var wasActive = false
 
-    init(content: Content, environment: EnvironmentValues) {
-        host = UIHostingController(rootView: RetainedTabRoot(content: content, environment: environment))
+    init(content: Content, environment: EnvironmentValues, isActive: Bool) {
+        host = UIHostingController(rootView: RetainedTabRoot(content: content, environment: environment,
+                                                            isActive: isActive))
         super.init(nibName: nil, bundle: nil)
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Use init(content:environment:)") }
+    required init?(coder: NSCoder) { fatalError("Use init(content:environment:isActive:)") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -96,12 +115,18 @@ final class RetainedTabController<Content: View>: UIViewController {
     }
 
     func update(content: Content, environment: EnvironmentValues, isSelected: Bool, isActive: Bool) {
-        host.rootView = RetainedTabRoot(content: content, environment: environment)
         loadViewIfNeeded()
-        if wasActive, !isActive { view.endEditing(true) }
+        if wasActive, !isActive {
+            host.view.endEditing(true)
+            view.endEditing(true)
+        }
+        host.rootView = RetainedTabRoot(content: content, environment: environment, isActive: isActive)
+        // Keep page tasks and navigation alive while excluding inactive native descendants.
         view.isHidden = !isSelected
         view.accessibilityElementsHidden = !isActive
         view.isUserInteractionEnabled = isActive
+        host.view.accessibilityElementsHidden = !isActive
+        host.view.isUserInteractionEnabled = isActive
         wasActive = isActive
     }
 }

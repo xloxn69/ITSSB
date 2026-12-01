@@ -94,7 +94,7 @@ final class FamilyAccessUITests: XCTestCase {
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", scenario, "-ITSSBEnrollmentVariant", variant]
         app.launch()
-        let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
+        let sheet = app.scrollViews["family-access-setup"].firstMatch
         let joinRoute = sheet.buttons["Join a route"].firstMatch
         XCTAssertTrue(joinRoute.waitForExistence(timeout: 15))
         XCTAssertTrue(joinRoute.isHittable)

@@ -155,7 +155,6 @@ struct SignedInTabs: View {
         }
         .sheet(isPresented: .constant(true)) {
             tabs
-                .accessibilityIdentifier("persistent-map-sheet")
                 // At full height the map toolbar is covered, so keep the same action reachable here.
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if stop == .large {
