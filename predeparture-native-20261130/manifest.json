@@ -1,0 +1,184 @@
+{
+  "sourceCommit": "09d12de6c6a85d3551b3402813e5aee57e55a62d",
+  "fixtures": "fictional",
+  "nativeRun": 46535477837,
+  "screenshotRun": 46535477684,
+  "files": [
+    {
+      "file": "trackFit-eta-medium-light.png",
+      "sha256": "5240cfa81a8ac83805df89e52ffc16226e61a79047c74cca7f7b15dfc01836c6"
+    },
+    {
+      "file": "trackFit-offRoute-large-light.png",
+      "sha256": "9c0a0025660eae09e6e3627c373f40d4bf015ef2456ab85cc9b4c325f8f777e5"
+    },
+    {
+      "file": "trackFit-stale-large-light.png",
+      "sha256": "5d318fa701733b0b07f9678f95bab0ed3710895aca169a71d649d02d0177bf65"
+    },
+    {
+      "file": "trackFit-largeText-collapsed-light.png",
+      "sha256": "b7e3a0a6e078ed609c605016b64ad7b1be3081a8aaed8c0430cdb6f33714d075"
+    },
+    {
+      "file": "trackFit-eta-large-light.png",
+      "sha256": "cf60a45e2984d9013a7edf47695609c2771fd12621ef284fbac8f8ffff4e0bab"
+    },
+    {
+      "file": "trackFit-noActiveRun-large-light.png",
+      "sha256": "f0b10d6bdcb6df505bec1e9d0e0f3ebca8d76d8e0a5dc1eef6f3521b1e5e5eda"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-medium-light.png",
+      "sha256": "32a0c5988cab6f41cbde7ee77b8d987405dad3b189045a3c491f3eb90969e1dd"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-large-light.png",
+      "sha256": "e62d9befa5ab7a617b45a0f0758f6839b90a148c64c3caf2c0e9c616416934a2"
+    },
+    {
+      "file": "trackFit-eta-collapsed-light.png",
+      "sha256": "8c4e0a36ec6873638fcb071a0a3ae5b7b86ab41d15c08ab4c10e648cf6e0ca26"
+    },
+    {
+      "file": "trackFit-stale-medium-light.png",
+      "sha256": "fd10ec05e4ae377be69d085d84a2dd70f5874e88af6d621309a7f1de891f444d"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-collapsed-light.png",
+      "sha256": "dcb5191d028447c28e8c9497875ad5806bbcc78ffcda191e23c390c2e074d34b"
+    },
+    {
+      "file": "trackFit-stale-collapsed-light.png",
+      "sha256": "ea76a0c5d903b98c300c3d01a486347bfe60c66a612727767a036935147e886f"
+    },
+    {
+      "file": "trackFit-largeText-medium-light.png",
+      "sha256": "942a8ee8232bc19125cd1d812a4a6691b1c328c9780a955b8c097bf504941c4b"
+    },
+    {
+      "file": "trackFit-noActiveRun-collapsed-light.png",
+      "sha256": "c39f3b4780bf5acc64c7c4920623c580f863b18a8d8e8ed862db5823294dba94"
+    },
+    {
+      "file": "trackFit-noActiveRun-medium-light.png",
+      "sha256": "c3e0f35cb15d1d92bf7507bbd66eb4bb996915810e802873ea0374eecab37527"
+    },
+    {
+      "file": "trackFit-largeText-large-light.png",
+      "sha256": "a8ad8bd6e1f0a21f3082a49c65f8020021ce3570d2d1ca60bfd2828e5c8fac0b"
+    },
+    {
+      "file": "trackFit-eta-collapsed-dark.png",
+      "sha256": "79c4eb1f9de7dace98f1db5a27d7d75060e55e1e8cc42de0de6b10c267039d4a"
+    },
+    {
+      "file": "trackFit-largeText-collapsed-dark.png",
+      "sha256": "8a38fd3cb91c393a5d8f2c1899bca577a8ecad8b37a083689d0d5a21b5e202ce"
+    },
+    {
+      "file": "trackFit-eta-medium-dark.png",
+      "sha256": "462818500333a7dfb85742e626cd6c0d55f4312a6246f3f4d5bc00d888729b93"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-large-dark.png",
+      "sha256": "9f0fb282438ba12099af8f82dceeeb80ff01feb01c066799fd00055a6ec1f10a"
+    },
+    {
+      "file": "trackFit-noActiveRun-medium-dark.png",
+      "sha256": "69ebc0d5f0c3404a22efc2bd687acf16870065a3c56f18e0b473b5d7419a936f"
+    },
+    {
+      "file": "trackFit-noActiveRun-collapsed-dark.png",
+      "sha256": "e37cb038a79af60caee5a77de1065fe1d9949462dcb505e3688c1d74c6cbbb70"
+    },
+    {
+      "file": "trackFit-stale-medium-dark.png",
+      "sha256": "1c0d957e7494b0ffbb0535138308201580f816e9627311fe6de9ae18dec1a23b"
+    },
+    {
+      "file": "trackFit-offRoute-large-dark.png",
+      "sha256": "3ed0a8a7f02dc99149b0c4e1b3559b3e2806aa25dbe7a309d36e9e4b51dd57be"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-collapsed-dark.png",
+      "sha256": "9e7bf2e44dd34a7e0981ea012875fec64c858033027d4a6f16c33a7c368df539"
+    },
+    {
+      "file": "trackFit-stale-collapsed-dark.png",
+      "sha256": "f73a7d051e75fca2be6aec8d0a9844dff3f8e03a7261d5e25996c759df520ad1"
+    },
+    {
+      "file": "trackFit-largeText-medium-dark.png",
+      "sha256": "14f9004dac77ab4f60b62426ec1f75b8d0dd6b3357f322b9d492e02487fc1d4c"
+    },
+    {
+      "file": "trackFit-stale-large-dark.png",
+      "sha256": "b96fab5ebb568938f1e9d9138f20c0e1f4c8e8207349705324c118740d1a4c0f"
+    },
+    {
+      "file": "trackFit-eta-large-dark.png",
+      "sha256": "edfa1987355b5b197a2ababa56c4bb4f6ce43f21841053e51d7f3f6ebc508811"
+    },
+    {
+      "file": "trackFit-gpsUnavailable-medium-dark.png",
+      "sha256": "f0ecdf36d6433a5041fe006c5b25e2fa5397a5678bf2ea7e86109619371e46e6"
+    },
+    {
+      "file": "trackFit-noActiveRun-large-dark.png",
+      "sha256": "b708cee11edaddcd652202e2b89df254e79ef2f31f33cbc8390a253a01ae2626"
+    },
+    {
+      "file": "trackFit-largeText-large-dark.png",
+      "sha256": "14f9004dac77ab4f60b62426ec1f75b8d0dd6b3357f322b9d492e02487fc1d4c"
+    },
+    {
+      "file": "track-fit-accessibility-account-sign-out-testAccessibilityExpansionKeepsAccountReachable.png",
+      "sha256": "9393ee3f0d03f4c2be2d81c581be1db7d65c7e70c09e6fd3695b82cec07cd0ea"
+    },
+    {
+      "file": "track-fit-accessibility-expanded-account-testAccessibilityExpansionKeepsAccountReachable.png",
+      "sha256": "40b3b0c127ec5c46a686d074eae4a1c5755e8f4f0b4b26bb1367e11c5057f983"
+    },
+    {
+      "file": "track-fit-accessibility-account-sign-out-testAccessibilityNotificationExpansionKeepsAccountReachable.png",
+      "sha256": "7c781fc0c80f86d1c85882d0a4649fcceb34715c9d14cf7055477cc3170de3de"
+    },
+    {
+      "file": "track-fit-accessibility-notification-account-testAccessibilityNotificationExpansionKeepsAccountReachable.png",
+      "sha256": "bf7909110a351050022831e7604806c43e1b278edf50d6995c2fd3a6914d855c"
+    },
+    {
+      "file": "track-fit-collapsed-testCollapsedSummaryFits.png",
+      "sha256": "5d27e2947ef45d7ed6c324ccac4ee5af3ad060487d842bfc13bf4357371aa5b0"
+    },
+    {
+      "file": "track-fit-scrolled-then-collapsed-testCollapsingAfterScrollReturnsToTheSummary.png",
+      "sha256": "7bd91d3ac52970fb8e23cf509b62232a2d555169d0c80a1c044637c8937b00d0"
+    },
+    {
+      "file": "track-fit-content-scrolled-testCollapsingAfterScrollReturnsToTheSummary.png",
+      "sha256": "282d49120384d684db1ac703db312dd6320f224c122b9d359c31c1a61d4bd4fb"
+    },
+    {
+      "file": "track-fit-large-testFullSummaryAndStopFit.png",
+      "sha256": "428d0f8c3601e9caf54d7692646586b7bf721cb218bc8c4b9d9caf7a39cda3c2"
+    },
+    {
+      "file": "track-fit-medium-testMediumSummaryAndStopFit.png",
+      "sha256": "3a2e9dfd2432b5c43d5c57c7b94e688bbc1e0895a47fb5ab1bd6403cb32b1b36"
+    },
+    {
+      "file": "light-contact.png",
+      "sha256": "56f7c624195fd789e55a89b8705be4e945bdb4000584ea4fa3d90d4a2d7efe77"
+    },
+    {
+      "file": "dark-contact.png",
+      "sha256": "d489ea42a76c494c285ab049366db4699c2cd4a02aef709958adacf09ea865e2"
+    },
+    {
+      "file": "installed-contact.png",
+      "sha256": "dfbfa6fa7ddc2ea9acd3ada080ad388b5b9e31a8b167dd6d53698f61d0010d26"
+    }
+  ]
+}
