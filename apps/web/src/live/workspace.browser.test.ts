@@ -119,8 +119,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("signed-in workspace ent
   it("opens existing staff at their workspace from the default URL", async () => {
     const page = await open("staff");
     try {
-      await staffNav(page).waitFor();
-      expect(new URL(page.url()).hash).toBe("#/staff/routes");
+      await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+      expect(new URL(page.url()).hash).toBe("#/staff/overview");
       expect(await page.evaluate(() => window.staffEntryTest.stats.trackingStarts)).toBe(0);
       await capture(page, "staff-default");
     } catch (error) {
@@ -164,7 +164,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("signed-in workspace ent
       await page.getByRole("link", { name: "Link a student", exact: true }).click();
       await page.getByLabel("Your name", { exact: true }).fill("Pat Fictional");
       await switcher(page).getByRole("link", { name: "Staff workspace", exact: true }).click();
-      await staffNav(page).waitFor();
+      await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
       await switcher(page).getByRole("link", { name: "Family trips", exact: true }).click();
       expect(await page.getByRole("button", { name: "Jordan Example", exact: true }).getAttribute("aria-pressed")).toBe("true");
       await page.getByRole("link", { name: "Link a student", exact: true }).click();

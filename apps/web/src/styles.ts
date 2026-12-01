@@ -72,6 +72,31 @@ p { margin: 0; }
 a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .chip[aria-current="page"],
 .chip[aria-pressed="true"] { background: var(--color-text-primary); color: var(--color-surface); border-color: var(--color-text-primary); }
+/* Staff tasks keep their existing deep links; the rail collapses on narrow screens. */
+.staff-workspace { display: grid; gap: var(--space-xl); min-width: 0; }
+.staff-navigation, .staff-content { min-width: 0; }
+.staff-content { overflow-wrap: anywhere; }
+.staff-menu-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: var(--space-md); text-align: left; }
+.staff-sections { display: none; padding-top: var(--space-md); gap: var(--space-lg); }
+.staff-sections.is-open { display: grid; }
+.staff-nav-group { display: grid; gap: var(--space-xs); }
+.staff-nav-label { font-weight: var(--font-weight-semibold); padding: var(--space-xs) var(--space-md); }
+.staff-nav-group a { display: flex; align-items: center; min-height: var(--touch-standard); padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm); text-decoration: none; }
+.staff-nav-group a:hover { background: var(--color-surface-muted); }
+.staff-nav-group a[aria-current="page"] { background: var(--color-brand-wash); color: var(--color-brand-text); font-weight: var(--font-weight-semibold); }
+.staff-review-grid { display: grid; gap: var(--space-xl); }
+.staff-review-grid h3 { font-size: var(--font-size-caption); }
+.staff-overview-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.staff-overview-list li + li { border-top: 1px solid var(--color-border); padding-top: var(--space-md); }
+.staff-content a.btn { display: inline-flex; align-items: center; }
+@media (min-width: 64rem) {
+  .staff-workspace { grid-template-columns: calc(var(--space-xxl) * 6) minmax(0, 1fr); align-items: start; }
+  .staff-navigation { position: sticky; top: var(--space-lg); max-height: calc(100dvh - var(--space-xxl)); overflow-y: auto; }
+  .staff-menu-toggle { display: none; }
+  .staff-sections { display: grid; padding-top: 0; }
+  .staff-review-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .legend { display: flex; gap: var(--space-lg); flex-wrap: wrap; font-size: 0.875rem; color: var(--color-text-secondary); }
 .legend span { display: inline-flex; gap: var(--space-xs); align-items: center; }
 .swatch { display: inline-block; width: var(--space-md); height: var(--space-md); border-radius: 50%; }
