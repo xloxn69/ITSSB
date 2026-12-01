@@ -75,6 +75,13 @@ const ui: UiState = {
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
 let sui = emptyStudentUi();
+/** Transfer only this accepted start's confirmation into its new run context. */
+let startNotice: { runId: string; driverContext: string; message: NonNullable<typeof sui.message> } | null = null;
+let driverContextRevision = 0;
+function driverContext(data: DeviceSnapshot | null): string {
+  return JSON.stringify([data?.process.bootId, data?.session?.unlocked,
+    data?.session?.driverId, data?.session?.driverName]);
+}
 let preparation = emptyPreparation();
 let preparationGeneration = 0;
 /** D14: where the parked bus is, from the device (its own fix and the run's stops). */
@@ -283,6 +290,8 @@ const ctl: Controller & Nav = {
     });
   },
   lock() {
+    driverContextRevision++;
+    startNotice = null;
     sui = emptyStudentUi();
     stop = null;
     mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
@@ -384,15 +393,27 @@ const ctl: Controller & Nav = {
   startRun() {
     const route = ui.routeVersionId;
     if (!route) return;
+    const origin = driverContext(snapshot);
+    const revision = driverContextRevision, generation = mapGeneration, previousRun = snapshot?.run?.runId;
+    let acceptedRun: string | undefined;
+    const current = () => driverContext(snapshot) === origin && driverContextRevision === revision
+      && ((snapshot?.run?.runId === previousRun && mapGeneration === generation)
+        || (acceptedRun !== undefined && snapshot?.run?.runId === acceptedRun));
     void run("startRun", async () => {
       const r = await api.startRun(ids.for("startRun"), route);
-      if (r.status === "accepted") sui.message = { kind: r.rosterPrepared ? "ok" : "problem", text: r.message ?? "Trip started. Roster availability is not confirmed." };
+      acceptedRun = r.runId ?? undefined;
+      if (r.status === "accepted" && r.runId && current()) {
+        const message = { kind: r.rosterPrepared ? "ok" as const : "problem" as const,
+          text: r.message ?? "Trip started. Roster availability is not confirmed." };
+        startNotice = { runId: r.runId, driverContext: origin, message };
+        sui.message = message;
+      }
       if (r.status !== "accepted") {
         // No answer: keep this requestId; the device keeps the pending request too.
         throw new ApiError(503, "SERVER_NO_ANSWER", r.message ?? "No answer from the school server.");
       }
     }).then((ok) => {
-      if (ok) { ctl.go("D17"); void loadRoster().then(render); }
+      if (ok && current()) { ctl.go("D17"); void loadRoster().then(render); }
     });
   },
   endRun() {
@@ -911,7 +932,9 @@ async function poll(): Promise<void> {
   polling = true;
   try {
     const previousBoot = snapshot?.process.bootId;
+    const previousDriverContext = driverContext(snapshot);
     snapshot = await fetchSnapshot();
+    if (previousDriverContext !== driverContext(snapshot)) driverContextRevision++;
     if (previousBoot !== undefined && previousBoot !== snapshot.process.bootId) {
       ui.pin = "";
       if (shown === "D04") ui.message = null;
@@ -927,7 +950,11 @@ async function poll(): Promise<void> {
       library.reset();
       if (shown === "D06" && snapshot.session?.unlocked) void refreshDrafts();
       mapContext = context; clearPages(); mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
+      const confirmation = startNotice?.runId === snapshot.run?.runId
+        && startNotice?.driverContext === driverContext(snapshot) ? startNotice.message : null;
       sui = emptyStudentUi();
+      sui.message = confirmation;
+      startNotice = null;
       stop = null; stopAt = null; stopError = null;
     }
     void loadLiveMap();
