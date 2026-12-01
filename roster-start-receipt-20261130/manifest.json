@@ -1,0 +1,14 @@
+{
+  "fictional": true,
+  "files": {
+    "dark-normal-maximum-start-offline-roster.png": "a73ece9d0d587699da1f14377f35c89cbd8c633cf820a23804b797cf262f8ad6",
+    "dark-wide-maximum-start-offline-roster.png": "7c355074372c19d1da40051686803f64ed10f87d45e7984450c7bea684238e1d",
+    "light-normal-maximum-start-offline-roster.png": "db16094bd74d89e7874b4d321c5e04081f6a1a391055120dba06b91029f64233",
+    "contact.png": "e8a6e7a4965a6428d1b7127beecc4e56b7cd333a7f92b04346330961ce858972",
+    "light-wide-maximum-start-offline-roster.png": "13bbcf934416ad03fc6aca9bc1bfd809c4d5aa6afc2919d92178960771efae46",
+    "dark-normal-standard-start-offline-roster.png": "12edb2dab13641524875cb409f1c413956796bdd75b9b77db10abd1179806b82",
+    "light-wide-standard-start-offline-roster.png": "e961016583e21d27b45c9d2f94681181b235239898fe5039ce3de497dbbb696c",
+    "light-normal-standard-start-offline-roster.png": "01a78083b4196281d2ed87f7fe621a0a25e6f384d14dd8351271f14b2824ed0a",
+    "dark-wide-standard-start-offline-roster.png": "026e9be204c1379caf65d148d2c2da4e2154be0c43d495fc92664a0cc4d157b8"
+  }
+}
