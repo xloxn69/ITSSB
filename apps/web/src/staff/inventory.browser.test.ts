@@ -102,6 +102,10 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
         expect(await panel(page).getByLabel("Bus device").inputValue()).toBe("demo_device_001");
         expect(await panel(page).getByLabel("Valid for").inputValue()).toBe("8");
         expect(await detail(page).getByRole("checkbox").first().isChecked()).toBe(true);
+        await page.getByRole("searchbox", { name: "Search drivers", exact: true }).fill("Bus 12");
+        expect(await options(page).count()).toBe(1);
+        expect(await options(page).first().innerText()).toContain("Dana Driver");
+        await capture(page, `driver-bus-name-search-${label}`);
         await page.getByRole("searchbox", { name: "Search drivers", exact: true }).fill("route 17");
         expect(await options(page).count()).toBe(1);
         await capture(page, `driver-grant-draft-${label}`);

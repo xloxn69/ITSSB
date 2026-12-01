@@ -539,7 +539,10 @@ function DriversPage({ source }: { source: StaffSource }) {
                     return {
                       id: d.userId, label: d.displayName,
                       summary: listed.length ? listed.map(x => `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ") : "No current grant in this snapshot",
-                      search: `${d.userId} ${listed.flatMap(x => x.routeVersions.map(r => r.label)).join(" ")}`,
+                      search: `${d.userId} ${listed.flatMap(x => [
+                        ...x.routeVersions.map(r => r.label),
+                        devices.state.kind === "ready" ? devices.state.value.devices.find(device => device.deviceId === x.deviceId)?.busLabel ?? "" : "",
+                      ]).join(" ")}`,
                       groups: [listed.length ? "listed" : "none"],
                       detail: <DriverRow source={source} driver={d} grants={listed} routeVersions={g.routeVersions}
                         devices={devices.state.kind === "ready" ? devices.state.value.devices.filter(x => !x.revoked) : []} />,
