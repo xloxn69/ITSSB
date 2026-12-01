@@ -1,0 +1,110 @@
+[
+  {
+    "file": "staff-task-navigation/denied-1280-dark.png",
+    "sha256": "e23a217713e789de8f4c27d902b375a84e8de89abde99b09d341e6d25b78da17"
+  },
+  {
+    "file": "staff-task-navigation/denied-1280-light.png",
+    "sha256": "f2d52309d4991ae4d0a60b432c3708b7aa1ac297b5aff62f92c1a4d7f78a81ce"
+  },
+  {
+    "file": "staff-task-navigation/denied-390-dark.png",
+    "sha256": "6e6ecc770b8df70da9051d62de2db436a99661f75816e473bc67c727a9f02bef"
+  },
+  {
+    "file": "staff-task-navigation/denied-390-light.png",
+    "sha256": "4dd6dcedda08de56e5112fe07cd4bdcac2846fb5a8623da4de7ddd3cb2e8351d"
+  },
+  {
+    "file": "staff-task-navigation/empty-1280-dark.png",
+    "sha256": "e3e623420db78655d846ab39e42962c79b409d69b87fbb38f98bf4886e12a692"
+  },
+  {
+    "file": "staff-task-navigation/empty-1280-light.png",
+    "sha256": "e7ce21442dc08f18d6ced028f15146da70e295411387ccae93eb78ca7946f2c6"
+  },
+  {
+    "file": "staff-task-navigation/empty-390-dark.png",
+    "sha256": "b0a32ed4dd2b9bc7ee8c3993a982bfb693eb8101fc0d6aeae218ba8a0c5ddb56"
+  },
+  {
+    "file": "staff-task-navigation/empty-390-light.png",
+    "sha256": "1f11c91ab307886efe605fee550b021f9f7b68ca005e2e6bcfcfdc4f9593af2f"
+  },
+  {
+    "file": "staff-task-navigation/enrollment-1280-dark.png",
+    "sha256": "c0d1658ceadb71346decc762ad4185b96a9168530cfa285462858eeb9b1603a8"
+  },
+  {
+    "file": "staff-task-navigation/enrollment-1280-light.png",
+    "sha256": "f2091fb84df409c9bde727ab3f05590b7bd073f7f19e680708c4a2d7d459de11"
+  },
+  {
+    "file": "staff-task-navigation/enrollment-390-dark.png",
+    "sha256": "30784895942099496fe8aeb5417a96f5f0d382c5452e37609b004fb0bc2e87ed"
+  },
+  {
+    "file": "staff-task-navigation/enrollment-390-light.png",
+    "sha256": "129f936ce33cb9853cdd308a1f5fb6db7498929a6ab9f8c642da8c39351b1e95"
+  },
+  {
+    "file": "staff-task-navigation/failed-1280-dark.png",
+    "sha256": "e2e2caf8a91292407760171542afffcec758fd1233589fd1fefab1bcc92ee833"
+  },
+  {
+    "file": "staff-task-navigation/failed-1280-light.png",
+    "sha256": "75af327b38a3b3563864ed42c7a50a972d2e60c28b50497f1f2c36ecba0d2c7d"
+  },
+  {
+    "file": "staff-task-navigation/failed-390-dark.png",
+    "sha256": "9e512753c7bc5e735007b69910a69d47acb9bb55ebbd4bed5e7cca3897f2a5ec"
+  },
+  {
+    "file": "staff-task-navigation/failed-390-light.png",
+    "sha256": "8d153b6c5c8420e7a58fba7f5ef58084e7ba484c1713ba5728b9cc7234992b59"
+  },
+  {
+    "file": "staff-task-navigation/loading-1280-dark.png",
+    "sha256": "169360d672fc2be8fa8554a548ec5462e98c6e9fe73ba0b21852bbf038ad2f2c"
+  },
+  {
+    "file": "staff-task-navigation/loading-1280-light.png",
+    "sha256": "8cf5c8a6c59adefd9ddf977c0a280b7753960b6bbf6e96a6a5c7fa0f0d9a6d17"
+  },
+  {
+    "file": "staff-task-navigation/loading-390-dark.png",
+    "sha256": "a84174a37371caa84223b9b46b37a28f86455e4f9060f73cda735bd162ee8f94"
+  },
+  {
+    "file": "staff-task-navigation/loading-390-light.png",
+    "sha256": "cb2004a60497a2e9b1fbe4d514437aa8839756b0cacb5658d4e6b48fe6100adc"
+  },
+  {
+    "file": "staff-task-navigation/menu-390-dark.png",
+    "sha256": "1326675f18f417f07ffdc06fbc321e22e4ce065b2479043403106b2c69eec373"
+  },
+  {
+    "file": "staff-task-navigation/menu-390-light.png",
+    "sha256": "bc6d8d09bfb809f9b36a7cfb42b314b53ad566d70639764c3e1fd4c980207a92"
+  },
+  {
+    "file": "staff-task-navigation/overview-1280-dark.png",
+    "sha256": "012d5d1de74501925162782246dcf2c2124d4459350d64438064563bc772dd89"
+  },
+  {
+    "file": "staff-task-navigation/overview-1280-light.png",
+    "sha256": "94057454ab6977039df1f2cddf70bf54fc8f227295a4f7bf8572f9d2ac55acc3"
+  },
+  {
+    "file": "staff-task-navigation/overview-390-dark.png",
+    "sha256": "b014a2fbc1e119fadab8fd17d2e3c2649eb27892dfa7a7a4c9dc51e19c5eebc0"
+  },
+  {
+    "file": "staff-task-navigation/overview-390-light.png",
+    "sha256": "7be3b73522e4295812dc26462fd63a84a3b57f09129d4d0708118df35425fba0"
+  },
+  {
+    "file": "staff-task-navigation/stale-1280-light.png",
+    "sha256": "0626cb1c1cdb95b147cb63d1606dbf55fef57af96ac5a4620993d87151f17dc1"
+  }
+]
