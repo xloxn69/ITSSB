@@ -123,6 +123,21 @@ input, select, textarea { font: inherit; min-height: 44px; padding: var(--space-
   border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface);
   color: var(--color-text-primary); }
 .error-text { color: var(--color-status-stale); }
+/* Searchable staff inventories retain command state in their hidden detail panels. */
+.staff-inventory { display: grid; gap: var(--space-xl); min-width: 0; }
+.staff-inventory-list, .staff-inventory-detail { min-width: 0; }
+.staff-inventory-options { display: grid; gap: var(--space-xs); list-style: none; margin: 0; padding: 0;
+  max-height: 50dvh; overflow-y: auto; overflow-wrap: anywhere; }
+.staff-inventory-options button { display: grid; gap: var(--space-xs); width: 100%; text-align: left;
+  min-height: var(--touch-standard); padding: var(--space-md); border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-primary); cursor: pointer; }
+.staff-inventory-options button[aria-pressed="true"] { border-color: var(--color-brand-text); background: var(--color-brand-wash); }
+.staff-inventory-panel[hidden] { display: none !important; }
+.staff-inventory-detail > .btn { justify-self: start; }
+@media (min-width: 78rem) {
+  .staff-inventory { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+  .staff-inventory-list { max-height: calc(100dvh - var(--space-xxl)); overflow-y: auto; }
+}
 /* A one-time invitation code, large enough to read aloud or type. */
 .code-display { font-family: ui-monospace, monospace; font-size: var(--font-size-headline);
   font-weight: var(--font-weight-semibold); letter-spacing: 0.05em; margin: 0; overflow-wrap: anywhere; }

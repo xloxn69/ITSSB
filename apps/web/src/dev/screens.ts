@@ -211,7 +211,7 @@ export const FIXTURE_SCREENS: {
     path: "?fixture=staff#/staff/drivers",
     ready: "main li",
     steps: {
-      open: [".driver .issue-grant summary >> nth=1"],
+      open: [".staff-inventory-options button:has-text('Morgan Driver')", ".staff-inventory-panel:not([hidden]) .issue-grant summary"],
       select: [[".issue-grant[open] select >> nth=0", "demo_device_003"]],
       check: [".issue-grant[open] input[type=checkbox] >> nth=0"],
       click: ".issue-grant[open] button[type=submit]",
