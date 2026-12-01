@@ -1,5 +1,7 @@
 import {
   type AssignmentCheckInResult,
+  type FamilyTripReceipt,
+  type FamilyTripReceiptsResult,
   MAX_DRIVER_NOTE_LENGTH,
   STAFF_CORRECTION_REFUSALS,
   type StaffAttendanceCorrectionResult,
@@ -127,6 +129,45 @@ export const forAssignment = query({
       runId: run?._id ?? null,
       checkIn: row ? toRecord(row) : null,
     };
+  },
+});
+
+/** Family history is authority plus frozen membership, never today's roster rebuilt in the past. */
+export const receiptsForAssignment = query({
+  args: { assignmentId: v.string(), cursor: v.optional(v.string()) },
+  handler: async (ctx, { assignmentId, cursor }): Promise<FamilyTripReceiptsResult> => {
+    const user = await getUser(ctx);
+    if (!user) return denied(await missingUserReason(ctx));
+    const access = await getTrackableAssignment(ctx, user, assignmentId);
+    if (!access) return denied("not_permitted");
+    const page = await ctx.db.query("runRoster")
+      .withIndex("by_assignment_student", q => q.eq("assignmentId", access.assignment._id)
+        .eq("studentId", access.student._id))
+      .order("desc").paginate({ cursor: cursor ?? null, numItems: 10 });
+    const receipts: FamilyTripReceipt[] = [];
+    const version = await ctx.db.get(access.assignment.routeVersionId);
+    for (const membership of page.page) {
+      const run = await ctx.db.get(membership.runId);
+      if (!run || run.rosterCapturedAtMs === undefined
+          || run.routeVersionId !== access.assignment.routeVersionId) continue;
+      // These point reads remain bounded even when a run has many corrections.
+      const correction = await ctx.db.query("checkIns")
+        .withIndex("by_run_assignment_phase_source", q => q.eq("runId", run._id)
+          .eq("assignmentId", access.assignment._id).eq("phase", "boarding").eq("source", "staff_correction"))
+        .order("desc").first();
+      const original = correction ?? await ctx.db.query("checkIns")
+        .withIndex("by_run_assignment_phase", q => q.eq("runId", run._id)
+          .eq("assignmentId", access.assignment._id).eq("phase", "boarding"))
+        .first();
+      receipts.push({ runId: run._id, routeLabel: version?.label ?? "Route",
+        studentDisplayName: membership.studentDisplayName, stopLabel: membership.stopLabel,
+        state: run.state, rosterCapturedAtMs: run.rosterCapturedAtMs,
+        startedAtMs: run.startCapturedAtMs ?? run.startedAtMs ?? null,
+        endedAtMs: run.endCapturedAtMs ?? run.endedAtMs ?? null,
+        checkIn: original ? toRecord(original) : null });
+    }
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      assignmentId: access.assignment._id, receipts, nextCursor: page.isDone ? null : page.continueCursor };
   },
 });
 

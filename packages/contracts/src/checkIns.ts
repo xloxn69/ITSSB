@@ -93,6 +93,32 @@ export type AssignmentCheckInResult =
     })
   | AccessUnavailable;
 
+/** One immutable expected-roster membership and its latest recorded boarding outcome.
+ * A null check-in means no record, never absence or current custody.
+ */
+export interface FamilyTripReceipt {
+  runId: string;
+  routeLabel: string;
+  studentDisplayName: string;
+  stopLabel: string;
+  state: "scheduled" | "active" | "completed" | "cancelled";
+  /** Accepted roster time; pages are newest accepted start first, not capture-time sorted. */
+  rosterCapturedAtMs: number;
+  startedAtMs: number | null;
+  endedAtMs: number | null;
+  checkIn: CheckInRecord | null;
+}
+
+/** checkIns:receiptsForAssignment; ten historical memberships per indexed page. */
+export type FamilyTripReceiptsResult =
+  | (Envelope & {
+      status: "ready";
+      assignmentId: string;
+      receipts: FamilyTripReceipt[];
+      nextCursor: string | null;
+    })
+  | AccessUnavailable;
+
 // MARK: Device endpoints (driver operating grant required)
 
 /** `POST /device/v1/qr-codes`. */
