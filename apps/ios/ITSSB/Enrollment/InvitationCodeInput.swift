@@ -54,6 +54,7 @@ struct InvitationCodeInput: View {
                 Text("That isn't a supported \(purpose == .routeEnrollment ? "route" : "guardian") invitation. "
                      + "Enter the matching code from your school. Your previous code hasn't changed.")
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+                    .accessibilityIdentifier("invitation.scan.rejection")
             }
         }
         .disabled(locked)

@@ -5,7 +5,6 @@ import XCTest
 final class InvitationScanningUITests: XCTestCase {
     func testRouteScanFillsDraftAndRequiresReview() {
         let app = launch("joinScan", variant: "cameraRouteInvitation")
-        defer { app.terminate() }
         app.buttons["Scan route invitation"].tap()
         let field = app.textFields["Route invitation code"]
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
@@ -19,7 +18,6 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testGuardianScanFillsDraftWithoutSending() {
         let app = launch("linkScan", variant: "cameraGuardianInvitation")
-        defer { app.terminate() }
         app.buttons["Scan guardian invitation"].tap()
         let field = app.textFields["Guardian invitation code"]
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
@@ -46,14 +44,13 @@ final class InvitationScanningUITests: XCTestCase {
 
     private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldName: String) {
         let app = launch(screen, variant: variant)
-        defer { app.terminate() }
         let field = app.textFields[fieldName]
         field.tap()
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
-        app.buttons[title].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
-                                                           "That isn't a supported")).firstMatch
-            .waitForExistence(timeout: 5))
+        app.buttons[title].firstMatch.tap()
+        let rejection = app.staticTexts["invitation.scan.rejection"].firstMatch
+        XCTAssertTrue(rejection.waitForExistence(timeout: 5))
+        XCTAssertTrue(rejection.label.hasPrefix("That isn't a supported"))
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
         capture("invitation-rejected-\(screen)-\(variant)", app: app)
@@ -61,7 +58,6 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testDeniedCameraKeepsManualGuardianEntryAvailable() {
         let app = launch("linkScan", variant: "cameraDenied")
-        defer { app.terminate() }
         XCTAssertTrue(app.buttons["Open Settings"].exists)
         XCTAssertFalse(app.buttons["Scan guardian invitation"].exists)
         let field = app.textFields["Guardian invitation code"]
@@ -73,7 +69,6 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testScannerKeepsManualEscapeAtLargestText() {
         let app = launch("linkScan", variant: "cameraReady", largeText: true)
-        defer { app.terminate() }
         app.buttons["Scan guardian invitation"].tap()
         let manual = app.buttons["Enter code"]
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
@@ -88,6 +83,7 @@ final class InvitationScanningUITests: XCTestCase {
     private func launch(_ screen: String, variant: String, largeText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBEnrollmentScreen", screen, "-ITSSBEnrollmentVariant", variant]
         if largeText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
