@@ -161,25 +161,27 @@ struct GuardianDashboardView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             List {
-                ForEach(ChildTrips.groups(assignments)) { child in
-                    Section(child.label) {
-                        ForEach(child.trips) { assignment in
-                            let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
-                                            failed: model.failed.contains(assignment.assignmentId),
-                                            now: timeline.date, connectionLost: model.connectionLost,
-                                            receivedAt: model.receivedAt[assignment.assignmentId])
-                            Button { onSelect(assignment.assignmentId) } label: {
-                                StudentRow(assignment: assignment, row: row)
-                            }
-                            .tint(AppColors.textPrimary)
-                            .listRowBackground(AppColors.surface)
-                            if let receipts {
-                                FamilyReceiptSummary(assignment: assignment,
-                                                     displayedRunId: displayedRunId(for: assignment.assignmentId),
-                                                     source: receipts,
-                                                     isActive: isActive && !collapsed,
-                                                     connectionLost: connectionLost)
-                                    .id(assignment.assignmentId)
+                if !collapsed {
+                    ForEach(ChildTrips.groups(assignments)) { child in
+                        Section(child.label) {
+                            ForEach(child.trips) { assignment in
+                                let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
+                                                failed: model.failed.contains(assignment.assignmentId),
+                                                now: timeline.date, connectionLost: model.connectionLost,
+                                                receivedAt: model.receivedAt[assignment.assignmentId])
+                                Button { onSelect(assignment.assignmentId) } label: {
+                                    StudentRow(assignment: assignment, row: row)
+                                }
+                                .tint(AppColors.textPrimary)
+                                .listRowBackground(AppColors.surface)
+                                if let receipts {
+                                    FamilyReceiptSummary(assignment: assignment,
+                                                         displayedRunId: displayedRunId(for: assignment.assignmentId),
+                                                         source: receipts,
+                                                         isActive: isActive && !collapsed,
+                                                         connectionLost: connectionLost)
+                                        .id(assignment.assignmentId)
+                                }
                             }
                         }
                     }
@@ -187,7 +189,7 @@ struct GuardianDashboardView: View {
             }
             // No page background: the sheet's glass shows through, as on the trip.
             .scrollContentBackground(.hidden)
-            // The smallest sheet shows only the title, never rows half-cut by the tab bar.
+            // Remove collapsed rows so hidden controls and receipt tasks leave the tree.
             .opacity(collapsed ? 0 : 1)
             .accessibilityHidden(collapsed)
         }

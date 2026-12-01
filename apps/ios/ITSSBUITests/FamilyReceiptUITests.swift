@@ -154,7 +154,8 @@ final class FamilyReceiptUITests: XCTestCase {
     }
 
     private func row(_ runId: String, app: XCUIApplication) -> XCUIElement {
-        historyList(app).descendants(matching: .any).matching(identifier: "family-receipt-\(runId)").firstMatch
+        historyList(app).descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@", "family-receipt-\(runId)")).firstMatch
     }
 
     private func reveal(_ element: XCUIElement, in list: XCUIElement, fullyVisible: Bool = false) {
