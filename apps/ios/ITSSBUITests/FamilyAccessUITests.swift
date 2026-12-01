@@ -1,0 +1,110 @@
+import XCTest
+
+/// Fictional subscriptions exercise first-use navigation through the real signed-in shell.
+@MainActor
+final class FamilyAccessUITests: XCTestCase {
+    func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
+        let (app, joinRoute) = launch(variant: "empty")
+        joinRoute.tap()
+        XCTAssertTrue(app.navigationBars["Join a route"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Route invitation code"].exists)
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        capture("first-use-route-invitation", app: app)
+    }
+
+    func testGuardianCanOpenStudentLinkDirectlyFromTrack() {
+        let app = launch(variant: "empty").app
+        app.buttons["Link a student"].tap()
+        XCTAssertTrue(app.navigationBars["Link a student"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Guardian invitation code"].exists)
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        capture("first-use-guardian-invitation", app: app)
+    }
+
+    func testRelaunchWhilePendingKeepsSchoolDecisionAndHistoryReachable() {
+        let app = launch(variant: "normal", scenario: "accessUnavailable").app
+        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 10))
+        capture("first-use-pending-after-relaunch", app: app)
+        app.buttons["View my requests"].tap()
+        XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
+        XCTAssertFalse(app.buttons["Check in"].exists)
+    }
+
+    func testRequestFailureDoesNotClaimNoRequestsAndCanRecover() {
+        let app = launch(variant: "requestsRetry", scenario: "accessUnavailable").app
+        XCTAssertTrue(app.staticTexts["Couldn't check your requests"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["View my requests"].exists)
+        app.buttons["Try requests again"].tap()
+        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 5))
+        capture("first-use-requests-recovered", app: app)
+    }
+
+    func testConfirmedEmptyAssignmentsKeepInvitationActions() {
+        let app = launch(variant: "empty", scenario: "accessUnavailable").app
+        XCTAssertTrue(app.staticTexts["No approved trips"].exists)
+        XCTAssertTrue(app.buttons["Link a student"].isHittable)
+        XCTAssertTrue(app.buttons["View my requests"].isHittable)
+    }
+
+    func testUnprovisionedAccountCanViewItsRequestsWithoutTrackingAccess() {
+        let app = launch(variant: "normal").app
+        let title = app.staticTexts["Tracking not available"]
+        XCTAssertTrue(title.exists)
+        let explanation = app.staticTexts["This account can't access the requested trip. "
+                                          + "Your school can review or restore access."]
+        XCTAssertTrue(explanation.exists)
+        // The explanation must wrap rather than being compressed into the one-line ellipsis seen before.
+        XCTAssertGreaterThan(explanation.frame.height, title.frame.height)
+        XCTAssertGreaterThanOrEqual(explanation.frame.minX, app.frame.minX)
+        XCTAssertLessThanOrEqual(explanation.frame.maxX, app.frame.maxX)
+        XCTAssertLessThanOrEqual(explanation.frame.maxY, app.buttons["View my requests"].frame.minY)
+        XCTAssertFalse(app.buttons["Check in"].exists)
+        app.buttons["View my requests"].tap()
+        XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
+    }
+
+    func testUnprovisionedAccountCanReachInvitationsAtLargestText() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
+        app.launchArguments = ["-ITSSBScenario", "accessDenied", "-ITSSBEnrollmentVariant", "empty",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Tracking not available"].waitForExistence(timeout: 15))
+        let scroll = app.scrollViews.firstMatch
+        let link = app.buttons["Link a student"]
+        for _ in 0..<4 where !link.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(link.isHittable)
+        capture("first-use-denied-largest-text-actions", app: app)
+        link.tap()
+        XCTAssertTrue(app.navigationBars["Link a student"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Guardian invitation code"].exists)
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+    }
+
+    private func launch(variant: String, scenario: String = "accessDenied")
+        -> (app: XCUIApplication, joinRoute: XCUIElement) {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
+        app.launchArguments = ["-ITSSBScenario", scenario, "-ITSSBEnrollmentVariant", variant]
+        app.launch()
+        let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
+        let joinRoute = sheet.buttons["Join a route"].firstMatch
+        XCTAssertTrue(joinRoute.waitForExistence(timeout: 15))
+        XCTAssertTrue(joinRoute.isHittable)
+        return (app, joinRoute)
+    }
+
+    private func capture(_ name: String, app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

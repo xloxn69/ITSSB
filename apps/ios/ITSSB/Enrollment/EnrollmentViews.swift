@@ -23,11 +23,12 @@ struct FamilyActionsView: View {
     @Environment(\.tabPageActivity) private var tabPageActivity
     @State private var path: [FamilyScreen]
     @State private var joinModel: JoinRouteViewModel
+    @Binding private var requestedScreen: FamilyScreen?
 
     init(source: any EnrollmentSource, session: SessionStore,
          tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil,
          selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil,
-         onViewTrips: (() -> Void)? = nil) {
+         onViewTrips: (() -> Void)? = nil, requestedScreen: Binding<FamilyScreen?> = .constant(nil)) {
         self.source = source
         self.session = session
         self.tracking = tracking
@@ -40,6 +41,7 @@ struct FamilyActionsView: View {
         #endif
         _path = State(initialValue: initial)
         _joinModel = State(initialValue: JoinRouteViewModel(source: source))
+        _requestedScreen = requestedScreen
     }
 
     var linkStudentModel: LinkStudentViewModel? { session.guardianLinkModel(source: source) }
@@ -75,6 +77,11 @@ struct FamilyActionsView: View {
                     .tabPageVisibility()
                     .navigationBarTitleDisplayMode(.inline)
             }
+        }
+        .onChange(of: requestedScreen, initial: true) { _, screen in
+            guard let screen else { return }
+            if path.last != screen { path.append(screen) }
+            requestedScreen = nil
         }
     }
 

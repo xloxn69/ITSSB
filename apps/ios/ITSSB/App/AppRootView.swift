@@ -101,6 +101,7 @@ struct SignedInTabs: View {
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
     @State private var showsTripChoices = false
+    @State private var routeDestination: FamilyScreen?
     @State private var stop: SheetStop
     /// The smallest sheet's detent height, from the Track header's measured size.
     @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
@@ -196,8 +197,9 @@ struct SignedInTabs: View {
         .onChange(of: textSize, initial: true) { _, size in
             if size.isAccessibilitySize, stop == .medium { stop = .large }
         }
-        .onChange(of: tab) { _, selected in
-            if selected != .track { stop = .large }
+        .onChange(of: tab) { _, selected in if selected != .track { stop = .large } }
+        .onChange(of: track.state) { _, state in
+            if state == .noApprovedTrips || state == .accessUnavailable { stop = .large }
         }
         .onAppear {
             track.start()
@@ -244,7 +246,11 @@ struct SignedInTabs: View {
             ZStack {
                 TrackView(model: track, source: source, showsDashboard: $showsDashboard,
                           showsTripChoices: $showsTripChoices,
-                          enrollment: enrollment, onSignIn: onSignIn)
+                          enrollment: enrollment, onSignIn: onSignIn, onSetup: { screen in
+                              routeDestination = screen
+                              tab = .route
+                              stop = .large
+                          })
                     .environment(\.sheetNavigationHeight, navigationHeight)
                     .tabPageVisibility()
                     .environment(\.tabPageActivity, trackActivity)
@@ -257,7 +263,7 @@ struct SignedInTabs: View {
                                           tracking: source, initialScreen: enrollmentScreen,
                                           selectedAssignmentId: track.selectedAssignmentId,
                                           onSelectAssignment: { track.select(assignmentId: $0) },
-                                          onViewTrips: showApprovedTrips)
+                                          onViewTrips: showApprovedTrips, requestedScreen: $routeDestination)
                     } else {
                         ComingSoon(title: "My Route")
                     }
@@ -288,9 +294,7 @@ struct SignedInTabs: View {
         .environment(\.tabRefresh, tabRefresh)
     }
 
-    private func pageIsActive(_ page: AppTab) -> Bool {
-        tab == page && scenePhase != .background && !showsAccount
-    }
+    private func pageIsActive(_ page: AppTab) -> Bool { tab == page && scenePhase != .background && !showsAccount }
 
     @ViewBuilder private var selectedRouteControl: some View {
         if let selected = track.assignments.first(where: { $0.assignmentId == track.selectedAssignmentId }) {

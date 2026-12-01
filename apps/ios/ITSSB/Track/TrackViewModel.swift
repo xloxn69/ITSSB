@@ -21,7 +21,9 @@ enum TrackState: Equatable {
     case tracking(TrackContext, TrackedRun, ServerClock)
     /// The clock decides when today's ended trip or notice expires.
     case noActiveRun(TrackContext, ServerClock)
-    /// No approved assignment, or access was removed. Protected data is cleared.
+    /// An authorized assignment query confirmed an empty list, with no missing trip request.
+    case noApprovedTrips
+    /// A requested assignment or its access was removed. Protected data is cleared.
     case accessUnavailable
     /// The backend no longer accepts the session. Protected data is cleared.
     case sessionExpired
@@ -106,7 +108,7 @@ final class TrackViewModel {
     var dashboardAvailable: Bool {
         guard ChildTrips.groups(assignments).count > 1 else { return false }
         switch state {
-        case .sessionExpired, .accessUnavailable, .failed: return false
+        case .sessionExpired, .noApprovedTrips, .accessUnavailable, .failed: return false
         case .loading, .tracking, .noActiveRun: return true
         }
     }
@@ -145,7 +147,7 @@ final class TrackViewModel {
         if assignments.contains(where: { $0.assignmentId == assignmentId }) {
             pendingAssignmentId = nil
             if assignmentId != selectedAssignmentId { beginSelection(assignmentId) }
-        } else if assignments.isEmpty {
+        } else if assignments.isEmpty && state != .noApprovedTrips {
             pendingAssignmentId = assignmentId
         } else {
             // A specific trip request must never silently open another child's trip.
@@ -203,9 +205,12 @@ final class TrackViewModel {
             pendingAssignmentId = nil
             if let pending, list.contains(where: { $0.assignmentId == pending }) {
                 if pending != selectedAssignmentId { beginSelection(pending) } else { render() }
-            } else if pending != nil || list.isEmpty {
+            } else if pending != nil {
                 clearSelection()
                 state = .accessUnavailable
+            } else if list.isEmpty {
+                clearSelection()
+                state = .noApprovedTrips
             } else if let selected = selectedAssignmentId, list.contains(where: { $0.assignmentId == selected }) {
                 render()
             } else {

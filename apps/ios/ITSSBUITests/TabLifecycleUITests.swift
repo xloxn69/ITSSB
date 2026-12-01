@@ -13,6 +13,18 @@ final class TabLifecycleUITests: XCTestCase {
         capture("tabs-alerts-recovered", app: app)
     }
 
+    func testReturningToFailedFirstUseRechecksRequests() {
+        let app = launch(["-ITSSBScenario", "accessUnavailable", "-ITSSBEnrollmentVariant", "requestsRetry"])
+        XCTAssertTrue(app.staticTexts["Couldn't check your requests"].waitForExistence(timeout: 10))
+        select("alerts", app: app)
+        XCTAssertFalse(app.scrollViews["family-access-setup"].exists)
+        select("track", app: app)
+        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["View my requests"].isHittable)
+        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        capture("tabs-first-use-requests-recovered", app: app)
+    }
+
     func testReselectingFailedAlertsRecoversInPlace() {
         let app = launch(["-ITSSBScenario", "inboxLoadFailure", "-ITSSBTab", "alerts"])
         XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
