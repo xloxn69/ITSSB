@@ -1,7 +1,8 @@
 import { TOKEN_LINK_PATHS } from "@itssb/contracts";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 import { CheckInPage, FamilyActions, JoinPage, LinkPage, RequestsPage, StaffInvitePage } from "./FamilyFlows";
 import type { FamilySource } from "./familySource";
+import { FamilyTrackingVisibility } from "./FamilyTrackingVisibility";
 
 const PAGES = ["join", "link", "checkin", "requests", "join-staff"] as const;
 type Page = (typeof PAGES)[number];
@@ -32,6 +33,7 @@ function currentPage(): Page | null {
 
 /** Family pages around tracking: join, link, check in, and request status. */
 export function FamilyApp({ source, track }: { source: FamilySource; track: ReactNode }) {
+  const workspaceVisible = useContext(FamilyTrackingVisibility);
   const [linked] = useState(() => {
     const taken = takeLinkedCode(location);
     if (taken) history.replaceState(null, "", `/#/${taken.page}`);
@@ -51,7 +53,9 @@ export function FamilyApp({ source, track }: { source: FamilySource; track: Reac
   return (
     <div className="stack">
       <FamilyActions currentPage={page} />
-      {visited.has(null) && <div hidden={page !== null}>{track}</div>}
+      {visited.has(null) && <div hidden={page !== null}>
+        <FamilyTrackingVisibility value={workspaceVisible && page === null}>{track}</FamilyTrackingVisibility>
+      </div>}
       {visited.has("join") && <div hidden={page !== "join"}>
         <JoinPage source={source} initialCode={linked?.page === "join" ? linked.code : ""} />
       </div>}
