@@ -98,6 +98,40 @@ private struct BlockingTimeQuerying: ConvexQuerying {
     }
 }
 
+/// Holds each time measurement separately so a test controls response ordering.
+private final class GatedTimeQuerying: ConvexQuerying, @unchecked Sendable {
+    private let lock = NSLock()
+    private var requests = 0
+    private let gates: [MutationGate]
+    private let onRequest: @Sendable (Int) -> Void
+    private let inner = FixtureQuerying(fixtures: ["tracking:myRun": "myRun.ready"], keepOpen: true)
+
+    init(gates: [MutationGate], onRequest: @escaping @Sendable (Int) -> Void) {
+        self.gates = gates
+        self.onRequest = onRequest
+    }
+
+    func subscribe<T: Decodable, Value: Sendable>(
+        _ name: String, args: [String: String], as type: T.Type,
+        transform: @escaping @Sendable (T) throws -> Value
+    ) -> AsyncThrowingStream<Value, Error> {
+        inner.subscribe(name, args: args, as: type, transform: transform)
+    }
+
+    func mutation<T: Decodable, Value: Sendable>(
+        _ name: String, as type: T.Type, transform: @escaping @Sendable (T) throws -> Value
+    ) async throws -> Value {
+        let index = lock.withLock { () -> Int in
+            defer { requests += 1 }
+            return requests
+        }
+        onRequest(index)
+        guard gates.indices.contains(index) else { throw TrackingError.transport }
+        await gates[index].wait()
+        return try await inner.mutation(name, as: type, transform: transform)
+    }
+}
+
 /// Fails `tracking:serverTime` once, then succeeds.
 private final class FlakyTimeQuerying: ConvexQuerying, @unchecked Sendable {
     private let lock = NSLock()
@@ -219,31 +253,65 @@ final class ConvexLiveRunSourceTests: XCTestCase {
         XCTAssertEqual(waiters, 0)
     }
 
+    private func observeVerifiedRun(
+        _ source: ConvexLiveRunSource, assignmentId: String, expectation: XCTestExpectation
+    ) -> Task<Void, Error> {
+        Task {
+            var notified = false
+            for try await snapshot in source.run(assignmentId: assignmentId) {
+                if case let .ready(_, _, _, clock, _) = snapshot, clock.isVerified, !notified {
+                    notified = true
+                    expectation.fulfill()
+                }
+            }
+        }
+    }
+
     /// Foreground refresh (docs/13 §7): after `reverifyServerTime()` a new run
     /// subscription measures server time again instead of reusing the old clock.
     func testReverifyMeasuresServerTimeAgain() async throws {
-        let source = ConvexLiveRunSource(client: FixtureQuerying(fixtures: ["tracking:myRun": "myRun.ready"],
-                                                                 keepOpen: true))
-        let first = Task { for try await _ in source.run(assignmentId: "a") {} }
-        let measured = await eventuallyAsync { await source.serverTime.requestCount == 1 }
-        XCTAssertTrue(measured)
-        let reused = Task { for try await _ in source.run(assignmentId: "b") {} }
-        try? await Task.sleep(for: .milliseconds(50))
+        let initialResponse = MutationGate()
+        let freshResponse = MutationGate()
+        defer { initialResponse.release(); freshResponse.release() }
+        let secondRequest = expectation(description: "A fresh time measurement after foregrounding")
+        let client = GatedTimeQuerying(gates: [initialResponse, freshResponse]) { index in
+            if index == 1 { secondRequest.fulfill() }
+        }
+        let source = ConvexLiveRunSource(client: client)
+        let initialVerified = expectation(description: "Initial clock is verified")
+        let first = observeVerifiedRun(source, assignmentId: "a", expectation: initialVerified)
+        defer { first.cancel() }
+        initialResponse.release()
+        await fulfillment(of: [initialVerified], timeout: 2)
+        let reusedVerified = expectation(description: "Existing clock is shared")
+        let reused = observeVerifiedRun(source, assignmentId: "b", expectation: reusedVerified)
+        defer { reused.cancel() }
+        await fulfillment(of: [reusedVerified], timeout: 2)
         let beforeReverify = await source.serverTime.requestCount
         XCTAssertEqual(beforeReverify, 1, "a verified clock is shared, not re-measured")
 
         await source.reverifyServerTime()
-        var iterator = source.run(assignmentId: "c").makeAsyncIterator()
-        guard case let .ready(_, _, _, clock, _)? = try await iterator.next() else { return XCTFail("expected ready") }
-        XCTAssertFalse(clock.isVerified, "the old clock is not reused after returning to the app")
-        let remeasured = await eventuallyAsync { await source.serverTime.requestCount == 2 }
-        XCTAssertTrue(remeasured)
-        guard case let .ready(_, _, _, verified, _)? = try await iterator.next() else {
-            return XCTFail("expected ready")
+        let unverifiedRun = expectation(description: "Old clock is not reused after foregrounding")
+        let verifiedRun = expectation(description: "Fresh response verifies the run")
+        let refreshed = Task {
+            var iterator = source.run(assignmentId: "c").makeAsyncIterator()
+            guard case let .ready(_, _, _, clock, _)? = try await iterator.next() else {
+                return XCTFail("expected ready")
+            }
+            XCTAssertFalse(clock.isVerified, "the old clock is not reused after returning to the app")
+            unverifiedRun.fulfill()
+            guard case let .ready(_, _, _, verified, _)? = try await iterator.next() else {
+                return XCTFail("expected ready")
+            }
+            XCTAssertTrue(verified.isVerified)
+            verifiedRun.fulfill()
         }
-        XCTAssertTrue(verified.isVerified)
-        first.cancel()
-        reused.cancel()
+        defer { refreshed.cancel() }
+        await fulfillment(of: [unverifiedRun, secondRequest], timeout: 2)
+        freshResponse.release()
+        let requestCount = await source.serverTime.requestCount
+        XCTAssertEqual(requestCount, 2)
+        await fulfillment(of: [verifiedRun], timeout: 2)
     }
 
     /// A measurement already in flight when the app returns is from before the

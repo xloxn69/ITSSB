@@ -13,6 +13,7 @@ import type {
   RosterActionResult,
   RosterRequest,
   RosterResponse,
+  RouteRosterResponse,
 } from "./checkIns.js";
 
 /**
@@ -229,7 +230,16 @@ export const staffCorrectionAccepted = {
   checkIn: { checkInId: "demo_office_correction_001", status: "not_boarded", source: "staff_correction", recordedAtMs: 1795608900000, receivedAtMs: 1795608900000 },
 } satisfies StaffAttendanceCorrectionResult;
 
+export const routeRosterResponse: RouteRosterResponse = {
+  schemaVersion: 1, routeVersionId: rosterResponse.routeVersionId, routeLabel: "Fictional morning",
+  direction: "to_school", authorizedUntilMs: rosterResponse.serverNowMs + 3600000,
+  serverNowMs: rosterResponse.serverNowMs,
+  students: rosterResponse.students.map(({ checkIn: _checkIn, ...student }) => student),
+  stops: rosterResponse.stops ?? [],
+};
+
 export const checkInFixtureFiles = {
+  "routeRoster.response": routeRosterResponse,
   "checkIns.tripPage.ready": staffTripHistoryPage,
   "checkIns.staffCorrect.request": staffCorrectionCommand,
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,

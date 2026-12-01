@@ -124,6 +124,18 @@ export interface RosterRequest {
   runId: string;
 }
 
+/** Read-only preparation: no run identity or attendance claim. */
+export interface RouteRosterResponse {
+  schemaVersion: 1;
+  serverNowMs: number;
+  authorizedUntilMs: number;
+  routeVersionId: string;
+  routeLabel: string;
+  direction: "to_school" | "from_school" | null;
+  students: Omit<RosterStudent, "checkIn">[];
+  stops: RosterStop[];
+}
+
 export interface RosterStudent {
   assignmentId: string;
   studentDisplayName: string;

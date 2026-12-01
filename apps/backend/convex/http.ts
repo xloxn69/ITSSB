@@ -270,6 +270,25 @@ http.route({
   }),
 });
 
+/** Authorized read-only route preparation, before a run exists. */
+http.route({
+  path: "/device/v1/route-roster",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const parsed = await deviceGrantRequest(ctx, req);
+    if (!parsed.ok) return parsed.response;
+    if (typeof parsed.body.routeVersionId !== "string") return requestError(400, "INVALID_REQUEST", "routeVersionId is required.", false);
+    const routeVersionId = parsed.body.routeVersionId;
+    return await guarded(async () => {
+      const outcome = await ctx.runQuery(internal.deviceRoster.routeRoster, {
+        deviceId: parsed.deviceId, credentialHash: parsed.credentialHash,
+        grantHash: parsed.grantHash, routeVersionId, nowMs: Date.now(),
+      });
+      return outcome.ok ? json(200, outcome.body) : requestError(outcome.status, outcome.code, outcome.message, false);
+    });
+  }),
+});
+
 /** POST /device/v1/roster — the run's students for the driver screen (docs/08 §9.2). */
 http.route({
   path: "/device/v1/roster",

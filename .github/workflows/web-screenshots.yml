@@ -108,6 +108,9 @@ jobs:
       - name: Driver task navigation and retained choices
         working-directory: apps/driver-ui
         run: NAVIGATION_CAPTURES=build/screenshots-navigation bun scripts/navigation-smoke.ts
+      - name: Read-only route preparation and immediate offline roster
+        working-directory: apps/driver-ui
+        run: PREPARATION_CAPTURES=build/screenshots-preparation bun scripts/predeparture-smoke.ts
       - name: Driver text entry with wider fallback fonts
         working-directory: apps/driver-ui
         run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' TEXT_ENTRY_SCREENSHOTS=build/screenshots-wide bun scripts/text-entry-smoke.ts
@@ -132,5 +135,6 @@ jobs:
             apps/driver-ui/build/screenshots/*.png
             apps/driver-ui/build/screenshots-wide/*.png
             apps/driver-ui/build/screenshots-navigation/*.png
+            apps/driver-ui/build/screenshots-preparation/*.png
             apps/driver-ui/build/screenshots-revisions/*.png
           retention-days: 30

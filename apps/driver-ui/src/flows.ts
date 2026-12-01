@@ -632,7 +632,7 @@ export function preflightChecks(o: Observed, session: SessionInfo | null): [stri
     : ind(saving, "Space checked. Saving starts with the run.");
   return [
     ["Driver", driverKnown ? "ok" : "unknown", driverKnown ? session.driver!.displayName : "Driver not confirmed."],
-    ["Roster", "unknown", "Not checked before start. Roster availability and age are unknown."],
+    ["Roster", "unknown", "Prepare the route to inspect its roster. An accepted start saves a fresh roster on this bus."],
     ["GPS", ...ind(gpsIndicator(o), "Current fix.")],
     ["Internet", ...ind(networkIndicator(o), "Online.")],
     ["School server", ...ind(cloudIndicator(o), "Reached recently; start still needs confirmation.")],
@@ -668,7 +668,9 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
                 r.label,
               ),
             ))),
-        button(pending ? "Resend start" : "Start run", () => c.startRun(), { primary: true, disabled: ui.busy || blockers.length > 0 }),
+        h("div", { class: "row" },
+          button("Prepare route", () => c.go("D25"), { disabled: ui.routeVersionId === null || ui.busy || o.snapshot?.capabilities?.prepareRoute?.available !== true }),
+          button(pending ? "Resend start" : "Start run", () => c.startRun(), { primary: true, disabled: ui.busy || blockers.length > 0 })),
         blockers[0] ? h("span", { class: "muted" }, blockers[0]) : null,
       ),
       h(
