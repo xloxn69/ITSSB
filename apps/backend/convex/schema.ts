@@ -117,7 +117,9 @@ export default defineSchema({
     stopLabel: v.string(),
     seatLabel: v.optional(v.string()),
     driverNote: v.optional(v.string()),
-  }).index("by_run", ["runId"]),
+  })
+    .index("by_run", ["runId"])
+    .index("by_assignment_student", ["assignmentId", "studentId"]),
 
   /**
    * A driver's delay or issue report on a run (docs/08 §9.4, docs/05 D20),
@@ -468,6 +470,8 @@ export default defineSchema({
     receivedAtMs: v.number(),
   })
     .index("by_run_student_phase", ["runId", "studentId", "phase"])
+    .index("by_run_assignment_phase", ["runId", "assignmentId", "phase"])
+    .index("by_run_assignment_phase_source", ["runId", "assignmentId", "phase", "source"])
     .index("by_run", ["runId"]),
 
   /**

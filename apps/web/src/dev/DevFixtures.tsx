@@ -1,3 +1,4 @@
+import type { MyAssignmentsResult } from "@itssb/contracts";
 import { useMemo, useState } from "react";
 import { FamilyApp } from "../family/FamilyApp";
 import { TrackPage } from "../family/TrackPage";
@@ -24,7 +25,15 @@ export default function DevFixtures() {
       ? (flowVariant as FamilyFlowVariant)
       : null;
   const flowSource = useMemo(() => (flows ? familyFlowSource(flows) : null), [flows]);
-  const flowStore = useMemo(() => (flows ? new TrackStore(fixtureSource("live")) : null), [flows]);
+  const flowStore = useMemo(() => {
+    if (!flows) return null;
+    const source = fixtureSource(flows === "receipts-guardian" ? "two-students" : flows === "receipts-no-trip" ? "no-run" : flows === "receipts-offline" ? "offline-live" : "live");
+    if (flows !== "receipts-guardian") return new TrackStore(source);
+    return new TrackStore({ ...source, assignments: (onValue, onError) => source.assignments(raw => {
+      const result = raw as MyAssignmentsResult;
+      onValue(result.status === "ready" ? { ...result, assignments: result.assignments.map(a => ({ ...a, relationship: "guardian" })) } : result);
+    }, onError) });
+  }, [flows]);
   const family = (FIXTURE_SCENARIOS as readonly string[]).includes(requested) ? (requested as FixtureScenario) : null;
   const staff = (STAFF_VARIANTS as readonly string[]).includes(requested) ? (requested as StaffVariant) : null;
   const signInVariant =
@@ -42,7 +51,7 @@ export default function DevFixtures() {
       {store && <TrackPage store={store} onSignIn={() => location.reload()} />}
       {staffSource && <StaffApp source={staffSource} />}
       {flowSource && flowStore && (
-        <FamilyApp source={flowSource} track={<TrackPage store={flowStore} onSignIn={() => location.reload()} />} />
+        <FamilyApp source={flowSource} track={<TrackPage store={flowStore} familySource={flowSource} onSignIn={() => location.reload()} />} />
       )}
       {!store && !staffSource && !flowSource && !signInFlow && (
         <nav className="card stack">

@@ -1,6 +1,7 @@
 import type { ListRoutesResult } from "@itssb/contracts";
 import { type ReactNode, useEffect, useState } from "react";
 import { takeLinkedCode } from "../family/FamilyApp";
+import { FamilyTrackingVisibility } from "../family/FamilyTrackingVisibility";
 import { type QueryState, queryState, type StaffSource } from "../staff/source";
 import type { Ready } from "../staff/ui";
 
@@ -59,7 +60,9 @@ export function WorkspaceRouter({ source, family, staff }: {
         </>}
       <a className="btn" href="#/track">Family trips</a>
     </section>}
-    {(visitedFamily || familyActive) && <div hidden={!familyActive}>{family}</div>}
+    {(visitedFamily || familyActive) && <div hidden={!familyActive}>
+      <FamilyTrackingVisibility value={familyActive}>{family}</FamilyTrackingVisibility>
+    </div>}
     {access.kind === "ready" && (visitedStaff || staffActive) && <div hidden={!staffActive}>{staff}</div>}
   </div>;
 }
