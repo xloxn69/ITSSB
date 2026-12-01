@@ -13,7 +13,7 @@ final class TrackSheetUITests: XCTestCase {
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", height]
         app.launch()
-        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+        let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         let trackTab = app.buttons["Track"].firstMatch
         XCTAssertTrue(trackTab.waitForExistence(timeout: 5))
@@ -42,7 +42,7 @@ final class TrackSheetUITests: XCTestCase {
         app.launch()
         let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
-        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+        let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         let stop = app.staticTexts["track-stop-detail"].firstMatch
         let initialStopY = stop.frame.minY
@@ -73,7 +73,7 @@ final class TrackSheetUITests: XCTestCase {
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "collapsed",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+        let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         assertSummaryFits(summary, app: app)
         let stop = app.staticTexts["track-stop-detail"].firstMatch
@@ -125,16 +125,26 @@ final class TrackSheetUITests: XCTestCase {
         capture("track-fit-accessibility-account-sign-out", app: app)
     }
 
+    private func trackingSummary(in app: XCUIApplication) -> XCUIElement {
+        app.scrollViews["persistent-map-sheet"].firstMatch
+            .otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+    }
+
     private func assertSummaryFits(_ summary: XCUIElement, app: XCUIApplication) {
         let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
-        let age = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made ")).firstMatch
-        for element in [summary, app.staticTexts["Sam Example"], age] {
-            XCTAssertGreaterThan(element.frame.height, 0)
+        let age = summary.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made ")).firstMatch
+        // Measure this settled layout once; each frame access performs another accessibility query.
+        let sheetFrame = sheet.frame
+        let appFrame = app.frame
+        let trackTabTop = app.buttons["Track"].firstMatch.frame.minY
+        for element in [summary, summary.staticTexts["Sam Example"], age] {
+            let frame = element.frame
+            XCTAssertGreaterThan(frame.height, 0)
             XCTAssertTrue(element.isHittable)
-            XCTAssertGreaterThanOrEqual(element.frame.minY, max(sheet.frame.minY, app.frame.minY))
-            XCTAssertGreaterThanOrEqual(element.frame.minX, app.frame.minX)
-            XCTAssertLessThanOrEqual(element.frame.maxX, app.frame.maxX)
-            XCTAssertLessThanOrEqual(element.frame.maxY, app.buttons["Track"].firstMatch.frame.minY)
+            XCTAssertGreaterThanOrEqual(frame.minY, max(sheetFrame.minY, appFrame.minY))
+            XCTAssertGreaterThanOrEqual(frame.minX, appFrame.minX)
+            XCTAssertLessThanOrEqual(frame.maxX, appFrame.maxX)
+            XCTAssertLessThanOrEqual(frame.maxY, trackTabTop)
         }
     }
 
