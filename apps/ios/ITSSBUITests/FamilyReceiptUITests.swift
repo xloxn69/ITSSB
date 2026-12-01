@@ -118,13 +118,15 @@ final class FamilyReceiptUITests: XCTestCase {
         let explanation = list.staticTexts[
             "Only trips with a captured approved roster appear here. No record does not mean absent."]
         capture("receipt-empty-before-paragraph-scroll", app: app)
-        reveal(explanation, in: list, fullyVisible: true)
+        let viewport = historyViewport(app, list: list)
+        XCTAssertGreaterThan(viewport.height, 0)
+        reveal(explanation, in: list, within: viewport)
         XCTAssertTrue(explanation.isHittable)
         XCTAssertGreaterThan(explanation.frame.height, 0)
         XCTAssertGreaterThanOrEqual(explanation.frame.minX, app.frame.minX)
         XCTAssertLessThanOrEqual(explanation.frame.maxX, app.frame.maxX)
-        XCTAssertGreaterThanOrEqual(explanation.frame.minY, list.frame.minY)
-        XCTAssertLessThanOrEqual(explanation.frame.maxY, list.frame.maxY)
+        XCTAssertGreaterThanOrEqual(explanation.frame.minY, viewport.minY)
+        XCTAssertLessThanOrEqual(explanation.frame.maxY, viewport.maxY)
         let done = historyDone(app)
         XCTAssertTrue(done.isHittable)
         capture("receipt-empty-largest-text", app: app)
@@ -164,22 +166,33 @@ final class FamilyReceiptUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier == %@", "family-receipt-\(runId)")).firstMatch
     }
 
-    private func reveal(_ element: XCUIElement, in list: XCUIElement, fullyVisible: Bool = false) {
+    private func historyViewport(_ app: XCUIApplication, list: XCUIElement) -> CGRect {
+        let frame = list.frame.intersection(app.frame)
+        let top = max(frame.minY, app.navigationBars["Recent trip records"].frame.maxY)
+        var bottom = frame.maxY
+        for label in ["Newer trips", "Older trips"] {
+            let button = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            if button.exists { bottom = min(bottom, button.frame.minY) }
+        }
+        return CGRect(x: frame.minX, y: top, width: frame.width, height: max(0, bottom - top))
+    }
+
+    private func reveal(_ element: XCUIElement, in list: XCUIElement, within viewport: CGRect? = nil) {
         XCTAssertTrue(list.waitForExistence(timeout: 10))
         for _ in 0..<16 {
             if element.exists, element.isHittable {
-                if !fullyVisible { break }
-                // Hittable can mean one visible line. Scroll the remaining
-                // paragraph into view before the unchanged containment checks.
-                let bounds = list.frame
+                guard let bounds = viewport else { break }
+                // The collection frame can extend behind navigation and fixed paging.
+                // Require the whole paragraph inside the unobscured viewport.
                 let frame = element.frame
                 if bounds.contains(frame) { break }
                 XCTAssertLessThanOrEqual(frame.height, bounds.height)
                 let remaining = frame.maxY > bounds.maxY
                     ? frame.maxY - bounds.maxY : frame.minY - bounds.minY
                 let distance = max(-bounds.height * 0.4, min(bounds.height * 0.4, remaining))
-                // Start in the middle of the list, above the fixed paging controls.
-                let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                let origin = list.frame.origin
+                let start = list.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: bounds.midX - origin.x, dy: bounds.midY - origin.y))
                 start.press(forDuration: 0.1,
                             thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)))
             } else { list.swipeUp() }

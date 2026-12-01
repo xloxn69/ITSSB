@@ -131,7 +131,7 @@ struct FamilyReceiptHistory: View {
     }
 
     @ViewBuilder private var pagination: some View {
-        if case let .ready(page) = model.state {
+        if case let .ready(page) = model.state, !model.previous.isEmpty || page.nextCursor != nil {
             HStack(spacing: AppSpacing.sm) {
                 Button("Newer trips") { model.back() }.disabled(model.previous.isEmpty)
                 Button("Older trips") { model.next() }.disabled(page.nextCursor == nil)
