@@ -1,4 +1,4 @@
-import { chromium, type Browser } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 
@@ -47,6 +47,12 @@ window.studentTest={calls,setWriteAccess:value=>{writeAccess=value;},deny:()=>{s
 
 declare global { interface Window { studentTest: { calls: {name:string;args:Record<string,string>}[]; setWriteAccess(value:boolean):void; deny():void; unmount():Promise<void> } } }
 
+async function openStaffSection(page: Page, name: string) {
+  const navigation = page.getByRole("navigation", { name: "Staff sections", exact: true });
+  if (!await navigation.isVisible()) await page.getByRole("button", { name: /^Sections/ }).click();
+  await navigation.getByRole("link", { name, exact: true }).click();
+}
+
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records in the mounted staff surface", () => {
   let server: ViteDevServer;
   let browser: Browser;
@@ -75,8 +81,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
         await page.getByText('Waiting for confirmation.',{exact:false}).waitFor();
         await capture('unconfirmed');
         expect(await page.getByLabel("Student's name").count()).toBe(0);
-        await page.getByRole('link',{name:'Routes',exact:true}).click();
-        await page.getByRole('link',{name:'Students',exact:true}).click();
+        await openStaffSection(page, "Routes");
+        await openStaffSection(page, "Students");
         await page.getByText('Waiting for confirmation.',{exact:false}).waitFor();
         await page.getByRole('button',{name:'Retry same request',exact:true}).click();
         await page.getByText('Saved by the school.',{exact:false}).waitFor();
@@ -122,8 +128,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
         expect(await page.getByRole('button',{name:'Review and start a new request',exact:true}).count()).toBe(0);
         expect(await page.getByRole('button',{name:'Start another request',exact:true}).count()).toBe(0);
         if(process.env.STUDENT_RECORD_SCREENSHOTS)await page.screenshot({path:`${process.env.STUDENT_RECORD_SCREENSHOTS}/write-access-unconfirmed-${width}-${colorScheme}.png`,fullPage:true});
-        await page.getByRole('link',{name:'Routes',exact:true}).click();
-        await page.getByRole('link',{name:'Students',exact:true}).click();
+        await openStaffSection(page, "Routes");
+        await openStaffSection(page, "Students");
         await page.getByText('Access is unavailable.',{exact:false}).waitFor();
         await page.evaluate(()=>window.studentTest.setWriteAccess(true));
         await page.getByRole('button',{name:'Retry same request',exact:true}).click();
