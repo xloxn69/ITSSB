@@ -3,6 +3,7 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { mkdir, writeFile } from "node:fs/promises";
 import { snapshot } from "../src/testing";
+import { checkStartConfirmations } from "./start-confirmation-smoke";
 const out = process.env.PREPARATION_CAPTURES ?? "/tmp/itssb-predeparture-captures";
 await mkdir(out, { recursive: true });
 const server = await createServer({ server: { port: 5197, strictPort: true } }); await server.listen();
@@ -83,7 +84,8 @@ try {
   await page.getByRole("button",{name:"Back",exact:true}).click();
   await page.getByRole("button",{name:"Start run",exact:true}).click();
   await page.locator("[data-screen=D17]").waitFor();
-  await page.getByText("Trip started. Its roster is saved on this bus.",{exact:true}).waitFor();await capture("start-offline-roster");
+  await page.getByText("Trip started. Its roster is saved on this bus.",{exact:true}).waitFor();
+  await page.locator(".roster .student").first().waitFor();await capture("start-offline-roster");
   await page.locator("main button.back").click();
   await page.getByRole("button",{name:"End run",exact:true}).click();
   await page.locator("[data-screen=D23]").waitFor();
@@ -103,5 +105,6 @@ try {
   moved=true;await page.locator("[data-screen=D13]").waitFor();await capture("moving");
   await context.close();
  }
+ await checkStartConfirmations(browser, server.resolvedUrls!.local[0]!);
  await writeFile(`${out}/captures.json`,JSON.stringify(captures,null,2));console.log(`${captures.length} mounted predeparture states passed`);
 }finally{await browser.close();await server.close();}

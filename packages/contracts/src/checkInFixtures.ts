@@ -255,9 +255,19 @@ export const routeRosterResponse: RouteRosterResponse = {
   stops: rosterResponse.stops ?? [],
 };
 
+/** A quick correction compares against the exact record the driver just saw. */
+export const guardedDriverCorrection = {
+  schemaVersion: 1, type: "correctAttendance", requestId: "fictional-quick-correction-0001",
+  driverOperatingGrant: "fictional_driver_grant_not_a_credential", capturedAtMs: 1795608900000,
+  runId: "demo_run_001", assignmentId: "demo_assignment_001", status: "not_boarded",
+  correctsCheckInId: "demo_check_in_001", expectedCurrentCheckInId: "demo_check_in_001",
+  reason: "Recorded the wrong attendance",
+} satisfies import("./checkIns.js").CorrectAttendanceAction;
+
 export const checkInFixtureFiles = {
   "checkIns.receiptsForAssignment.ready": familyTripReceipts,
   "routeRoster.response": routeRosterResponse,
+  "rosterAction.guardedCorrection.request": guardedDriverCorrection,
   "checkIns.tripPage.ready": staffTripHistoryPage,
   "checkIns.staffCorrect.request": staffCorrectionCommand,
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,

@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 
 /// Installed layout checks use the same fictional trip at every sheet height.
@@ -13,7 +14,7 @@ final class TrackSheetUITests: XCTestCase {
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", height]
         app.launch()
-        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+        let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         let trackTab = app.buttons["Track"].firstMatch
         XCTAssertTrue(trackTab.waitForExistence(timeout: 5))
@@ -42,7 +43,7 @@ final class TrackSheetUITests: XCTestCase {
         app.launch()
         let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
-        let summary = sheet.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+        let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         let stop = sheet.staticTexts["track-stop-detail"].firstMatch
         let initialStopY = stop.frame.minY
@@ -73,7 +74,7 @@ final class TrackSheetUITests: XCTestCase {
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "collapsed",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+        let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         assertSummaryFits(summary, app: app)
         let stop = app.staticTexts["track-stop-detail"].firstMatch
@@ -125,16 +126,36 @@ final class TrackSheetUITests: XCTestCase {
         capture("track-fit-accessibility-account-sign-out", app: app)
     }
 
+    private func trackingSummary(in app: XCUIApplication) -> XCUIElement {
+        app.scrollViews["persistent-map-sheet"].firstMatch
+            .otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+    }
+
     private func assertSummaryFits(_ summary: XCUIElement, app: XCUIApplication) {
         let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
-        let age = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made ")).firstMatch
-        for element in [summary, app.staticTexts["Sam Example"], age] {
-            XCTAssertGreaterThan(element.frame.height, 0)
+        let age = summary.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made ")).firstMatch
+        let elements = [summary, summary.staticTexts["Sam Example"].firstMatch, age]
+        let tab = app.buttons["Track"].firstMatch
+        var geometry: SummaryFitGeometry?
+        // The age can wrap and resize the collapsed detent between remote queries.
+        // Accept a measurement only when its surrounding sheet/tab bounds agree.
+        // This waits for coherent coordinates, never for a containment assertion to pass.
+        let coherent = NSPredicate { _, _ in
+            geometry = SummaryFitGeometry.capture(sheet: { sheet.frame }, app: { app.frame },
+                                                  tab: { tab.frame }, elements: { elements.map(\.frame) })
+            return geometry != nil
+        }
+        let measurement = XCTNSPredicateExpectation(predicate: coherent, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [measurement], timeout: 15), .completed,
+                       "The sheet must stop moving during the fit measurement")
+        guard let geometry else { return }
+        for (element, frame) in zip(elements, geometry.elements) {
+            XCTAssertGreaterThan(frame.height, 0)
             XCTAssertTrue(element.isHittable)
-            XCTAssertGreaterThanOrEqual(element.frame.minY, max(sheet.frame.minY, app.frame.minY))
-            XCTAssertGreaterThanOrEqual(element.frame.minX, app.frame.minX)
-            XCTAssertLessThanOrEqual(element.frame.maxX, app.frame.maxX)
-            XCTAssertLessThanOrEqual(element.frame.maxY, app.buttons["Track"].firstMatch.frame.minY)
+            XCTAssertGreaterThanOrEqual(frame.minY, max(geometry.sheet.minY, geometry.app.minY))
+            XCTAssertGreaterThanOrEqual(frame.minX, geometry.app.minX)
+            XCTAssertLessThanOrEqual(frame.maxX, geometry.app.maxX)
+            XCTAssertLessThanOrEqual(frame.maxY, geometry.tab.minY)
         }
     }
 
@@ -143,5 +164,23 @@ final class TrackSheetUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+/// One measurement bracketed by matching container bounds; clipping is still asserted separately.
+private struct SummaryFitGeometry {
+    let sheet: CGRect
+    let app: CGRect
+    let tab: CGRect
+    let elements: [CGRect]
+
+    static func capture(sheet: () -> CGRect, app: () -> CGRect, tab: () -> CGRect,
+                        elements: () -> [CGRect]) -> SummaryFitGeometry? {
+        let sheetBefore = sheet()
+        let appBefore = app()
+        let tabBefore = tab()
+        let frames = elements()
+        guard sheet() == sheetBefore, app() == appBefore, tab() == tabBefore else { return nil }
+        return SummaryFitGeometry(sheet: sheetBefore, app: appBefore, tab: tabBefore, elements: frames)
     }
 }
