@@ -207,6 +207,8 @@ export const api = {
   report: (requestId: string, category: string, minutes: number | null) =>
     post<{ report: RunReport }>("/api/run-reports", { requestId, category, minutes }),
   rosterAction: (body: Record<string, unknown>) => post<{ action: RosterAction }>("/api/roster-actions", body),
+  endAfterShift: (runId: string, requestId: string, pin: string) =>
+    post<{ completedLocally: boolean; endSync: string; message?: string }>(`/api/runs/${runId}/end-after-shift`, { requestId, pin }),
   endRun: (runId: string, requestId: string) =>
     post<{ completedLocally: boolean; endSync: string; message?: string }>(`/api/runs/${runId}/end`, { requestId }),
 };

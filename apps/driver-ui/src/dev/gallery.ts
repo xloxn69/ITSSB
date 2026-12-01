@@ -331,7 +331,7 @@ const drafts: Record<string, DraftDetail> = {
     submission: "refused",
     submissionDetail: sub({
       code: "grant_not_authorized",
-      problem: "Your driver authorization had ended or was withdrawn before this reached the school server. Unlock with your PIN and submit again.",
+      problem: "Your driver shift had ended or was withdrawn when this reached the school server. Ask the office to approve a new shift; once it is installed, submit again.",
     }),
   },
   "review-awaiting": { ...base, submission: "submitted", submissionDetail: sub({ reviewCheckedAtMs: at(2) }) },
@@ -387,6 +387,7 @@ const draftCtl: Controller = {
   removeStop: () => {},
   startRun: () => {},
   endRun: () => {},
+  endAfterShift: () => {},
 };
 const reviewState = (): HTMLElement => {
   if (name === "review-library") {
@@ -546,6 +547,13 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "startup": () => observed(null),
   "service-down": () => observed(null, 0, true),
   "unlock": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false } }),
+  // The trip outlived the shift that started it: only ending it is offered (docs/08 §6).
+  "unlock-shift-ended": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: false }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000 } } }),
+  "unlock-shift-withdrawn": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: false }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: false, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: null, reason: "The office withdrew this shift. Ask the office to end this trip." } } }),
+  "preflight-shift-short": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true },
+    session: { ...driver, shiftEndsAtMs: NOW + 25 * 60_000, shiftRemainingMs: 25 * 60_000 }, capabilities: allActions }),
   "dashboard": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "dashboard-recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions, recording: recordingDraft }),
   "dashboard-long-stale": () => coreObserved["dashboard-active"]!(),
@@ -628,6 +636,9 @@ const coreScreen = (): HTMLElement => {
       return withBar(startupView(co));
     case "unlock":
       return withBar(unlockView(co, coreSession, { ...du, pinDriverId: "demo_driver_001", pin: "12" }, draftCtl));
+    case "unlock-shift-ended":
+    case "unlock-shift-withdrawn":
+      return withBar(unlockView(co, { ...coreSession, drivers: [] }, { ...du, pin: "1234" }, draftCtl));
     case "dashboard":
     case "dashboard-recording":
     case "dashboard-locked":
@@ -646,6 +657,7 @@ const coreScreen = (): HTMLElement => {
       return withBar(editStopsView(co, du, draftCtl));
     case "preflight-recording":
     case "preflight":
+    case "preflight-shift-short":
       return withBar(preflightView(co, coreSession, { ...du, routeVersionId: "demo_route_version_003" }, draftCtl));
     case "end-confirm-refused":
     case "end-confirm-waiting":

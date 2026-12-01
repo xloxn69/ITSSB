@@ -14,6 +14,8 @@ import {
   reviewView,
   parkedControl,
   SENT_STATES,
+  SHIFT_ENDING_MS,
+  shiftLeft,
   preflightView,
   summaryView,
   type UiState,
@@ -419,6 +421,29 @@ const ctl: Controller & Nav = {
       if (ok && current()) { ctl.go("D17"); void loadRoster().then(render); }
     });
   },
+  endAfterShift() {
+    const after = snapshot?.run?.state === "active" ? snapshot.capabilities?.endAfterShift : undefined;
+    const pin = ui.pin;
+    ui.pin = ""; // one attempt per PIN entry, as with unlock
+    if (!after?.available) { render(); return; }
+    const lockout = sessionLockout();
+    if (lockout.remainingS > 0 || lockout.checking) { render(); return; }
+    // One requestId per trip until the device answers, so a retry never ends twice.
+    const key = `endAfterShift:${after.runId}`;
+    let outcome: UiState["message"] = null;
+    void run(key, async () => {
+      const r = await api.endAfterShift(after.runId, ids.for(key), pin);
+      outcome = r.endSync === "accepted"
+        ? { kind: "ok", text: "Trip ended and confirmed by the school. Ask the office to approve your next shift." }
+        : r.endSync === "rejected"
+          ? { kind: "problem", text: r.message ?? "The school did not accept this end. Ask the office to end the trip at school." }
+          : { kind: "pending", text: "Trip ended on this bus. School confirmation is pending and is sent automatically." };
+    }).then(async () => {
+      await fetchSession().catch(() => null); // a wrong PIN may have started the lockout
+      if (outcome) ui.message = outcome;
+      render();
+    });
+  },
   endRun() {
     const runId = snapshot?.run?.runId;
     if (!runId) return;
@@ -758,11 +783,19 @@ const sctl: StudentController = {
   },
 };
 
+/** During a trip, a notice once the driver's shift is close to ending (never a block). */
+function shiftEndingLine(o: Observed): { level: "warn"; text: string } | null {
+  const shift = shiftLeft(o);
+  if (shift === null || o.snapshot?.run?.state !== "active" || shift.leftMs > SHIFT_ENDING_MS) return null;
+  return { level: "warn", text: `Your shift ends${shift.at}. You can still end this trip afterward with your shift PIN; ask the office for your next shift while parked.` };
+}
+
 function dashboardControls(o: Observed): (HTMLElement | null)[] {
   const s = o.snapshot?.session;
   if (!s) return [];
   const driver = document.createElement("button"); driver.className = "btn driver-control";
-  driver.textContent = s.unlocked ? "Lock driver" : "Unlock driver";
+  const afterShift = !s.unlocked && o.snapshot?.run?.state === "active" && o.snapshot.capabilities?.endAfterShift;
+  driver.textContent = s.unlocked ? "Lock driver" : afterShift ? "Shift ended · End trip" : "Unlock driver";
   driver.onclick = () => s.unlocked ? ctl.lock() : ctl.go("D04");
   const extra: (HTMLElement | null)[] = [driver, !parkedNow(o) ? parkedControl(o, ctl, ui) : null];
   if (s.unlocked && o.snapshot?.run?.state === "active") {
@@ -785,7 +818,7 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
     extra.push(end);
   }
   // Student changes still waiting, and any rejection, even after the run ended.
-  for (const line of [cancelledBanner(o), ...studentChangeLines(o.snapshot?.studentChanges), ...reportLines(o.snapshot?.runReports)]) {
+  for (const line of [cancelledBanner(o), shiftEndingLine(o), ...studentChangeLines(o.snapshot?.studentChanges), ...reportLines(o.snapshot?.runReports)]) {
     if (!line) continue;
     const note = document.createElement("div");
     note.className = `banner lv-${line.level}`;

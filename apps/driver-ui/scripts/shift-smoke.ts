@@ -115,5 +115,53 @@ try {
       if (errors.length) throw Error(errors.join("\n"));
     } finally { await page.close(); }
   }
+  // A trip that outlived its shift: only ending that trip, with the shift PIN, while stopped (docs/08 §6).
+  for (const theme of ["light", "dark"] as const) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme: theme });
+    page.setDefaultTimeout(4000);
+    let active = true, lose = true;
+    const ends: { path: string; requestId: string; pin: string }[] = [];
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      let body: unknown = {}, status = 200;
+      if (path === "/api/status") body = snapshot({ generatedAtMs: Date.now(), session: { unlocked: false, driverName: null },
+        gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 100, lastValidFixAgeMs: 100, lastValidFixCapturedAtMs: Date.now() - 100 },
+        run: active ? { runId: "fictional_run", state: "active" } : null, motion: { state: "stopped", parked: false },
+        capabilities: { manageShift: { available: false }, ...(active ? { endAfterShift: { available: true, runId: "fictional_run", driverName: "Dana Example", shiftEndedAtMs: Date.now() - 600_000 } } : {}) } });
+      else if (path === "/api/session") body = { csrfToken: "fictional_csrf", driver: null, drivers: [], routes: [], lockoutRemainingS: 0 };
+      else if (path.endsWith("/end-after-shift")) {
+        const payload = route.request().postDataJSON(); ends.push({ path, ...payload });
+        if (payload.pin !== "482916") { status = 403; body = { error: "WRONG_PIN", message: "That PIN is not right." }; }
+        else if (lose) { lose = false; await route.abort("timedout"); return; } // the answer is lost once
+        else { active = false; body = { completedLocally: true, runId: "fictional_run", endSync: "pending" }; }
+      }
+      await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    try {
+      await page.goto(server.resolvedUrls!.local[0]!);
+      await page.getByRole("button", { name: "Shift ended · End trip", exact: true }).click();
+      await page.getByRole("heading", { name: "This trip is still active", exact: true }).waitFor();
+      await fit(page, `${theme}-trip-after-shift`);
+      for (const digit of "111111") await page.getByRole("button", { name: digit, exact: true }).click();
+      await page.getByRole("button", { name: "End this trip", exact: true }).click();
+      await page.getByText("That PIN is not right.", { exact: true }).waitFor();
+      if (await page.getByRole("button", { name: "End this trip", exact: true }).isEnabled()) throw Error("A refused PIN must be entered again");
+      for (const digit of "482916") await page.getByRole("button", { name: digit, exact: true }).click();
+      await page.getByRole("button", { name: "End this trip", exact: true }).click();
+      await page.getByText(/^No answer from the device/).waitFor();
+      for (const digit of "482916") await page.getByRole("button", { name: digit, exact: true }).click();
+      await page.getByRole("button", { name: "End this trip", exact: true }).click();
+      await page.getByText(/^Trip ended on this bus\. School confirmation is pending/).waitFor();
+      await fit(page, `${theme}-trip-after-shift-ended`);
+      // A definite refusal starts a new command; a lost answer retries the same one.
+      if (ends.length !== 3 || ends[0]!.requestId === ends[1]!.requestId || ends[1]!.requestId !== ends[2]!.requestId
+        || ends.some(end => end.path !== "/api/runs/fictional_run/end-after-shift"))
+        throw Error(`End after shift request identity: ${JSON.stringify(ends)}`);
+      if (await page.getByRole("button", { name: "Unlock", exact: true }).count()) throw Error("No driver session may appear after ending");
+      if (errors.length) throw Error(errors.join("\n"));
+    } finally { await page.close(); }
+  }
   console.log(`${checks} mounted shift states passed; fictional browser responses only.`);
 } finally { await browser.close(); await server.close(); }

@@ -4,7 +4,7 @@ import { formatAge, formatDuration } from "./format.js";
 import { cloudIndicator, gpsIndicator, type Indicator, networkIndicator, queueIndicator, storageIndicator } from "./indicators.js";
 import { routeSvg } from "./routeMap.js";
 import { editBlocked, parked, type ScreenId, unlockOfferedWhileStopped, recordingActive } from "./screens.js";
-import { serviceAnswering, type DraftDetail, type DraftSummary, type EndedRun, type Observed } from "./snapshot.js";
+import { serviceAnswering, type CapabilitiesPart, type DraftDetail, type DraftSummary, type EndedRun, type Observed } from "./snapshot.js";
 import { h } from "./views.js";
 import { textKeyboard } from "./textEntry.js";
 
@@ -54,6 +54,7 @@ export interface Controller {
   removeStop(stopId: string): void;
   startRun(): void;
   endRun(): void;
+  endAfterShift(): void;
 }
 
 const DIRECTION_WORDS = { to_school: "To school", from_school: "From school" } as const;
@@ -151,7 +152,9 @@ function button(text: string, onclick: () => void, opts: { primary?: boolean; di
 /** Confirm parked: offered only to an unlocked driver; the service still checks the fix. */
 export function parkedControl(o: Observed, c: Controller, ui: UiState): HTMLElement | null {
   if (o.snapshot?.session?.unlocked !== true) {
-    return unlockOfferedWhileStopped(o) ? button("Unlock driver", () => c.go("D04"), { primary: true }) : null;
+    // A trip that outlived its shift leads to ending that trip, not to an unlock that cannot succeed.
+    const afterShift = o.snapshot?.run?.state === "active" && o.snapshot.capabilities?.endAfterShift !== undefined;
+    return unlockOfferedWhileStopped(o) ? button(afterShift ? "Shift ended · End trip" : "Unlock driver", () => c.go("D04"), { primary: true }) : null;
   }
   if (parked(o)) return h("span", { class: "pill lv-ok" }, "Parked");
   const motion = o.snapshot.motion?.state ?? "unknown";
@@ -176,17 +179,20 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
       k,
     ),
   );
+  const afterShift = o.snapshot?.run?.state === "active" ? o.snapshot.capabilities?.endAfterShift : undefined;
   return h(
     "main",
     { class: "page" },
-    h("div", { class: "row" }, header("Driver unlock", () => c.go(null)),
+    h("div", { class: "row" }, header(afterShift ? "Shift ended" : "Driver unlock", () => c.go(null)),
       o.snapshot?.capabilities?.manageShift?.available === true && !o.snapshot?.run && !recordingActive(o)
         ? button("Set up shift", () => c.go("D26")) : null),
-    drivers.length === 0
+    afterShift ? endAfterShiftCard(o, afterShift, ui, c, lockoutState, keypad)
+    : drivers.length === 0
       ? h(
           "div",
           { class: "card" },
           h("h2", {}, "No drivers are set up on this device"),
+          ui.message ? h("p", { class: `check-line lv-${ui.message.kind === "problem" ? "problem" : ui.message.kind === "pending" ? "warn" : "ok"}` }, ui.message.text) : null,
           h("p", { class: "muted" }, o.snapshot?.capabilities?.manageShift?.available === true
             ? "Choose Set up shift, save a PIN, then ask your transport office to approve the pairing code."
             : "Your transport office must configure shift setup for this bus. There is no default PIN."),
@@ -224,6 +230,36 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
           ),
         ),
   );
+}
+
+/**
+ * The trip outlived the shift that started it (docs/08 §6): the driver may end
+ * only that trip with the shift PIN while stopped. Nothing else unlocks.
+ */
+function endAfterShiftCard(o: Observed, after: NonNullable<CapabilitiesPart["endAfterShift"]>, ui: UiState, c: Controller,
+  lockoutState: LockoutState, keypad: HTMLElement[]): HTMLElement {
+  const ended = after.shiftEndedAtMs ? ` at ${new Date(after.shiftEndedAtMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
+  if (!after.available) {
+    return h("div", { class: "card" },
+      h("h2", {}, "This trip is still active"),
+      h("p", { class: "check-line lv-problem" }, after.reason ?? "Ask the office to end this trip."),
+      h("p", { class: "muted" }, "The bus keeps reporting its position until the trip ends."));
+  }
+  const lockout = lockoutState.remainingS;
+  const stopped = o.snapshot?.motion?.state === "stopped";
+  return h("div", { class: "split" },
+    h("div", { class: "card" },
+      h("h2", {}, "This trip is still active"),
+      h("p", {}, `${after.driverName ? `The shift for ${after.driverName}` : "Your shift"} ended${ended}. You can still end this trip with your shift PIN. Nothing else unlocks.`),
+      button(lockout > 0 ? `Try again in ${lockout} s` : "End this trip", () => c.endAfterShift(), {
+        primary: true,
+        disabled: ui.busy || lockout > 0 || lockoutState.checking || ui.pin.length < 4 || !stopped,
+      }),
+      h("p", { class: ui.message?.kind === "problem" ? "check-line lv-problem" : "muted" },
+        ui.message?.text ?? (stopped ? "For your next trip, ask the office to approve a new shift." : "Stop safely first. Ending needs a current GPS fix showing the bus is stopped."))),
+    h("div", { class: "card" },
+      h("div", { class: "pin", label: `${ui.pin.length} digits entered` }, ui.pin.length ? "•".repeat(ui.pin.length) : "Shift PIN"),
+      h("div", { class: "keypad" }, ...keypad)));
 }
 
 // ── D06 route library ───────────────────────────────────────────────
@@ -608,6 +644,26 @@ function ind(i: Indicator, ok: string): [string, string] {
   return [i.level === "ok" ? "ok" : i.level === "problem" ? "problem" : i.level === "unknown" || i.level === "off" ? "unknown" : "warn", i.level === "ok" ? ok : i.detail];
 }
 
+/** Below this, the start screen warns the shift may end during the trip. It never blocks a start. */
+export const SHIFT_SHORT_MS = 60 * 60 * 1000;
+/** Near the end of the shift during a trip, the home screen adds a notice. */
+export const SHIFT_ENDING_MS = 30 * 60 * 1000;
+
+/** "25 min" or "2 h 10 min": a span of shift time, never a clock-like m:ss. */
+export function shiftDuration(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ""}` : `${minutes} min`;
+}
+
+/** Time left on the unlocked driver's managed shift, by the device's monotonic clock, or null. */
+export function shiftLeft(o: Observed): { leftMs: number; at: string } | null {
+  const s = o.snapshot?.session;
+  if (s?.unlocked !== true || s.shiftRemainingMs == null) return null;
+  const at = s.shiftEndsAtMs ? ` at ${new Date(s.shiftEndsAtMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
+  return { leftMs: Math.max(0, s.shiftRemainingMs - (o.elapsedMs ?? 0)), at };
+}
+
 /** Why Start is disabled, first reason first. */
 export function startBlockers(o: Observed, routeVersionId: string | null, session?: SessionInfo | null): string[] {
   const cap = o.snapshot?.capabilities?.startRoute;
@@ -634,8 +690,13 @@ export function preflightChecks(o: Observed, session: SessionInfo | null): [stri
   const storageCheck = saving.level === "off" && storage?.level === "ok"
     ? ["ok", "Space checked. Saving starts with the run."]
     : ind(saving, "Space checked. Saving starts with the run.");
+  const shift = shiftLeft(o);
+  const shiftText = shift === null ? "" : ` · shift ends${shift.at} (${shiftDuration(shift.leftMs)} left)`;
+  const shiftShort = shift !== null && shift.leftMs < SHIFT_SHORT_MS;
   return [
-    ["Driver", driverKnown ? "ok" : "unknown", driverKnown ? session.driver!.displayName : "Driver not confirmed."],
+    ["Driver", !driverKnown ? "unknown" : shiftShort ? "warn" : "ok", !driverKnown ? "Driver not confirmed."
+      : shiftShort ? `${session.driver!.displayName}${shiftText}. If the trip runs longer you can still end it with your shift PIN; renew with the office now while parked.`
+        : `${session.driver!.displayName}${shiftText}`],
     ["Roster", "unknown", "Prepare the route to inspect its roster. An accepted start saves a fresh roster on this bus."],
     ["GPS", ...ind(gpsIndicator(o), "Current fix.")],
     ["Internet", ...ind(networkIndicator(o), "Online.")],

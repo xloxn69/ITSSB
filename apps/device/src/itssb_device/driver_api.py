@@ -139,6 +139,8 @@ _DRAFT_ARCHIVE = re.compile(rf"^/api/recordings/({_UUID})/archive$")
 _DRAFT_FINISH = re.compile(rf"^/api/recordings/({_UUID})/finish$")
 _DRAFT_SUBMIT = re.compile(rf"^/api/recordings/({_UUID})/submit$")
 _RUN_END = re.compile(r"^/api/runs/([A-Za-z0-9_-]{1,128})/end$")
+# Ends the one trip a just-expired managed shift started (docs/08 §6).
+_RUN_END_AFTER_SHIFT = re.compile(r"^/api/runs/([A-Za-z0-9_-]{1,128})/end-after-shift$")
 
 
 class DriverApi:
@@ -239,10 +241,13 @@ class DriverApi:
         try:
             # Lock must stay immediate even behind a queued database write;
             # installation itself clears sessions under SessionManager's locks.
+            # PIN checks (unlock, end after shift) hash outside the operation
+            # lock and take it themselves only for the state change.
             operation = (
                 self._start_lock
                 if self.shifts is not None
                 and path not in {"/api/session/lock", "/api/session/unlock"}
+                and not _RUN_END_AFTER_SHIFT.match(path)
                 else nullcontext()
             )
             with operation:
@@ -315,6 +320,15 @@ class DriverApi:
             headers,
         )
 
+    def _shift_timing(self, session: KioskSession) -> dict[str, Any]:
+        """When an unlocked managed shift ends: server time for display, and
+        this device's monotonic remaining time for warnings."""
+        d = session.driver
+        remaining = self.sessions.shift_remaining_ms(d) if d is not None else None
+        if d is None or remaining is None:
+            return {}
+        return {"shiftEndsAtMs": d.authorized_until_ms, "shiftRemainingMs": remaining}
+
     @staticmethod
     def _driver_public(session: KioskSession) -> dict[str, str] | None:
         d = session.driver
@@ -323,6 +337,8 @@ class DriverApi:
     def status(self, session: KioskSession) -> dict[str, Any]:
         snap = self.board.snapshot()
         unlocked = session.driver is not None
+        # A trip that outlived the shift that started it (docs/08 §6).
+        after = self.shifts.trip_after_expiry() if self.shifts is not None else None
         with self._db() as db:
             local_recording = Drafts(db).recording()
             recording = local_recording if unlocked else None
@@ -360,6 +376,7 @@ class DriverApi:
                     "unlocked": unlocked,
                     **({"driverId": session.driver.driver_id} if session.driver else {}),
                     "driverName": session.driver.display_name if session.driver else None,
+                    **self._shift_timing(session),
                 },
                 "capabilities": {
                     "manageShift": {
@@ -384,6 +401,7 @@ class DriverApi:
                     "reportDelay": StudentDesk.capability(session, run)
                     if self.run_reports is not None
                     else {"available": False, "reason": NOT_YET["reportDelay"]},
+                    **({"endAfterShift": after} if after is not None else {}),
                 },
                 # Only for an unlocked driver: route drafts are protected.
                 "recording": recording,
@@ -582,6 +600,9 @@ class DriverApi:
         if path == "/api/session/lock":
             self.sessions.lock(session)
             return _json(HTTPStatus.OK, {"driver": None})
+        finish = _RUN_END_AFTER_SHIFT.match(path)
+        if finish and self.shifts is not None:
+            return self._end_after_shift(finish.group(1), data)
 
         driver = session.driver
         if driver is None:
@@ -921,6 +942,102 @@ class DriverApi:
                 result.code or "", f"The school server refused the end ({result.code})."
             )
         return _json(HTTPStatus.OK, body)
+
+    def _end_after_shift(self, run_id: str, data: dict[str, Any]) -> Response:
+        """Ends the one trip an expired managed shift started (docs/08 §6).
+
+        Needs that shift's PIN and a fresh fix showing the bus stopped. It
+        unlocks nothing: the expired shift can do nothing else on this bus,
+        and a withdrawn shift cannot do even this.
+        """
+        assert self.shifts is not None  # noqa: S101 - routed only with a shift desk
+        try:
+            rid = str(uuid.UUID(str(data.get("requestId"))))
+        except ValueError:
+            return _error(HTTPStatus.BAD_REQUEST, "BAD_REQUEST_ID", "requestId must be a UUID.")
+        with self._db() as db:
+            saved = db.conn.execute(
+                "SELECT payload FROM run_end_requests WHERE run_id=?", (run_id,)
+            ).fetchone()
+            if saved is not None and json.loads(saved["payload"])["requestId"] == rid:
+                # A retry of this same end after a lost answer: its saved outcome.
+                return _json(HTTPStatus.OK, self._end_body(db, run_id, None))
+        allowed = self.shifts.trip_after_expiry_grant(run_id)
+        if allowed is None:
+            return _error(
+                HTTPStatus.FORBIDDEN,
+                "END_UNAVAILABLE",
+                "This trip can't be ended on the bus. Ask the office to end it.",
+            )
+        if not self.judge.confirm_parked(self.now_ms()):
+            return _error(
+                HTTPStatus.CONFLICT,
+                "NOT_STOPPED",
+                "Stop safely first. Ending needs a current GPS fix showing the bus is stopped.",
+                motion=self.judge.snapshot(),
+            )
+        checked = self.sessions.check_pin(allowed[0], data.get("pin"))
+        if checked == UnlockResult.BAD_INPUT:
+            return _error(HTTPStatus.BAD_REQUEST, "BAD_INPUT", "Enter your shift PIN.")
+        wait = round(self.sessions.lockout_remaining_s())
+        if checked == UnlockResult.LOCKED_OUT or (checked != UnlockResult.OK and wait > 0):
+            return _error(
+                HTTPStatus.TOO_MANY_REQUESTS,
+                "LOCKED_OUT",
+                f"Too many wrong PINs. Try again in {wait} s.",
+                lockoutRemainingS=wait,
+            )
+        if checked != UnlockResult.OK:
+            return _error(HTTPStatus.FORBIDDEN, "WRONG_PIN", "That PIN is not right.")
+        with self._start_lock:
+            # Nothing may have changed during the PIN check: same shift, same
+            # run, still stopped.
+            if self.shifts.trip_after_expiry_grant(run_id) != allowed:
+                return _error(
+                    HTTPStatus.FORBIDDEN,
+                    "END_UNAVAILABLE",
+                    "This trip can't be ended on the bus. Ask the office to end it.",
+                )
+            self._require_parked()
+            with self._db() as db:
+                try:
+                    _, result = end_run(
+                        db, self.trip_events, run_id, rid, allowed[1], self.now_ms()
+                    )
+                except RunNotActive:
+                    return _error(
+                        HTTPStatus.CONFLICT,
+                        "RUN_NOT_ACTIVE",
+                        "That run is not active on this device.",
+                    )
+                body = self._end_body(db, run_id, result)
+            if result is not None and result.code == "GRANT_NOT_AUTHORIZED":
+                body["message"] = (
+                    "The school did not accept this end: the shift was withdrawn or ended too "
+                    "long ago. The trip ended on this bus; ask the office to end it at school."
+                )
+            return _json(HTTPStatus.OK, body)
+
+    @staticmethod
+    def _end_body(db: Database, run_id: str, result: Any) -> dict[str, Any]:
+        summary = db.last_ended_run()
+        if result is None:
+            sync = (summary or {}).get("endSync") or "pending"
+        else:
+            sync = "pending" if result.status == "unknown" else result.status
+        body: dict[str, Any] = {
+            "completedLocally": True,
+            "runId": run_id,
+            "endSync": sync,
+            "summary": summary,
+        }
+        if result is not None and result.run_state == "cancelled":
+            body["message"] = "The school had already cancelled this run."
+        elif result is not None and result.status == "rejected":
+            body["message"] = SERVER_WORDS.get(
+                result.code or "", f"The school server refused the end ({result.code})."
+            )
+        return body
 
     def _db(self) -> _DbContext:
         return _DbContext(self.database_path)

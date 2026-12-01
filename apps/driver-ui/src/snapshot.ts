@@ -105,6 +105,10 @@ export interface SessionPart {
   driverId?: string;
   unlocked: boolean;
   driverName?: string | null;
+  /** Managed shift end (school server time), shown as a clock time. */
+  shiftEndsAtMs?: number | null;
+  /** Time left on the managed shift by the device's monotonic clock when the snapshot was made. */
+  shiftRemainingMs?: number;
 }
 
 /** What this device software and its server connection can do today. */
@@ -123,6 +127,12 @@ export interface CapabilitiesPart {
   submitRoute?: Capability;
   reviseRoute?: Capability;
   reportDelay?: Capability;
+  /**
+   * The active trip outlived the managed shift that started it (docs/08 §6).
+   * `available`: the driver can end only that trip with the shift PIN while
+   * stopped; otherwise `reason` says who must act.
+   */
+  endAfterShift?: { available: boolean; reason?: string | null; runId: string; driverName?: string | null; shiftEndedAtMs?: number | null };
 }
 
 /**

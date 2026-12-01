@@ -335,3 +335,191 @@ def test_worker_resolves_saved_start_after_expiry_without_restoring_pin(env, out
             "/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403
         )
         kiosk.post("/api/shift", {"requestId": "replacement", "pin": PIN})
+
+
+class SchoolTrips:
+    """A fictional school that accepts this bus's start, then answers its end."""
+
+    def __init__(self):
+        self.bodies = []
+        self.end = "accepted"
+
+    def post(self, path, body, headers):
+        from itssb_device.uploader import HttpResponse
+
+        data = json.loads(body)
+        self.bodies.append(data)
+        if data["type"] == "startRun":
+            answer = {"status": "accepted", "runId": "fictional_run_1", "state": "active"}
+            return HttpResponse(200, {}, json.dumps(answer).encode())
+        if self.end == "lost":
+            return HttpResponse(503, {}, b"{}")
+        if self.end == "refused":
+            return HttpResponse(403, {}, b'{"error":{"code":"GRANT_NOT_AUTHORIZED"}}')
+        answer = {"status": "accepted", "runId": data["runId"], "state": "completed"}
+        return HttpResponse(200, {}, json.dumps(answer).encode())
+
+
+def started_then_expired(env):
+    """An installed shift starts a trip, then expires while the trip is active."""
+    from itssb_device.trips import HttpTripEvents
+
+    desk, school, kiosk = install_for_api(env)
+    trips = SchoolTrips()
+    events = HttpTripEvents(trips, "EXAMPLE_ONLY_DEVICE_TOKEN")
+    desk.trip_events = events
+    env.api.trip_events = events
+    env.api.service_timezone = "America/New_York"
+    env.gps(0.0)
+    kiosk.post("/api/motion/parked")
+    kiosk.post(
+        "/api/runs/start",
+        {
+            "requestId": "00000000-0000-4000-8000-000000000141",
+            "routeVersionId": "fictional_route_1",
+        },
+    )
+    with closing(Database(env.db_path)) as db:
+        assert db.active_run_id() == "fictional_run_1"
+        candidate = db.conn.execute("SELECT candidate FROM driver_shift_requests").fetchone()[0]
+    env.clock.t += 3601
+    assert kiosk.get("/api/shift")["status"] == "expired"
+    return desk, school, Kiosk(env.api), trips, candidate
+
+
+END = "/api/runs/fictional_run_1/end-after-shift"
+
+
+def test_an_expired_shift_ends_only_its_own_trip_with_its_pin_and_unlocks_nothing(env):
+    _desk, _school, kiosk, trips, candidate = started_then_expired(env)
+    env.gps(0.0)
+    offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert offered["available"] is True and offered["runId"] == "fictional_run_1"
+    assert offered["driverName"] == "Dana Driver" and offered["shiftEndedAtMs"] is not None
+    kiosk.post("/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403)
+    command = {"requestId": "00000000-0000-4000-8000-000000000151", "pin": PIN}
+    # Wrong PIN, moving bus, or another run: nothing ends.
+    assert kiosk.post(END, {**command, "pin": "000000"}, expect=403)["error"] == "WRONG_PIN"
+    env.gps(6.0)
+    assert kiosk.post(END, command, expect=409)["error"] == "NOT_STOPPED"
+    env.gps(0.0)
+    other = "/api/runs/another_run/end-after-shift"
+    assert kiosk.post(other, command, expect=403)["error"] == "END_UNAVAILABLE"
+    with closing(Database(env.db_path)) as db:
+        assert db.active_run_id() == "fictional_run_1"
+    ended = kiosk.post(END, command)
+    assert ended["completedLocally"] is True and ended["endSync"] == "accepted"
+    sent = trips.bodies[-1]
+    assert sent["type"] == "endRun" and sent["runId"] == "fictional_run_1"
+    assert sent["driverOperatingGrant"] == candidate == trips.bodies[0]["driverOperatingGrant"]
+    # A retry after a lost answer gets the saved outcome, not a second end.
+    assert kiosk.post(END, command)["runId"] == "fictional_run_1"
+    assert [b["type"] for b in trips.bodies] == ["startRun", "endRun"]
+    # Still locked: the expired shift can do nothing else on this bus.
+    assert kiosk.get("/api/session")["driver"] is None
+    assert "endAfterShift" not in kiosk.get("/api/status")["capabilities"]
+    kiosk.post(
+        "/api/runs/start",
+        {
+            "requestId": "00000000-0000-4000-8000-000000000161",
+            "routeVersionId": "fictional_route_1",
+        },
+        expect=403,
+    )
+    kiosk.post(
+        "/api/roster-actions",
+        {
+            "requestId": rid_(),
+            "type": "recordAttendance",
+            "assignmentId": "a1",
+            "status": "boarded",
+        },
+        expect=403,
+    )
+
+
+def rid_():
+    import uuid
+
+    return str(uuid.uuid4())
+
+
+def test_a_lost_end_answer_keeps_the_trip_ended_locally_and_pending(env):
+    _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
+    trips.end = "lost"
+    env.gps(0.0)
+    ended = kiosk.post(END, {"requestId": "00000000-0000-4000-8000-000000000152", "pin": PIN})
+    assert ended["completedLocally"] is True and ended["endSync"] == "pending"
+    with closing(Database(env.db_path)) as db:
+        assert db.active_run_id() is None
+        assert len(db.pending_end_payloads()) == 1
+
+
+def start_trip(env):
+    from itssb_device.trips import HttpTripEvents
+
+    desk, school, kiosk = install_for_api(env)
+    trips = SchoolTrips()
+    events = HttpTripEvents(trips, "EXAMPLE_ONLY_DEVICE_TOKEN")
+    desk.trip_events = events
+    env.api.trip_events = events
+    env.api.service_timezone = "America/New_York"
+    env.gps(0.0)
+    kiosk.post("/api/motion/parked")
+    kiosk.post(
+        "/api/runs/start",
+        {
+            "requestId": "00000000-0000-4000-8000-000000000142",
+            "routeVersionId": "fictional_route_1",
+        },
+    )
+    return desk, school, kiosk, trips
+
+
+def test_a_withdrawn_shift_cannot_end_its_trip_on_the_bus(env):
+    desk, school, kiosk, trips = start_trip(env)
+    school.offline = False
+    school.terminal = "revoked"
+    desk.sync_once()  # the office withdrew the shift while the trip was active
+    assert kiosk.get("/api/shift")["status"] == "revoked"
+    offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert offered["available"] is False and "office" in offered["reason"]
+    env.clock.t += 3601  # and it would have expired anyway
+    env.gps(0.0)
+    command = {"requestId": "00000000-0000-4000-8000-000000000153", "pin": PIN}
+    assert kiosk.post(END, command, expect=403)["error"] == "END_UNAVAILABLE"
+    assert [b["type"] for b in trips.bodies] == ["startRun"]
+    with closing(Database(env.db_path)) as db:
+        assert db.active_run_id() == "fictional_run_1"
+
+
+def test_a_school_refusal_of_the_late_end_sends_the_driver_to_the_office(env):
+    _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
+    trips.end = "refused"  # withdrawn after expiry, or past the school's window
+    env.gps(0.0)
+    ended = kiosk.post(END, {"requestId": "00000000-0000-4000-8000-000000000156", "pin": PIN})
+    assert ended["completedLocally"] is True and ended["endSync"] == "rejected"
+    assert "ask the office" in ended["message"]
+
+
+def test_a_current_shift_uses_the_ordinary_unlock_not_this_path(env):
+    _desk, _school, kiosk, _trips = start_trip(env)
+    status = kiosk.get("/api/status")
+    assert "endAfterShift" not in status["capabilities"]
+    assert 0 < status["session"]["shiftRemainingMs"] <= 3600_000
+    assert status["session"]["shiftEndsAtMs"] is not None
+    command = {"requestId": "00000000-0000-4000-8000-000000000154", "pin": PIN}
+    assert kiosk.post(END, command, expect=403)["error"] == "END_UNAVAILABLE"
+
+
+def test_wrong_pins_for_an_expired_trip_share_the_device_lockout(env):
+    _desk, _school, kiosk, _trips, _candidate = started_then_expired(env)
+    env.gps(0.0)
+    command = {"requestId": "00000000-0000-4000-8000-000000000155", "pin": "000000"}
+    for _ in range(4):
+        kiosk.post(END, command, expect=403)
+    kiosk.post(END, command, expect=429)  # the fifth wrong PIN starts the shared lockout
+    assert kiosk.post(END, {**command, "pin": PIN}, expect=429)["error"] == "LOCKED_OUT"
+    kiosk.post("/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=429)
+    with closing(Database(env.db_path)) as db:
+        assert db.active_run_id() == "fictional_run_1"

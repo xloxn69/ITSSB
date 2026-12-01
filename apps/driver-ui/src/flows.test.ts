@@ -5,6 +5,9 @@ import {
   positionsText,
   positionSummary,
   preflightChecks,
+  shiftDuration,
+  shiftLeft,
+  SHIFT_SHORT_MS,
   startBlockers,
   SENT_STATES,
   submissionLabel,
@@ -206,5 +209,33 @@ describe("truthful readiness and location scope", () => {
     expect(startBlockers(o, "old_route")).toContain("Finish the route recording first.");
     expect(startBlockers(observed(snapshot({ capabilities: { startRoute: { available: true } } })), "old_route", { csrfToken: "fictional", driver: null, drivers: [], routes: [], lockoutRemainingS: 0 })).toContain("Choose one of your assigned approved routes.");
     expect(startBlockers(observed(snapshot({ capabilities: { startRoute: { available: false, reason: "No operating grant." } } })), "route")).toContain("No operating grant.");
+  });
+});
+
+describe("shift time before and during a trip (docs/08 §6)", () => {
+  const driverSession = { csrfToken: "x", driver: { driverId: "d", displayName: "Dana Example" }, drivers: [], routes: [], lockoutRemainingS: 0 };
+  const withShift = (remainingMs: number) => observed(snapshot({
+    session: { unlocked: true, driverName: "Dana Example", shiftEndsAtMs: Date.UTC(2026, 11, 1, 15, 30), shiftRemainingMs: remainingMs } }));
+
+  it("names spans of shift time in words, never as a clock", () => {
+    expect(shiftDuration(25 * 60_000)).toBe("25 min");
+    expect(shiftDuration(2 * 3600_000 + 10 * 60_000)).toBe("2 h 10 min");
+    expect(shiftDuration(3600_000)).toBe("1 h");
+    expect(shiftDuration(-5)).toBe("0 min");
+  });
+
+  it("warns on the start screen when the shift is short, without blocking the start", () => {
+    const short = preflightChecks(withShift(SHIFT_SHORT_MS - 60_000), driverSession).find(([label]) => label === "Driver");
+    expect(short?.[1]).toBe("warn");
+    expect(short?.[2]).toMatch(/shift ends at .* \(59 min left\)\. If the trip runs longer you can still end it with your shift PIN/);
+    const long = preflightChecks(withShift(3 * 3600_000), driverSession).find(([label]) => label === "Driver");
+    expect(long?.[1]).toBe("ok");
+    expect(startBlockers(withShift(60_000), "route")).not.toContain(expect.stringMatching(/shift/i));
+  });
+
+  it("counts down from the monotonic remaining time, not the wall clock", () => {
+    const o = { ...withShift(10 * 60_000), elapsedMs: 4 * 60_000 };
+    expect(shiftLeft(o)?.leftMs).toBe(6 * 60_000);
+    expect(shiftLeft(observed(snapshot({ session: { unlocked: false } })))).toBeNull();
   });
 });

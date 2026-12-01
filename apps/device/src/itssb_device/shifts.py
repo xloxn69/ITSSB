@@ -208,6 +208,60 @@ class ShiftDesk:
         self._state_deadline = None
         return True
 
+    def _trip_after_expiry(
+        self, db: Database
+    ) -> tuple[dict[str, Any], tuple[str, str] | None] | None:
+        """The trip a managed shift started that is still active after the shift ended.
+
+        Returns the screen's view of it and, only when ending is allowed, the
+        (PIN hash, grant) that may end exactly that run (docs/08 §6). Read-only:
+        expiry itself is persisted by `expire_if_due` on every API request.
+        Never a session, and never for any run this shift did not start.
+        """
+        row = self._current(db)
+        run_id = db.active_run_id()
+        if row is None or run_id is None or not row["answer"]:
+            return None
+        started = db.conn.execute(
+            "SELECT payload FROM run_start_requests WHERE run_id=? AND status='accepted'",
+            (run_id,),
+        ).fetchone()
+        if (
+            started is None
+            or json.loads(started["payload"]).get("driverOperatingGrant") != row["candidate"]
+        ):
+            return None
+        answer = json.loads(row["answer"])
+        grant = answer.get("grant") or {}
+        view: dict[str, Any] = {
+            "runId": run_id,
+            "driverName": grant.get("driverName"),
+            "shiftEndedAtMs": grant.get("expiresAtMs"),
+        }
+        if row["denied"] or answer.get("status") == "revoked":
+            return {
+                **view,
+                "available": False,
+                "reason": "The office withdrew this shift. Ask the office to end this trip.",
+            }, None
+        if not (row["local_expired"] or answer.get("status") == "expired"):
+            return None  # still a current shift: unlock and End as usual
+        return {**view, "available": True}, (row["pin_hash"], row["candidate"])
+
+    def trip_after_expiry(self) -> dict[str, Any] | None:
+        """What the screen may show about a trip that outlived its shift."""
+        with closing(Database(self.database_path)) as db:
+            found = self._trip_after_expiry(db)
+        return found[0] if found else None
+
+    def trip_after_expiry_grant(self, run_id: str) -> tuple[str, str] | None:
+        """(PIN hash, grant) allowed to end `run_id` after the shift expired, or None."""
+        with self.operation_lock, closing(Database(self.database_path)) as db:
+            found = self._trip_after_expiry(db)
+        if found is None or found[1] is None or found[0]["runId"] != run_id:
+            return None
+        return found[1]
+
     def _restore(self, db: Database, row: Any) -> None:
         if not row["answer"] or row["denied"] or row["local_expired"]:
             return
