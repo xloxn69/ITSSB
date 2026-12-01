@@ -272,6 +272,8 @@ Only after acceptance should the device represent the run as an authorized activ
 
 The first-version offline mode continues an already authorized run with its cached route and permitted roster. It saves observations and allowed driver actions. The UI explicitly says that families are not receiving new bus updates.
 
+Accepted starts save an optional server-prepared roster atomically with the local run. The saved run roster survives restart and is available without another network request. A backend without this additive field remains compatible, but the driver sees that no roster has been saved yet. A read-only predeparture roster uses a separate in-memory cache, keyed by driver, grant and route, bounded by the shorter of 15 minutes or the server grant lifetime. Its age and expiry advance on monotonic time, including after a wall-clock rollback. Network failure may show that still-authorized copy as saved/stale; a server denial clears it. Restart requires online reauthorization for predeparture viewing. Neither cache authorizes a new offline start.
+
 Starting a completely new run offline is outside the initial enabled scope. It would need a separately designed, expiring grant. `allow_new_offline_run=false` is intentional.
 
 Ending a trip checks the signed-in driver's configured route scope against the route saved with that trip's accepted start, before completing it locally or queuing an end. A relief driver authorized for the same route can end it, including offline and after restart. Another route's driver, or a trip with no accepted route metadata, is refused without changing the local trip. Repeated authorized end requests retain the original saved command.
@@ -334,6 +336,8 @@ Local endpoints. Built ones are marked; the rest are still proposals:
 | `POST /api/recordings/{id}/submit` | Built. Queue the finished draft for staff review with the unlocked driver's grant; sent and retried with the same `requestId`; "submitted" only once the server accepts it. |
 | `POST /api/recordings/review-status` | Built. Re-read review status (awaiting approval, approved, rejected with reason) from the server, at most every 30 s. |
 | `POST /api/runs/start` | Built. Submit an idempotent online trip start with the unlocked driver's grant; a start with no answer is resent with its original `requestId`. |
+| `POST /api/route-roster` | Built. Unlocked, parked, no active run; `{ routeVersionId }` reads that driver's approved route roster. Returns the cloud route-roster fields plus advancing `ageMs`, `remainingMs` and `stale`. Rechecks session identity and parking after the network answer. No attendance writes. |
+| `POST /api/qr-codes` | Built. Unlocked and parked; a route-enrollment code may name an authorized `routeVersionId` before departure. A trip-check-in code still requires the active run. No roster appears behind the public code. |
 | `POST /api/runs/{runId}/end` | Built. Complete the run locally with its final sequence boundary, then send `endRun`; retried until the server answers. |
 | `POST /api/commands` | Submit a typed, validated driver operation. |
 

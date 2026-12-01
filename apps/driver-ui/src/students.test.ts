@@ -226,6 +226,13 @@ describe("student screens", () => {
     for (const s of ["D15", "D16", "D17", "D18", "D19"] as const) expect(selectScreen(o, s)).toBe("D04");
   });
 
+  it("route preparation and enrollment remain separate from trip attendance", () => {
+    const o = observed(ready({ run: null, capabilities: { prepareRoute: { available: true } } }));
+    expect(selectScreen(o, "D25")).toBe("D25");
+    expect(selectScreen(o, "D15")).toBe("D15");
+    for (const s of ["D16", "D17", "D18", "D19"] as const) expect(selectScreen(o, s)).toBe("D05");
+  });
+
   it("no active run, no code and no roster", () => {
     const o = observed(ready({ run: null }));
     for (const s of ["D15", "D16", "D17", "D18", "D19"] as const) expect(selectScreen(o, s)).toBe("D05");

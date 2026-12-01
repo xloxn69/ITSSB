@@ -64,6 +64,7 @@ from typing import Any
 GRANT_PATHS = (
     "/device/v1/qr-codes",
     "/device/v1/roster",
+    "/device/v1/route-roster",
     "/device/v1/roster-actions",
     "/device/v1/route-drafts",
     "/device/v1/route-drafts/status",
@@ -96,6 +97,8 @@ class FakeBackend(ThreadingHTTPServer):
         ] = {}  # requestId -> (body, result)
         self.runs: dict[str, dict[str, Any]] = {}
         self.qr_issued: list[dict[str, Any]] = []
+        self.prepare_roster_on_start = False  # False models an older server.
+        self.preparation_ttl_ms = 3_600_000
         self.roster_students: dict[str, list[dict[str, Any]]] = {}  # route version -> students
         self.check_ins: dict[tuple[str, str], list[dict[str, Any]]] = {}  # (run, assignment)
         self.action_receipts: dict[str, tuple[str, dict[str, Any]]] = {}
@@ -264,6 +267,20 @@ class FakeBackend(ThreadingHTTPServer):
                 "endedAtMs": run.get("endedAtMs"),
                 "serverNowMs": now,
             }
+            if kind == "startRun" and self.prepare_roster_on_start:
+                route = run["route"]
+                result["preparedRoster"] = {
+                    "schemaVersion": 1,
+                    "runId": run_id,
+                    "routeVersionId": route,
+                    "students": [
+                        {**s, "checkIn": None}
+                        for s in self.roster_students.get(route, [])
+                        if s["assignmentId"] not in self.removed
+                    ],
+                    "stops": self.roster_stops.get(route, []),
+                    "serverNowMs": now,
+                }
             self.trip_requests[rid] = (content, result)
             return 200, result
 
@@ -308,6 +325,28 @@ class FakeBackend(ThreadingHTTPServer):
     def _current(self, run_id: str, assignment_id: str) -> dict[str, Any] | None:
         rows = self.check_ins.get((run_id, assignment_id), [])
         return rows[-1] if rows else None
+
+    def route_roster(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        now = int(time.time() * 1000)
+        with self.lock:
+            routes = self.grants.get(body.get("driverOperatingGrant", ""))
+            route = body.get("routeVersionId")
+            if routes is None or not isinstance(route, str) or route not in routes:
+                return _err(403, "GRANT_NOT_AUTHORIZED")
+            return 200, {
+                "schemaVersion": 1,
+                "routeVersionId": route,
+                "routeLabel": "Fictional morning",
+                "direction": "to_school",
+                "serverNowMs": now,
+                "authorizedUntilMs": now + self.preparation_ttl_ms,
+                "students": [
+                    {k: v for k, v in student.items() if k != "checkIn"}
+                    for student in self.roster_students.get(route, [])
+                    if student["assignmentId"] not in self.removed
+                ],
+                "stops": self.roster_stops.get(route, []),
+            }
 
     def roster(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         now = int(time.time() * 1000)
@@ -611,6 +650,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/device/v1/qr-codes":
             status, result = srv.qr_code(body)
+        elif self.path == "/device/v1/route-roster":
+            status, result = srv.route_roster(body)
         elif self.path == "/device/v1/roster":
             status, result = srv.roster(body)
         elif self.path == "/device/v1/route-drafts":
