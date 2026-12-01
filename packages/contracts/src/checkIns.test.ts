@@ -1,3 +1,4 @@
+import family_receipts from "../fixtures/checkIns.receiptsForAssignment.ready.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
 import { validateRosterAction } from "./checkIns.js";
 import { checkInFixtureFiles, rosterActionRecordAttendance, rosterActionRemoveAssignment } from "./checkInFixtures.js";
@@ -25,6 +26,7 @@ import staffCorrect_accepted from "../fixtures/checkIns.staffCorrect.accepted.js
 import staff_trip_page from "../fixtures/checkIns.tripPage.ready.json" with { type: "json" };
 
 const JSON_FILES = {
+  "checkIns.receiptsForAssignment.ready": family_receipts,
   "routeRoster.response": routeRoster_response,
   "checkIns.tripPage.ready": staff_trip_page,
   "checkIns.staffCorrect.request": staffCorrect_request,
