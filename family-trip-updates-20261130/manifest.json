@@ -1,0 +1,20 @@
+{
+  "sourceRevision": "966ec386c7139471bc4079ac59239688f89e8279",
+  "data": "Fictional local fixtures; no deployed authentication or phone delivery acceptance.",
+  "files": {
+    "dark-1x-cancelled.png": "0d066688b4a9d3328d6cf112aba82da3a9f8d47a6cdc7c60c25f75029ee1b642",
+    "dark-1x-replacement.png": "d945dd49aaa2227d1ca8a53f1e08c5b6e49e7f94b322515f0536fc542bcbbdfc",
+    "dark-2x-cancelled.png": "197a4e7c806317ca29adc4ffdeb4e0f84332b6c625264aaa733e078288806902",
+    "dark-2x-replacement.png": "b4ff3af33fa9100d91d123ab9226bed6b179ce68e3cd33015190b4c24849e417",
+    "dark-confirmed.png": "d63ff0bcfcb4dc8a277dbf81690dc5308aab7b9d67f776932e5dd224fc410f43",
+    "dark-pending.png": "3e9b7859c2e2704bab933363ba36ea5de4205aaec7a5b98d2de43ce57127482e",
+    "light-1x-cancelled.png": "b49294bc9aba372e29e058e7778e0695248750f4474e067e5275d6bf3c968965",
+    "light-1x-replacement.png": "03eeaa5fd7d3ba16ae6432bd08b149cf400b8324c987af3034ec37ddba668dbb",
+    "light-2x-cancelled.png": "b0093fd2dd2ed9d8965425492d1360ee0d71e38e492ab9dc90b1f6957156cf4e",
+    "light-2x-replacement.png": "45431cdf37ed51efa1e7733752800d0650e3834cd6c57ad8b6c6373405a91ca2",
+    "light-confirmed.png": "32547ff1034456d6d65aa8ed01f8d48c12c54fbc59d7607bf1d4b40ed7816b6e",
+    "light-pending.png": "a19aaac87fc67147817a90a1bb4f8ad50f2eae43f8b24aa10446137cf2e13750",
+    "itssb-family-trip-update-light-contact.png": "1b7344a697e61548bfe7a39466738f6f61f5e0d1eb789b018f9f34b66530db86",
+    "itssb-family-trip-update-dark-contact.png": "8576ba79d67a1b867997ce535f0d302ab38b7177a33f2ac8d1a588dca1dababb"
+  }
+}
