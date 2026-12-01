@@ -15,7 +15,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { action, mutation, query, type QueryCtx } from "./_generated/server";
 import { refusedDecision } from "./enrollment";
-import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, tokenProblem } from "./lib/family";
+import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, signedInAccount, tokenProblem } from "./lib/family";
 import { audit, denied, insertAudit, staffCaller } from "./lib/staff";
 import { requestPageArgs, requestDateRange } from "./lib/requestHistory";
 import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
@@ -25,6 +25,11 @@ import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
  * invitation for one student. Redeeming it makes a pending request that
  * reveals nothing about the student; staff approval creates the link.
  * Knowing a student's name grants nothing: no function takes one.
+ *
+ * Review uses the same identity standard as route enrollment: the request
+ * keeps the verified sign-in claims next to the typed name, and approval
+ * links exactly the requesting account only after staff confirm they checked
+ * it against school records.
  */
 
 const now = () => Date.now();
@@ -93,6 +98,7 @@ export const request = mutation({
       invitationId: invitation._id,
       studentId: student._id,
       guardianName,
+      applicantAccount: await signedInAccount(ctx),
       status: "pending",
       submittedAtMs: t,
     });
@@ -185,6 +191,7 @@ async function reviewRequest(ctx: QueryCtx, r: Doc<"guardianLinkRequests">): Pro
   return {
     linkRequestId: r._id,
     guardianName: r.guardianName,
+    ...(r.applicantAccount ? { applicantAccount: r.applicantAccount } : {}),
     studentId: r.studentId,
     studentDisplayName: student?.displayName ?? "Student",
     status: r.status,
@@ -196,8 +203,9 @@ async function reviewRequest(ctx: QueryCtx, r: Doc<"guardianLinkRequests">): Pro
 }
 
 export const approve = mutation({
-  args: { linkRequestId: v.string() },
-  handler: async (ctx, { linkRequestId }): Promise<DecisionResult> => {
+  // Optional on the wire so an older staff page gets a clear refusal, not a validator error.
+  args: { linkRequestId: v.string(), identityVerified: v.optional(v.boolean()) },
+  handler: async (ctx, { linkRequestId, identityVerified }): Promise<DecisionResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) {
       await audit(ctx, caller.user, "guardianLink.approve", "guardianLinkRequests", linkRequestId, "denied");
@@ -207,6 +215,9 @@ export const approve = mutation({
     const r = id ? await ctx.db.get(id) : null;
     if (!r) return refusedDecision("not_found", "That request doesn't exist.");
     if (r.status !== "pending") return refusedDecision("already_decided", "This request has already been decided.");
+    if (identityVerified !== true) {
+      return refusedDecision("verification_required", "Confirm you checked this sign-in, the child's school record and the relationship against school records.");
+    }
     if (!(await ctx.db.get(r.studentId))) return refusedDecision("not_found", "That student no longer exists.");
     const account = await approvedFamilyUser(ctx, r.guardianTokenIdentifier, r.guardianName);
     if (!account) return refusedDecision("account_conflict", "This sign-in belongs to a staff or driver account.");

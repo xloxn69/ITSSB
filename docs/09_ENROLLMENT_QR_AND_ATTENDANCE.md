@@ -87,6 +87,8 @@ A guardian starts from the dashboard's **Link a student** flow. Use a school-app
 
 The relationship has its own status and audit history. Pending linking shows a limited result. Approval allows the specific student's authorized transportation data. Revocation stops future protected reads and future alert delivery for that relationship.
 
+Staff review guardian links to the same identity standard as route enrollment. The request keeps the signed-in account's verified claims (sign-in name and verified email, or explicit "unavailable") beside the typed guardian name, which stays a claim. Staff check the sign-in, the child's school record and the relationship against school records and confirm that check before approving; the server refuses an approval without it. Approval links the requesting sign-in, never whoever matches the typed name, and the confirmation names that account.
+
 Guardian-link submissions use the same immutable retry rule as enrollment: capture the request identity, code and guardian name before sending, lock edits until an uncertain result is reconciled, and retry that exact command.
 
 A guardian with multiple students can switch contexts, but each query rechecks the selected relationship. The backend should not return every child's information and depend on a client filter. When a relationship changes, the app cancels obsolete subscriptions and clears known restricted state. Offline caches remain subject to limited lifetime because they cannot detect new remote changes immediately.

@@ -63,7 +63,7 @@ export type StaffMutationName =
   | "staffInvitations:revoke"
   | "staffAccess:set";
 
-export type StaffArgs = Record<string, string | number | string[]>;
+export type StaffArgs = Record<string, string | number | boolean | string[]>;
 
 /** Actions create invitation codes and secrets, which need real randomness on the server. */
 export type StaffActionName =

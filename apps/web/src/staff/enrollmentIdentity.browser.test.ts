@@ -6,19 +6,31 @@ import { createServer, type ViteDevServer } from "vite";
 const harness = `
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { EnrollmentPage } from '/src/staff/EnrollmentPages.tsx';
+import { EnrollmentPage, GuardianLinksPage } from '/src/staff/EnrollmentPages.tsx';
 import { installStyles } from '/src/styles.ts';
 installStyles();
-const legacy = new URLSearchParams(location.search).has('legacy');
+const params = new URLSearchParams(location.search);
+const legacy = params.has('legacy');
+const links = params.has('links');
+const link = (linkRequestId, guardianName, studentDisplayName, applicantAccount, submittedAtMs) => ({ linkRequestId, guardianName, studentId:'child-'+linkRequestId, studentDisplayName,
+  ...(applicantAccount ? { applicantAccount } : {}), status:'pending', submittedAtMs, decidedAtMs:null, reviewerName:null, decisionReason:null });
+const linkRequests = [
+  link('linkA','Jordan Guardian','Sam Fictional',{displayName:'Jordan Guardian',verifiedEmail:'jordan.a@example.invalid'},3000),
+  link('linkB','Jordan Guardian','Sam Fictional',{displayName:'Jordan Guardian',verifiedEmail:'jordan.b@example.invalid'},2000),
+  link('linkLegacy','Casey Guardian','Riley Fictional',null,1000),
+];
 const request = { enrollmentRequestId:'requestA',routeId:'routeA',routeLabel:'Fictional morning route',direction:'to_school',studentName:'Alex Fictional',address:'12 Fictional Lane',note:null,requestedStopId:'stopA',requestedStopLabel:'Oak stop',eligibleStops:[{stopId:'stopA',label:'Oak stop',sequence:0},{stopId:'stopB',label:'Pine stop',sequence:1}],status:'pending',submittedAtMs:1000,decidedAtMs:null,reviewerName:null,decisionReason:null,assignmentId:null,
   ...(legacy ? {} : {relationship:'guardian',applicantName:'Jordan Guardian',applicantAccount:{displayName:'Jordan Account',verifiedEmail:'jordan@example.invalid'}})};
 const students=[{studentId:'beyond-cap',displayName:'Alex Fictional',hasOwnAccount:false,assignments:[{assignmentId:'a',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]},
   {studentId:'other-child',displayName:'Alex Other',hasOwnAccount:true,assignments:[],guardians:[]}];
 const calls=[];
+const confirms=[];
+window.confirm=(message)=>{confirms.push(message);return true;};
 const source={
   watch(name,args,emit){
     if(name==='routes:list') emit({schemaVersion:1,status:'ready',serverNowMs:1000,routes:[]});
     else if(name==='enrollment:pageRequests') emit({schemaVersion:1,status:'ready',serverNowMs:1000,requests:[request],nextCursor:null});
+    else if(name==='guardianLinks:pageRequests') emit({schemaVersion:1,status:'ready',serverNowMs:1000,requests:linkRequests,nextCursor:null});
     else if(name==='students:search') emit({schemaVersion:1,status:'ready',serverNowMs:1000,students:args.text.length>=2?students:[],hasMore:false});
     else throw Error('Unexpected query '+name);
     return()=>{};
@@ -26,13 +38,13 @@ const source={
   async mutate(name,args){calls.push({name,args});return {schemaVersion:1,status:'approved',serverNowMs:2000,assignmentId:'a',guardianLinkId:'g'};},
   async act(){throw Error('Unexpected action');}
 };
-window.enrollmentIdentityTest={calls};
+window.enrollmentIdentityTest={calls,confirms};
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-await act(async()=>createRoot(document.getElementById('root')).render(<main className="shell"><EnrollmentPage source={source}/></main>));
+await act(async()=>createRoot(document.getElementById('root')).render(<main className="shell">{links ? <GuardianLinksPage source={source}/> : <EnrollmentPage source={source}/>}</main>));
 globalThis.IS_REACT_ACT_ENVIRONMENT=false;
 `;
 
-declare global { interface Window { enrollmentIdentityTest: { calls: { name: string; args: Record<string, string> }[] } } }
+declare global { interface Window { enrollmentIdentityTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[] } } }
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment approval", () => {
   let server: ViteDevServer;
@@ -116,6 +128,55 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment app
       expect(await approve(page).isDisabled()).toBe(true);
       expect(await verified(page).isChecked()).toBe(false);
       expect(await page.evaluate(() => window.enrollmentIdentityTest.calls)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  async function openLinks(): Promise<Page> {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(3000);
+    await page.goto(`${url}identity-test?links=1`);
+    await page.getByRole("heading", { name: "Guardian link requests", exact: true }).waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    return page;
+  }
+  const card = (page: Page, text: string) => page.locator("article", { hasText: text });
+  const linkVerified = (page: Page, text: string) => card(page, text).getByLabel("I verified this sign-in, the child's school record, and this relationship against school records.", { exact: true });
+  const approveLink = (page: Page, text: string) => card(page, text).getByRole("button", { name: "Approve link", exact: true });
+
+  it("guardian links show the verified sign-in beside the typed name and approve only the reviewed account", async () => {
+    const page = await openLinks();
+    try {
+      // Two accounts typed the same name; their verified sign-ins tell them apart.
+      expect(await page.getByText("Guardian's stated name: Jordan Guardian", { exact: true }).count()).toBe(2);
+      expect(await card(page, "jordan.a@example.invalid").getByText("Verified email: jordan.a@example.invalid", { exact: true }).count()).toBe(1);
+      expect(await card(page, "jordan.b@example.invalid").getByText("Verified email: jordan.b@example.invalid", { exact: true }).count()).toBe(1);
+      expect(await card(page, "jordan.b@example.invalid").getByRole("link", { name: "Review this child's school record" }).getAttribute("href")).toBe("#/staff/students/child-linkB");
+
+      expect(await approveLink(page, "jordan.b@example.invalid").isDisabled()).toBe(true);
+      await linkVerified(page, "jordan.a@example.invalid").check();
+      expect(await approveLink(page, "jordan.b@example.invalid").isDisabled()).toBe(true);
+      await linkVerified(page, "jordan.b@example.invalid").check();
+      await approveLink(page, "jordan.b@example.invalid").click();
+      await page.waitForFunction(() => window.enrollmentIdentityTest.calls.length === 1);
+      expect(await page.evaluate(() => window.enrollmentIdentityTest.calls)).toEqual([{ name: "guardianLinks:approve", args: { linkRequestId: "linkB", identityVerified: true } }]);
+      expect(await page.evaluate(() => window.enrollmentIdentityTest.confirms)).toEqual([
+        "Give Jordan Guardian (jordan.b@example.invalid) guardian access to Sam Fictional? This sign-in will see this student's bus.",
+      ]);
+    } finally { await page.close(); }
+  });
+
+  it("an older guardian request without recorded sign-in details says so before approval", async () => {
+    const page = await openLinks();
+    try {
+      const legacy = card(page, "Casey Guardian");
+      expect(await legacy.getByText("Sign-in name: Unavailable", { exact: true }).count()).toBe(1);
+      expect(await legacy.getByText("Verified email: Unavailable — verify the sign-in through school records", { exact: true }).count()).toBe(1);
+      await linkVerified(page, "Casey Guardian").check();
+      await approveLink(page, "Casey Guardian").click();
+      await page.waitForFunction(() => window.enrollmentIdentityTest.calls.length === 1);
+      expect(await page.evaluate(() => window.enrollmentIdentityTest.confirms[0])).toBe(
+        "Give this sign-in (no verified details) guardian access to Riley Fictional? This sign-in will see this student's bus.");
+      expect(await page.evaluate(() => window.enrollmentIdentityTest.calls[0]?.args)).toEqual({ linkRequestId: "linkLegacy", identityVerified: true });
     } finally { await page.close(); }
   });
 });

@@ -118,7 +118,7 @@ describe("school records without phone accounts", () => {
     const request = await guardian.mutation(api.guardianLinks.request, { requestId: "guardian-request-001", token, guardianName: "Pat Example" });
     if (request.status !== "submitted") throw Error("Guardian request failed");
     expect(await guardian.query(api.tracking.myAssignments, {})).toMatchObject({ status: "access_unavailable" });
-    await s.office.mutation(api.guardianLinks.approve, { linkRequestId: request.linkRequestId });
+    await s.office.mutation(api.guardianLinks.approve, { linkRequestId: request.linkRequestId, identityVerified: true });
     expect(await guardian.query(api.tracking.myAssignments, {})).toMatchObject({ status: "ready", assignments: [{ assignmentId: created.assignmentId, relationship: "guardian" }] });
     const run = await s.t.run(async ctx => {
       const device = await ctx.db.insert("devices", { label: "Fictional Bus", credentialHash: "fictional", revoked: false });
