@@ -18,8 +18,8 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testGuardianScanFillsDraftWithoutSending() {
         let app = launch("linkScan", variant: "cameraGuardianInvitation")
-        app.buttons["Scan guardian invitation"].tap()
-        let field = app.textFields["Guardian invitation code"]
+        app.buttons["Scan guardian invitation"].firstMatch.tap()
+        let field = app.textFields["invitation.manual.guardian"].firstMatch
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
