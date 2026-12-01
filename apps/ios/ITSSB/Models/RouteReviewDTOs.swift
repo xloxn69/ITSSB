@@ -1,3 +1,4 @@
+import ConvexMobile
 import Foundation
 
 /// Staff-only wire mirror. Family clients never request or display draft geometry.
