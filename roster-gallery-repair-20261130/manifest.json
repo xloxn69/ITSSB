@@ -1,0 +1,42 @@
+{
+  "sourceCommit": "2c386949ff7e1d27f242c7872a5039585742988e",
+  "fixtures": "fictional",
+  "files": [
+    {
+      "file": "normal-driver-detail-light.png",
+      "sha256": "960e1ae282764debdb7531e28032595fe17f0e5639fb4f915e329b7cddcd154f"
+    },
+    {
+      "file": "normal-driver-detail-maximum-text-light.png",
+      "sha256": "70fc9b84a66a107e439fc24d40392ba51fe36eb7cba0c126ef248d6ec332d8f1"
+    },
+    {
+      "file": "normal-driver-detail-dark.png",
+      "sha256": "e8f1e9990a6dff55d1473c13127178d95e224968b8ca850548597ad99bf99ca9"
+    },
+    {
+      "file": "normal-driver-detail-maximum-text-dark.png",
+      "sha256": "b7e59332cc1f748cbba4590fcdb69c11c762b3b1b660e548abd09a5cc4a5f751"
+    },
+    {
+      "file": "wide-driver-detail-light.png",
+      "sha256": "263305f563c0b5f48c45d327218f5f387d09bba59a525576eebba94fefd73d3d"
+    },
+    {
+      "file": "wide-driver-detail-maximum-text-light.png",
+      "sha256": "30db38511aa222106bbba5b48570c3bae236249bc55a6dc1d9df62d0114d0d84"
+    },
+    {
+      "file": "wide-driver-detail-dark.png",
+      "sha256": "11b276eea37eedcaf34c164df8e7af0cec5b78bb3735bf55f94ed78657c9cf91"
+    },
+    {
+      "file": "wide-driver-detail-maximum-text-dark.png",
+      "sha256": "a96aa286a2a4c8d3cd1d92e6cc589fa57ee685f48d482bb7143b3703d0284851"
+    },
+    {
+      "file": "contact.png",
+      "sha256": "29879bc19da987d3ac58b48079afee63b6d1d8553682de5ff47499fa4cbfb0d6"
+    }
+  ]
+}
