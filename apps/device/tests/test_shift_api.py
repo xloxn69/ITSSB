@@ -1,11 +1,14 @@
 """Protected locked-screen setup uses the actual local API and durable worker."""
 
 import json
+from contextlib import closing
 
+import pytest
 import test_driver_api as api_fixtures
 from test_driver_api import PIN, T0, Kiosk
 from test_shifts import School
 
+from itssb_device.database import Database
 from itssb_device.shifts import ShiftDesk
 
 env = api_fixtures.env
@@ -84,7 +87,165 @@ def test_expired_pin_cannot_unlock_or_record_after_rollback_restart(env):
     locked.post("/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403)
     locked.post(
         "/api/recordings",
-        {"requestId": "fictional_recording", "name": "Morning", "direction": "to_school"},
+        {
+            "requestId": "00000000-0000-4000-8000-000000000141",
+            "name": "Morning",
+            "direction": "to_school",
+        },
         expect=403,
     )
     assert locked.get("/api/shift")["status"] == "expired"
+
+
+def install_for_api(env):
+    desk, school = configured(env)
+    kiosk = Kiosk(env.api)
+    kiosk.post("/api/shift", {"requestId": "fictional_shift_1", "pin": PIN})
+    school.approved = True
+    desk.sync_once()
+    kiosk.post("/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN})
+    school.offline = True
+    return desk, school, kiosk
+
+
+def assert_rollback_restart_denied(env, school):
+    # Restart before any shift-status request or worker tick can save expiry.
+    recovered = ShiftDesk(
+        env.db_path,
+        env.api.sessions,
+        school,
+        lambda: True,
+        now_ms=lambda: T0 + 60_000,
+        monotonic=env.clock,
+    )
+    env.api.shifts = recovered
+    env.api._start_lock = recovered.operation_lock
+    locked = Kiosk(env.api)
+    locked.post("/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403)
+    locked.post(
+        "/api/recordings",
+        {
+            "requestId": "00000000-0000-4000-8000-000000000141",
+            "name": "Morning",
+            "direction": "to_school",
+        },
+        expect=403,
+    )
+    with closing(Database(env.db_path)) as db:
+        assert db.conn.execute("SELECT local_expired FROM driver_shift_requests").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("entry", ["dashboard", "session", "unlock", "recording", "page"])
+def test_api_observed_expiry_survives_rollback_restart_without_sync(env, entry):
+    _desk, school, kiosk = install_for_api(env)
+    env.clock.t += 3601
+    if entry == "dashboard":
+        assert kiosk.get("/api/status")["session"]["unlocked"] is False
+    elif entry == "session":
+        assert kiosk.get("/api/session")["driver"] is None
+    elif entry == "unlock":
+        kiosk.post(
+            "/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403
+        )
+    elif entry == "recording":
+        kiosk.post(
+            "/api/recordings",
+            {
+                "requestId": "00000000-0000-4000-8000-000000000141",
+                "name": "Morning",
+                "direction": "to_school",
+            },
+            expect=403,
+        )
+    else:
+        assert env.api.handle("GET", "/", {"Cookie": kiosk.cookie}, b"").status == 200
+    assert_rollback_restart_denied(env, school)
+
+
+def test_expiry_during_pin_hash_denies_unlock_and_survives_restart(env, monkeypatch):
+    from itssb_device import local_auth
+
+    _desk, school, kiosk = install_for_api(env)
+    kiosk.post("/api/session/lock")
+    original = local_auth.verify_pin
+
+    def cross_deadline(pin, encoded):
+        result = original(pin, encoded)
+        env.clock.t += 3601
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(local_auth, "verify_pin", cross_deadline)
+        kiosk.post(
+            "/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403
+        )
+    assert_rollback_restart_denied(env, school)
+
+
+@pytest.mark.parametrize("lock_page", [False, True])
+def test_queued_recording_rechecks_shift_expiry_and_lock_stays_immediate(
+    env, monkeypatch, lock_page
+):
+    import sqlite3
+    import threading
+
+    from itssb_device import driver_api
+
+    _desk, school, kiosk = install_for_api(env)
+    env.gps(0.0)
+    assert env.api.judge.confirm_parked(T0)
+    waiting = threading.Event()
+    result = {}
+
+    def traced_database(path):
+        db = Database(path)
+        db.conn.set_trace_callback(lambda sql: waiting.set() if sql == "BEGIN IMMEDIATE" else None)
+        return db
+
+    monkeypatch.setattr(driver_api, "Database", traced_database)
+
+    def record():
+        result["reply"] = env.api.handle(
+            "POST",
+            "/api/recordings",
+            kiosk.headers(),
+            json.dumps(
+                {
+                    "requestId": "00000000-0000-4000-8000-000000000141",
+                    "name": "Morning",
+                    "direction": "to_school",
+                }
+            ).encode(),
+        )
+
+    locked = threading.Event()
+
+    def lock():
+        result["lock"] = env.api.handle("POST", "/api/session/lock", kiosk.headers(), b"{}")
+        locked.set()
+
+    locker = None
+    with closing(sqlite3.connect(env.db_path, isolation_level=None)) as blocker:
+        blocker.execute("BEGIN IMMEDIATE")
+        worker = threading.Thread(target=record)
+        worker.start()
+        try:
+            assert waiting.wait(5), "Recording did not reach the SQLite writer"
+            env.clock.t += 3601
+            env.gps(0.0)
+            assert env.api.judge.confirm_parked(T0)
+            if lock_page:
+                locker = threading.Thread(target=lock)
+                locker.start()
+                assert locked.wait(5), "Lock waited behind the queued recording"
+                assert result["lock"].status == 200
+        finally:
+            blocker.execute("COMMIT")
+            worker.join(5)
+            if locker is not None:
+                locker.join(5)
+    assert not worker.is_alive()
+    assert result["reply"].status == 409
+    with closing(Database(env.db_path)) as db:
+        assert db.conn.execute("SELECT COUNT(*) FROM route_drafts").fetchone()[0] == 0
+    assert_rollback_restart_denied(env, school)

@@ -230,20 +230,23 @@ class SessionManager:
                 self._sessions.popitem(last=False)
         return s
 
-    def get(self, session_id: str | None) -> KioskSession | None:
+    def get(self, session_id: str | None, *, check_expiry: bool = True) -> KioskSession | None:
         if not session_id:
             return None
         with self._lock:
             s = self._sessions.get(session_id)
             if s is None:
                 return None
-            if (
-                s.unlocked_mono is not None
-                and self._mono() - s.unlocked_mono > DRIVER_SESSION_MAX_S
-            ) or (
-                s.driver is not None
-                and s.driver.expires_mono is not None
-                and self._mono() >= s.driver.expires_mono
+            if check_expiry and (
+                (
+                    s.unlocked_mono is not None
+                    and self._mono() - s.unlocked_mono > DRIVER_SESSION_MAX_S
+                )
+                or (
+                    s.driver is not None
+                    and s.driver.expires_mono is not None
+                    and self._mono() >= s.driver.expires_mono
+                )
             ):
                 s.driver, s.unlocked_mono = None, None
             return s
@@ -295,6 +298,10 @@ class SessionManager:
         # Hash even for an unknown driver so timing does not reveal the roster.
         ok = verify_pin(pin, driver.pin_hash) if driver else (verify_pin(pin, _DUMMY) and False)
         with self._lock:
+            # A bounded grant may expire while scrypt runs. Never install it
+            # after that deadline, even if the PIN matched before the wait.
+            if driver and driver.expires_mono is not None and self._mono() >= driver.expires_mono:
+                driver = None
             if ok and driver:
                 self._failures = 0
                 self._locked_until = None

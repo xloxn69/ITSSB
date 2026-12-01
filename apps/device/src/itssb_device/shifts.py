@@ -174,6 +174,18 @@ class ShiftDesk:
         self._enabled = None
         self._deadline = None
 
+    def expire_if_due(self) -> None:
+        """Persist API-observed expiry outside session locks and write transactions."""
+        if not any(
+            deadline is not None and self.mono() >= deadline
+            for deadline in (self._deadline, self._state_deadline)
+        ):
+            return
+        with self.operation_lock, closing(Database(self.database_path)) as db:
+            row = self._current(db)
+            if row is not None:
+                self._expire_if_due(db, row)
+
     def _expire_if_due(self, db: Database, row: Any) -> bool:
         expired = bool(row["local_expired"]) or any(
             deadline is not None and self.mono() >= deadline

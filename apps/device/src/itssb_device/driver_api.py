@@ -191,11 +191,25 @@ class DriverApi:
     # ── Entry point ──────────────────────────────────────────────────
 
     def handle(self, method: str, path: str, headers: Mapping[str, str], body: bytes) -> Response:
+        # Explicit Lock only removes authority and must never wait for a writer.
+        # Every other entry checks before use and persists expiry crossed while
+        # hashing or waiting, after all session locks and transactions release.
+        if self.shifts is None or (method == "POST" and path == "/api/session/lock"):
+            return self._handle(method, path, headers, body)
+        self.shifts.expire_if_due()
+        try:
+            return self._handle(method, path, headers, body)
+        finally:
+            self.shifts.expire_if_due()
+
+    def _handle(self, method: str, path: str, headers: Mapping[str, str], body: bytes) -> Response:
         if not path.startswith("/api/"):
             if method != "GET":
                 return _error(HTTPStatus.METHOD_NOT_ALLOWED, "METHOD", "Method not allowed.")
             return self._static(path, headers)
-        session = self.sessions.get(read_cookie(headers.get("Cookie")))
+        # Lock needs the page identity, never the grant's authority or expiry.
+        check_expiry = not (method == "POST" and path == "/api/session/lock")
+        session = self.sessions.get(read_cookie(headers.get("Cookie")), check_expiry=check_expiry)
         if method == "GET":
             refused = check_protected_read(headers)
             if refused:
@@ -234,7 +248,7 @@ class DriverApi:
             with operation:
                 # Expiry or an installation may have invalidated the session
                 # while this action waited behind another operation.
-                if self.sessions.get(session.session_id) is not session:
+                if self.sessions.get(session.session_id, check_expiry=check_expiry) is not session:
                     return _error(
                         HTTPStatus.UNAUTHORIZED, "NO_SESSION", "Reload the driver screen."
                     )
@@ -660,7 +674,13 @@ class DriverApi:
         with self._db() as db:
             # Parked again AFTER any wait for the SQLite writer: the bus may
             # have moved while this request was queued.
-            db.write_guard = self._require_parked
+            def require_draft_driver() -> None:
+                live = self.sessions.get(session.session_id)
+                if live is not session or live.driver is not driver:
+                    raise GuardRefused("LOCKED", "Unlock with your driver PIN first.")
+                self._require_parked()
+
+            db.write_guard = require_draft_driver
             drafts = Drafts(db)
             if path == "/api/recordings":
                 if db.active_run_id() is not None:
@@ -679,16 +699,6 @@ class DriverApi:
                 return _json(HTTPStatus.OK, summary)
             m = _DRAFT_REVISE.match(path)
             if m:
-
-                def require_revision_driver() -> None:
-                    live = self.sessions.get(session.session_id)
-                    if live is not session or live.driver is not driver:
-                        raise GuardRefused("LOCKED", "Unlock with your driver PIN first.")
-                    self._require_parked()
-
-                # Recheck after waiting for SQLite, including expiry and a
-                # driver locking or switching while this request was queued.
-                db.write_guard = require_revision_driver
                 if db.active_run_id() is not None:
                     return _error(HTTPStatus.CONFLICT, "RUN_ACTIVE", "End the active run first.")
                 return _json(
