@@ -74,6 +74,7 @@ private struct FamilyInvitationActions: View {
             Text("For a student or guardian with a route invitation from the school.")
                 .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             Button("Link a student") { onOpen(.link) }.buttonStyle(.secondary)
+                .accessibilityIdentifier("family-invitation-link")
             Text("For a parent or guardian with a one-use student code from the school.")
                 .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
         }

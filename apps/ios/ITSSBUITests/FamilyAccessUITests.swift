@@ -77,7 +77,7 @@ final class FamilyAccessUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["Tracking not available"].firstMatch.waitForExistence(timeout: 15))
         let scroll = app.scrollViews["persistent-map-sheet"].firstMatch
-        let link = scroll.buttons["Link a student"].firstMatch
+        let link = app.buttons.matching(identifier: "family-invitation-link").firstMatch
         for _ in 0..<4 where !link.isHittable { scroll.swipeUp() }
         // Dismiss only the system setup banner observed during this installed flow.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
