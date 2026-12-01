@@ -23,15 +23,16 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testRelaunchWhilePendingKeepsSchoolDecisionAndHistoryReachable() {
         let app = launch(variant: "normal", scenario: "accessUnavailable").app
-        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 5))
+        let setup = app.scrollViews["family-access-setup"].firstMatch
+        XCTAssertTrue(setup.staticTexts["Waiting for the school"].firstMatch.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 10))
+        XCTAssertTrue(setup.staticTexts["Waiting for the school"].firstMatch.waitForExistence(timeout: 10))
         capture("first-use-pending-after-relaunch", app: app)
-        app.buttons["View my requests"].tap()
-        XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))
+        setup.buttons["View my requests"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["My requests"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
-        XCTAssertFalse(app.buttons["Check in"].exists)
+        XCTAssertFalse(app.buttons["Check in"].firstMatch.exists)
     }
 
     func testRequestFailureDoesNotClaimNoRequestsAndCanRecover() {
