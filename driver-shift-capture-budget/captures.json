@@ -1,0 +1,162 @@
+[
+  {
+    "file": "driver-shift-capture-budget/approval-form-1280-dark.png",
+    "sha256": "60b734c0e4a58b8e696ebcb37a51e0e75e6fead5d61763c7afac3726d89f2e08"
+  },
+  {
+    "file": "driver-shift-capture-budget/approval-form-1280-light.png",
+    "sha256": "840c9a951338992a86926ccca97fdddfe5cd7aa75a544805b2da79f8d670ebb3"
+  },
+  {
+    "file": "driver-shift-capture-budget/approval-form-390-dark.png",
+    "sha256": "5b950f8417488f5c8a5ff4a70e9263ed70b39a81e0166be80921b06b97def6d1"
+  },
+  {
+    "file": "driver-shift-capture-budget/approval-form-390-light.png",
+    "sha256": "b30be607d7caebbd2ee01ee85d8de5678318c8538cf33c50cfbe504952759ae0"
+  },
+  {
+    "file": "driver-shift-capture-budget/approved-1280-dark.png",
+    "sha256": "be6071a8678c803247f4f13f1757069879cfbaafdf63e8457eabc41a639db066"
+  },
+  {
+    "file": "driver-shift-capture-budget/approved-1280-light.png",
+    "sha256": "634e99b15c0bdcc19d817c85670f0bb34f0d9dde6631f3d6c41cea1cf4bf2df9"
+  },
+  {
+    "file": "driver-shift-capture-budget/approved-390-dark.png",
+    "sha256": "816052088e4addd7fcd0046289475cd9676a3cdcf133059ff8bfa891f1f15382"
+  },
+  {
+    "file": "driver-shift-capture-budget/approved-390-light.png",
+    "sha256": "a109483bf1ade1e45f2f9c5a9501daa041cd33ce0c555b2ca19c4c7db22f1ef2"
+  },
+  {
+    "file": "driver-shift-capture-budget/downloaded-1280-dark.png",
+    "sha256": "a1265015feef49f31302429864509d105f61a36342700b98eb4aa752b1da1a5c"
+  },
+  {
+    "file": "driver-shift-capture-budget/downloaded-1280-light.png",
+    "sha256": "645388efa5d2bfc2f74163ccbbeab2f26191c7457727a0214a241a74a2073396"
+  },
+  {
+    "file": "driver-shift-capture-budget/downloaded-390-dark.png",
+    "sha256": "43b57ac5023724abd4fbe2fb8108b60dd5593907d558b4929261d0aa9162ac7e"
+  },
+  {
+    "file": "driver-shift-capture-budget/downloaded-390-light.png",
+    "sha256": "931cb34f9f590baac58591db46335f2df9d9e7991c4744126f32f7ab2a700bd7"
+  },
+  {
+    "file": "driver-shift-capture-budget/expired-1280-dark.png",
+    "sha256": "cec92e59af21d5dcfbd852f889b54e82bcab1bfd9edc025e69a50e1d87f6a12d"
+  },
+  {
+    "file": "driver-shift-capture-budget/expired-1280-light.png",
+    "sha256": "eb5153fdde51edf8b4fa468a8edaa2df2a94dda5e38a97e18444582cd167b791"
+  },
+  {
+    "file": "driver-shift-capture-budget/expired-390-dark.png",
+    "sha256": "d0e78a6ed259a2173ada35c71ef5cae25a6b1c2c1b68ddd6b56ae9f8510ee799"
+  },
+  {
+    "file": "driver-shift-capture-budget/expired-390-light.png",
+    "sha256": "ac75102537154dcd1e28ea3f53efb36cc5e5620b34dc0cd56cbd2e95b0ef60b5"
+  },
+  {
+    "file": "driver-shift-capture-budget/installed-1280-dark.png",
+    "sha256": "4df91e403dd0b6265debf2b2b968070b3c57ceb692a97a76b96a680d024a124e"
+  },
+  {
+    "file": "driver-shift-capture-budget/installed-1280-light.png",
+    "sha256": "aee4ea39e076f86f5979c654f56adc622f4c24bbd2c00bbb31862af7a6f1e078"
+  },
+  {
+    "file": "driver-shift-capture-budget/installed-390-dark.png",
+    "sha256": "490633fe67506ac6845c26a6afae2c7d34bc6013439d1be67d455b16987e5f12"
+  },
+  {
+    "file": "driver-shift-capture-budget/installed-390-light.png",
+    "sha256": "843f8cb3d19f3b278859976f66bb7237f2b8bb50279517bca1322bdeb91b1e1a"
+  },
+  {
+    "file": "driver-shift-capture-budget/lost-answer-1280-dark.png",
+    "sha256": "3a0a39297f7120aa8a545edd7ed54f4edacefa6a2e501f90a7c2f218649b55bb"
+  },
+  {
+    "file": "driver-shift-capture-budget/lost-answer-1280-light.png",
+    "sha256": "e07c4002e29c63ed8d872e73420afae194e6d7b1565eae603d8dda82a74d5e68"
+  },
+  {
+    "file": "driver-shift-capture-budget/lost-answer-390-dark.png",
+    "sha256": "53d64b5696cbfe76da29ecd4f45f1f7c66c97fbe9bf852d9791b47fd3bd95d51"
+  },
+  {
+    "file": "driver-shift-capture-budget/lost-answer-390-light.png",
+    "sha256": "a978388bc231ce7800d224e576b6100b6a420551b58a79b4605453dd8117dbdf"
+  },
+  {
+    "file": "driver-shift-capture-budget/offline-receipt-1280-dark.png",
+    "sha256": "c59c6a9f959546bc699e2a4b20a73c0df1d6c34d96cb24a16235f0e0977218c0"
+  },
+  {
+    "file": "driver-shift-capture-budget/offline-receipt-1280-light.png",
+    "sha256": "a28860e62d9fff8d131265362422567d4d630904e4276744fa75187893d0e35b"
+  },
+  {
+    "file": "driver-shift-capture-budget/offline-receipt-390-dark.png",
+    "sha256": "9bf08c4f4fb8dc0a64fc1db75bd38b5460f81a40764ca42ce1b76af920db3f8d"
+  },
+  {
+    "file": "driver-shift-capture-budget/offline-receipt-390-light.png",
+    "sha256": "721fccd599445eff707f0bb07786a45c68c2ea217d17f1ca65b60db47d5e5aa5"
+  },
+  {
+    "file": "driver-shift-capture-budget/refused-1280-dark.png",
+    "sha256": "a55c1766eb1361e9c5b877ff077a6fe3d355e710997bce8706ec947e01fc4107"
+  },
+  {
+    "file": "driver-shift-capture-budget/refused-1280-light.png",
+    "sha256": "a7df27c089f8dafd947c5549dd05ce0d76337986b600de6ff1cd2668a900cc83"
+  },
+  {
+    "file": "driver-shift-capture-budget/refused-390-dark.png",
+    "sha256": "f2126723cc557a662777207f2f2a2b79a93fc5cde06f72be248e2456137b15b7"
+  },
+  {
+    "file": "driver-shift-capture-budget/refused-390-light.png",
+    "sha256": "b2992de549e40e4a520494195cf3c0cd7c67f89db93f69ef5aa6f11b003f4199"
+  },
+  {
+    "file": "driver-shift-capture-budget/revoked-1280-dark.png",
+    "sha256": "de54e9b969da8bffd35b93c7d8930036f0ff33c596798cbeb12b532dcc7943a1"
+  },
+  {
+    "file": "driver-shift-capture-budget/revoked-1280-light.png",
+    "sha256": "e9e521667ee2cb83759edf301376800fd30d51fcefabbe9350c0e09067a5bb79"
+  },
+  {
+    "file": "driver-shift-capture-budget/revoked-390-dark.png",
+    "sha256": "d2102c228e13b9ce591607051ba9ad0d872efb3d92d26c1e935afbb5918f6427"
+  },
+  {
+    "file": "driver-shift-capture-budget/revoked-390-light.png",
+    "sha256": "3f1c88d9bb097c5a349693857f5533034c20d4007c396abc2beffb48bd3b43e7"
+  },
+  {
+    "file": "driver-shift-capture-budget/superseded-1280-dark.png",
+    "sha256": "ed74d4a7d1cb081cb32bf2f6d009297874a844be2344fe968c98c74f8ad1fc16"
+  },
+  {
+    "file": "driver-shift-capture-budget/superseded-1280-light.png",
+    "sha256": "245eb17da00a502838bd560f1246445f0ec20a7b6fa369d769be30870d105a41"
+  },
+  {
+    "file": "driver-shift-capture-budget/superseded-390-dark.png",
+    "sha256": "9e2307c60e4ae3c4cd69cbf32f52c966dc9c09db9835c08eba39427edd5adbc1"
+  },
+  {
+    "file": "driver-shift-capture-budget/superseded-390-light.png",
+    "sha256": "81a297583a5436333346ea5a6e3d08d4820c40fa92f97b5c3a4eb538311924e3"
+  }
+]
