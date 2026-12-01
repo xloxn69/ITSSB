@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS driver_shift_requests (
     offline INTEGER NOT NULL DEFAULT 1,
     problem TEXT,
     denied INTEGER NOT NULL DEFAULT 0,
-    recording_to_save TEXT
+    recording_to_save TEXT,
+    local_expired INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -82,11 +83,20 @@ class ShiftDesk:
         self._restored_age_ms = 0
         with closing(Database(database_path)) as db:
             db.conn.executescript(SCHEMA)
+            columns = {
+                column["name"]
+                for column in db.conn.execute("PRAGMA table_info(driver_shift_requests)")
+            }
+            if "local_expired" not in columns:
+                db.conn.execute(
+                    "ALTER TABLE driver_shift_requests "
+                    "ADD COLUMN local_expired INTEGER NOT NULL DEFAULT 0"
+                )
             row = self._current(db)
             if row is not None:
                 # Once managed, never fall back to an old file grant on restart.
                 self.sessions.replace_drivers({})
-                self._restore(row)
+                self._restore(db, row)
                 db.conn.execute(
                     "UPDATE driver_shift_requests SET offline=1 WHERE request_id=?",
                     (row["request_id"],),
@@ -164,8 +174,27 @@ class ShiftDesk:
         self._enabled = None
         self._deadline = None
 
-    def _restore(self, row: Any) -> None:
-        if not row["answer"] or row["denied"]:
+    def _expire_if_due(self, db: Database, row: Any) -> bool:
+        expired = bool(row["local_expired"]) or any(
+            deadline is not None and self.mono() >= deadline
+            for deadline in (self._deadline, self._state_deadline)
+        )
+        if not expired:
+            return False
+        if not row["local_expired"]:
+            # Commit the terminal local fact before clearing memory. A later
+            # clock rollback, restart or late answer must never revive this request.
+            with db.transaction() as tx:
+                tx.execute(
+                    "UPDATE driver_shift_requests SET local_expired=1 WHERE request_id=?",
+                    (row["request_id"],),
+                )
+        self._clear()
+        self._state_deadline = None
+        return True
+
+    def _restore(self, db: Database, row: Any) -> None:
+        if not row["answer"] or row["denied"] or row["local_expired"]:
             return
         try:
             answer = DriverSessionAnswer.parse(json.loads(row["answer"]))
@@ -176,7 +205,8 @@ class ShiftDesk:
             self._observed_mono = self.mono()
             self._restored_age_ms = elapsed
             self._remember_expiry(answer, estimated)
-            self._enable(row, answer, estimated)
+            if not self._expire_if_due(db, row):
+                self._enable(db, row, answer, estimated)
         except (ValueError, KeyError, TypeError):
             return
 
@@ -188,19 +218,20 @@ class ShiftDesk:
             else None
         )
 
-    def _enable(self, row: Any, answer: DriverSessionAnswer, estimated_server_ms: int) -> None:
+    def _enable(
+        self, db: Database, row: Any, answer: DriverSessionAnswer, estimated_server_ms: int
+    ) -> None:
         grant = answer.grant
         if answer.status != "installed" or not row["local_installed"] or grant is None:
             return
         remaining_ms = grant.expires_at_ms - estimated_server_ms
         if remaining_ms <= 0:
-            self._clear()
+            self._expire_if_due(db, row)
             return
         identity = (row["request_id"], grant.grant_id)
         if self._enabled == identity:
             # Refresh cannot extend the originally established monotonic limit.
-            if self._deadline is not None and self.mono() >= self._deadline:
-                self._clear()
+            self._expire_if_due(db, row)
             return
         deadline = self.mono() + remaining_ms / 1000
         driver = Driver(
@@ -222,8 +253,7 @@ class ShiftDesk:
             recovery = {"recordingToSave": recording["draftId"] if recording else None}
             if row is None:
                 return {"status": "none", "available": self.client is not None, **recovery}
-            if self._deadline is not None and self.mono() >= self._deadline:
-                self._clear()
+            expired = self._expire_if_due(db, row)
             answer = json.loads(row["answer"]) if row["answer"] else None
             state = answer["status"] if answer else "saved"
             elapsed = (
@@ -239,13 +269,8 @@ class ShiftDesk:
             )
             if row["denied"]:
                 state = "revoked"
-            elif (
-                state in {"pending", "approved", "downloaded", "installed"}
-                and self._state_deadline is not None
-                and self.mono() >= self._state_deadline
-            ):
+            elif expired:
                 state = "expired"
-                self._clear()
             elif state == "installed" and self._enabled is None:
                 state = "clock_check_required" if elapsed is not None and elapsed < 0 else "expired"
             result: dict[str, Any] = {
@@ -312,7 +337,7 @@ class ShiftDesk:
             for _ in range(4):
                 with self.operation_lock, closing(Database(self.database_path)) as db:
                     row = self._current(db)
-                    if row is None:
+                    if row is None or self._expire_if_due(db, row):
                         return
                     old = (
                         DriverSessionAnswer.parse(json.loads(row["answer"]))
@@ -368,6 +393,8 @@ class ShiftDesk:
                         current = self._current(db)
                         if current is None or current["request_id"] != row["request_id"]:
                             return  # a newer request owns the screen and registry
+                        if self._expire_if_due(db, current):
+                            return  # expiry while waiting also wins over an in-flight answer
                     if reply.kind != "ok":
                         with closing(Database(self.database_path)) as db, db.transaction() as tx:
                             tx.execute(
@@ -406,9 +433,12 @@ class ShiftDesk:
                     if answer.status in FINAL:
                         self._clear()
                         return
-                    if answer.status == "installed":
-                        self._enable(row, answer, row["observed_server_ms"])
-                        return
+                    with closing(Database(self.database_path)) as db:
+                        if self._expire_if_due(db, row):
+                            return
+                        if answer.status == "installed":
+                            self._enable(db, row, answer, row["observed_server_ms"])
+                            return
                     if answer.status == "pending" or (
                         request["operation"] == "check" and answer.status == "downloaded"
                     ):

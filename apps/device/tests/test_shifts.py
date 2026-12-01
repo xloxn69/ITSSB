@@ -225,6 +225,87 @@ def test_installed_offline_restart_uses_remaining_original_lifetime(env):
     assert make().status()["status"] == "expired" and not sessions.drivers
 
 
+@pytest.mark.parametrize("installed", [False, True])
+@pytest.mark.parametrize("observation", ["status", "sync", "restart"])
+def test_observed_expiry_cannot_revive_after_clock_rollback_and_restart(
+    env, installed, observation
+):
+    _path, clock, school, sessions, _moving, make = env
+    if installed:
+        desk = install(env)
+    else:
+        desk = make()
+        desk.begin(REQUEST, PIN)
+        desk.sync_once()
+    school.offline = True
+    clock.advance(3601 if installed else 601)
+    if observation == "sync":
+        desk.sync_once()
+    elif observation == "restart":
+        desk = make()
+    else:
+        assert desk.status()["status"] == "expired"
+    assert not sessions.drivers
+    # Still after the saved observation, so the ordinary rollback check cannot detect it.
+    clock.wall = T0 + 60_000
+    recovered = make()
+    recovered.sync_once()
+    assert recovered.status()["status"] == "expired"
+    assert recovered.status()["remainingMs"] == 0
+    assert "pairingCode" not in recovered.status()
+    session = sessions.new_session()
+    assert sessions.unlock(session, "fictional_driver_1", PIN) != UnlockResult.OK
+    assert not sessions.drivers
+
+
+def test_expiry_during_inflight_reply_wins_over_the_reply(env):
+    path, clock, school, sessions, _moving, make = env
+    desk = install(env)
+    original = row(path)["answer"]
+
+    def expire(_request):
+        clock.advance(3601)
+        assert desk.status()["status"] == "expired"
+        clock.wall = T0 + 60_000
+
+    school.hook = expire
+    desk.sync_once()
+    assert row(path)["answer"] == original
+    assert desk.status()["status"] == "expired"
+    assert make().status()["status"] == "expired"
+    assert not sessions.drivers
+
+
+def test_existing_shift_database_gains_expiry_latch_without_changing_authority(env):
+    path, clock, school, sessions, _moving, make = env
+    install(env)
+    original = row(path)
+    # Model a database created before the local expiry column was introduced.
+    with closing(Database(path)) as db:
+        db.conn.execute("ALTER TABLE driver_shift_requests DROP COLUMN local_expired")
+    clock.advance(60)
+    school.offline = True
+    recovered = make()
+    assert recovered.status()["status"] == "installed"
+    for key in ("candidate", "pin_hash", "answer", "local_installed"):
+        assert row(path)[key] == original[key]
+    assert recovered.status()["remainingMs"] == 3540_000
+    session = sessions.new_session()
+    assert sessions.unlock(session, "fictional_driver_1", PIN) == UnlockResult.OK
+
+
+def test_new_staff_approved_request_can_replace_an_expired_shift(env):
+    _path, clock, school, _sessions, _moving, make = env
+    desk = install(env)
+    clock.advance(3601)
+    assert desk.status()["status"] == "expired"
+    school.body = None
+    desk.begin("fictional_shift_2", PIN)
+    desk.sync_once()
+    assert desk.status()["status"] == "installed"
+    assert make().status()["status"] == "installed"
+
+
 def test_wall_rollback_restart_refuses_until_server_refresh(env):
     _path, clock, _school, sessions, _moving, make = env
     install(env)

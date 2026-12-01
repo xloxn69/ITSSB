@@ -56,3 +56,35 @@ def test_shift_setup_keeps_cookie_csrf_origin_and_motion_guards(env):
     env.gps(4.0)
     kiosk.post("/api/shift", data, expect=409)
     assert kiosk.get("/api/shift")["status"] == "none"
+
+
+def test_expired_pin_cannot_unlock_or_record_after_rollback_restart(env):
+    desk, school = configured(env)
+    kiosk = Kiosk(env.api)
+    kiosk.post("/api/shift", {"requestId": "fictional_shift_1", "pin": PIN})
+    school.approved = True
+    desk.sync_once()
+    kiosk.post("/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN})
+    school.offline = True
+    env.clock.t += 3601
+    assert kiosk.get("/api/shift")["status"] == "expired"
+    # Move wall time back into the old grant, then recreate the managed service desk.
+    recovered = ShiftDesk(
+        env.db_path,
+        env.api.sessions,
+        school,
+        lambda: True,
+        now_ms=lambda: T0 + 60_000,
+        monotonic=env.clock,
+    )
+    env.api.shifts = recovered
+    env.api._start_lock = recovered.operation_lock
+    recovered.sync_once()
+    locked = Kiosk(env.api)
+    locked.post("/api/session/unlock", {"driverId": "fictional_driver_1", "pin": PIN}, expect=403)
+    locked.post(
+        "/api/recordings",
+        {"requestId": "fictional_recording", "name": "Morning", "direction": "to_school"},
+        expect=403,
+    )
+    assert locked.get("/api/shift")["status"] == "expired"
