@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from .database import Database
+from .roster_contracts import Roster
 from .uploader import HttpTransport, TransportError
 
 log = logging.getLogger(__name__)
@@ -93,6 +94,7 @@ class StartRunResult:
     run_id: str | None = None
     state: str | None = None
     code: str | None = None
+    prepared_roster: dict[str, Any] | None = None
 
 
 class RunStarter(Protocol):
@@ -116,7 +118,12 @@ def start_run_online(
     db.save_start_request(request.request_id, request.to_wire(), now_ms)
     result = starter.start_run(request)
     if result.status == "accepted" and result.run_id and result.state == "active":
-        db.resolve_start_request(request.request_id, result.run_id)
+        db.resolve_start_request(
+            request.request_id,
+            result.run_id,
+            prepared_roster=result.prepared_roster,
+            fetched_at_ms=now_ms,
+        )
         log.info("run start accepted: runId=%s requestId=%s", result.run_id, request.request_id)
     elif result.status in ("rejected", "unavailable"):
         # Unavailable = never sent; close it so it isn't mistaken for in flight.
@@ -150,6 +157,7 @@ class TripEventResult:
     # A rejected end for a run staff cancelled (docs/08 §6): "cancelled".
     run_state: str | None = None
     cancelled_at_ms: int | None = None
+    prepared_roster: dict[str, Any] | None = None
 
 
 class HttpTripEvents:
@@ -181,7 +189,22 @@ class HttpTripEvents:
             data = {}
         if resp.status == 200:
             if data.get("status") == "accepted" and isinstance(data.get("runId"), str):
-                return TripEventResult("accepted", data["runId"], data.get("state"), None, 200)
+                prepared = data.get("preparedRoster")
+                if prepared is not None:
+                    try:
+                        roster = Roster.from_wire(prepared)
+                        if roster.run_id != data["runId"]:
+                            raise ValueError("runId")
+                    except (KeyError, TypeError, ValueError):
+                        prepared = None
+                return TripEventResult(
+                    "accepted",
+                    data["runId"],
+                    data.get("state"),
+                    None,
+                    200,
+                    prepared_roster=prepared,
+                )
             return TripEventResult("unknown", code="BAD_RESPONSE", http_status=200)
         err = data.get("error")
         code = err.get("code") if isinstance(err, dict) else None
@@ -207,7 +230,10 @@ class HttpRunStarter:
     def start_run(self, request: StartRunRequest) -> StartRunResult:
         r = self.events.send(request.to_wire())
         if r.status == "accepted":
-            return StartRunResult("accepted", r.run_id, r.state, None)
+            prepared = r.prepared_roster
+            if prepared is not None and prepared.get("routeVersionId") != request.route_version_id:
+                prepared = None
+            return StartRunResult("accepted", r.run_id, r.state, None, prepared)
         return StartRunResult(r.status, code=r.code)
 
 

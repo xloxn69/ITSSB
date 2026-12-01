@@ -54,6 +54,7 @@ from .local_auth import (
 )
 from .models import Fix
 from .motion import FIX_FRESH_S, MotionJudge
+from .predeparture import RoutePreparation
 from .route_geometry import NEAR_STOP_M, nearest_stop
 from .run_reports import RunReportDesk
 from .status import StatusBoard
@@ -162,6 +163,7 @@ class DriverApi:
         self.draft_desk = draft_desk
         # QR codes, roster and driver actions (students.py); None without a server.
         self.students = students
+        self.preparation = RoutePreparation(students) if students is not None else None
         self.trip_events = trip_events
         self.service_timezone = service_timezone
         # One start at a time: choosing between "resend the saved request" and
@@ -322,11 +324,13 @@ class DriverApi:
                 "motion": self.judge.snapshot(),
                 "session": {
                     "unlocked": unlocked,
+                    **({"driverId": session.driver.driver_id} if session.driver else {}),
                     "driverName": session.driver.display_name if session.driver else None,
                 },
                 "capabilities": {
                     "recordRoute": {"available": True},
                     "startRoute": self._start_capability(session),
+                    "prepareRoute": {"available": self.preparation is not None and run is None},
                     "showQr": self._students_capability(session, run, "showQr"),
                     "showStudents": self._students_capability(session, run, "showStudents"),
                     "reviseRoute": {
@@ -543,13 +547,40 @@ class DriverApi:
                 )
             return _json(HTTPStatus.OK, {"motion": self.judge.snapshot()})
 
+        if path == "/api/route-roster" and self.preparation is not None:
+
+            def require_preparation_session() -> None:
+                live = self.sessions.get(session.session_id)
+                if live is not session or live.driver is not driver:
+                    raise GuardRefused("LOCKED", "Unlock with your driver PIN first.")
+                self._require_parked()
+                with self._db() as db:
+                    if db.active_run_id() is not None:
+                        raise GuardRefused("RUN_ACTIVE", "Use the active trip roster.")
+
+            with self._db() as db:
+                if db.active_run_id() is not None:
+                    return _error(HTTPStatus.CONFLICT, "RUN_ACTIVE", "Use the active trip roster.")
+            return _json(
+                *self.preparation.roster(
+                    session, data.get("routeVersionId"), require_preparation_session
+                )
+            )
+
         if path in ("/api/qr-codes", "/api/roster-actions") and self.students is not None:
             if not self.judge.parked():
                 return _error(
                     HTTPStatus.CONFLICT, "NOT_PARKED", "Stop safely and confirm parked first."
                 )
             if path == "/api/qr-codes":
-                return _json(*self.students.qr(session, data))
+                reply = self.students.qr(session, data)
+                live = self.sessions.get(session.session_id)
+                if live is not session or live.driver is not driver:
+                    return _error(
+                        HTTPStatus.FORBIDDEN, "LOCKED", "Unlock with your driver PIN first."
+                    )
+                self._require_parked()
+                return _json(*reply)
             return _json(*self.students.action(session, data, guard=self._require_parked))
 
         if path == "/api/run-reports":
@@ -778,7 +809,18 @@ class DriverApi:
                 )
             result = start_run_online(db, HttpRunStarter(self.trip_events), request, now)
         if result.status == "accepted":
-            return _json(HTTPStatus.OK, {"status": "accepted", "runId": result.run_id})
+            return _json(
+                HTTPStatus.OK,
+                {
+                    "status": "accepted",
+                    "runId": result.run_id,
+                    "rosterPrepared": result.prepared_roster is not None,
+                    "message": "Trip started. Its roster is saved on this bus."
+                    if result.prepared_roster is not None
+                    else "Trip started, but no roster was supplied. "
+                    "Connect and open Students before departure.",
+                },
+            )
         if result.status == "unknown":
             return _json(
                 HTTPStatus.ACCEPTED,

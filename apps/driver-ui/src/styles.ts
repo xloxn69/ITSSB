@@ -185,6 +185,10 @@ svg.route .stop-n { fill: var(--color-on-brand); font-size: var(--font-size-capt
 .banner.lv-warn { border-left-color: var(--color-status-aging); background: var(--color-status-aging-wash); }
 
 /* D15-D19: QR codes and the roster */
+.qr-page { display: flex; flex-direction: column; }
+.qr-page > .row { flex-shrink: 0; }
+.qr-page .qr-wrap { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.qr-page .qr-box { height: 100%; max-height: calc(var(--touch-driver-action) * 3); }
 .qr-wrap { display: grid; grid-template-columns: auto 1fr; gap: var(--space-xl); align-items: start; }
 .qr-box { width: calc(var(--touch-driver-action) * 3); height: calc(var(--touch-driver-action) * 3); }
 /* Dark modules on a light field in both themes, so every scanner reads it. */
@@ -347,4 +351,20 @@ button.field.active { border-color: var(--color-brand); }
   font: inherit; color: var(--color-text-primary); }
 .draft-library-rows .item { flex: 1; min-width: 0; }
 .draft-library-rows .row { flex-wrap: nowrap; }
+
+.preparation-page { gap: var(--space-sm); }
+.preparation-page .card { padding: var(--space-md); gap: var(--space-sm); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.preparation-page .split { min-width: 0; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.preparation-page .list { min-width: 0; }
+.preparation-page .row .btn { white-space: normal; padding-inline: var(--space-sm); flex: 1; }
+.preparation-page > .row .btn { flex: none; padding-inline: var(--space-xl); }
+.preparation-page .item { min-width: 0; padding: var(--space-sm); }
+.preparation-page .who { min-width: 0; flex: 1; }
+.preparation-page .who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preparation-page .choice { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preparation-detail { overflow-wrap: anywhere; }
+.roster-page { grid-template-columns: minmax(0, 1fr); }
+.roster-page .student .who { min-width: 0; flex: 1; }
+.roster-page .student .who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster-page .student > .row { flex: none; }
 `;

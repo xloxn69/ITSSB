@@ -12,6 +12,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { grantForDevice } from "./driverGrants";
+import { rosterForRun } from "./deviceRoster";
 import { stillAuthorized } from "./lib/deviceAuth";
 import { captureRunRoster } from "./lib/attendance";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
@@ -148,7 +149,12 @@ async function startRun(
     if (!same) return REQUEST_CONFLICT;
     // An exact retry, with the same grant, returns the stored result even if
     // that grant expired since.
-    return accepted(prior.start, "startRun", r.requestId, nowMs);
+    const result = accepted(prior.start, "startRun", r.requestId, nowMs);
+    // Receipt replay does not grant a fresh read after expiry or completion.
+    if (result.ok && grant.expiresAtMs > nowMs && prior.start.state === "active") {
+      result.body.preparedRoster = await rosterForRun(ctx, device, prior.start, nowMs);
+    }
+    return result;
   }
 
   if (grant.expiresAtMs <= nowMs) return GRANT_DENIED;
@@ -208,7 +214,9 @@ async function startRun(
   if (!run) throw new Error("run vanished inside its own transaction");
   // Staff sent this bus to replace a cancelled run on this route today.
   await linkReplacement(ctx, run);
-  return accepted(run, "startRun", r.requestId, nowMs);
+  const result = accepted(run, "startRun", r.requestId, nowMs);
+  if (result.ok) result.body.preparedRoster = await rosterForRun(ctx, device, run, nowMs);
+  return result;
 }
 
 async function endRun(

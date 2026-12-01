@@ -43,7 +43,7 @@ export interface DeviceQrCode {
   remainingMs: number;
   /** When to ask the device again. */
   refreshInMs: number;
-  runId: string;
+  runId: string | null;
   routeVersionId: string | null;
   /** The device could not reach the school server and showed its cached, unexpired code. */
   refreshFailed: boolean;
@@ -56,7 +56,8 @@ export function qrRemainingMs(code: DeviceQrCode, receivedAgoMs: number): number
 
 /** A code is shown only while it is valid and its run is the active run. */
 export function qrShowable(code: DeviceQrCode | null, receivedAgoMs: number, activeRunId: string | null): boolean {
-  if (code === null || activeRunId === null || code.runId !== activeRunId) return false;
+  if (code === null) return false;
+  if (code.purpose === "trip_check_in" && (activeRunId === null || code.runId !== activeRunId)) return false;
   return qrRemainingMs(code, receivedAgoMs) > 0;
 }
 
