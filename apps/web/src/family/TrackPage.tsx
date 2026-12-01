@@ -24,6 +24,9 @@ import { RouteDiagram } from "./RouteDiagram";
 import { RouteDetails } from "./RouteDetails";
 import { childTrips, directionTitle, tripTitle } from "../tracking/assignmentChoices";
 
+import type { FamilySource } from "./familySource";
+import { FamilyTripRecords } from "./FamilyTripRecords";
+
 function useStore(store: TrackStore) {
   // The store replaces `state` on every change, so its identity is the snapshot.
   return useSyncExternalStore(
@@ -33,7 +36,9 @@ function useStore(store: TrackStore) {
 }
 
 /** Family tracking (docs/06 I09/I10/I12/I25–I28 on the web). */
-export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: () => void }) {
+export function TrackPage({ store, onSignIn, familySource }: {
+  store: TrackStore; onSignIn: () => void; familySource?: FamilySource;
+}) {
   const state = useStore(store);
   const alerts = useMemo(() => new AlertsStore(store.source), [store]);
   useEffect(() => () => alerts.stop(), [alerts]);
@@ -152,6 +157,9 @@ export function TrackPage({ store, onSignIn }: { store: TrackStore; onSignIn: ()
             assignmentId={state.context.assignment.assignmentId}
             trip={tripNow(state, store.connectionLost)}
           />
+          {familySource && <FamilyTripRecords key={state.context.assignment.assignmentId}
+            source={familySource} assignment={state.context.assignment}
+            expectedRunId={state.kind === "tracking" ? state.run.runId : null} connectionLost={store.connectionLost} />}
           <RouteDetails context={state.context} />
         </>
       )}
