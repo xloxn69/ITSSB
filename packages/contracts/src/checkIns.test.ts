@@ -1,3 +1,4 @@
+import family_receipts from "../fixtures/checkIns.receiptsForAssignment.ready.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
 import { guardedDriverCorrection } from "./checkInFixtures.js";
 import { validateRosterAction } from "./checkIns.js";
@@ -28,6 +29,7 @@ import staff_trip_page from "../fixtures/checkIns.tripPage.ready.json" with { ty
 
 const JSON_FILES = {
   "rosterAction.guardedCorrection.request": rosterAction_guarded,
+  "checkIns.receiptsForAssignment.ready": family_receipts,
   "routeRoster.response": routeRoster_response,
   "checkIns.tripPage.ready": staff_trip_page,
   "checkIns.staffCorrect.request": staffCorrect_request,

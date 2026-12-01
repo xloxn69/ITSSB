@@ -29,6 +29,21 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(decoded.correctsCheckInId, guarded.correctsCheckInId)
     }
 
+    func testFamilyTripReceiptsKeepCorrectionsAndMissingRecordsDistinct() throws {
+        let page = try ContractFixture.decode(FamilyTripReceiptsDTO.self, "checkIns.receiptsForAssignment.ready")
+        XCTAssertEqual(page.assignmentId, "demo_assignment_001")
+        let receipts = try XCTUnwrap(page.receipts)
+        XCTAssertEqual(receipts.count, 2)
+        XCTAssertEqual(receipts[0].state, "completed")
+        XCTAssertEqual(receipts[0].checkIn?.source, "staff_correction")
+        XCTAssertEqual(receipts[0].checkIn?.status, "not_boarded")
+        XCTAssertLessThan(try XCTUnwrap(receipts[0].checkIn).recordedAtMs,
+                          try XCTUnwrap(receipts[0].checkIn).receivedAtMs)
+        XCTAssertEqual(receipts[1].state, "cancelled")
+        XCTAssertNil(receipts[1].checkIn)
+        XCTAssertNil(page.nextCursor)
+    }
+
     private let received = Date(timeIntervalSince1970: 1_795_609_085.6)
 
     private func runSnapshot(_ name: String) throws -> RunSnapshot {

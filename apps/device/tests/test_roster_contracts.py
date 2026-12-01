@@ -79,3 +79,16 @@ def test_guarded_correction_is_additive_and_matches_shared_fixture() -> None:
     assert action.to_wire(wire["driverOperatingGrant"]) == wire
     older = RosterAction("old-request", "correctAttendance", 1, "fictional_assignment")
     assert "expectedCurrentCheckInId" not in older.to_wire(GRANT)
+
+
+def test_family_receipts_keep_correction_times_and_missing_record_distinct() -> None:
+    from itssb_device.roster_contracts import FamilyTripReceipts
+
+    page = FamilyTripReceipts.from_wire(load("checkIns.receiptsForAssignment.ready"))
+    assert page.assignment_id == "demo_assignment_001"
+    correction, missing = page.receipts
+    assert correction.state == "completed"
+    assert correction.check_in.source == "staff_correction"
+    assert correction.check_in.recorded_at_ms < correction.check_in.received_at_ms
+    assert missing.state == "cancelled" and missing.check_in is None
+    assert page.next_cursor is None
