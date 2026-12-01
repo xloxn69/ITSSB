@@ -62,21 +62,22 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("mounted staff shift app
       if (out) { mkdirSync(out, { recursive: true }); await page.screenshot({ path: `${out}/${state}-${width}-${colorScheme}.png`, fullPage: true }); }
     }
   }
-  it("binds expected bus, named driver, normalized pairing, routes and duration without technical secrets", async () => {
+  it.each(["approval-form", "approved", "downloaded", "installed"])(
+    "binds expected bus, named driver, normalized pairing, routes and duration without technical secrets (%s)", async state => {
     const page = await open();
     try {
-      await capture(page, "approval-form");
+      if (state === "approval-form") await capture(page, "approval-form");
       await page.getByRole("button", { name: "Approve shift", exact: true }).click();
       await page.getByRole("heading", { name: "Approved; waiting for the bus" }).waitFor();
       expect(await page.evaluate(() => window.shiftTest.calls)).toEqual([{ name: "driverSessions:approve", args: { deviceId: "fictional_bus", driverUserId: "fictional_driver", pairingCode: "ABCD234567", routeVersionIds: ["fictional_route"], ttlMs: 28800_000 } }]);
       expect(await page.locator("textarea.secret").count()).toBe(0);
-      await capture(page, "approved");
+      if (state === "approved") await capture(page, "approved");
       await page.evaluate(() => window.shiftTest.emit("downloaded"));
       await page.getByRole("heading", { name: "Downloaded; not installed", exact: true }).waitFor();
-      await capture(page, "downloaded");
+      if (state === "downloaded") await capture(page, "downloaded");
       await page.evaluate(() => window.shiftTest.emit("installed"));
       await page.getByRole("heading", { name: "Installation acknowledged", exact: true }).waitFor();
-      await capture(page, "installed");
+      if (state === "installed") await capture(page, "installed");
     } finally { await page.close(); }
   });
   it("retries the exact approval after a lost response and does not extend its expiry", async () => {
@@ -104,20 +105,21 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("mounted staff shift app
       expect(await page.getByRole("button", { name: "Approve shift", exact: true }).isEnabled()).toBe(true);
     } finally { await page.close(); }
   });
-  it("keeps an old receipt visibly unconfirmed on a subscription failure or malformed installed answer", async () => {
+  it.each(["offline-receipt", "expired", "revoked", "superseded", "refused"])(
+    "keeps an old receipt visibly unconfirmed on a subscription failure or malformed installed answer (%s)", async captureState => {
     const page = await open();
     try {
       await page.getByRole("button", { name: "Approve shift", exact: true }).click();
       await page.getByRole("heading", { name: "Approved; waiting for the bus" }).waitFor();
       await page.evaluate(() => window.shiftTest.emit("error"));
       await page.getByRole("alert").filter({ hasText: "may be old" }).waitFor();
-      await capture(page, "offline-receipt");
+      if (captureState === "offline-receipt") await capture(page, "offline-receipt");
       await page.evaluate(() => window.shiftTest.malformed());
       await page.getByRole("alert").filter({ hasText: "Nothing is assumed installed" }).waitFor();
       expect(await page.getByRole("heading", { name: "Installation acknowledged", exact: true }).count()).toBe(0);
       for (const status of ["expired", "revoked", "superseded", "refused"]) {
         await page.evaluate(value => window.shiftTest.emit(value), status);
-        await capture(page, status);
+        if (captureState === status) await capture(page, status);
       }
     } finally { await page.close(); }
   });
