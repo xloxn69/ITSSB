@@ -75,16 +75,20 @@ final class FamilyAccessUITests: XCTestCase {
         app.launchArguments = ["-ITSSBScenario", "accessDenied", "-ITSSBEnrollmentVariant", "empty",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Tracking not available"].waitForExistence(timeout: 15))
-        let scroll = app.scrollViews.firstMatch
-        let link = app.buttons["Link a student"]
+        XCTAssertTrue(app.staticTexts["Tracking not available"].firstMatch.waitForExistence(timeout: 15))
+        let scroll = app.scrollViews["persistent-map-sheet"].firstMatch
+        let link = scroll.buttons["Link a student"].firstMatch
         for _ in 0..<4 where !link.isHittable { scroll.swipeUp() }
+        // Dismiss only the system setup banner observed during this installed flow.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let banner = system.staticTexts["Ready for Apple Intelligence"].firstMatch
+        if banner.exists { banner.swipeUp() }
         XCTAssertTrue(link.isHittable)
         capture("first-use-denied-largest-text-actions", app: app)
         link.tap()
-        XCTAssertTrue(app.navigationBars["Link a student"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["Guardian invitation code"].exists)
-        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        XCTAssertTrue(app.navigationBars["Link a student"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Guardian invitation code"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["Request sent"].firstMatch.exists)
     }
 
     private func launch(variant: String, scenario: String = "accessDenied")
