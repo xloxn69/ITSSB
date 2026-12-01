@@ -12,7 +12,8 @@ struct AlertsView: View {
     @State private var path: [String] = []
     @State private var readMarks = AlertReadMarks()
     @State private var section = AlertSection.activity
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.tabRefresh) private var tabRefresh
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
@@ -46,8 +47,8 @@ struct AlertsView: View {
                                         tracking: tracking, childLabel: ChildTrips.groups(model.assignments).first {
                                             $0.trips.contains { $0.assignmentId == alert.assignmentId }
                                         }?.label)
-                            .environment(\.tabIsActive, tabIsActive)
-                            .accessibilityHidden(!tabIsActive)
+                            .environment(\.tabPageActivity, tabPageActivity)
+                            .tabPageVisibility()
                             .onChange(of: tabIsActive, initial: true) { _, active in
                                 if active { readMarks.markRead(alertId) }
                             }

@@ -20,7 +20,7 @@ struct FamilyActionsView: View {
     var selectedAssignmentId: String?
     var onSelectAssignment: ((String) -> Void)?
     var onViewTrips: (() -> Void)?
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
     @State private var path: [FamilyScreen]
     @State private var joinModel: JoinRouteViewModel
 
@@ -71,8 +71,8 @@ struct FamilyActionsView: View {
             }
             .navigationDestination(for: FamilyScreen.self) { screen in
                 destination(screen)
-                    .environment(\.tabIsActive, tabIsActive)
-                    .accessibilityHidden(!tabIsActive)
+                    .environment(\.tabPageActivity, tabPageActivity)
+                    .tabPageVisibility()
                     .navigationBarTitleDisplayMode(.inline)
             }
         }
@@ -115,7 +115,8 @@ struct LinkStudentView: View {
     var camera: CameraPermission = .system
     var scannerDriver: () -> any ScannerDriver = { CameraCapture() }
     @FocusState private var nameFocused: Bool
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
 
     var body: some View {
         Form {
@@ -178,8 +179,7 @@ struct LinkStudentView: View {
         }
         .crosswalkList()
         .navigationTitle("Link a student")
-        .accessibilityHidden(!tabIsActive)
-        .disabled(!tabIsActive)
+        .tabPageVisibility()
         .onChange(of: tabIsActive) { if !tabIsActive { nameFocused = false } }
     }
 }

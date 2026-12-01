@@ -129,7 +129,8 @@ final class AlertDetailViewModel {
 struct AlertDetailView: View {
     @State private var model: AlertDetailViewModel
     let assignment: AssignmentSummary?
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     var childLabel: String?
 
     init(alert: AlertItem, assignment: AssignmentSummary?, tracking: any LiveRunSource, childLabel: String? = nil) {

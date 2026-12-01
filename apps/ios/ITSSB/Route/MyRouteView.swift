@@ -8,7 +8,8 @@ struct MyRouteView: View {
     var enrollment: (any EnrollmentSource)?
     var selectedAssignmentId: String?
     var onSelectAssignment: ((String) -> Void)?
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.tabRefresh) private var tabRefresh
     @State private var selectedStopId: String?
     @State private var checkInAssignment: OwnAssignment?
@@ -29,14 +30,14 @@ struct MyRouteView: View {
             .background(AppColors.background)
             .navigationDestination(item: $selectedStopId) { stopId in
                 StopDetailsView(model: model, stopId: stopId)
-                    .environment(\.tabIsActive, tabIsActive)
-                    .accessibilityHidden(!tabIsActive)
+                    .environment(\.tabPageActivity, tabPageActivity)
+                    .tabPageVisibility()
             }
             .navigationDestination(item: $checkInAssignment) { assignment in
                 if let enrollment {
                     CheckInView(model: CheckInViewModel(source: enrollment, assignment: assignment))
-                        .environment(\.tabIsActive, tabIsActive)
-                        .accessibilityHidden(!tabIsActive)
+                        .environment(\.tabPageActivity, tabPageActivity)
+                        .tabPageVisibility()
                 }
             }
             .onChange(of: model.state, initial: true) { _, state in

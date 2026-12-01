@@ -6,7 +6,8 @@ struct RequestsView: View {
     var onJoin: (() -> Void)?
     var onLink: (() -> Void)?
     var onViewTrips: (() -> Void)?
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.tabRefresh) private var tabRefresh
     @State private var attempt = 0
     @State private var foreground = ForegroundRefresh()

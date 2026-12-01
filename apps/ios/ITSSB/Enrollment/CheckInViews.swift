@@ -5,7 +5,8 @@ import SwiftUI
 /// I17 entry: the student's own approved routes. Guardians see why they can't check in.
 struct CheckInListView: View {
     let source: any EnrollmentSource
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @State private var state: LoadState = .loading
     @State private var selectedAssignment: OwnAssignment?
 
@@ -40,8 +41,8 @@ struct CheckInListView: View {
         .navigationTitle("Check in")
         .navigationDestination(item: $selectedAssignment) { assignment in
             CheckInView(model: CheckInViewModel(source: source, assignment: assignment))
-                .environment(\.tabIsActive, tabIsActive)
-                .accessibilityHidden(!tabIsActive)
+                .environment(\.tabPageActivity, tabPageActivity)
+                .tabPageVisibility()
         }
         .task(id: tabIsActive) {
             guard tabIsActive else { return }
@@ -65,7 +66,8 @@ struct CheckInView: View {
     private let scannerDriver: () -> any ScannerDriver
     @State private var wantsManualEntry = false
     @FocusState private var manualEntryFocused: Bool
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.scenePhase) private var scenePhase
 
     /// Own this model for one navigation destination; callers create a destination per assignment.
@@ -105,8 +107,7 @@ struct CheckInView: View {
         }
         .crosswalkList()
         .navigationTitle(model.assignment.routeLabel)
-        .accessibilityHidden(!tabIsActive)
-        .disabled(!tabIsActive)
+        .tabPageVisibility()
         .navigationBarTitleDisplayMode(.inline)
         // Keep the run identity current until this destination is popped, including while hidden.
         .task { await model.watch() }
@@ -133,7 +134,8 @@ struct CheckInView: View {
         .onChange(of: model.requestId) { cameraEntry.cancel() }
         .onChange(of: model.canStartSubmission) { _, allowed in if !allowed { cameraEntry.cancel() } }
         .sheet(isPresented: $cameraEntry.isPresented, onDismiss: {
-            if wantsManualEntry { manualEntryFocused = true; wantsManualEntry = false }
+            if wantsManualEntry, tabIsActive { manualEntryFocused = true }
+            wantsManualEntry = false
         }) {
             QRScannerView(driver: scannerDriver(), onCancel: { cameraEntry.cancel() }, onManual: {
                 wantsManualEntry = true

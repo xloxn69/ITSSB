@@ -12,7 +12,8 @@ struct InvitationCodeInput: View {
     @State private var problem = false
     @State private var wantsManualEntry = false
     @FocusState private var manualFocused: Bool
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.scenePhase) private var scenePhase
 
     init(purpose: ScopedToken.Purpose, codeText: Binding<String>, locked: Bool,
@@ -50,7 +51,7 @@ struct InvitationCodeInput: View {
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
                 .focused($manualFocused)
-                .accessibilityHidden(!tabIsActive)
+                .tabPageVisibility()
                 .accessibilityLabel(purpose == .routeEnrollment ? "Route invitation code" : "Guardian invitation code")
             if problem {
                 Text("That isn't a supported \(purpose == .routeEnrollment ? "route" : "guardian") invitation. "
@@ -82,7 +83,8 @@ struct InvitationCodeInput: View {
             if tabIsActive, phase == .active { cameraEntry.refresh() }
         }
         .sheet(isPresented: $cameraEntry.isPresented, onDismiss: {
-            if wantsManualEntry { manualFocused = true; wantsManualEntry = false }
+            if wantsManualEntry, tabIsActive { manualFocused = true }
+            wantsManualEntry = false
         }) {
             QRScannerView(driver: scannerDriver(), purpose: purpose,
                           onCancel: { cameraEntry.cancel() }, onManual: {

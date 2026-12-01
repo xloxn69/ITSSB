@@ -94,6 +94,9 @@ struct SignedInTabs: View {
     @State private var tab: AppTab
     @State private var showsAccount = false
     @State private var tabRefresh = 0
+    @State private var trackActivity: TabPageActivity
+    @State private var routeActivity: TabPageActivity
+    @State private var alertsActivity: TabPageActivity
     @State private var track: TrackViewModel
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
@@ -120,6 +123,9 @@ struct SignedInTabs: View {
         self.session = session
         _tab = State(initialValue: initialTab == .account ? .track : initialTab)
         _showsAccount = State(initialValue: initialTab == .account)
+        _trackActivity = State(initialValue: TabPageActivity(isActive: initialTab == .track))
+        _routeActivity = State(initialValue: TabPageActivity(isActive: initialTab == .route))
+        _alertsActivity = State(initialValue: TabPageActivity(isActive: initialTab == .alerts))
         _track = State(initialValue: TrackViewModel(source: source))
         // Track opens halfway so the trip's details show; other tabs open full height.
         var stop: SheetStop = initialTab == .track ? .medium : .large
@@ -182,6 +188,11 @@ struct SignedInTabs: View {
                     if abs(detent - collapsedHeight) > AppStroke.hairline { collapsedHeight = detent }
                 }
         }
+        .onChange(of: [pageIsActive(.track), pageIsActive(.route), pageIsActive(.alerts)], initial: true) { _, active in
+            trackActivity.isActive = active[0]
+            routeActivity.isActive = active[1]
+            alertsActivity.isActive = active[2]
+        }
         .onChange(of: textSize, initial: true) { _, size in
             if size.isAccessibilitySize, stop == .medium { stop = .large }
         }
@@ -235,7 +246,8 @@ struct SignedInTabs: View {
                           showsTripChoices: $showsTripChoices,
                           enrollment: enrollment, onSignIn: onSignIn)
                     .environment(\.sheetNavigationHeight, navigationHeight)
-                    .environment(\.tabIsActive, pageIsActive(.track))
+                    .tabPageVisibility()
+                    .environment(\.tabPageActivity, trackActivity)
                     .opacity(tab == .track ? 1 : 0)
                     .allowsHitTesting(tab == .track)
                     .accessibilityHidden(tab != .track)
@@ -250,12 +262,14 @@ struct SignedInTabs: View {
                         ComingSoon(title: "My Route")
                     }
                 }
-                .environment(\.tabIsActive, pageIsActive(.route))
+                .tabPageVisibility()
+                .environment(\.tabPageActivity, routeActivity)
                 .opacity(tab == .route ? 1 : 0)
                 .allowsHitTesting(tab == .route)
                 .accessibilityHidden(tab != .route)
                 AlertsView(tracking: source, notifications: notifications, registrar: registrar)
-                    .environment(\.tabIsActive, pageIsActive(.alerts))
+                    .tabPageVisibility()
+                    .environment(\.tabPageActivity, alertsActivity)
                     .opacity(tab == .alerts ? 1 : 0)
                     .allowsHitTesting(tab == .alerts)
                     .accessibilityHidden(tab != .alerts)

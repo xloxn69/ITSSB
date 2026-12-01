@@ -12,7 +12,8 @@ struct JoinRouteView: View {
     var scannerDriver: () -> any ScannerDriver = { CameraCapture() }
     private enum Field: Hashable { case student, address, note, applicant }
     @FocusState private var focusedField: Field?
-    @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -37,6 +38,7 @@ struct JoinRouteView: View {
             }
         }
         .navigationTitle("Join a route")
+        .tabPageVisibility()
         .onChange(of: tabIsActive) { if !tabIsActive { focusedField = nil } }
         .task {
             if checksInitialCode, model.parsedCode != nil, model.phase == .enterCode { await model.checkCode() }
