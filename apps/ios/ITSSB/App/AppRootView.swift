@@ -244,41 +244,35 @@ struct SignedInTabs: View {
     private var tabs: some View {
         VStack(spacing: 0) {
             ZStack {
-                TrackView(model: track, source: source, showsDashboard: $showsDashboard,
-                          showsTripChoices: $showsTripChoices,
-                          enrollment: enrollment, onSignIn: onSignIn, onSetup: { screen in
-                              routeDestination = screen
-                              tab = .route
-                              stop = .large
-                          })
-                    .environment(\.sheetNavigationHeight, navigationHeight)
-                    .tabPageVisibility()
-                    .environment(\.tabPageActivity, trackActivity)
-                    .opacity(tab == .track ? 1 : 0)
-                    .allowsHitTesting(tab == .track)
-                    .accessibilityHidden(tab != .track)
-                Group {
-                    if let enrollment {
-                        FamilyActionsView(source: enrollment, session: session,
-                                          tracking: source, initialScreen: enrollmentScreen,
-                                          selectedAssignmentId: track.selectedAssignmentId,
-                                          onSelectAssignment: { track.select(assignmentId: $0) },
-                                          onViewTrips: showApprovedTrips, requestedScreen: $routeDestination)
-                    } else {
-                        ComingSoon(title: "My Route")
-                    }
+                RetainedTabPage(isSelected: tab == .track, isActive: pageIsActive(.track)) {
+                    TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                              showsTripChoices: $showsTripChoices,
+                              enrollment: enrollment, onSignIn: onSignIn, onSetup: { screen in
+                                  routeDestination = screen
+                                  tab = .route
+                                  stop = .large
+                              })
+                        .environment(\.sheetNavigationHeight, navigationHeight)
+                        .environment(\.tabPageActivity, trackActivity)
                 }
-                .tabPageVisibility()
-                .environment(\.tabPageActivity, routeActivity)
-                .opacity(tab == .route ? 1 : 0)
-                .allowsHitTesting(tab == .route)
-                .accessibilityHidden(tab != .route)
-                AlertsView(tracking: source, notifications: notifications, registrar: registrar)
-                    .tabPageVisibility()
-                    .environment(\.tabPageActivity, alertsActivity)
-                    .opacity(tab == .alerts ? 1 : 0)
-                    .allowsHitTesting(tab == .alerts)
-                    .accessibilityHidden(tab != .alerts)
+                RetainedTabPage(isSelected: tab == .route, isActive: pageIsActive(.route)) {
+                    Group {
+                        if let enrollment {
+                            FamilyActionsView(source: enrollment, session: session,
+                                              tracking: source, initialScreen: enrollmentScreen,
+                                              selectedAssignmentId: track.selectedAssignmentId,
+                                              onSelectAssignment: { track.select(assignmentId: $0) },
+                                              onViewTrips: showApprovedTrips, requestedScreen: $routeDestination)
+                        } else {
+                            ComingSoon(title: "My Route")
+                        }
+                    }
+                    .environment(\.tabPageActivity, routeActivity)
+                }
+                RetainedTabPage(isSelected: tab == .alerts, isActive: pageIsActive(.alerts)) {
+                    AlertsView(tracking: source, notifications: notifications, registrar: registrar)
+                        .environment(\.tabPageActivity, alertsActivity)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A sibling reserves real space even for nested navigation scroll views.
