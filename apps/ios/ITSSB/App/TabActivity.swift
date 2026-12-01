@@ -128,6 +128,9 @@ final class RetainedTabController<Content: View>: UIViewController {
     func update(content: Content, environment: EnvironmentValues, isSelected: Bool, isActive: Bool) {
         loadViewIfNeeded()
         if wasActive, !isActive {
+            // Sheet presentation can own the active input outside this host's subtree.
+            // Resign it while the page is still attached to its own window.
+            view.window?.endEditing(true)
             host.view.endEditing(true)
             view.endEditing(true)
         }
