@@ -49,7 +49,7 @@ final class InvitationScanningUITests: XCTestCase {
 
     private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldName: String) {
         let app = launch(screen, variant: variant)
-        let field = app.textFields[fieldName]
+        let field = app.textFields[fieldName].firstMatch
         field.tap()
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         app.buttons[title].tap()
@@ -100,7 +100,7 @@ final class InvitationScanningUITests: XCTestCase {
         }
         app.launch()
         let title = screen == "joinScan" ? "Join a route" : "Link a student"
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 15))
         return app
     }
 
