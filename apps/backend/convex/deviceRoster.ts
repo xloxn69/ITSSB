@@ -377,6 +377,9 @@ async function decide(
   // before the correction that is current now is superseded, so a late
   // queued change never overrides a newer one.
   const current = await currentCheckIn(ctx, run._id, assignment.studentId);
+  if (a.expectedCurrentCheckInId !== undefined && current?._id !== a.expectedCurrentCheckInId) {
+    return reject(a, "correction_target_invalid", "The attendance record changed. Review it before correcting.", nowMs);
+  }
   if (current && current.source === "staff_correction" && current.recordedAtMs >= a.capturedAtMs) {
     return ok("superseded", current);
   }

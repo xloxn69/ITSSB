@@ -64,6 +64,23 @@ def test_route_map_is_additive_for_older_servers() -> None:
     assert Roster.from_wire(wire).route_map is None
 
 
+def test_guarded_correction_is_additive_and_matches_shared_fixture() -> None:
+    wire = load("rosterAction.guardedCorrection.request")
+    action = RosterAction(
+        request_id=wire["requestId"],
+        type="correctAttendance",
+        captured_at_ms=wire["capturedAtMs"],
+        assignment_id=wire["assignmentId"],
+        fields=tuple(
+            (key, wire[key]) for key in ("runId", "status", "correctsCheckInId", "reason")
+        ),
+        expected_current_check_in_id=wire["expectedCurrentCheckInId"],
+    )
+    assert action.to_wire(wire["driverOperatingGrant"]) == wire
+    older = RosterAction("old-request", "correctAttendance", 1, "fictional_assignment")
+    assert "expectedCurrentCheckInId" not in older.to_wire(GRANT)
+
+
 def test_family_receipts_keep_correction_times_and_missing_record_distinct() -> None:
     from itssb_device.roster_contracts import FamilyTripReceipts
 

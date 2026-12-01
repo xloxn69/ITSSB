@@ -42,9 +42,9 @@ jobs:
       - name: Replacement planning and trip context
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/replacement.browser.test.ts
-      - name: Staff root entry and workspace access
+      - name: Staff root entry, task navigation and workspace access
         working-directory: apps/web
-        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts
+        run: STAFF_NAV_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts src/staff/navigation.browser.test.ts
       - name: Invitation expiry and clock recovery
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationExpiry.browser.test.ts
@@ -96,6 +96,25 @@ jobs:
       - name: Staff shift approval and installation receipts
         working-directory: apps/web
         run: SHIFT_STAFF_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/driverShifts.browser.test.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-screenshots
+          path: apps/web/build/screenshots/*.png
+          retention-days: 30
+
+  driver-screenshots:
+    name: Capture driver screen states
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Headless Chromium
+        working-directory: apps/web
+        run: bun x playwright-core install --with-deps chromium-headless-shell
       - name: Driver screen-fit check and screenshots
         working-directory: apps/driver-ui
         run: bun run screenshots build/screenshots
@@ -108,6 +127,9 @@ jobs:
       - name: Driver roster polling and press targets
         working-directory: apps/driver-ui
         run: ROSTER_SCREENSHOTS=build/screenshots bun scripts/roster-interaction-smoke.ts
+      - name: Driver roster workload and guarded corrections
+        working-directory: apps/driver-ui
+        run: ROSTER_WORKLOAD_SCREENSHOTS=build/screenshots-roster bun scripts/roster-workload-smoke.ts
       - name: Driver text entry and polling safety
         working-directory: apps/driver-ui
         run: TEXT_ENTRY_SCREENSHOTS=build/screenshots bun scripts/text-entry-smoke.ts
@@ -134,17 +156,13 @@ jobs:
         run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' DRAFT_LIBRARY_SCREENSHOTS=build/screenshots-wide bun scripts/draft-library-smoke.ts
       - uses: actions/upload-artifact@v4
         with:
-          name: web-screenshots
-          path: apps/web/build/screenshots/*.png
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        with:
           name: driver-screenshots
           path: |
             apps/driver-ui/build/screenshots/*.png
             apps/driver-ui/build/screenshots-wide/*.png
             apps/driver-ui/build/screenshots-navigation/*.png
             apps/driver-ui/build/screenshots-preparation/*.png
+            apps/driver-ui/build/screenshots-roster/*.png
             apps/driver-ui/build/screenshots-revisions/*.png
             apps/driver-ui/build/screenshots-shifts/*.png
           retention-days: 30

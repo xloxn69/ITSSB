@@ -108,7 +108,7 @@ try {
       assert.deepEqual(await page.locator(".roster .student .name").allTextContents(), changesContext ? ["Student 001 Example", "Student 002 Example"] : ["Student 059 Example", "Student 060 Example"]);
       const targetId = changesContext ? "student_001" : scenario === "insert-between" ? "student_060" : "student_059";
       const target = page.locator(".roster .student").filter({ hasText: `Student ${targetId.slice(-3)} Example` });
-      const button = await target.getByRole("button", { name: "Boarded", exact: true }).elementHandle();
+      const button = await target.getByRole("button", { name: "Record boarding", exact: true }).elementHandle();
       assert.ok(button);
       await button.focus();
       const box = await button.boundingBox(); assert.ok(box);

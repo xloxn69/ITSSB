@@ -34,7 +34,7 @@ export function WorkspaceRouter({ source, family, staff }: {
   }, [source, attempt]);
   useEffect(() => {
     if (!chooseDefault) return;
-    if (access.kind === "ready") location.replace("#/staff/routes");
+    if (access.kind === "ready") location.replace("#/staff/overview");
     else if (access.kind === "access_unavailable") setChooseDefault(false);
   }, [chooseDefault, access]);
   useEffect(() => { if (familyActive) setVisitedFamily(true); }, [familyActive]);
@@ -44,7 +44,7 @@ export function WorkspaceRouter({ source, family, staff }: {
   const needsCheck = chooseDefault || (staffPage && access.kind !== "ready");
   return <div className="stack">
     {access.kind === "ready" && !chooseDefault && <nav className="row" aria-label="Workspaces">
-      <a className="chip" href="#/staff/routes" aria-current={staffPage ? "page" : undefined}>Staff workspace</a>
+      <a className="chip" href="#/staff/overview" aria-current={staffPage ? "page" : undefined}>Staff workspace</a>
       <a className="chip" href="#/track" aria-current={familyActive ? "page" : undefined}>Family trips</a>
     </nav>}
     {needsCheck && <section className="card message" aria-busy={access.kind === "loading" || undefined}>

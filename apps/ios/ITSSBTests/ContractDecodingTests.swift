@@ -16,6 +16,19 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertNil(older.preparedRoster)
     }
 
+    func testGuardedDeviceCorrectionDecodesWithAndWithoutOptionalTarget() throws {
+        let name = "rosterAction.guardedCorrection.request"
+        let guarded = try ContractFixture.decode(DeviceAttendanceCorrectionDTO.self, name)
+        XCTAssertEqual(guarded.expectedCurrentCheckInId, guarded.correctsCheckInId)
+        var older = try XCTUnwrap(JSONSerialization.jsonObject(with: ContractFixture.data(name)) as? [String: Any])
+        older.removeValue(forKey: "expectedCurrentCheckInId")
+        let decoded = try JSONDecoder().decode(
+            DeviceAttendanceCorrectionDTO.self, from: JSONSerialization.data(withJSONObject: older)
+        )
+        XCTAssertNil(decoded.expectedCurrentCheckInId)
+        XCTAssertEqual(decoded.correctsCheckInId, guarded.correctsCheckInId)
+    }
+
     func testFamilyTripReceiptsKeepCorrectionsAndMissingRecordsDistinct() throws {
         let page = try ContractFixture.decode(FamilyTripReceiptsDTO.self, "checkIns.receiptsForAssignment.ready")
         XCTAssertEqual(page.assignmentId, "demo_assignment_001")

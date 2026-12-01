@@ -83,6 +83,10 @@ Reject a wrong-run, expired, wrong-purpose, removed-assignment, or unauthorized 
 
 Test correction with a reason, correction queued offline, and correction by an unauthorized driver. Preserve provenance and audit history. Keep the non-phone student workflow functional.
 
+### Driver roster workload
+
+From `apps/driver-ui`, run `bun scripts/roster-workload-smoke.ts` after installing Chromium. The screenshots workflow runs it explicitly with seventy fictional students across light/dark and normal/wider fonts. It exercises current-stop entry, all-student recovery, name/stop/status filtering, page resets, duplicate first names, long names, no-phone driver recording, provenance in Details, guarded correction confirmation, unchanged retry after a lost local answer, refusal, expiry, saved-cache age and motion/lock gates. It checks mounted bounds without scrolling. `roster-interaction-smoke.ts` separately holds real pointer presses across polling, insertion/removal, run/session changes and motion/lock. These use simulated local API responses, not a physical Pi, touchscreen, GPS receiver or deployment.
+
 ### Mounted web transitions
 
 Static screenshots do not establish retry identity, event ordering or state cleanup. The Web screenshots workflow also runs these browser suites against mounted application components:
