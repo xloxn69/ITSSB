@@ -117,6 +117,7 @@ final class FamilyReceiptUITests: XCTestCase {
         reveal(empty, in: list)
         let explanation = list.staticTexts[
             "Only trips with a captured approved roster appear here. No record does not mean absent."]
+        capture("receipt-empty-before-paragraph-scroll", app: app)
         reveal(explanation, in: list, fullyVisible: true)
         XCTAssertTrue(explanation.isHittable)
         XCTAssertGreaterThan(explanation.frame.height, 0)
@@ -147,7 +148,7 @@ final class FamilyReceiptUITests: XCTestCase {
     }
 
     private func dashboard(_ app: XCUIApplication) -> XCUIElement {
-        app.collectionViews.matching(identifier: "guardian-trip-list").firstMatch
+        app.collectionViews.matching(identifier: "persistent-map-sheet").firstMatch
     }
 
     private func historyList(_ app: XCUIApplication) -> XCUIElement {
@@ -167,16 +168,18 @@ final class FamilyReceiptUITests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 10))
         for _ in 0..<16 {
             if element.exists, element.isHittable {
-                if !fullyVisible || list.frame.contains(element.frame) { break }
+                if !fullyVisible { break }
                 // Hittable can mean one visible line. Scroll the remaining
                 // paragraph into view before the unchanged containment checks.
                 let bounds = list.frame
                 let frame = element.frame
+                if bounds.contains(frame) { break }
                 XCTAssertLessThanOrEqual(frame.height, bounds.height)
                 let remaining = frame.maxY > bounds.maxY
                     ? frame.maxY - bounds.maxY : frame.minY - bounds.minY
                 let distance = max(-bounds.height * 0.4, min(bounds.height * 0.4, remaining))
-                let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                // Start in the middle of the list, above the fixed paging controls.
+                let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 start.press(forDuration: 0.1,
                             thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)))
             } else { list.swipeUp() }
