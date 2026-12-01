@@ -55,6 +55,7 @@ struct InvitationCodeInput: View {
                 .accessibilityIdentifier(purpose == .routeEnrollment
                                          ? "invitation.manual.route" : "invitation.manual.guardian")
                 .accessibilityHidden(!tabIsActive)
+                .tabInputVisibility()
             if problem {
                 Text("That isn't a supported \(purpose == .routeEnrollment ? "route" : "guardian") invitation. "
                      + "Enter the matching code from your school. Your previous code hasn't changed.")

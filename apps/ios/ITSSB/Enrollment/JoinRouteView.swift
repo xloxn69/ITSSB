@@ -113,8 +113,10 @@ struct JoinRouteView: View {
         Section {
             TextField("Student's name", text: $model.studentName).textContentType(.name)
                 .focused($focusedField, equals: .student)
+                .tabInputVisibility()
             TextField("Home address", text: $model.address).textContentType(.fullStreetAddress)
                 .focused($focusedField, equals: .address)
+                .tabInputVisibility()
         } header: {
             Text("Student")
         } footer: {
@@ -139,6 +141,7 @@ struct JoinRouteView: View {
         Section("Note for the school (optional)") {
             TextField("Note", text: $model.note, axis: .vertical)
                 .focused($focusedField, equals: .note)
+                .tabInputVisibility()
         }
         .disabled(model.fieldsLocked)
         .onChange(of: model.note) { model.edited() }
@@ -161,6 +164,7 @@ struct JoinRouteView: View {
             Section("Your name") {
                 TextField("Your own name", text: $model.applicantName).textContentType(.name)
                     .focused($focusedField, equals: .applicant)
+                    .tabInputVisibility()
             }
             .disabled(model.fieldsLocked)
             .onChange(of: model.applicantName) { model.edited() }

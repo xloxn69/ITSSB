@@ -17,18 +17,23 @@ struct FamilyAccessView: View {
     @Environment(\.tabRefresh) private var tabRefresh
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                requestStatus
-                if model.state != .signedOut {
-                    FamilyInvitationActions(onOpen: onOpen)
-                    Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
-                    RequestSchoolHelp(details: "I need help getting approved school-bus access or checking my request.")
+        Group {
+            if tabIsActive {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                        requestStatus
+                        if model.state != .signedOut {
+                            FamilyInvitationActions(onOpen: onOpen)
+                            Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
+                            RequestSchoolHelp(
+                                details: "I need help getting approved school-bus access or checking my request.")
+                        }
+                    }
+                    .padding(AppSpacing.screen)
                 }
+                .accessibilityIdentifier("family-access-setup")
             }
-            .padding(AppSpacing.screen)
         }
-        .accessibilityIdentifier("family-access-setup")
         .task(id: tabIsActive ? attempt : nil) {
             if tabIsActive { await model.watch() }
         }

@@ -199,6 +199,7 @@ struct CheckInView: View {
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
                 .focused($manualEntryFocused)
+                .tabInputVisibility()
                 .disabled(!model.canStartSubmission)
             Button(model.sending ? "Checking in…" : "Check in") {
                 Task { await model.submit(scanned: model.codeText) }

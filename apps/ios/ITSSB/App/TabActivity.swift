@@ -34,8 +34,19 @@ private struct TabPageVisibility: ViewModifier {
     }
 }
 
+/// Input values belong to the retained form model. Remove only the native editor while
+/// inactive so presentation focus restoration cannot reopen an offscreen keyboard.
+private struct TabInputVisibility: ViewModifier {
+    @Environment(\.tabPageActivity) private var activity
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if activity?.isActive != false { content }
+    }
+}
+
 extension View {
     func tabPageVisibility() -> some View { modifier(TabPageVisibility()) }
+    func tabInputVisibility() -> some View { modifier(TabInputVisibility()) }
 }
 
 /// A native boundary excludes retained navigation and form hosts from hit testing and

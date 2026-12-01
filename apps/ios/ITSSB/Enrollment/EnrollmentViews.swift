@@ -155,6 +155,7 @@ struct LinkStudentView: View {
                 Section("Your name") {
                     TextField("Your name", text: $model.guardianName).textContentType(.name)
                         .focused($nameFocused)
+                        .tabInputVisibility()
                 }
                 .disabled(model.fieldsLocked)
                 .onChange(of: model.guardianName) { model.edited() }
