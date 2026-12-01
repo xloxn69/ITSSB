@@ -58,6 +58,7 @@ struct RequestsView: View {
                 }
             }
             .crosswalkList()
+            .accessibilityIdentifier("family-requests-list")
         }
     }
 }

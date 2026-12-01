@@ -30,7 +30,9 @@ final class FamilyAccessUITests: XCTestCase {
         capture("first-use-pending-after-relaunch", app: app)
         app.buttons["View my requests"].tap()
         XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
+        let requests = app.descendants(matching: .any).matching(identifier: "family-requests-list").firstMatch
+        XCTAssertTrue(requests.staticTexts.matching(NSPredicate(format: "label == %@", "Alex Fictional"))
+            .firstMatch.exists)
         XCTAssertFalse(app.buttons["Check in"].exists)
     }
 
