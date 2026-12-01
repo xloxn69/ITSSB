@@ -75,6 +75,14 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   shoot alertsTabEmpty -ITSSBScenario live -ITSSBTab alerts
   shoot inboxContext -ITSSBScenario inboxContext -ITSSBTab alerts
   shoot inboxContextDetail -ITSSBScenario inboxContext -ITSSBTab alerts -ITSSBOpen alert
+  shoot tripUpdates -ITSSBScenario tripUpdates -ITSSBTab alerts
+  shoot tripUpdatesDetail -ITSSBScenario tripUpdates -ITSSBTab alerts -ITSSBOpen alert
+  shoot tripUpdatesPreferences -ITSSBScenario tripUpdates -ITSSBTab alerts -ITSSBOpen alertPreferences
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  shoot tripUpdatesLargeText -ITSSBScenario tripUpdates -ITSSBTab alerts
+  shoot tripUpdatesDetailLargeText -ITSSBScenario tripUpdates -ITSSBTab alerts -ITSSBOpen alert
+  shoot tripUpdatesPreferencesLargeText -ITSSBScenario tripUpdates -ITSSBTab alerts -ITSSBOpen alertPreferences
+  xcrun simctl ui "$UDID" content_size large
   # I21 alert details (a newer estimate exists), I13 route, I14 stop, I24 display.
   shoot alertDetail -ITSSBScenario alerts -ITSSBTab alerts -ITSSBOpen alert
   shoot myRoute -ITSSBEnrollmentScreen home -ITSSBOpen myRoute

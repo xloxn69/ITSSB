@@ -69,6 +69,10 @@ jobs:
       - name: Alert inbox dates
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertInbox.browser.test.ts
+
+      - name: Operational family alert interactions
+        working-directory: apps/web
+        run: TRIP_UPDATE_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/tripUpdates.browser.test.ts
       - name: Tracking announcements and aging
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/announcements.browser.test.ts
