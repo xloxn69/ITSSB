@@ -8,6 +8,9 @@ final class InvitationScanningUITests: XCTestCase {
         defer { app.terminate() }
         app.buttons["Scan route invitation"].tap()
         let field = app.textFields["Route invitation code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
+        capture("invitation-route-after-scan", app: app)
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
@@ -22,6 +25,8 @@ final class InvitationScanningUITests: XCTestCase {
         defer { app.terminate() }
         app.buttons["Scan guardian invitation"].tap()
         let field = app.textFields["Guardian invitation code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
@@ -88,6 +93,7 @@ final class InvitationScanningUITests: XCTestCase {
     private func launch(_ screen: String, variant: String, largeText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBEnrollmentScreen", screen, "-ITSSBEnrollmentVariant", variant]
         if largeText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
