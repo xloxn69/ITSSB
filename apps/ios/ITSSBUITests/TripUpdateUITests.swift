@@ -51,10 +51,21 @@ final class TripUpdateUITests: XCTestCase {
         let toggle = app.switches["trip-update-preference-inbox_sam_am"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         XCTAssertEqual(toggle.value as? String, "0")
-        toggle.tap()
+        // The identified SwiftUI row contains the native switch beside its multiline label.
+        let control = toggle.switches.firstMatch
+        XCTAssertTrue(control.exists)
+        if !control.isHittable { app.swipeUp() }
+        XCTAssertTrue(control.isHittable)
+        control.tap()
+        let unanswered = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "enabled == false"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [unanswered], timeout: 10), .completed)
         let retry = app.buttons["Retry save"].firstMatch
+        for _ in 0..<3 {
+            if retry.exists && retry.isHittable { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(retry.waitForExistence(timeout: 10))
-        if !retry.isHittable { app.swipeUp() }
         XCTAssertTrue(retry.isHittable)
         XCTAssertFalse(toggle.isEnabled)
         assertContent("Trip updates requested: On. Last confirmed: Off.", app: app)
@@ -62,7 +73,10 @@ final class TripUpdateUITests: XCTestCase {
         retry.tap()
         // The fixture only acknowledges an identical identity and payload after the lost first answer.
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        if !toggle.isHittable { app.swipeDown() }
+        for _ in 0..<3 {
+            if toggle.exists && toggle.isHittable { break }
+            app.swipeDown()
+        }
         let confirmed = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "enabled == true AND value == '1'"), object: toggle)
         XCTAssertEqual(XCTWaiter.wait(for: [confirmed], timeout: 10), .completed)
