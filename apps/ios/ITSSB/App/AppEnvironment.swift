@@ -104,15 +104,16 @@ struct AppEnvironment {
         if let scenario = scenario(from: arguments) {
             // `-ITSSBTab alerts` opens on the Alerts tab, for screenshots.
             let tab: AppTab = value(after: "-ITSSBTab", in: arguments) == "alerts" ? .alerts : .track
+            let variant = value(after: "-ITSSBEnrollmentVariant", in: arguments)
+                .flatMap(PreviewEnrollmentSource.Variant.init(rawValue:))
+                ?? (scenario == .accessUnavailable ? .empty : .normal)
             return AppEnvironment(session: SessionStore(auth: PreviewAuthSession()),
                                   source: PreviewLiveRunSource(
                                     scenario: scenario.isPreferenceRecovery ? .live : scenario),
                                   notifications: scenario.isPreferenceRecovery
                                     ? PreviewAlertRecoverySource(scenario: scenario)
                                     : PreviewNotificationSource(scenario: scenario), initialTab: tab,
-                                  enrollment: PreviewEnrollmentSource(variant:
-                                    value(after: "-ITSSBEnrollmentVariant", in: arguments)
-                                        .flatMap(PreviewEnrollmentSource.Variant.init(rawValue:)) ?? .normal))
+                                  enrollment: PreviewEnrollmentSource(variant: variant))
         }
         return nil
     }

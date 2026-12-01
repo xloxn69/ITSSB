@@ -97,6 +97,7 @@ struct SignedInTabs: View {
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
     @State private var showsTripChoices = false
+    @State private var routeDestination: FamilyScreen?
     @State private var stop: SheetStop
     /// The smallest sheet's detent height, from the Track header's measured size.
     @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
@@ -187,6 +188,9 @@ struct SignedInTabs: View {
         .onChange(of: tab) { _, selected in
             if selected != .track { stop = .large }
         }
+        .onChange(of: track.state) { _, state in
+            if state == .noApprovedTrips || state == .accessUnavailable { stop = .large }
+        }
         .onAppear {
             track.start()
             #if DEBUG
@@ -232,7 +236,11 @@ struct SignedInTabs: View {
             ZStack {
                 TrackView(model: track, source: source, showsDashboard: $showsDashboard,
                           showsTripChoices: $showsTripChoices,
-                          enrollment: enrollment, onSignIn: onSignIn, isActive: tab == .track)
+                          enrollment: enrollment, onSignIn: onSignIn, onSetup: { screen in
+                              routeDestination = screen
+                              tab = .route
+                              stop = .large
+                          }, isActive: tab == .track)
                     .environment(\.sheetNavigationHeight, navigationHeight)
                     .opacity(tab == .track ? 1 : 0)
                     .allowsHitTesting(tab == .track)
@@ -243,7 +251,7 @@ struct SignedInTabs: View {
                                           tracking: source, initialScreen: enrollmentScreen,
                                           selectedAssignmentId: track.selectedAssignmentId,
                                           onSelectAssignment: { track.select(assignmentId: $0) },
-                                          onViewTrips: showApprovedTrips)
+                                          onViewTrips: showApprovedTrips, requestedScreen: $routeDestination)
                     } else {
                         ComingSoon(title: "My Route")
                     }
