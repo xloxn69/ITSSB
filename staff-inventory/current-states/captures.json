@@ -1,0 +1,118 @@
+[
+  {
+    "file": "staff-inventory/current-states/device-large-text-long-list.png",
+    "sha256": "5d12f893da37d55c7fd22fa036f8b69bfae6b86eabd4c5ac1ca9f1d105ba55f6"
+  },
+  {
+    "file": "staff-inventory/current-states/device-no-matches-1280-dark.png",
+    "sha256": "9df96f16b81c4c9ac378d9aa8f2035db625ea230577a7d47e701e84d2e4e7bc4"
+  },
+  {
+    "file": "staff-inventory/current-states/device-no-matches-1280-light.png",
+    "sha256": "e14f2f1317745abe9f627319dd9717c150c23a9bd3a9303cd2a74b2a608c9009"
+  },
+  {
+    "file": "staff-inventory/current-states/device-no-matches-390-dark.png",
+    "sha256": "fd0463c37b09045b16dda996f6c594154a5a0f74a39740a45181e775578919ca"
+  },
+  {
+    "file": "staff-inventory/current-states/device-no-matches-390-light.png",
+    "sha256": "c9346f0f0c33f07134a241aa778145e830ed7ca838b5166c67437942c4ead55f"
+  },
+  {
+    "file": "staff-inventory/current-states/device-not-reporting-active-run.png",
+    "sha256": "b52d01ccad707a499f8097fe7a908e146ff2b4ba3d7f380b6c3b7869785a371f"
+  },
+  {
+    "file": "staff-inventory/current-states/device-revoked-filter.png",
+    "sha256": "3dd1f6696ea02d2fb7c0d64fc229e9c358c2e9ac58ff31b997713325827e0e8f"
+  },
+  {
+    "file": "staff-inventory/current-states/device-selected-1280-dark.png",
+    "sha256": "9b4ca3713805da00e96da46001d50e76e3537c38649ee3cf26274b3050a021ee"
+  },
+  {
+    "file": "staff-inventory/current-states/device-selected-1280-light.png",
+    "sha256": "7d19f1d343b27a3f185b750952f5777280242ab0924ca9282ac5204d9b84f275"
+  },
+  {
+    "file": "staff-inventory/current-states/device-selected-390-dark.png",
+    "sha256": "d17508b7d77c464e9cedf9d61e76fa576889d9857b41b48b7cf73d7c17f916df"
+  },
+  {
+    "file": "staff-inventory/current-states/device-selected-390-light.png",
+    "sha256": "da689f8c36a2c547a079d75ce613a3548de01c45d9299af2320988f82be79bf1"
+  },
+  {
+    "file": "staff-inventory/current-states/diagnostics-selected-1280-dark.png",
+    "sha256": "55ca3735bbc66ec3d881904299c2306f022ac263c85b9faf947681f6dc7ae976"
+  },
+  {
+    "file": "staff-inventory/current-states/diagnostics-selected-1280-light.png",
+    "sha256": "b565db52b68081f572073fba524652a39ee3c0cb0c86c3512c0d81c00c5e2db9"
+  },
+  {
+    "file": "staff-inventory/current-states/diagnostics-selected-390-dark.png",
+    "sha256": "69ea8801ea4f183f06f2f314a797da0488cf5fe6ee71ee15eb28c1635de53eef"
+  },
+  {
+    "file": "staff-inventory/current-states/diagnostics-selected-390-light.png",
+    "sha256": "e4d37734ab19d4d5960d29de5abd73df9dc249410ea14302ffca317dc0fc8eec"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-bus-name-search-1280-dark.png",
+    "sha256": "48be524913751a1e8cc8c20356150510fd2c0ea4f4f5d1421de53b175ffd3830"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-bus-name-search-1280-light.png",
+    "sha256": "151713bed3a0fb82406ccdae9f7cd0479e1ab3436eb928eb9e7035a977ee5f0f"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-bus-name-search-390-dark.png",
+    "sha256": "c30f74ec5315e36bd1f2de8199f5e4a0f9f02cd5e14f9a000a93c47a8ca47471"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-bus-name-search-390-light.png",
+    "sha256": "0063389df5a0a24a640367a30345afec8a5b15b76d7333c341e9ce45fe7d4ee5"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-grant-draft-1280-dark.png",
+    "sha256": "931594dabf556f469f3f1514102d8e20df6629af4bc59feaa44e084df7ed1532"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-grant-draft-1280-light.png",
+    "sha256": "afa40d0ad7ef5058379100c3d441e8ac860e0175e7394f079785c3ed7898cd0b"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-grant-draft-390-dark.png",
+    "sha256": "3d6529eb9d1f91e479c754cb435ef34d8c966e1480d825112cd3c9fc276b7447"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-grant-draft-390-light.png",
+    "sha256": "bfc116b56267b2b14b8d6c3a1012d9a1a5762393b5515341b44e2c040f260875"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-no-listed-grant-1280-dark.png",
+    "sha256": "ef205d2a79bc44b6bf207e15b0aec134879cda14e138e377967774966dffe407"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-no-listed-grant-1280-light.png",
+    "sha256": "8098c8afb16242bd415d53ad732cab9333f4473828021cf3a8e24fc518ec8f1c"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-no-listed-grant-390-dark.png",
+    "sha256": "dbe14e10a61cc8814eadac55ab1f581e500ca76d9a90f335657aa5618bab88d7"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-no-listed-grant-390-light.png",
+    "sha256": "45ada482e96a5ca4a0bacf1bac9dc129f26ca8922cd8a531f3d8a6875d4d9caf"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-one-time-result-phone.png",
+    "sha256": "60b8934227268b2a9b2bb6764a4b1b4e1d70a0614aeb21e824fb6c43117efe2e"
+  },
+  {
+    "file": "staff-inventory/current-states/driver-shift-retained-phone.png",
+    "sha256": "dc52c19cfe957907cb929b0731cf754664c2effccf340a4eddda95cea33e1cdc"
+  }
+]
