@@ -13,7 +13,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalAction, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
+import { generateDeviceSecret, sha256Hex, stillAuthorized } from "./lib/deviceAuth";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
 import { type AuditActor, type AuditExtra, audit, denied, insertAudit, staffCaller } from "./lib/staff";
 import { okResult, refusedResult } from "./lib/staffResults";
@@ -164,7 +164,7 @@ export async function grantForDevice(
   if (!grant || grant.revoked || grant.deviceId !== device._id) return null;
   const delivery = await ctx.db.query("driverSessions")
     .withIndex("by_grant", q => q.eq("grantId", grant._id)).unique();
-  if (delivery && delivery.installedAtMs === undefined) return null;
+  if (delivery && (delivery.installedAtMs === undefined || !stillAuthorized(device, delivery.credentialHash))) return null;
   const driver = await ctx.db.get(grant.driverUserId);
   if (!driver || driver.role !== "driver") return null;
   return grant;

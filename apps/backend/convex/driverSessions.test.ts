@@ -30,8 +30,8 @@ async function setup() {
   const approve = (extra: Record<string, unknown> = {}) => t.withIdentity({ tokenIdentifier: "test|staff" })
     .mutation(api.driverSessions.approve, { deviceId: ids.deviceId, driverUserId: ids.driverId,
       pairingCode: PAIRING, routeVersionIds: [ids.versionId], ttlMs: 4 * 3600_000, ...extra });
-  const start = (grant: string, requestId: string) => t.fetch("/device/v1/trip-events", {
-    method: "POST", headers: { Authorization: `Bearer ${DEVICE}`, "Content-Type": "application/json" },
+  const start = (grant: string, requestId: string, credential = DEVICE) => t.fetch("/device/v1/trip-events", {
+    method: "POST", headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
     body: JSON.stringify({ schemaVersion: 1, type: "startRun", requestId, driverOperatingGrant: grant,
       routeVersionId: ids.versionId, serviceDate: localDate(Date.now(), "America/New_York"),
       serviceTimezone: "America/New_York", capturedAtMs: Date.now() }),
@@ -130,6 +130,20 @@ it("rechecks the authenticated device credential at commit and fences rotation b
     body: { operation: "prepare", requestId: "queued_before_rotation", candidateHash: "a".repeat(64), pairingHash: "b".repeat(64) } }))
     .rejects.toThrow("DEVICE_NOT_AUTHORIZED");
   expect(await t.run(ctx => ctx.db.query("driverGrants").collect())).toEqual([]);
+});
+
+it("requires new staff approval after rotating the device credential, even with the old candidate", async () => {
+  const { t, deviceId, prepare, approve, post, start } = await setup();
+  await prepare();
+  const issued = await approve();
+  if (!("grant" in issued)) throw new Error("approval missing");
+  const ack = { operation: "acknowledge", requestId: "fictional_shift_1", grantId: issued.grant.grantId };
+  await post({ ...ack, stage: "downloaded" });
+  await post({ ...ack, stage: "installed" });
+  const rotated = "EXAMPLE_ROTATED_DEVICE_".padEnd(64, "0");
+  await t.run(async ctx => ctx.db.patch(deviceId, { credentialHash: await sha256Hex(rotated) }));
+  expect((await start(CANDIDATE + "fictional_shift_1", "00000000-0000-4000-8000-000000000010", rotated)).status).toBe(403);
+  expect(await (await post({ operation: "check", requestId: "fictional_shift_1" }, rotated)).json()).toMatchObject({ status: "revoked" });
 });
 
 it("does not approve expired requests, revive expired or revoked grants, or accept an unknown route", async () => {
