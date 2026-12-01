@@ -4,10 +4,12 @@ import { createServer, type ViteDevServer } from "vite";
 
 const harness = `
 import React,{act} from 'react';import {createRoot} from 'react-dom/client';
+import {WorkspaceRouter} from '/src/live/WorkspaceRouter.tsx';
 import {FamilyApp} from '/src/family/FamilyApp.tsx';import {TrackPage} from '/src/family/TrackPage.tsx';
 import {TrackStore} from '/src/tracking/store.ts';import {fixtureSource} from '/src/dev/fixtureSource.ts';
 import {myRunReady,myRouteReady} from '@itssb/contracts/fixtures';import {installStyles} from '/src/styles.ts';
 installStyles();const mode=new URLSearchParams(location.search).get('case');
+if(mode==='workspace')window.history.replaceState(null,'','#/track');
 const env=body=>({schemaVersion:1,serverNowMs:1795609100000,...body});const watches=[],mutations=[];
 const assignments=['a','b'].map((id,i)=>({assignmentId:id,studentId:id,relationship:'guardian',direction:'to_school',
  studentDisplayName:i?'Riley Fictional':'Sam Fictional',routeLabel:'Current route '+id,stopLabel:'Current stop '+id}));
@@ -31,8 +33,10 @@ const update=async change=>{globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await a
 window.receiptTest={watches,mutations,current,history,emit(i,value){return update(()=>watches[i].onValue(value));},
  nextRun(){return update(()=>emitRuns.get('a')({...myRunReady,assignmentId:'a',serverNowMs:Date.now(),run:{...myRunReady.run,runId:'next-run'}}));},
  fail(i){return update(()=>watches[i].onError(Error('Offline')));},remove(){return update(()=>emitAssignments(env({status:'ready',assignments:[]})));}};
-createRoot(document.getElementById('root')).render(<main className='shell'><FamilyApp source={family}
- track={<TrackPage store={new TrackStore(live)} familySource={family} onSignIn={()=>{}}/>}/></main>);
+const familyApp=<FamilyApp source={family} track={<TrackPage store={new TrackStore(live)} familySource={family} onSignIn={()=>{}}/>}/>;
+const staff={watch(name,args,emit){emit(env({status:'ready',routes:[]}));return()=>{};}};
+createRoot(document.getElementById('root')).render(<main className='shell'>{mode==='workspace'
+ ?<WorkspaceRouter source={staff} family={familyApp} staff={<h1>Fictional staff workspace</h1>}/>:familyApp}</main>);
 `;
 
 declare global { interface Window { receiptTest: {
@@ -148,6 +152,39 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family read-only trip r
     await page.evaluate(i => window.receiptTest.emit(i, window.receiptTest.history("a")), old);
     expect(await rows(page).count()).toBe(0); await open(page); await page.locator('[data-receipt="a-run-0"]').waitFor();
   }));
+  it("stops hidden workspace reads and rejects their callbacks after fresh family entry", () => mounted(async page => {
+    await open(page);
+    const current = await index(page, "checkIns:forAssignment");
+    const history = await index(page, "checkIns:receiptsForAssignment");
+    await page.getByRole("button", { name: "Older trips", exact: true }).click();
+    await page.locator('[data-receipt="a-run-10"]').waitFor();
+    const older = await index(page, "checkIns:receiptsForAssignment", true);
+    await page.getByRole("link", { name: "Staff workspace", exact: true }).click();
+    await page.getByRole("heading", { name: "Fictional staff workspace", exact: true }).waitFor();
+    expect(await page.evaluate(ids => ids.every(i => window.receiptTest.watches[i]!.stopped), [current, history, older])).toBe(true);
+    const late = async () => page.evaluate(async ({ current, older }) => {
+      await window.receiptTest.emit(current, window.receiptTest.current("a", {
+        checkInId: "late", source: "staff_correction", status: "not_boarded", recordedAtMs: 1000, receivedAtMs: 2000,
+      }));
+      await window.receiptTest.emit(older, window.receiptTest.history("a", "older"));
+    }, { current, older });
+    await late();
+    expect(await records(page).count()).toBe(0);
+    await page.getByRole("link", { name: "Family trips", exact: true }).click();
+    await records(page).getByText("Student scan recorded", { exact: true }).waitFor();
+    expect(await index(page, "checkIns:forAssignment", true)).toBeGreaterThan(current);
+    await late();
+    expect(await records(page).getByText("Corrected to not boarded by staff", { exact: true }).count()).toBe(0);
+    expect(await rows(page).count()).toBe(0);
+    await open(page);
+    await page.locator('[data-receipt="a-run-0"]').waitFor();
+    expect(await index(page, "checkIns:receiptsForAssignment", true)).toBeGreaterThan(older);
+    await late();
+    expect(await rows(page).count()).toBe(10);
+    expect(await page.locator('[data-receipt="a-run-10"]').count()).toBe(0);
+    expect(await page.getByRole("button", { name: "Newer trips", exact: true }).isDisabled()).toBe(true);
+    expect(await page.evaluate(() => window.receiptTest.mutations.length)).toBe(0);
+  }, "workspace"));
   for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const) {
     it(`fits empty history at ${width} ${theme}`, () => mounted(async page => {
       await open(page); await records(page).getByText("No recent trip records", { exact: true }).waitFor();
