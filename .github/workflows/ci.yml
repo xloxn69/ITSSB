@@ -100,12 +100,24 @@ jobs:
         working-directory: apps/ios/Packages/ITSSBDesignSystem
         run: swift test
 
+      # Leave time within the job budget to upload diagnostics after a hung test process.
       - name: App unit and interaction tests (simulator, no signing)
+        timeout-minutes: 25
         if: steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request'
         working-directory: apps/ios
         run: xcodegen && bash scripts/test.sh
 
+      - name: Native test output
+        if: always() && (steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request')
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-logs
+          path: apps/ios/build/*.log
+          if-no-files-found: warn
+
       - name: Native test results and interaction captures
+        timeout-minutes: 2
         if: always() && (steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request')
         uses: actions/upload-artifact@v4
         with:
