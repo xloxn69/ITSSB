@@ -7,6 +7,7 @@ import {
   type RosterActionRejection,
   type RosterActionResult,
   type RosterResponse,
+  type RouteRosterResponse,
   type RosterStop,
   type RosterStudent,
   SCHEMA_VERSION,
@@ -18,6 +19,8 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { getRunProgress } from "./lib/progressStore";
 import { currentEta } from "./tracking";
 import { grantForDevice } from "./driverGrants";
+import { stillAuthorized } from "./lib/deviceAuth";
+import { isApprovedForNewRuns } from "./lib/routeVersions";
 import { appendCorrection, currentCheckIn, receiptFor, recordOnce, revokeAssignment, storeReceipt, toRecord } from "./lib/attendance";
 import { insertAudit } from "./lib/staff";
 
@@ -136,6 +139,14 @@ export const roster = internalQuery({
     if (!grant) return GRANT_DENIED;
     const run = await grantedRun(ctx, runId, device, grant);
     if (!run) return RUN_DENIED;
+    return { ok: true, body: await rosterForRun(ctx, device, run, nowMs) };
+  },
+});
+
+/** Snapshot returned with an accepted start, in the same database transaction. */
+export async function rosterForRun(
+  ctx: QueryCtx, device: Doc<"devices">, run: Doc<"runs">, nowMs: number,
+): Promise<RosterResponse> {
     const versionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
     const students: RosterStudent[] = [];
     if (versionId) {
@@ -181,16 +192,38 @@ export const roster = internalQuery({
     ]);
     const nextStopId = progress?.stops.find((s) => s.departedAtMs === null)?.stopId ?? null;
     return {
-      ok: true,
-      body: {
         schemaVersion: SCHEMA_VERSION, runId: run._id, routeVersionId: run.routeVersionId, students, stops, serverNowMs: nowMs,
         ...(version ? { routeMap: {
           busLabel: device.busLabel ?? "School bus", routeLabel: version.label, path: version.path,
           nextStopId, progressCapturedAtMs: progress?.atMs ?? null,
           eta: run.state === "active" && live && nextStopId ? await currentEta(ctx, run._id, nextStopId, live, nowMs) : null,
         } } : {}),
-      },
     };
+}
+
+/** No run or attendance is created by route preparation. */
+export const routeRoster = internalQuery({
+  args: { deviceId: v.id("devices"), credentialHash: v.string(), grantHash: v.string(), routeVersionId: v.string(), nowMs: v.number() },
+  handler: async (ctx, { deviceId, credentialHash, grantHash, routeVersionId, nowMs }): Promise<{ ok: true; body: RouteRosterResponse } | Failure> => {
+    const device = await liveDevice(ctx, deviceId);
+    if (!stillAuthorized(device, credentialHash)) throw new ConvexError({ code: "DEVICE_NOT_AUTHORIZED" });
+    const grant = await currentGrant(ctx, grantHash, device, nowMs);
+    const versionId = ctx.db.normalizeId("routeVersions", routeVersionId);
+    if (!grant || !versionId || !grant.routeVersionIds.includes(versionId) || !(await isApprovedForNewRuns(ctx, versionId))) return GRANT_DENIED;
+    const version = await ctx.db.get(versionId);
+    if (!version) return GRANT_DENIED;
+    const route = version.routeId ? await ctx.db.get(version.routeId) : null;
+    const students: RouteRosterResponse["students"] = [];
+    const assignments = await ctx.db.query("assignments").withIndex("by_route_version", q => q.eq("routeVersionId", versionId)).collect();
+    for (const a of assignments) {
+      if (a.status !== "approved") continue;
+      const [student, stop] = await Promise.all([ctx.db.get(a.studentId), ctx.db.get(a.stopId)]);
+      students.push({ assignmentId: a._id, studentDisplayName: student?.displayName ?? "Student", stopId: a.stopId, stopLabel: stop?.label ?? "Stop", stopSequence: stop?.sequence ?? 0, seatLabel: a.seatLabel ?? null, driverNote: a.driverNote ?? null });
+    }
+    students.sort((a, b) => a.stopSequence - b.stopSequence || a.studentDisplayName.localeCompare(b.studentDisplayName));
+    const stops = (await ctx.db.query("stops").withIndex("by_route_version", q => q.eq("routeVersionId", versionId)).take(200))
+      .map(s => ({ stopId: s._id, label: s.label, sequence: s.sequence ?? 0, latitude: s.latitude, longitude: s.longitude })).toSorted((a, b) => a.sequence - b.sequence);
+    return { ok: true, body: { schemaVersion: SCHEMA_VERSION, serverNowMs: nowMs, authorizedUntilMs: grant.expiresAtMs, routeVersionId: versionId, routeLabel: version.label, direction: route?.direction ?? null, students, stops } };
   },
 });
 

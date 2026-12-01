@@ -102,6 +102,7 @@ export interface MotionPart {
 }
 
 export interface SessionPart {
+  driverId?: string;
   unlocked: boolean;
   driverName?: string | null;
 }
@@ -113,6 +114,7 @@ export interface Capability {
 }
 
 export interface CapabilitiesPart {
+  prepareRoute?: { available: boolean; reason?: string | null };
   recordRoute?: Capability;
   startRoute?: Capability;
   showQr?: Capability;

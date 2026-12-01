@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "routeVersionId": "demo_route_version_003",
+  "routeLabel": "Fictional morning",
+  "direction": "to_school",
+  "authorizedUntilMs": 1795612000000,
+  "serverNowMs": 1795608400000,
+  "students": [
+    {
+      "assignmentId": "demo_assignment_002",
+      "studentDisplayName": "Blake Example",
+      "stopId": "demo_stop_001",
+      "stopLabel": "Oak & Pine",
+      "stopSequence": 0,
+      "seatLabel": null,
+      "driverNote": null
+    },
+    {
+      "assignmentId": "demo_assignment_001",
+      "studentDisplayName": "Sam Example",
+      "stopId": "demo_stop_002",
+      "stopLabel": "Maple Court",
+      "stopSequence": 1,
+      "seatLabel": "4A",
+      "driverNote": "Sits near the front"
+    }
+  ],
+  "stops": [
+    {
+      "stopId": "demo_stop_001",
+      "label": "Oak & Pine",
+      "sequence": 0,
+      "latitude": 34.0951,
+      "longitude": -83.9998
+    },
+    {
+      "stopId": "demo_stop_002",
+      "label": "Maple Court",
+      "sequence": 1,
+      "latitude": 34.0978,
+      "longitude": -84.0012
+    },
+    {
+      "stopId": "demo_stop_003",
+      "label": "Cedar Loop",
+      "sequence": 2,
+      "latitude": 34.1003,
+      "longitude": -84.0031
+    }
+  ]
+}

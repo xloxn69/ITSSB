@@ -10,9 +10,9 @@ final class TrackSheetUITests: XCTestCase {
     private func assertFit(at height: String) {
         continueAfterFailure = false
         let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", height]
         app.launch()
-        defer { app.terminate() }
         let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         let trackTab = app.buttons["Track"].firstMatch
@@ -36,10 +36,10 @@ final class TrackSheetUITests: XCTestCase {
     func testCollapsingAfterScrollReturnsToTheSummary() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "large",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        defer { app.terminate() }
         let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
@@ -55,6 +55,11 @@ final class TrackSheetUITests: XCTestCase {
         let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
         start.press(forDuration: 0.1, thenDragTo: end)
+        // A first-run system notification interrupted this gesture in installed CI.
+        // Dismiss only that observed banner, then keep the same collapse and fit assertions.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let banner = system.staticTexts["Ready for Apple Intelligence"].firstMatch
+        if banner.exists { banner.swipeUp() }
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: stop)
         waitForExpectations(timeout: 5)
         assertSummaryFits(summary, app: app)
@@ -64,10 +69,10 @@ final class TrackSheetUITests: XCTestCase {
     func testAccessibilityExpansionKeepsAccountReachable() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "collapsed",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        defer { app.terminate() }
         let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         assertSummaryFits(summary, app: app)
@@ -90,11 +95,11 @@ final class TrackSheetUITests: XCTestCase {
     func testAccessibilityNotificationExpansionKeepsAccountReachable() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "collapsed",
                                "-ITSSBOpen", "notificationTrip",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        defer { app.terminate() }
         let stop = app.staticTexts["track-stop-detail"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 15))
         let account = app.buttons["sheet-account"]
