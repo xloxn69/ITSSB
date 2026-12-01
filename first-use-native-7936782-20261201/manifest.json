@@ -1,0 +1,113 @@
+{
+  "sourceHead": "7936782798bff46947a6675e0f37f0f3642efebd",
+  "nativeRun": 46571141975,
+  "captureRun": 46571141950,
+  "nativeResult": {
+    "passed": 344,
+    "failed": 0,
+    "skipped": 0
+  },
+  "fixtures": "Fictional data; remote simulator execution. Static captures and one installed-test attachment independently inspected.",
+  "captures": [
+    {
+      "file": "accessDenied-dark.png",
+      "sha256": "fd93a72f6209759b64c63cf57b7e076e4d25ec5729612a977789b8fdd66b5165"
+    },
+    {
+      "file": "accessDenied-light.png",
+      "sha256": "ec66bb64bdd55dae8f6894ae2c7d07f128f67fa58c76ea04b2a622ac7a7bfe93"
+    },
+    {
+      "file": "accessUnavailable-dark.png",
+      "sha256": "99e724eb615b256b6482266369cf3188263b2f168feaf1ea662cb54ece1f368b"
+    },
+    {
+      "file": "accessUnavailable-light.png",
+      "sha256": "6bb2d7f5f3f2e3f44dda29ce15565a677c8a90e5c002df303e054b24d3376ea4"
+    },
+    {
+      "file": "enroll-joinForm-dark.png",
+      "sha256": "957b39ed0d0e5b45f6f3e1a5f31d3e6adef467504588ca631004045cb2ccf3b1"
+    },
+    {
+      "file": "enroll-joinForm-light.png",
+      "sha256": "b582ed9d8a7c4e4d1617e35b59389658dd7943d7d155c32974f5b33346aa4eb6"
+    },
+    {
+      "file": "enroll-link-dark.png",
+      "sha256": "2a24a453c8b8ec64ddaa7ec0f2242f87f25782950f3c0e923bf275c5c834adc3"
+    },
+    {
+      "file": "enroll-link-light.png",
+      "sha256": "d63f990bd87f0a847e08c711dcac04e36f8a2689b1bf4cca69868ebfca9ec907"
+    },
+    {
+      "file": "enroll-requests-dark.png",
+      "sha256": "674358e13be132ec6ac8cf5addc2065b5797e3e3b2af0faf935e1feee59cb52d"
+    },
+    {
+      "file": "enroll-requests-light.png",
+      "sha256": "80c4f57adf950b6d0d77b26b2eadacbcb916289495075919a28a3fc9690871ad"
+    },
+    {
+      "file": "enroll-requestsEmpty-dark.png",
+      "sha256": "e3dde7e81576231779b83ad96e7658fb3d41cdeb90f3b5b12f56bfe685164ee2"
+    },
+    {
+      "file": "enroll-requestsEmpty-light.png",
+      "sha256": "47359299e854026b85105952f198e862e6b5779119b0dcbb3e10f9777dd685a9"
+    },
+    {
+      "file": "failed-dark.png",
+      "sha256": "4336a00588c1523cacb15fd3d15b2c4cdc603f6b7a172c8c92e0cc2112bb3492"
+    },
+    {
+      "file": "failed-light.png",
+      "sha256": "f94e6ab5deb809e06475e0a7a101362abde3730e904b431947cbb4bb25436786"
+    },
+    {
+      "file": "firstUseDeniedLargeText-dark.png",
+      "sha256": "af5f17b4bbefb61f8a552b9d9d1cdd6614b9f902d5575b65fb8db49ff453956d"
+    },
+    {
+      "file": "firstUseDeniedLargeText-light.png",
+      "sha256": "02d109ce00b1dcb995eb2537d26c11e310ec1e0798d726dd10c82532e59a4d24"
+    },
+    {
+      "file": "firstUseLargeText-dark.png",
+      "sha256": "a78b7ca7cdae48cfbbbbadf8866529774cf4718ca8fad4dbea16d2ba4f8d0e7f"
+    },
+    {
+      "file": "firstUseLargeText-light.png",
+      "sha256": "f8352c02d98b999e07b393b0a5b239275042332bda3b4c51a530ba422a62e2d2"
+    },
+    {
+      "file": "firstUseOffline-dark.png",
+      "sha256": "b2fe8ea46501e5ed65a1af2b39e40fb1f5ffc56a59c38cca88b5837052f104d5"
+    },
+    {
+      "file": "firstUseOffline-light.png",
+      "sha256": "7276c54cea03fb1a8747b245f57f7a4d85cbf7c5694d3246a267f1c4d7369dda"
+    },
+    {
+      "file": "firstUsePending-dark.png",
+      "sha256": "682e216a26f744b0e2600d6a001903047a38d0502ddbcd79e2dcb9ada4afa506"
+    },
+    {
+      "file": "firstUsePending-light.png",
+      "sha256": "50ee70c92b071f5ba75c80ad5112f6f107021e30337c2d701339c2b0f9c9fa1f"
+    },
+    {
+      "file": "installed-denied-largest-text-actions.png",
+      "sha256": "3d2a74c3bc68cec5059420ff651f4eb3be3019834fda8f5ab43f8ae595ec5162"
+    },
+    {
+      "file": "sessionExpired-dark.png",
+      "sha256": "60a7bc088ec10aea68b1266721df22c695350a31c4fd53c8cd0e47667413698e"
+    },
+    {
+      "file": "sessionExpired-light.png",
+      "sha256": "cdfe054b2883e56d1833e191c7e261bc0a8362e86f5276c50614dcdb5448bfe0"
+    }
+  ]
+}
