@@ -99,6 +99,24 @@ export interface DraftDetail extends DraftSummary {
   gapBeforeIndexes?: number[];
   stops: DraftStop[];
   checks: RouteCheck[];
+  /** Staff-only comparison. Omitted by older servers; null when no approved version exists. */
+  currentApprovedVersion?: ApprovedRouteReview | null;
+}
+
+export interface ApprovedRouteReview {
+  routeVersionId: string;
+  label: string;
+  versionNumber: number | null;
+  approvedAtMs: number | null;
+  path: RoutePoint[];
+  /** A null sequence means a legacy stop has no recorded order. */
+  stops: (Omit<DraftStop, "sequence"> & { sequence: number | null })[];
+}
+
+export interface ApproveDraftArgs {
+  draftId: string;
+  /** Optional for older clients; saved as decisionReason, never changes an earlier decision. */
+  reason?: string;
 }
 
 export type ListDraftsResult = Ready<{ drafts: DraftSummary[] }> | AccessUnavailable;
