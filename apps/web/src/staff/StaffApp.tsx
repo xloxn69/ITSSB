@@ -40,6 +40,8 @@ import {
 } from "./source";
 import type { StudentRecordCommands } from "./studentRecordCommand";
 import { RunActions } from "./RunActions";
+import { StaffNavigation } from "./StaffNavigation";
+import { StaffOverview } from "./StaffOverview";
 import { StaffTeamPage } from "./StaffTeamPage";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffQuery } from "./ui";
 
@@ -49,31 +51,10 @@ export function StaffApp({ source, commands }: { source: StaffSource; commands?:
   const studentCommands = commands ?? localCommands;
   const route = useHashRoute();
   const parts = route.split("/").filter(Boolean); // ["staff", page, id?]
-  const page = parts[1] ?? "routes";
-  const tabs: [string, string][] = [
-    ["routes", "Routes"],
-    ["review", "Route review"],
-    ["devices", "Buses & devices"],
-    ["calendar", "Service calendar"],
-    ["drivers", "Drivers"],
-    ["team", "Staff"],
-    ["diagnostics", "Diagnostics"],
-    ["enrollment", "Enrollment"],
-    ["guardians", "Guardian links"],
-    ["invitations", "Invitations"],
-    ["students", "Students"],
-    ["attendance", "Attendance"],
-    ["audit", "Audit"],
-  ];
+  const page = parts[1] ?? "overview";
   return (
-    <div className="stack">
-      <nav className="switcher" aria-label="Staff sections">
-        {tabs.map(([key, label]) => (
-          <a key={key} className="chip" href={`#/staff/${key}`} aria-current={page === key ? "page" : undefined}>
-            {label}
-          </a>
-        ))}
-      </nav>
+    <StaffNavigation page={page}>
+      {page === "overview" && <StaffOverview source={source} />}
       {page === "routes" && <RoutesPage source={source} />}
       {page === "review" && !parts[2] && <ReviewQueuePage source={source} />}
       {page === "review" && parts[2] && <DraftPage source={source} draftId={parts[2]} />}
@@ -90,7 +71,7 @@ export function StaffApp({ source, commands }: { source: StaffSource; commands?:
       {page === "attendance" && !parts[2] && <AttendancePage source={source} />}
       {page === "attendance" && parts[2] && <RunAttendancePage source={source} runId={parts[2]} />}
       {page === "audit" && <AuditPage key={route} source={source} resourceType={parts[2]} resourceId={parts[3]} />}
-    </div>
+    </StaffNavigation>
   );
 }
 
