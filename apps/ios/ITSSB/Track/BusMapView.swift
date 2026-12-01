@@ -20,8 +20,9 @@ struct BusMapView: View {
     var framesApprovedPath = false
     /// A noninteractive overview inside the full-height trip sheet.
     var isPreview = false
-    var showsControls = true
-    var followRequest = 0
+    var bottomMapInset: CGFloat = 0
+    var controlsCovered = false
+    @Namespace private var controlsScope
 
     /// Transient camera state belongs to the map (docs/06 §6).
     @State private var camera: MapCameraPosition = .automatic
@@ -31,15 +32,27 @@ struct BusMapView: View {
 
     var body: some View {
         map
+            // The camera uses the visible area; the compass stays anchored to the map shell.
+            .safeAreaPadding(.bottom, bottomMapInset)
+            .overlay(alignment: .topTrailing) {
+                if !isPreview {
+                    MapCompass(scope: controlsScope)
+                        .padding(AppSpacing.sm)
+                        .accessibilityHidden(controlsCovered)
+                }
+            }
+            .mapScope(controlsScope)
             .toolbar {
-                if !isPreview, showsControls {
-                    ToolbarItem(placement: .topBarTrailing) { followButton }
+                if !isPreview {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        followButton.accessibilityHidden(controlsCovered)
+                    }
                 }
             }
     }
 
     private var map: some View {
-        Map(position: $camera, interactionModes: isPreview ? [] : .all) {
+        Map(position: $camera, interactionModes: isPreview ? [] : .all, scope: controlsScope) {
             if let route, route.path.count > 1 {
                 MapPolyline(coordinates: route.path.map(\.location))
                     .stroke(AppColors.route, style: StrokeStyle(lineWidth: AppSpacing.routeLine,
@@ -64,7 +77,7 @@ struct BusMapView: View {
             }
         }
         .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
-        .mapControls { if !isPreview, showsControls { MapCompass() } }
+        .mapControls { }
         .onMapCameraChange(frequency: .onEnd) { _ in
             if camera.positionedByUser { following = false }
         }
@@ -72,7 +85,6 @@ struct BusMapView: View {
         .onChange(of: stop.stopId) { frameSelection() }
         .onChange(of: route?.routeVersionId) { frameSelection() }
         .onChange(of: bus != nil) { frameSelection() }
-        .onChange(of: followRequest) { if !isPreview { followBus() } }
         .onChange(of: bus?.eventId) {
             if isPreview {
                 frameSelection()
@@ -95,6 +107,7 @@ struct BusMapView: View {
             }
             .labelStyle(.iconOnly)
             .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
+            .accessibilityIdentifier("map-follow")
         }
     }
 

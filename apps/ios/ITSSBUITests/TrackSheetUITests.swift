@@ -85,11 +85,8 @@ final class TrackSheetUITests: XCTestCase {
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         start.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
-        let account = app.buttons["sheet-account"]
-        XCTAssertTrue(account.waitForExistence(timeout: 5))
-        XCTAssertTrue(account.isHittable)
-        capture("track-fit-accessibility-expanded-account", app: app)
-        account.tap()
+        capture("track-fit-accessibility-expanded", app: app)
+        collapseAndOpenMapAccount(app)
         assertAccountOpens(app)
     }
 
@@ -103,12 +100,21 @@ final class TrackSheetUITests: XCTestCase {
         app.launch()
         let stop = app.staticTexts["track-stop-detail"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 15))
-        let account = app.buttons["sheet-account"]
-        XCTAssertTrue(account.waitForExistence(timeout: 5))
-        XCTAssertTrue(account.isHittable)
-        capture("track-fit-accessibility-notification-account", app: app)
-        account.tap()
+        capture("track-fit-accessibility-notification", app: app)
+        collapseAndOpenMapAccount(app)
         assertAccountOpens(app)
+    }
+
+    private func collapseAndOpenMapAccount(_ app: XCUIApplication) {
+        let grabber = app.buttons["Sheet Grabber"].firstMatch
+        XCTAssertTrue(grabber.waitForExistence(timeout: 5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: end)
+        let account = app.buttons["map-account"].firstMatch
+        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: account)
+        waitForExpectations(timeout: 5)
+        account.tap()
     }
 
     private func assertAccountOpens(_ app: XCUIApplication) {

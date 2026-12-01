@@ -217,8 +217,37 @@ struct GuardianDashboardView: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     private var compactHeader: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+        Group {
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                    compactStudents
+                    compactAction
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: AppSpacing.md) {
+                        compactStudents
+                        Spacer(minLength: 0)
+                        compactAction
+                    }
+                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                        compactStudents
+                        compactAction
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, AppSpacing.sheetInset)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var compactStudents: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
             Text("Your students")
                 .font(AppFonts.footnote)
                 .foregroundStyle(AppColors.textSecondary)
@@ -226,14 +255,22 @@ struct GuardianDashboardView: View {
                 .font(AppFonts.headline)
                 .foregroundStyle(AppColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(children.count > 2 ? "+\(children.count - 2) more · View trips" : "View trips")
-                .font(AppFonts.footnote)
-                .foregroundStyle(AppColors.textSecondary)
+            if children.count > 2 {
+                Text("+\(children.count - 2) more")
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, AppSpacing.sheetInset)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+    }
+
+    private var compactAction: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Text("View trips")
+            Image(systemName: AppSymbols.chevron)
+                .accessibilityHidden(true)
+        }
+        .font(AppFonts.subheadline.weight(.semibold))
+        .foregroundStyle(AppColors.brandText)
     }
 }
 

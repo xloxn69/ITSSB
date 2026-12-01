@@ -37,23 +37,53 @@ final class AdaptiveSheetUITests: XCTestCase {
         capture(largeText ? "students-selected-largest-text" : "students-selected", app: app)
     }
 
-    func testExpandedSheetOwnsAccountAndFollow() {
+    func testMapControlsStayBehindTheSheet() {
         let app = XCUIApplication()
         continueAfterFailure = false
         addTeardownBlock { app.terminate() }
-        app.launchArguments = ["-ITSSBScenario", "live", "-ITSSBSheet", "medium"]
+        app.launchArguments = ["-ITSSBScenario", "live", "-ITSSBSheet", "collapsed"]
         app.launch()
-        let account = app.buttons["sheet-account"].firstMatch
-        XCTAssertTrue(account.waitForExistence(timeout: 15))
-        XCTAssertTrue(account.isHittable)
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", "Account")).count, 1)
-        let follow = app.buttons["sheet-follow"].firstMatch
-        XCTAssertTrue(follow.waitForExistence(timeout: 5))
-        XCTAssertTrue(follow.isHittable)
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", "Follow bus")).count, 1)
+        let account = app.buttons["map-account"].firstMatch
+        let follow = app.buttons["map-follow"].firstMatch
+        let route = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Selected trip:")).firstMatch
+        let controls = [route, account, follow]
+        for control in controls {
+            XCTAssertTrue(control.waitForExistence(timeout: 15))
+            XCTAssertTrue(control.isHittable)
+        }
+        let originalFrames = controls.map(\.frame)
+        let grabber = app.buttons["Sheet Grabber"].firstMatch
+        XCTAssertTrue(grabber.waitForExistence(timeout: 5))
+        let stop = app.staticTexts["track-stop-detail"].firstMatch
+        XCTAssertFalse(stop.exists)
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: middle)
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        for (control, frame) in zip(controls, originalFrames) {
+            XCTAssertTrue(control.isHittable)
+            XCTAssertEqual(control.frame.midX, frame.midX, accuracy: 2)
+            XCTAssertEqual(control.frame.midY, frame.midY, accuracy: 2)
+        }
+        capture("map-controls-medium", app: app)
+
+        app.buttons["Alerts"].firstMatch.tap()
+        for control in controls { XCTAssertFalse(control.isHittable) }
+        capture("map-controls-covered", app: app)
+        app.buttons["Track"].firstMatch.tap()
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: bottom)
+        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: follow)
+        waitForExpectations(timeout: 5)
+        for (control, frame) in zip(controls, originalFrames) {
+            XCTAssertEqual(control.frame.midX, frame.midX, accuracy: 2)
+            XCTAssertEqual(control.frame.midY, frame.midY, accuracy: 2)
+        }
         follow.tap()
-        XCTAssertTrue(app.buttons["sheet-follow"].firstMatch.isHittable)
-        capture("sheet-owned-map-controls", app: app)
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: follow)
+        waitForExpectations(timeout: 5)
+        capture("map-controls-following", app: app)
         account.tap()
         XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 5))
         app.buttons["Done"].firstMatch.tap()

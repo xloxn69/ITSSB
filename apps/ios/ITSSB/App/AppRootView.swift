@@ -93,7 +93,6 @@ struct SignedInTabs: View {
     let session: SessionStore
     @State private var tab: AppTab
     @State private var showsAccount = false
-    @State private var mapFollowRequest = 0
     @State private var track: TrackViewModel
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
@@ -136,41 +135,22 @@ struct SignedInTabs: View {
     var body: some View {
         NavigationStack {
             GeometryReader { screen in
-                TrackMap(model: track, showsControls: stop == .collapsed && !showsAccount,
-                         followRequest: mapFollowRequest)
-                    // Frames the route and bus above the sheet; native toolbars reserve the top.
-                    .safeAreaPadding(.bottom, mapInset(screen))
+                TrackMap(model: track, bottomMapInset: mapInset(screen), controlsCovered: stop == .large)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
-                if stop == .collapsed, !showsAccount {
-                    ToolbarItem(placement: .topBarLeading) { selectedRouteControl }
-                    ToolbarItem(placement: .topBarTrailing) { accountButton }
+                ToolbarItem(placement: .topBarLeading) {
+                    selectedRouteControl.accessibilityHidden(stop == .large)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    accountButton.accessibilityHidden(stop == .large)
                 }
             }
         }
         .sheet(isPresented: .constant(true)) {
             tabs
                 .accessibilityIdentifier("persistent-map-sheet")
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if stop != .collapsed {
-                        HStack(spacing: AppSpacing.sm) {
-                            selectedRouteControl
-                            Spacer()
-                            if tab == .track {
-                                TrackFollowButton(model: track) { mapFollowRequest += 1 }
-                            }
-                            accountButton
-                                .frame(width: AppSpacing.touchTarget, height: AppSpacing.touchTarget)
-                                .accessibilityIdentifier("sheet-account")
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, AppSpacing.screen)
-                        .padding(.top, AppSpacing.xs)
-                        .background(AppColors.background)
-                    }
-                }
                 .sheet(isPresented: $showsAccount) {
                     AccountView(session: session, onClose: { showsAccount = false },
                                 assignments: track.assignments, enrollment: enrollment, onViewTrips: {
@@ -181,7 +161,7 @@ struct SignedInTabs: View {
                 }
                 .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
-                .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                .presentationBackgroundInteraction(.enabled(upThrough: highestInteractiveDetent))
                 .presentationBackground(AppColors.background)
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
@@ -323,6 +303,7 @@ struct SignedInTabs: View {
         .font(AppFonts.headline)
         .accessibilityLabel("Account")
         .accessibilityHint("Opens your account and settings")
+        .accessibilityIdentifier("map-account")
     }
 
     /// Only Track uses a contextual map sheet; forms and lists keep their full height.
@@ -330,6 +311,10 @@ struct SignedInTabs: View {
         guard tab == .track else { return [.large] }
         // The compact summary can be taller than the system's middle stop at large text sizes.
         return textSize.isAccessibilitySize ? [.collapsed, .large] : [.collapsed, .medium, .large]
+    }
+
+    private var highestInteractiveDetent: PresentationDetent {
+        textSize.isAccessibilitySize ? detent(.collapsed) : .medium
     }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {
