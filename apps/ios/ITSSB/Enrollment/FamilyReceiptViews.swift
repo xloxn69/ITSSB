@@ -29,7 +29,6 @@ struct FamilyReceiptSummary: View {
         }
         .font(AppFonts.callout)
         .foregroundStyle(AppColors.textPrimary)
-        .accessibilityIdentifier("family-record-\(assignment.assignmentId)")
         .task(id: "\(assignment.assignmentId):\(isActive):\(scenePhase == .active):\(attempt)") {
             guard isActive, scenePhase == .active else { model.clear(); history = nil; return }
             #if DEBUG
@@ -119,6 +118,7 @@ struct FamilyReceiptHistory: View {
             }
             .font(AppFonts.body)
             .crosswalkList()
+            .accessibilityIdentifier("family-receipt-history-list")
             .onChange(of: model.attempt) { reader.scrollTo("receipt-history-top", anchor: .top) }
         }
         .navigationTitle("Recent trip records")

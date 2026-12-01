@@ -5,11 +5,11 @@ import XCTest
 final class FamilyReceiptUITests: XCTestCase {
     func testGuardianCanOpenExactChildRecordsWithoutCheckInControls() {
         let app = launch(variant: "receiptsCorrected", guardian: true)
-        let first = app.buttons["family-receipts-demo_assignment_001"].firstMatch
-        let list = app.collectionViews.firstMatch
+        let first = dashboard(app).buttons["family-receipts-demo_assignment_001"].firstMatch
+        let list = dashboard(app)
         reveal(first, in: list)
         XCTAssertTrue(first.isHittable)
-        XCTAssertTrue(app.staticTexts["Corrected to not boarded by staff"].firstMatch.exists)
+        XCTAssertTrue(list.staticTexts["Corrected to not boarded by staff"].firstMatch.exists)
         XCTAssertFalse(app.buttons["Check in"].exists)
         capture("receipt-guardian-current-correction", app: app)
         first.tap()
@@ -23,8 +23,8 @@ final class FamilyReceiptUITests: XCTestCase {
         XCTAssertTrue(receipt.label.contains("Received by school"))
         XCTAssertFalse(app.buttons["Check in"].exists)
         capture("receipt-guardian-history", app: app)
-        app.buttons["Done"].tap()
-        let second = app.buttons["family-receipts-demo_assignment_002"].firstMatch
+        historyDone(app).tap()
+        let second = dashboard(app).buttons["family-receipts-demo_assignment_002"].firstMatch
         reveal(second, in: list)
         second.tap()
         let other = row("receipt_0", app: app)
@@ -38,12 +38,12 @@ final class FamilyReceiptUITests: XCTestCase {
 
     func testCollapsingGuardianSheetStopsReadsAndExpansionGetsAFreshRecord() {
         let app = launch(variant: "receiptsCollapse", guardian: true)
-        XCTAssertTrue(app.staticTexts["Student scan recorded"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(dashboard(app).staticTexts["Student scan recorded"].firstMatch.waitForExistence(timeout: 15))
         let grabber = app.buttons["Sheet Grabber"].firstMatch
         XCTAssertTrue(grabber.isHittable)
         let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        let history = app.buttons["family-receipts-demo_assignment_001"].firstMatch
+        let history = dashboard(app).buttons["family-receipts-demo_assignment_001"].firstMatch
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: history)
         waitForExpectations(timeout: 5)
         capture("receipt-guardian-collapsed", app: app)
@@ -51,26 +51,27 @@ final class FamilyReceiptUITests: XCTestCase {
         lowered.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
         // The fixture changes only after the old subscription's termination callback.
         // Hiding accessibility alone cannot make the correction appear.
-        XCTAssertTrue(app.staticTexts["Corrected to not boarded by staff"].firstMatch.waitForExistence(timeout: 5))
+        let correction = dashboard(app).staticTexts["Corrected to not boarded by staff"].firstMatch
+        XCTAssertTrue(correction.waitForExistence(timeout: 5))
         XCTAssertTrue(history.exists)
         capture("receipt-guardian-expanded-fresh-record", app: app)
     }
 
     func testOlderAndNewerPagesReplaceEachOther() {
         let app = launch(variant: "receipts", history: true)
-        let list = app.collectionViews.firstMatch
+        let list = historyList(app)
         let first = row("receipt_0", app: app)
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         let missing = row("receipt_3", app: app)
         reveal(missing, in: list)
         XCTAssertTrue(missing.label.contains("No check-in recorded"))
-        let older = app.buttons["Older trips"].firstMatch
+        let older = list.buttons["Older trips"].firstMatch
         reveal(older, in: list)
         older.tap()
         let olderRow = row("receipt_10", app: app)
         XCTAssertTrue(olderRow.waitForExistence(timeout: 5))
         XCTAssertFalse(first.exists)
-        let newer = app.buttons["Newer trips"].firstMatch
+        let newer = list.buttons["Newer trips"].firstMatch
         reveal(newer, in: list)
         XCTAssertTrue(newer.isEnabled)
         XCTAssertFalse(older.isEnabled)
@@ -83,7 +84,7 @@ final class FamilyReceiptUITests: XCTestCase {
 
     func testFailedHistoryRetriesIntoRecords() {
         let app = launch(variant: "receiptsRetry", history: true)
-        let retry = app.buttons["Try records again"].firstMatch
+        let retry = historyList(app).buttons["Try records again"].firstMatch
         XCTAssertTrue(retry.waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["No recent trip records"].exists)
         capture("receipt-failed-history", app: app)
@@ -105,20 +106,20 @@ final class FamilyReceiptUITests: XCTestCase {
 
     func testEmptyHistoryAtLargestTextFitsAndKeepsDoneReachable() {
         let app = launch(variant: "receiptsEmpty", history: true, largeText: true)
-        let empty = app.staticTexts["No recent trip records"]
-        let list = app.collectionViews.firstMatch
+        let empty = historyList(app).staticTexts["No recent trip records"].firstMatch
+        let list = historyList(app)
         XCTAssertTrue(list.waitForExistence(timeout: 10))
         reveal(empty, in: list)
-        let explanation = app.staticTexts[
+        let explanation = list.staticTexts[
             "Only trips with a captured approved roster appear here. No record does not mean absent."]
-        reveal(explanation, in: list)
+        reveal(explanation, in: list, fullyVisible: true)
         XCTAssertTrue(explanation.isHittable)
         XCTAssertGreaterThan(explanation.frame.height, 0)
         XCTAssertGreaterThanOrEqual(explanation.frame.minX, app.frame.minX)
         XCTAssertLessThanOrEqual(explanation.frame.maxX, app.frame.maxX)
         XCTAssertGreaterThanOrEqual(explanation.frame.minY, list.frame.minY)
         XCTAssertLessThanOrEqual(explanation.frame.maxY, list.frame.maxY)
-        let done = app.buttons["Done"].firstMatch
+        let done = historyDone(app)
         XCTAssertTrue(done.isHittable)
         capture("receipt-empty-largest-text", app: app)
         done.tap()
@@ -140,15 +141,39 @@ final class FamilyReceiptUITests: XCTestCase {
         return app
     }
 
-    private func row(_ runId: String, app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "family-receipt-\(runId)").firstMatch
+    private func dashboard(_ app: XCUIApplication) -> XCUIElement {
+        app.collectionViews["persistent-map-sheet"].firstMatch
     }
 
-    private func reveal(_ element: XCUIElement, in list: XCUIElement) {
+    private func historyList(_ app: XCUIApplication) -> XCUIElement {
+        app.collectionViews["family-receipt-history-list"].firstMatch
+    }
+
+    private func historyDone(_ app: XCUIApplication) -> XCUIElement {
+        app.navigationBars["Recent trip records"].buttons["Done"].firstMatch
+    }
+
+    private func row(_ runId: String, app: XCUIApplication) -> XCUIElement {
+        historyList(app).descendants(matching: .any).matching(identifier: "family-receipt-\(runId)").firstMatch
+    }
+
+    private func reveal(_ element: XCUIElement, in list: XCUIElement, fullyVisible: Bool = false) {
         XCTAssertTrue(list.waitForExistence(timeout: 10))
         for _ in 0..<16 {
-            if element.exists, element.isHittable { break }
-            list.swipeUp()
+            if element.exists, element.isHittable {
+                if !fullyVisible || list.frame.contains(element.frame) { break }
+                // Hittable can mean one visible line. Scroll the remaining
+                // paragraph into view before the unchanged containment checks.
+                let bounds = list.frame
+                let frame = element.frame
+                XCTAssertLessThanOrEqual(frame.height, bounds.height)
+                let remaining = frame.maxY > bounds.maxY
+                    ? frame.maxY - bounds.maxY : frame.minY - bounds.minY
+                let distance = max(-bounds.height * 0.4, min(bounds.height * 0.4, remaining))
+                let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                start.press(forDuration: 0.1,
+                            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)))
+            } else { list.swipeUp() }
         }
         XCTAssertTrue(element.exists)
         XCTAssertTrue(element.isHittable)
