@@ -21,8 +21,8 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testGuardianScanFillsDraftWithoutSending() {
         let app = launch("linkScan", variant: "cameraGuardianInvitation")
-        app.buttons["Scan guardian invitation"].tap()
-        let field = app.textFields["Guardian invitation code"]
+        app.buttons["Scan guardian invitation"].firstMatch.tap()
+        let field = app.textFields["invitation.manual.guardian"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertTrue(field.isHittable)
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
@@ -34,23 +34,26 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testGuardianScanKeepsRouteDraftUnchanged() {
         assertRejectedScan("joinScan", variant: "cameraGuardianInvitation",
-                           title: "Scan route invitation", fieldName: "Route invitation code")
+                           title: "Scan route invitation", fieldId: "invitation.manual.route")
     }
 
     func testRouteScanKeepsGuardianDraftUnchanged() {
         assertRejectedScan("linkScan", variant: "cameraRouteInvitation",
-                           title: "Scan guardian invitation", fieldName: "Guardian invitation code")
+                           title: "Scan guardian invitation", fieldId: "invitation.manual.guardian")
     }
 
     func testMalformedScanKeepsRouteDraftUnchanged() {
         assertRejectedScan("joinScan", variant: "cameraMalformedInvitation",
-                           title: "Scan route invitation", fieldName: "Route invitation code")
+                           title: "Scan route invitation", fieldId: "invitation.manual.route")
     }
 
-    private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldName: String) {
+    private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldId: String) {
         let app = launch(screen, variant: variant)
-        let field = app.textFields[fieldName].firstMatch
+        let field = app.textFields[fieldId].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
         field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         app.buttons[title].firstMatch.tap()
         let rejection = app.staticTexts["invitation.scan.rejection"].firstMatch

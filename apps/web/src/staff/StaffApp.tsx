@@ -14,6 +14,7 @@ import type {
   ListRoutesResult,
 } from "@itssb/contracts";
 import { useEffect, useState } from "react";
+import { DriverShiftApproval } from "./DriverShiftApproval";
 import { CalendarPage } from "./CalendarPage";
 import { DraftReviewMap } from "./DraftReviewMap";
 import { AttendancePage, AuditPage, EnrollmentPage, GuardianLinksPage, InvitationsPage, RunAttendancePage, StudentPage, StudentsPage } from "./EnrollmentPages";
@@ -603,7 +604,7 @@ function DriverRow({
                 onClick={() => {
                   if (
                     window.confirm(
-                      `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. A run it started can't be ended from the bus after this: cancel that run under Buses & devices.`,
+                      `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. An offline bus learns this when it reconnects; its original expiry still applies. Saved telemetry continues to upload. Cancel an active run under Buses & devices.`,
                     )
                   ) {
                     void revoke.run("driverGrants:revokeForStaff", { grantId: g.grantId }, "Grant revoked.");
@@ -617,6 +618,7 @@ function DriverRow({
         </ul>
       )}
       <Outcome outcome={revoke.outcome} />
+      <DriverShiftApproval source={source} driver={driver} devices={devices} routeVersions={routeVersions} />
       <IssueGrant source={source} driver={driver} routeVersions={routeVersions} devices={devices} />
     </article>
   );
@@ -660,7 +662,7 @@ function IssueGrant({
   }
   return (
     <details className="issue-grant">
-      <summary>Issue a grant</summary>
+      <summary>Technical provisioning (legacy driver file)</summary>
       <form
         className="stack"
         style={{ gap: "var(--space-sm)", paddingTop: "var(--space-sm)" }}
