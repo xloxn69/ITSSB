@@ -104,11 +104,11 @@ final class TrackViewModelTests: XCTestCase {
         XCTAssertEqual(notices.endedRun?.replacementPending, true)
     }
 
-    func testNoApprovedAssignmentsIsAccessUnavailable() async {
+    func testAuthorizedEmptyAssignmentsOffersSetupWithoutStartingTracking() async {
         let source = MockLiveRunSource()
         let model = await started(source)
         source.assignmentsContinuation?.yield(.ready([]))
-        let reached = await eventually { model.state == .accessUnavailable }
+        let reached = await eventually { model.state == .noApprovedTrips }
         XCTAssertTrue(reached)
         XCTAssertEqual(source.runSubscriptionCount, 0, "no tracking subscription without an assignment")
     }
