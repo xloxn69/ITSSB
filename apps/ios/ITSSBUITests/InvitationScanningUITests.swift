@@ -81,6 +81,10 @@ final class InvitationScanningUITests: XCTestCase {
         XCTAssertTrue(manual.isHittable)
         capture("invitation-scanner-large-text", app: app)
         manual.tap()
+        capture("invitation-scanner-after-manual-escape", app: app)
+        let scanner = app.navigationBars["Scan guardian invitation"].firstMatch
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: scanner)
+        waitForExpectations(timeout: 5)
         XCTAssertTrue(app.textFields["Guardian invitation code"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }

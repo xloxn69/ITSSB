@@ -6,8 +6,8 @@ final class FamilyAccessUITests: XCTestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
         let (app, joinRoute) = launch(variant: "empty")
         joinRoute.tap()
-        XCTAssertTrue(app.navigationBars["Join a route"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["Route invitation code"].exists)
+        XCTAssertTrue(app.navigationBars["Join a route"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["invitation.manual.route"].firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
         capture("first-use-route-invitation", app: app)
     }
@@ -23,7 +23,7 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testRelaunchWhilePendingKeepsSchoolDecisionAndHistoryReachable() {
         let app = launch(variant: "normal", scenario: "accessUnavailable").app
-        let setup = app.scrollViews["family-access-setup"].firstMatch
+        let setup = app.scrollViews["persistent-map-sheet"].firstMatch
         XCTAssertTrue(setup.staticTexts["Waiting for the school"].firstMatch.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
