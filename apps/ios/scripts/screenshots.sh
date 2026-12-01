@@ -91,6 +91,10 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
               trackingRejected account; do
     shoot "auth-$auth" -ITSSBAuthScenario "$auth"
   done
+  for auth in welcome email code; do
+    shoot "auth-$auth-largeText" -ITSSBAuthScenario "$auth" \
+      -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  done
   for screen in join joinForm joinExpired joinSent joinRefused link linkSent checkIn checkInRoute \
                 checkInAccepted requests; do
     shoot "enroll-$screen" -ITSSBEnrollmentScreen "$screen"

@@ -148,6 +148,12 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 | List page | `.crosswalkList()` | — | Lists and forms on `background` |
 | Fit or scroll | `FitOrScroll { … }` | — | Centers an empty state; scrolls it at large text so its action is never cut off |
 
+### Welcome and first-use setup (iOS)
+
+Welcome leads with the brand mark, one heading and the location explanation. Alerts, school-controlled access and estimate limits stay in supporting text. Get started is the primary action; Sign in remains a separate, plainly styled action. At accessibility text sizes, actions scroll with the introduction.
+
+Sign-in keeps one step per screen: email entry, then Check your email with the destination address beside the code field. Email, Apple sign-in, resend cooldown, different-email recovery, errors and school-approval wording remain available. The mark and environment badge share a compact top row. First-use setup keeps the current request decision above invitation choices; each choice contains its own audience explanation. A request is never presented as approved tracking access.
+
 ### Layout (iOS, signed in)
 
 Map-first with a persistent sheet. The map fills the screen behind

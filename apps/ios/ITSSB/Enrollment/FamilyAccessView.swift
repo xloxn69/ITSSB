@@ -15,8 +15,8 @@ struct FamilyAccessView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                requestStatus
+            VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                VStack(alignment: .leading, spacing: AppSpacing.md) { requestStatus }
                 if model.state != .signedOut {
                     FamilyInvitationActions(onOpen: onOpen)
                     Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
@@ -25,6 +25,7 @@ struct FamilyAccessView: View {
             }
             .padding(AppSpacing.screen)
         }
+        .background(AppColors.background)
         .accessibilityIdentifier("family-access-setup")
         .task(id: attempt) { await model.watch() }
         .onChange(of: scenePhase) { _, phase in
@@ -68,15 +69,43 @@ private struct FamilyInvitationActions: View {
     let onOpen: (FamilyScreen) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
             Text("Have an invitation?").font(AppFonts.headline)
-            Button("Join a route") { onOpen(.join) }.buttonStyle(.secondary)
-            Text("For a student or guardian with a route invitation from the school.")
-                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
-            Button("Link a student") { onOpen(.link) }.buttonStyle(.secondary)
-            Text("For a parent or guardian with a one-use student code from the school.")
-                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+            invitation("Join a route",
+                       detail: "For a student or guardian with a route invitation from the school.",
+                       destination: .join)
+            invitation("Link a student",
+                       detail: "For a parent or guardian with a one-use student code from the school.",
+                       destination: .link)
+                .accessibilityIdentifier("family-invitation-link")
         }
+    }
+
+    private func invitation(_ title: String, detail: String, destination: FamilyScreen) -> some View {
+        Button { onOpen(destination) } label: {
+            HStack(spacing: AppSpacing.md) {
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    Text(title)
+                        .font(AppFonts.headline)
+                        .foregroundStyle(AppColors.textPrimary)
+                    Text(detail)
+                        .font(AppFonts.callout)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: AppSymbols.chevron)
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: AppSpacing.touchTarget)
+            .cardStyle()
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(detail)
     }
 }
 
