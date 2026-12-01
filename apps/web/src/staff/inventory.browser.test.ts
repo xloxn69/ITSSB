@@ -91,17 +91,17 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       try {
         await page.goto(`${url}staff-inventory-test?mode=ready#/staff/drivers`);
         await page.getByRole("searchbox", { name: "Search drivers", exact: true }).waitFor();
-        await panel(page).getByText("Issue a grant", { exact: true }).click();
-        await panel(page).getByLabel("Bus device").selectOption("demo_device_001");
-        await panel(page).getByLabel("Valid for").selectOption("8");
-        await detail(page).getByRole("checkbox").first().check();
+        await panel(page).locator(".issue-grant summary").click();
+        await panel(page).locator(".issue-grant").getByLabel("Bus device").selectOption("demo_device_001");
+        await panel(page).locator(".issue-grant").getByLabel("Valid for").selectOption("8");
+        await panel(page).locator(".issue-grant").getByRole("checkbox").first().check();
         await options(page).nth(1).click();
         await capture(page, `driver-no-listed-grant-${label}`);
         expect(await detail(page).innerText()).toContain("No current grant was returned");
         await options(page).first().click();
-        expect(await panel(page).getByLabel("Bus device").inputValue()).toBe("demo_device_001");
-        expect(await panel(page).getByLabel("Valid for").inputValue()).toBe("8");
-        expect(await detail(page).getByRole("checkbox").first().isChecked()).toBe(true);
+        expect(await panel(page).locator(".issue-grant").getByLabel("Bus device").inputValue()).toBe("demo_device_001");
+        expect(await panel(page).locator(".issue-grant").getByLabel("Valid for").inputValue()).toBe("8");
+        expect(await panel(page).locator(".issue-grant").getByRole("checkbox").first().isChecked()).toBe(true);
         await page.getByRole("searchbox", { name: "Search drivers", exact: true }).fill("Bus 12");
         expect(await options(page).count()).toBe(1);
         expect(await options(page).first().innerText()).toContain("Dana Driver");
@@ -148,14 +148,33 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       await capture(page, "device-revoked-filter");
     } finally { await page.close(); }
   });
+  it("retains a shift approval draft on its named driver across selection", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}staff-inventory-test?mode=ready#/staff/drivers`);
+      const shift = () => panel(page).locator(".shift-approval");
+      await shift().locator("summary").click();
+      await shift().getByLabel("Bus device", { exact: true }).selectOption("demo_device_001");
+      await shift().getByLabel("Pairing code", { exact: true }).fill("ABCD234567");
+      await shift().getByRole("checkbox").first().check();
+      await options(page).nth(1).click();
+      expect(await shift().getByLabel("Pairing code", { exact: true }).inputValue()).toBe("");
+      await options(page).first().click();
+      expect(await shift().getByLabel("Bus device", { exact: true }).inputValue()).toBe("demo_device_001");
+      expect(await shift().getByLabel("Pairing code", { exact: true }).inputValue()).toBe("ABCD234567");
+      expect(await shift().getByRole("checkbox").first().isChecked()).toBe(true);
+      expect(await page.evaluate(() => window.staffInventoryTest.calls)).toEqual([]);
+      await capture(page, "driver-shift-retained-phone");
+    } finally { await page.close(); }
+  });
   it("retains an in-flight grant and its one-time result across driver selection", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
     try {
       await page.goto(`${url}staff-inventory-test?mode=ready#/staff/drivers`);
       await options(page).nth(1).click();
-      await panel(page).getByText("Issue a grant", { exact: true }).click();
-      await panel(page).getByLabel("Bus device").selectOption("demo_device_003");
-      await panel(page).getByRole("checkbox").first().check();
+      await panel(page).locator(".issue-grant summary").click();
+      await panel(page).locator(".issue-grant").getByLabel("Bus device").selectOption("demo_device_003");
+      await panel(page).locator(".issue-grant").getByRole("checkbox").first().check();
       await page.evaluate(() => window.staffInventoryTest.deferGrant());
       await panel(page).getByRole("button", { name: "Issue grant", exact: true }).click();
       await options(page).first().click();

@@ -44,6 +44,16 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertNil(page.nextCursor)
     }
 
+    func testDriverShiftInstallationKeepsExpiryAndAcknowledgementsDistinct() throws {
+        let receipt = try ContractFixture.decode(DriverSessionDTO.self, "driverSession.installed")
+        XCTAssertEqual(receipt.status, .installed)
+        let grant = try XCTUnwrap(receipt.grant)
+        XCTAssertEqual(grant.driverUserId, "demo_driver_001")
+        XCTAssertEqual(grant.routeVersions.first?.routeVersionId, "demo_route_version_003")
+        XCTAssertLessThan(try XCTUnwrap(receipt.downloadedAtMs), try XCTUnwrap(receipt.installedAtMs))
+        XCTAssertGreaterThan(grant.expiresAtMs, receipt.serverNowMs)
+    }
+
     private let received = Date(timeIntervalSince1970: 1_795_609_085.6)
 
     private func runSnapshot(_ name: String) throws -> RunSnapshot {

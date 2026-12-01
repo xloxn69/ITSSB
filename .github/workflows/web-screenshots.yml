@@ -96,6 +96,9 @@ jobs:
       - name: Staff access confirmation transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/staffAccess.browser.test.ts
+      - name: Staff shift approval and installation receipts
+        working-directory: apps/web
+        run: SHIFT_STAFF_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/driverShifts.browser.test.ts
       - uses: actions/upload-artifact@v4
         with:
           name: web-screenshots
@@ -139,6 +142,9 @@ jobs:
       - name: Read-only route preparation and immediate offline roster
         working-directory: apps/driver-ui
         run: PREPARATION_CAPTURES=build/screenshots-preparation bun scripts/predeparture-smoke.ts
+      - name: Driver shift pairing and recording recovery
+        working-directory: apps/driver-ui
+        run: SHIFT_CAPTURES=build/screenshots-shifts bun scripts/shift-smoke.ts
       - name: Driver text entry with wider fallback fonts
         working-directory: apps/driver-ui
         run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' TEXT_ENTRY_SCREENSHOTS=build/screenshots-wide bun scripts/text-entry-smoke.ts
@@ -161,4 +167,5 @@ jobs:
             apps/driver-ui/build/screenshots-preparation/*.png
             apps/driver-ui/build/screenshots-roster/*.png
             apps/driver-ui/build/screenshots-revisions/*.png
+            apps/driver-ui/build/screenshots-shifts/*.png
           retention-days: 30

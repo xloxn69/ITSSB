@@ -64,6 +64,14 @@ the service exits with status 2 and does not restart.
 
 ### Drivers who may unlock the touchscreen
 
+For routine shifts, use **Set up shift** on the stopped bus, choose and confirm a PIN, then ask staff to approve the expected bus, named driver, pairing code, approved routes and expiry in **Drivers → Approve a shift on the bus**. Wait for **Shift installed** before unlocking. This needs internet for setup; no service restart, PIN hash command or driver-file edit. Daily renewal, relief/reassignment and forgotten PINs use another request. Finish the trip first, or have staff cancel/arrange replacement explicitly. Existing installed offline access ends at its original expiry; revocation is learned on reconnect. Once managed setup is used, legacy files never become fallback authority.
+
+If an expired shift or forgotten PIN leaves a recording open, locked-screen setup offers **Save recording and pair**. After staff approve, the safely stopped bus finishes only that selected recording, preserving all points, stops and its original author; another recording or an active trip blocks installation.
+
+The service owns its existing protected SQLite directory; no browser or application sudo is required. Deploy the backend endpoint and schema before updating the service and screen. Keep `ITSSB_SERVICE_TIMEZONE` configured for online starts.
+
+The following file instructions are only for legacy technical provisioning:
+
 Each driver gets a PIN hash, never a stored PIN. Type the PIN on the Pi
 (it is read from stdin, so it does not appear in the process list):
 
@@ -82,7 +90,7 @@ sudo chmod 0640 /etc/itssb/drivers.json
 ```
 
 To let a driver start and end runs, issue a grant in the staff console
-(Drivers → Issue a grant) for this device, that driver and their routes. It
+(Drivers → Technical provisioning) for this device, that driver and their routes. It
 shows the driver's whole entry once, with `driverId`, `displayName`,
 `operatingGrant` and `routeVersions` filled in; replace its `pinHash`
 placeholder with the `hash-pin` output (the service refuses the file until
@@ -91,8 +99,7 @@ keep the file 0640 root:itssb.
 Also set `ITSSB_SERVICE_TIMEZONE` (for example `America/New_York`) in
 `/etc/itssb/device.env`.
 
-To reset a forgotten PIN, replace that driver's hash and restart the service.
-Without this file the screen works but nobody can unlock it.
+For a legacy file only, reset its PIN by replacing the hash and restarting. Without this file or a managed installed shift, the screen works but nobody can unlock it.
 
 ## 5. Install and start the unit
 

@@ -1,5 +1,6 @@
 import {
   type DeviceHealthAccepted,
+  MAX_DRIVER_SESSION_BODY_BYTES,
   MAX_EVENTS_PER_TELEMETRY_REQUEST,
   MAX_HEALTH_BODY_BYTES,
   MAX_ROSTER_BODY_BYTES,
@@ -238,6 +239,19 @@ async function guarded(run: () => Promise<Response>): Promise<Response> {
     throw error;
   }
 }
+
+/** Device identity starts only a pairing request; separate authenticated staff approval grants a shift. */
+http.route({
+  path: "/device/v1/driver-session",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const parsed = await deviceGrantRequest(ctx, req, MAX_DRIVER_SESSION_BODY_BYTES);
+    if (!parsed.ok) return parsed.response;
+    return guarded(async () => json(200, await ctx.runMutation(internal.driverSessions.exchange, {
+      deviceId: parsed.deviceId, credentialHash: parsed.credentialHash, body: parsed.body,
+    })));
+  }),
+});
 
 /** POST /device/v1/qr-codes — a check-in challenge or enrollment invitation (docs/08 §9.2). */
 http.route({

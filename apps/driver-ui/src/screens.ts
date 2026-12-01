@@ -8,6 +8,7 @@ import { serviceAnswering } from "./snapshot.js";
  * enforces the same rules on every request.
  */
 export type ScreenId =
+  | "D26" // staff-approved shift setup
   | "D01" // startup and self-check
   | "D04" // driver unlock
   | "D05" // driver dashboard
@@ -125,6 +126,7 @@ export function selectScreen(o: Observed, requested: ScreenId | null): ScreenId 
     // Recording keeps sampling while driving; the view is read-only.
     return requested === "D22" ? "D22" : "D08";
   }
+  if (requested === "D26" && (runActive(o) || recordingActive(o) || o.snapshot?.motion?.state === "moving" || o.snapshot?.capabilities?.manageShift?.available !== true)) return "D05";
   if (requested === null || requested === "D01" || requested === "D13") return "D05";
   if (NEEDS_DRIVER.has(requested) && !driverUnlocked(o)) return "D04";
   if (NEEDS_PARKED.has(requested) && !parked(o)) return recordingActive(o) ? "D08" : "D05";
