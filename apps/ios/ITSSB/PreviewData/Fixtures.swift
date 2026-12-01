@@ -185,6 +185,7 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case guardiansEta
     case oneChildTrips, sameNameChildren, legacyTrips
     case accessUnavailable
+    case accessDenied
     case sessionExpired
     case failed
 
@@ -221,6 +222,7 @@ struct PreviewLiveRunSource: LiveRunSource {
         return Self.stream { continuation in
             switch scenario {
             case .accessUnavailable: continuation.yield(.ready([]))
+            case .accessDenied: continuation.yield(.accessUnavailable(.notPermitted))
             case .sessionExpired: continuation.yield(.accessUnavailable(.unauthenticated))
             case _ where scenario.contextAssignments != nil:
                 continuation.yield(.ready(scenario.contextAssignments ?? []))
