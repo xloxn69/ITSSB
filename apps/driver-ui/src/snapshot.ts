@@ -114,6 +114,7 @@ export interface Capability {
 }
 
 export interface CapabilitiesPart {
+  manageShift?: Capability;
   prepareRoute?: { available: boolean; reason?: string | null };
   recordRoute?: Capability;
   startRoute?: Capability;

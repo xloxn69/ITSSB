@@ -30,6 +30,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
 from http import HTTPStatus
@@ -57,6 +58,7 @@ from .motion import FIX_FRESH_S, MotionJudge
 from .predeparture import RoutePreparation
 from .route_geometry import NEAR_STOP_M, nearest_stop
 from .run_reports import RunReportDesk
+from .shifts import ShiftDesk
 from .status import StatusBoard
 from .students import StudentDesk
 from .trips import HttpRunStarter, HttpTripEvents, StartRunRequest, end_run, start_run_online
@@ -156,6 +158,7 @@ class DriverApi:
         students: StudentDesk | None = None,
         draft_desk: DraftDesk | None = None,
         run_reports: RunReportDesk | None = None,
+        shifts: ShiftDesk | None = None,
     ) -> None:
         # Delay and issue reports (run_reports.py); None without a server.
         self.run_reports = run_reports
@@ -169,7 +172,8 @@ class DriverApi:
         # One start at a time: choosing between "resend the saved request" and
         # "build a new one" must not interleave, or two requests with the same
         # requestId could carry different content.
-        self._start_lock = threading.Lock()
+        self.shifts = shifts
+        self._start_lock = shifts.operation_lock if shifts is not None else threading.RLock()
         self.board = board
         self.sessions = sessions
         self.judge = judge
@@ -187,11 +191,25 @@ class DriverApi:
     # ── Entry point ──────────────────────────────────────────────────
 
     def handle(self, method: str, path: str, headers: Mapping[str, str], body: bytes) -> Response:
+        # Explicit Lock only removes authority and must never wait for a writer.
+        # Every other entry checks before use and persists expiry crossed while
+        # hashing or waiting, after all session locks and transactions release.
+        if self.shifts is None or (method == "POST" and path == "/api/session/lock"):
+            return self._handle(method, path, headers, body)
+        self.shifts.expire_if_due()
+        try:
+            return self._handle(method, path, headers, body)
+        finally:
+            self.shifts.expire_if_due()
+
+    def _handle(self, method: str, path: str, headers: Mapping[str, str], body: bytes) -> Response:
         if not path.startswith("/api/"):
             if method != "GET":
                 return _error(HTTPStatus.METHOD_NOT_ALLOWED, "METHOD", "Method not allowed.")
             return self._static(path, headers)
-        session = self.sessions.get(read_cookie(headers.get("Cookie")))
+        # Lock needs the page identity, never the grant's authority or expiry.
+        check_expiry = not (method == "POST" and path == "/api/session/lock")
+        session = self.sessions.get(read_cookie(headers.get("Cookie")), check_expiry=check_expiry)
         if method == "GET":
             refused = check_protected_read(headers)
             if refused:
@@ -219,7 +237,22 @@ class DriverApi:
         if not isinstance(data, dict):
             return _error(HTTPStatus.BAD_REQUEST, "BAD_JSON", "Body must be a JSON object.")
         try:
-            return self._post(path, session, data)
+            # Lock must stay immediate even behind a queued database write;
+            # installation itself clears sessions under SessionManager's locks.
+            operation = (
+                self._start_lock
+                if self.shifts is not None
+                and path not in {"/api/session/lock", "/api/session/unlock"}
+                else nullcontext()
+            )
+            with operation:
+                # Expiry or an installation may have invalidated the session
+                # while this action waited behind another operation.
+                if self.sessions.get(session.session_id, check_expiry=check_expiry) is not session:
+                    return _error(
+                        HTTPStatus.UNAUTHORIZED, "NO_SESSION", "Reload the driver screen."
+                    )
+                return self._post(path, session, data)
         except GuardRefused as exc:
             return _error(HTTPStatus.CONFLICT, exc.code, str(exc))
         except DraftError as exc:
@@ -291,7 +324,8 @@ class DriverApi:
         snap = self.board.snapshot()
         unlocked = session.driver is not None
         with self._db() as db:
-            recording = Drafts(db).recording() if unlocked else None
+            local_recording = Drafts(db).recording()
+            recording = local_recording if unlocked else None
             pending = db.pending_start()
             last_start = db.last_start_result()
             last_ended = db.last_ended_run()
@@ -328,6 +362,13 @@ class DriverApi:
                     "driverName": session.driver.display_name if session.driver else None,
                 },
                 "capabilities": {
+                    "manageShift": {
+                        "available": self.shifts is not None
+                        and self.shifts.client is not None
+                        and run is None
+                        and pending is None
+                        and self.judge.state() != "moving"
+                    },
                     "recordRoute": {"available": True},
                     "startRoute": self._start_capability(session),
                     "prepareRoute": {"available": self.preparation is not None and run is None},
@@ -384,6 +425,8 @@ class DriverApi:
         return {"available": True}
 
     def _get(self, path: str, session: KioskSession) -> Response:
+        if path == "/api/shift" and self.shifts is not None:
+            return _json(HTTPStatus.OK, self.shifts.status())
         if path == "/api/status":
             return _json(HTTPStatus.OK, self.status(session))
         if session.driver is None:
@@ -500,6 +543,14 @@ class DriverApi:
             return db.active_run_id() is None
 
     def _post(self, path: str, session: KioskSession, data: dict[str, Any]) -> Response:
+        # A locked page may request office approval; this grants no authority.
+        if path == "/api/shift" and self.shifts is not None:
+            return _json(
+                HTTPStatus.OK,
+                self.shifts.begin(
+                    data.get("requestId"), data.get("pin"), data.get("recordingToSave")
+                ),
+            )
         if path == "/api/session/unlock":
             if self.judge.state() == "moving":
                 return _error(HTTPStatus.CONFLICT, "MOVING", "Unlock when the bus is stopped.")
@@ -623,7 +674,13 @@ class DriverApi:
         with self._db() as db:
             # Parked again AFTER any wait for the SQLite writer: the bus may
             # have moved while this request was queued.
-            db.write_guard = self._require_parked
+            def require_draft_driver() -> None:
+                live = self.sessions.get(session.session_id)
+                if live is not session or live.driver is not driver:
+                    raise GuardRefused("LOCKED", "Unlock with your driver PIN first.")
+                self._require_parked()
+
+            db.write_guard = require_draft_driver
             drafts = Drafts(db)
             if path == "/api/recordings":
                 if db.active_run_id() is not None:
@@ -642,16 +699,6 @@ class DriverApi:
                 return _json(HTTPStatus.OK, summary)
             m = _DRAFT_REVISE.match(path)
             if m:
-
-                def require_revision_driver() -> None:
-                    live = self.sessions.get(session.session_id)
-                    if live is not session or live.driver is not driver:
-                        raise GuardRefused("LOCKED", "Unlock with your driver PIN first.")
-                    self._require_parked()
-
-                # Recheck after waiting for SQLite, including expiry and a
-                # driver locking or switching while this request was queued.
-                db.write_guard = require_revision_driver
                 if db.active_run_id() is not None:
                     return _error(HTTPStatus.CONFLICT, "RUN_ACTIVE", "End the active run first.")
                 return _json(

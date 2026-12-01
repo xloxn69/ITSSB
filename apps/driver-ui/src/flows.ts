@@ -179,13 +179,17 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
   return h(
     "main",
     { class: "page" },
-    header("Driver unlock", () => c.go(null)),
+    h("div", { class: "row" }, header("Driver unlock", () => c.go(null)),
+      o.snapshot?.capabilities?.manageShift?.available === true && !o.snapshot?.run && !recordingActive(o)
+        ? button("Set up shift", () => c.go("D26")) : null),
     drivers.length === 0
       ? h(
           "div",
           { class: "card" },
           h("h2", {}, "No drivers are set up on this device"),
-          h("p", { class: "muted" }, "Your transport office adds drivers to this bus device. There is no default PIN."),
+          h("p", { class: "muted" }, o.snapshot?.capabilities?.manageShift?.available === true
+            ? "Choose Set up shift, save a PIN, then ask your transport office to approve the pairing code."
+            : "Your transport office must configure shift setup for this bus. There is no default PIN."),
         )
       : h(
           "div",

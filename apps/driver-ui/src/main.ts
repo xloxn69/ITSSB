@@ -1,3 +1,4 @@
+import { ShiftFlow } from "./shifts.js";
 import { DraftLibrary } from "./draftLibrary.js";
 import { clearLiveMap, mountLiveMap, type LiveMapResponse, type MapObservation } from "./liveMap.js";
 import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, refreshExpiredLockout, RequestIds, sessionLockout } from "./api.js";
@@ -55,6 +56,7 @@ const ids = new RequestIds();
 
 const library = new DraftLibrary(() => render());
 
+const shiftFlow = new ShiftFlow(render);
 const ui: UiState = {
   draftId: null,
   detail: null,
@@ -215,6 +217,7 @@ const ctl: Controller & Nav = {
     ui.message = null;
     ui.renameStopId = null;
     ui.confirmRemoveStopId = null;
+    if (screen === "D26") void shiftFlow.refresh();
     if (screen === "D04") {
       ui.pin = "";
       void fetchSession().then(render, render);
@@ -806,6 +809,7 @@ function render(): void {
   const o = observed();
   const screen = selectScreen(o, requested);
   if (screen !== shown) {
+    if (shown === "D26") shiftFlow.leave();
     // A forced change (the bus moved, the service restarted) drops half-typed input.
     if (DETAIL_SCREENS.has(screen) && !DETAIL_SCREENS.has(shown)) void refreshDetail().then(render);
     if (screen === "D04") void fetchSession().then(render, () => undefined);
@@ -833,6 +837,8 @@ function render(): void {
     switch (screen) {
       case "D01":
         return startupView(o);
+      case "D26":
+        return shiftFlow.view(() => ctl.go("D04"));
       case "D04":
         return unlockView(o, currentSession(), ui, ctl, sessionLockout());
       case "D06":
@@ -957,6 +963,7 @@ async function poll(): Promise<void> {
       startNotice = null;
       stop = null; stopAt = null; stopError = null;
     }
+    if (shown === "D26" && ++polls % 3 === 0) void shiftFlow.refresh();
     void loadLiveMap();
     // Keep the open draft current while recording (every few seconds).
     if (DETAIL_SCREENS.has(shown) && ++polls % 3 === 0) await refreshDetail();

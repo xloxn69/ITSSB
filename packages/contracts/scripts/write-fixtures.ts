@@ -1,3 +1,4 @@
+import { driverSessionFixtureFiles } from "../src/driverSessionFixtures.ts";
 // Writes the canonical tracking, trip-event, health, and notification fixtures to fixtures/*.json for the Swift
 // tests. Run with `bun run fixtures`; src/trackingFixtures.test.ts fails if the
 // JSON and the typed TypeScript values ever disagree.
@@ -11,6 +12,7 @@ import { runReportFixtureFiles } from "../src/runReportFixtures.ts";
 import { tripEventFixtureFiles } from "../src/tripEventFixtures.ts";
 
 const files = {
+  ...driverSessionFixtureFiles,
   ...trackingFixtureFiles,
   ...tripEventFixtureFiles,
   ...healthFixtureFiles,

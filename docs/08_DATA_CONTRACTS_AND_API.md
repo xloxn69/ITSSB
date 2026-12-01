@@ -203,7 +203,7 @@ An accepted start may additionally include `preparedRoster`, the §9.2 run-roste
 
 Version 1 implementation rules:
 
-- **Grant.** `driverOperatingGrant` is an opaque server-issued secret (32 to 512 URL-safe characters) bound to one device, one driver account, a set of route versions, and an expiry. The server stores only its hash. Until `POST /device/v1/driver-session` exists, staff issue grants in the console (`driverGrants:issueForDriver`, §11) and install them in the Pi's drivers file; the internal `driverGrants:issue` remains for the command line. An exact retry of an already accepted request, presenting the same grant, is honored after that grant expires; any new start or end needs a current grant. A grant authorizes starting and ending, not each position: telemetry for an active run is authorized by the device credential and the run's device, so revoking a grant never hides a moving bus. To stop a device reporting, revoke its credential.
+- **Grant.** `driverOperatingGrant` is an opaque server-authorized secret (32 to 512 URL-safe characters) bound to one device, one driver account, a set of route versions, and an expiry. The server stores only its hash. Routine shifts use `POST /device/v1/driver-session` (§7): the bus saves a candidate secret, staff approve its hash for an expected bus and named driver, and the bus acknowledges download and durable installation. Legacy administrator-issued file grants remain compatible; the internal `driverGrants:issue` remains for the command line. An exact retry of an already accepted request, presenting the same grant, is honored after that grant expires; any new start or end needs a current grant. A grant authorizes starting and ending, not each position: telemetry for an active run is authorized by the device credential and the run's device, so revoking a grant never hides a moving bus. To stop a device reporting, revoke its credential.
 - **Request identity.** One `requestId` names one command per device: reusing it for a different operation, run or content is `REQUEST_ID_CONFLICT`. A retried start answers `active` with `endedAtMs: null` even if the run has ended since. With an invalid grant, an end request gets `GRANT_NOT_AUTHORIZED` before any run lookup.
 - **Start.** The route version must be in the grant, `serviceDate` must be today (by server or capture time) in `serviceTimezone`, and `capturedAtMs` must lie within 6 hours before to 2 minutes after the server clock. A device or route version with an active run cannot start another.
 - **End.** Only the run's own device, with a current grant covering its route version. `lastRunSequence` may not be below telemetry already accepted for the run.
@@ -281,20 +281,34 @@ The answer is `200 { "schemaVersion": 1, "status": "accepted", "receivedAtMs", "
 
 The backend keeps the latest report per device and assigns `receivedAtMs`. The measurements are returned only to staff (`fleet:diagnostics`, §11); family queries read `gpsStatus` and contact time and nothing else from health. A report older than the stored one from the same `bootId` (a delayed report, or the Pi clock stepping back) still counts as contact but does not replace the stored status. If no later report arrives within `POSITION_STALE_AFTER_MS`, the stored status becomes `unknown`. A missed heartbeat does not prove whether the cause is cellular service, device power, or software failure.
 
-### Configuration and driver sign-in
+### Configuration and staff-approved driver shifts
 
-The full driver workflow also needs the following proposed device operations. They use the same device authentication, request identity, and explicit result rules. Route drafts (§7.1) and displayed QR codes (§9.2) are implemented.
+`GET /device/v1/config` remains proposed. Route drafts (§7.1), QR codes (§9.2), and the following shift exchange are implemented. Initial device credential provisioning remains a separate owner-controlled operation.
 
-| Proposed operation | Required behavior |
-| --- | --- |
-| `GET /device/v1/config` | Return the current permitted bus/device settings, approved route versions, cache revisions, and expiry metadata. Roster fields require the applicable authorized driver context. |
-| `POST /device/v1/driver-session` | Exchange independently verified driver authentication for a limited operating grant tied to device/scope. A local PIN alone is not a cloud identity proof. |
+**`POST /device/v1/driver-session`** uses the same Bearer device credential and bounded JSON parsing as other device endpoints; maximum body 4096 bytes. It revalidates the same live device credential in the committing transaction. A local PIN is never cloud identity proof. A pairing code only locates a request: authenticated staff must confirm the expected bus, named driver, approved route versions and duration (positive, at most 16 hours).
 
-Keep credentials and driver grants in protected headers or bodies, never query strings. Initial driver-session establishment depends on the selected authentication/provisioning workflow; do not ship an endpoint that trusts an arbitrary `driverId` or a common PIN.
+Every request includes `schemaVersion: 1` and a stable `requestId` (1–64 URL-safe characters):
 
-Approved publication creates a route version; it does not overwrite the version of an active run. Config refreshes identify revisions so the Pi can avoid downloading unchanged route geometry.
+| `operation` | Additional fields | Meaning |
+| --- | --- | --- |
+| `prepare` | `candidateHash`, `pairingHash` (lowercase SHA-256 hex) | Register request material already saved durably on this bus. The random candidate secret and scrypt PIN hash remain only in protected device storage. The random 10-character code uses `23456789ABCDEFGHJKMNPQRSTVWXYZ`; staff entry ignores spaces/hyphens and case. Pairing expires after 10 minutes; at most five new requests per bus in that window. |
+| `check` | None | Refresh this device's own request and record `lastCheckedAtMs`. |
+| `acknowledge` | `grantId`, `stage: "downloaded" | "installed"` | Explicit device receipt, never inferred from transmitting a response. Installation requires a prior download receipt. |
 
-Both QR purposes require current authorization and expiration checks. A backend outage does not authorize the Pi to invent unlimited replacement tokens. Cached information must retain its original expiry and scope.
+All successful transport replies carry `schemaVersion`, `requestId`, fresh `serverNowMs`, and one status:
+
+- `pending`, with `pairingExpiresAtMs`.
+- `approved`, `downloaded` or `installed`, with `grant: { grantId, driverUserId, driverName, deviceId, routeVersions: [{ routeVersionId, label }], issuedAtMs, expiresAtMs }` plus nullable `downloadedAtMs`, `installedAtMs`, `lastCheckedAtMs`. Download/install timestamps appear only after their explicit acknowledgement. Fixture: `driverSession.installed.json`.
+- `expired`, `revoked` or `superseded`, without a usable grant.
+- `refused`, with `code` and actionable `message`. A refused mutation does not create or extend authority.
+
+`driverSessions:approve` is a staff mutation taking `{ deviceId, pairingCode, driverUserId, routeVersionIds, ttlMs }`. `driverSessions:forStaff` is a staff-only delivery query taking `{ deviceId, requestId }`. Both return this receipt or the existing `access_unavailable` envelope. Neither returns candidate/pairing hashes, the candidate secret or a PIN. Retries of the same approval retain its exact driver, scope and original expiry; changed intent is refused. Candidate reuse is refused. A new bus request supersedes prior request receipts. A previously installed grant is retired only after its replacement's installed acknowledgement commits. A managed grant cannot authorize trip operations before installation. Legacy grants without a managed request remain compatible.
+
+The backend refuses a new request, approval or first installation during an active trip. The bus also refuses setup/installation while moving, during a local active trip or with an unanswered saved start. A recording blocks setup unless the driver explicitly selects **Save recording and pair**: its exact draft ID is saved with the local request; after staff approval and while safely stopped, the bus finishes that recording without changing points, stops or its original author, before marking the new shift locally installed. A changed recording ID is refused. This recovers expiry or a forgotten PIN during recording without transferring any active trip. Before a trip, unknown GPS is allowed for indoor setup, as for unlocking; unknown motion never bypasses an active-trip restriction. Installation and local start/recording operations are serialized. Save request material before network I/O; save downloaded grant and installation intent before installed acknowledgement; expose the new driver only after the server confirms installation. Timeouts/crashes resend the original request and candidate, never issue a new grant implicitly. A known refusal clears local access and survives restart; it does not delete telemetry or outbox rows.
+
+New shifts, renewal, relief/reassignment and forgotten-PIN recovery require a new request and office approval online, with no file edit or service restart. Finish the trip first; if the driver cannot end it, staff use the explicit cancel/replacement workflow. Never transfer an active trip by changing local identity. Existing installed offline authority ends at its original expiry, measured conservatively with a monotonic deadline. Restart subtracts elapsed wall time from the last server observation; a backwards clock requires a fresh server check. Refresh never extends an established monotonic deadline. Managed mode never falls back to a legacy file after expiry or revocation. Offline revocation is learned on reconnection; the screen retains the age of its last check and does not claim immediate offline knowledge. Telemetry for an already authorized run remains device-authorized independently of driver grant validity.
+
+Credentials and operating secrets stay in protected headers/bodies, never URLs. Configuration refreshes must identify approved revisions; publication never overwrites an active run's pinned version. Neither an outage nor a cached route authorizes an invented run or unlimited replacement tokens.
 
 ### 7.1 Route-draft submission (implemented)
 

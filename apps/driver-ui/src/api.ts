@@ -1,3 +1,4 @@
+import type { ShiftStatus } from "./shifts.js";
 import type { PreparationState } from "./preparation.js";
 import type { DraftFilter, DraftPage } from "./draftLibrary.js";
 import type { DeviceSnapshot, DraftDetail, DraftStop, DraftSummary } from "./snapshot.js";
@@ -165,6 +166,8 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const api = {
+  shiftStatus: () => get<ShiftStatus>("/api/shift"),
+  beginShift: (requestId: string, pin: string, recordingToSave: string | null) => post<ShiftStatus>("/api/shift", { requestId, pin, recordingToSave }),
   unlock: (driverId: string, pin: string) => post("/api/session/unlock", { driverId, pin }),
   lock: () => post("/api/session/lock"),
   confirmParked: () => post("/api/motion/parked"),

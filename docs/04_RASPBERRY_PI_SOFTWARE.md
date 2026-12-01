@@ -321,6 +321,8 @@ Local endpoints. Built ones are marked; the rest are still proposals:
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /health` | Built. Minimal process readiness without secret/roster disclosure, including the `storage` budget (§8), `upload` retry counters (failures in a row, retries since start, last error class and time) and `system` measurements (service memory, memory available, CPU temperature, database size; `null` where the Pi cannot read them). The heartbeat sends the same values (docs/08 §7). |
+| `GET /api/shift` | Built. Protected kiosk read, allowed while locked. Current saved request, pairing locator when pending, nonsecret grant scope/expiry and last-check age; no candidate, device token or PIN hash. |
+| `POST /api/shift` | Built. Same-origin cookie and CSRF, allowed while locked: `{ requestId, pin, recordingToSave?: draftId }`. An interrupted recording needs explicit confirmation to save that exact draft after staff approval; every captured point and original author remain. Saves random candidate, pairing code and scrypt hash before any network request; no active run, unanswered start, unconfirmed recording recovery or moving bus. Staff approval and explicit installation are still required. Repeated IDs never replace the saved PIN. |
 | `GET /api/session` | Built. Kiosk session cookie, CSRF token, and provisioned driver names. |
 | `GET /api/status` | Built. Authorized operating snapshot for the kiosk: health plus motion, driver session, capabilities, and the recording. |
 | `POST /api/session/unlock` | Built. Unlock a provisioned driver with a PIN (scrypt hash, device-wide lockout). |
