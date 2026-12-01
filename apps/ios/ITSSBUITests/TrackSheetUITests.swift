@@ -42,11 +42,11 @@ final class TrackSheetUITests: XCTestCase {
         app.launch()
         let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
-        let summary = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+        let summary = sheet.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        let stop = app.staticTexts["track-stop-detail"].firstMatch
+        let stop = sheet.staticTexts["track-stop-detail"].firstMatch
         let initialStopY = stop.frame.minY
-        let scroll = app.scrollViews.firstMatch
+        let scroll = sheet
         scroll.swipeUp()
         XCTAssertLessThan(stop.frame.minY, initialStopY, "The test must scroll real content before collapsing.")
         capture("track-fit-content-scrolled", app: app)
