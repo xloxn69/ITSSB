@@ -171,6 +171,7 @@ const noop: StudentController = {
   chooseQr: () => {},
   openStudent: () => {},
   record: () => {},
+  undoTap: () => {},
   saveSeatNote: () => {},
   correct: () => {},
   remove: () => {},
@@ -187,6 +188,7 @@ if (params.has("maximumText") && ["detail", "detail-confirm-remove", "correction
   ui.note = maximumText;
   ui.reason = maximumText;
   ui.field = name === "detail" ? "note" : "reason";
+  if (name === "detail") ui.editingStudent = true;
 }
 const dashboard = () => {
   // After the run ended: one change still waiting, one rejected.

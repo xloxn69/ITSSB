@@ -1013,3 +1013,41 @@ def test_preparation_does_not_reveal_a_late_reply_after_access_or_motion_changes
         if transition == "start"
         else "LOCKED"
     )
+
+
+def test_quick_correction_refuses_a_changed_record_without_queuing(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    target = backend.check_ins[(env.run_id, "demo_assignment_002")][-1]["checkInId"]
+    request_id = rid()
+    code, body = env.action(
+        requestId=request_id,
+        type="correctAttendance",
+        assignmentId="demo_assignment_002",
+        status="not_boarded",
+        reason="Recorded the wrong attendance",
+        expectedCurrentCheckInId="a_different_record",
+    )
+    assert code == 409 and body["error"] == "CORRECTION_CHANGED"
+    db = Database(env.db_path)
+    try:
+        queued = db.conn.execute(
+            "SELECT 1 FROM roster_actions WHERE request_id=?", (request_id,)
+        ).fetchone()
+        assert queued is None
+    finally:
+        db.close()
+    code, body = env.action(
+        requestId=request_id,
+        type="correctAttendance",
+        assignmentId="demo_assignment_002",
+        status="not_boarded",
+        reason="Recorded the wrong attendance",
+        expectedCurrentCheckInId=target,
+    )
+    assert code == 200, body
+    env.tick()
+    sent = json.loads(backend.action_bodies[request_id][-1])
+    assert sent["expectedCurrentCheckInId"] == target == sent["correctsCheckInId"]

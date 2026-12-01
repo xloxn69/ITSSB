@@ -7,6 +7,9 @@ final class InvitationScanningUITests: XCTestCase {
         let app = launch("joinScan", variant: "cameraRouteInvitation")
         app.buttons["Scan route invitation"].tap()
         let field = app.textFields["Route invitation code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
+        capture("invitation-route-after-scan", app: app)
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
@@ -20,6 +23,8 @@ final class InvitationScanningUITests: XCTestCase {
         let app = launch("linkScan", variant: "cameraGuardianInvitation")
         app.buttons["Scan guardian invitation"].tap()
         let field = app.textFields["Guardian invitation code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
@@ -44,7 +49,7 @@ final class InvitationScanningUITests: XCTestCase {
 
     private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldName: String) {
         let app = launch(screen, variant: variant)
-        let field = app.textFields[fieldName]
+        let field = app.textFields[fieldName].firstMatch
         field.tap()
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         app.buttons[title].tap()
@@ -74,14 +79,14 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testScannerKeepsManualEscapeAtLargestText() {
         let app = launch("linkScan", variant: "cameraReady", largeText: true)
-        app.buttons["Scan guardian invitation"].tap()
-        let manual = app.buttons["Enter code"]
+        app.buttons["Scan guardian invitation"].firstMatch.tap()
+        let manual = app.buttons["Enter code"].firstMatch
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
         if !manual.isHittable { app.swipeUp() }
         XCTAssertTrue(manual.isHittable)
         capture("invitation-scanner-large-text", app: app)
         manual.tap()
-        XCTAssertTrue(app.textFields["Guardian invitation code"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["invitation.manual.guardian"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
 
@@ -95,7 +100,7 @@ final class InvitationScanningUITests: XCTestCase {
         }
         app.launch()
         let title = screen == "joinScan" ? "Join a route" : "Link a student"
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 15))
         return app
     }
 
