@@ -206,3 +206,52 @@ class RosterActionResult:
             code=d.get("code"),
             message=d.get("message"),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class FamilyTripReceipt:
+    """Read-only shared family contract; the Pi does not request this endpoint."""
+
+    run_id: str
+    route_label: str
+    student_display_name: str
+    stop_label: str
+    state: str
+    roster_captured_at_ms: int
+    started_at_ms: int | None
+    ended_at_ms: int | None
+    check_in: CheckInRecord | None
+
+    @staticmethod
+    def from_wire(d: dict[str, Any]) -> FamilyTripReceipt:
+        record = d["checkIn"]
+        return FamilyTripReceipt(
+            str(d["runId"]),
+            str(d["routeLabel"]),
+            str(d["studentDisplayName"]),
+            str(d["stopLabel"]),
+            d["state"],
+            int(d["rosterCapturedAtMs"]),
+            int(d["startedAtMs"]) if d["startedAtMs"] is not None else None,
+            int(d["endedAtMs"]) if d["endedAtMs"] is not None else None,
+            CheckInRecord.from_wire(record) if record is not None else None,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class FamilyTripReceipts:
+    assignment_id: str
+    receipts: tuple[FamilyTripReceipt, ...]
+    next_cursor: str | None
+    server_now_ms: int
+
+    @staticmethod
+    def from_wire(d: dict[str, Any]) -> FamilyTripReceipts:
+        if d["schemaVersion"] != 1 or d["status"] != "ready":
+            raise ValueError("family trip receipts")
+        return FamilyTripReceipts(
+            str(d["assignmentId"]),
+            tuple(FamilyTripReceipt.from_wire(row) for row in d["receipts"]),
+            d["nextCursor"],
+            int(d["serverNowMs"]),
+        )
