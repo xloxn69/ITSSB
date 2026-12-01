@@ -60,8 +60,13 @@ final class InvitationScanningUITests: XCTestCase {
         let app = launch("linkScan", variant: "cameraDenied")
         XCTAssertTrue(app.buttons["Open Settings"].exists)
         XCTAssertFalse(app.buttons["Scan guardian invitation"].exists)
-        let field = app.textFields["Guardian invitation code"]
+        let field = app.textFields["invitation.manual.guardian"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
+        capture("invitation-denied-before-entry", app: app)
         field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("invitation-denied-keyboard-ready", app: app)
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
         capture("invitation-denied-manual", app: app)

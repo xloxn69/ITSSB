@@ -50,6 +50,8 @@ struct InvitationCodeInput: View {
                 .font(AppFonts.numeric)
                 .focused($manualFocused)
                 .accessibilityLabel(purpose == .routeEnrollment ? "Route invitation code" : "Guardian invitation code")
+                .accessibilityIdentifier(purpose == .routeEnrollment
+                                         ? "invitation.manual.route" : "invitation.manual.guardian")
             if problem {
                 Text("That isn't a supported \(purpose == .routeEnrollment ? "route" : "guardian") invitation. "
                      + "Enter the matching code from your school. Your previous code hasn't changed.")
