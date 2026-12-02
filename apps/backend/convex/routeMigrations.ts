@@ -121,6 +121,13 @@ function approvedResult(version: Doc<"routeVersions">, changes: Doc<"assignmentM
   };
 }
 
+function reviewedStopsMatch(reviewed: NonNullable<ApproveRevisionArgs["reviewedAssignmentStops"]>,
+  saved: { assignmentId: string; stopId: string }[]): boolean {
+  const stopByAssignment = new Map(reviewed.map(entry => [entry.assignmentId, entry.stopId]));
+  return reviewed.length === saved.length && stopByAssignment.size === saved.length &&
+    saved.every(entry => stopByAssignment.get(entry.assignmentId) === entry.stopId);
+}
+
 /** Reconcile against immutable migration events, including versions accepted before this check existed. */
 async function retryApproval(ctx: QueryCtx, draft: Doc<"routeDrafts">, args: ApproveRevisionArgs): Promise<ApproveRevisionResult> {
   const decided = () => refuse("already_decided", "This draft was approved with different decisions. Review the approved revision.");
@@ -132,6 +139,10 @@ async function retryApproval(ctx: QueryCtx, draft: Doc<"routeDrafts">, args: App
   if (changes.length === 0 || reviewed.size !== changes.length || changes.some(change => !reviewed.has(change.assignmentId))) {
     return decided();
   }
+  if (args.reviewedAssignmentStops && !reviewedStopsMatch(
+    args.reviewedAssignmentStops,
+    changes.map(change => ({ assignmentId: change.assignmentId, stopId: change.fromStopId })),
+  )) return decided();
   const decisions = new Map(args.stopMapping.map(entry => [entry.stopId, entry.toSequence]));
   const sourceStops = new Set(changes.map(change => change.fromStopId));
   if (decisions.size !== args.stopMapping.length || decisions.size !== sourceStops.size) return decided();
@@ -169,6 +180,7 @@ export const approveRevision = mutation({
     draftId: v.string(),
     stopMapping: v.array(v.object({ stopId: v.string(), toSequence: v.union(v.number(), v.null()) })),
     reviewedAssignmentIds: v.array(v.string()),
+    reviewedAssignmentStops: v.optional(v.array(v.object({ assignmentId: v.string(), stopId: v.string() }))),
     removalReason: v.optional(v.string()),
     reviewReason: v.optional(v.string()),
   },
@@ -208,6 +220,12 @@ export const approveRevision = mutation({
     const reviewed = new Set(reviewedAssignmentIds);
     if (reviewed.size !== state.approved.length || state.approved.some((a) => !reviewed.has(a._id))) {
       return refuse("assignment_mapping_required", "The children enrolled on this route changed since you reviewed it. Reload the review and choose again.");
+    }
+    if (!args.reviewedAssignmentStops || !reviewedStopsMatch(
+      args.reviewedAssignmentStops,
+      state.approved.map(assignment => ({ assignmentId: assignment._id, stopId: assignment.stopId })),
+    )) {
+      return refuse("assignment_mapping_required", "The reviewed children at each stop could not be confirmed. Reload the review and choose again.");
     }
     // Exactly one valid decision for every current stop that has children.
     const needed = new Set(state.approved.map((a) => a.stopId as string));

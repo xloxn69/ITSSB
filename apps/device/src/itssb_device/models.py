@@ -15,6 +15,13 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class ReviewedAssignmentStop(TypedDict):
+    """Staff route-review contract mirror. The device does not submit approvals."""
+
+    assignmentId: str
+    stopId: str
+
+
 class SchoolTransportContact(TypedDict):
     """Family contact contract mirror. The device does not make this read."""
 
