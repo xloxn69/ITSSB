@@ -1,4 +1,5 @@
 import {
+  type ApproveRevisionArgs,
   type ApproveRevisionResult,
   MAX_REASON_LENGTH,
   type MigrationRefusalCode,
@@ -107,14 +108,43 @@ export const plan = query({
   },
 });
 
-async function approvedResult(ctx: QueryCtx, version: Doc<"routeVersions">): Promise<ApproveRevisionResult> {
-  const changes = await ctx.db.query("assignmentMigrations").withIndex("by_new_version", (q) => q.eq("newRouteVersionId", version._id)).collect();
+function migrationsForVersion(ctx: QueryCtx, versionId: Id<"routeVersions">) {
+  return ctx.db.query("assignmentMigrations").withIndex("by_new_version", q => q.eq("newRouteVersionId", versionId)).collect();
+}
+
+function approvedResult(version: Doc<"routeVersions">, changes: Doc<"assignmentMigrations">[]): ApproveRevisionResult {
   return {
     schemaVersion: SCHEMA_VERSION, status: "approved", serverNowMs: now(),
     routeId: version.routeId as string, routeVersionId: version._id, versionNumber: version.versionNumber ?? 1,
     moved: changes.filter((c) => c.action === "moved").length,
     removed: changes.filter((c) => c.action === "removed").length,
   };
+}
+
+/** Reconcile against immutable migration events, including versions accepted before this check existed. */
+async function retryApproval(ctx: QueryCtx, draft: Doc<"routeDrafts">, args: ApproveRevisionArgs): Promise<ApproveRevisionResult> {
+  const decided = () => refuse("already_decided", "This draft was approved with different decisions. Review the approved revision.");
+  const version = draft.approvedVersionId ? await ctx.db.get(draft.approvedVersionId) : null;
+  if (!version?.routeId || draft.decisionReason !== args.reviewReason?.trim()) return decided();
+
+  const changes = await migrationsForVersion(ctx, version._id);
+  const reviewed = new Set(args.reviewedAssignmentIds);
+  if (changes.length === 0 || reviewed.size !== changes.length || changes.some(change => !reviewed.has(change.assignmentId))) {
+    return decided();
+  }
+  const decisions = new Map(args.stopMapping.map(entry => [entry.stopId, entry.toSequence]));
+  const sourceStops = new Set(changes.map(change => change.fromStopId));
+  if (decisions.size !== args.stopMapping.length || decisions.size !== sourceStops.size) return decided();
+
+  const stops = await ctx.db.query("stops").withIndex("by_route_version", q => q.eq("routeVersionId", version._id)).collect();
+  const sequences = new Map(stops.map(stop => [stop._id, stop.sequence]));
+  const sameDecisions = changes.every(change => {
+    const requested = decisions.get(change.fromStopId);
+    if (change.action === "removed") return requested === null && change.reason === args.removalReason?.trim();
+    const savedSequence = change.toStopId ? sequences.get(change.toStopId) : undefined;
+    return savedSequence !== undefined && requested === savedSequence;
+  });
+  return sameDecisions ? approvedResult(version, changes) : decided();
 }
 
 /** Creates the immutable version and its stops; returns the new stop IDs by travel order. */
@@ -142,7 +172,8 @@ export const approveRevision = mutation({
     removalReason: v.optional(v.string()),
     reviewReason: v.optional(v.string()),
   },
-  handler: async (ctx, { draftId, stopMapping, reviewedAssignmentIds, removalReason, reviewReason }): Promise<ApproveRevisionResult> => {
+  handler: async (ctx, args): Promise<ApproveRevisionResult> => {
+    const { draftId, stopMapping, reviewedAssignmentIds, removalReason, reviewReason } = args;
     const caller = await staffCaller(ctx);
     if (!caller.ok) {
       await audit(ctx, caller.user, "route.approveRevision", "routeDraft", draftId, "denied");
@@ -152,10 +183,7 @@ export const approveRevision = mutation({
     const id = ctx.db.normalizeId("routeDrafts", draftId);
     const draft = id ? await ctx.db.get(id) : null;
     if (!draft) return refuse("not_found", "That draft doesn't exist.");
-    if (draft.status === "approved" && draft.approvedVersionId) {
-      const version = await ctx.db.get(draft.approvedVersionId);
-      if (version?.routeId) return await approvedResult(ctx, version);
-    }
+    if (draft.status === "approved") return await retryApproval(ctx, draft, args);
     if (draft.status !== "submitted") return refuse("already_decided", "This draft has already been decided.");
     const reviewNote = reviewReason?.trim();
     if (reviewReason !== undefined && (!reviewNote || reviewNote.length > MAX_REASON_LENGTH)) {
@@ -229,6 +257,6 @@ export const approveRevision = mutation({
     await audit(ctx, user, "route.approve", "routeDraft", draft._id, "allowed", { source: "staff_web" });
     const version = await ctx.db.get(routeVersionId);
     if (!version) throw new Error("route version vanished inside its own transaction");
-    return await approvedResult(ctx, version);
+    return approvedResult(version, await migrationsForVersion(ctx, version._id));
   },
 });

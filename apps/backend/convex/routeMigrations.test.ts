@@ -122,6 +122,40 @@ describe("revising a route with enrolled children", () => {
     expect(await t.run((ctx) => ctx.db.query("routeVersions").collect())).toHaveLength(2);
   });
 
+  it("replays the saved migration but refuses a different decision for the same draft", async () => {
+    const { t, office, draftId, oak, elm, samAssignment, alexAssignment } = await setup();
+    const command = {
+      draftId,
+      reviewedAssignmentIds: reviewed,
+      stopMapping: [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: null }],
+      removalReason: "Elm Court stop discontinued",
+      reviewReason: "Reviewed the GPS gap",
+    };
+    const approved = await office.mutation(api.routeMigrations.approveRevision, command);
+    expect(approved).toMatchObject({ status: "approved", moved: 1, removed: 1 });
+    await t.run(ctx => ctx.db.insert("users", { tokenIdentifier: "test|other-office", role: "staff", displayName: "Casey Example" }));
+    const other = t.withIdentity({ tokenIdentifier: "test|other-office" });
+    for (const different of [
+      { ...command, stopMapping: [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: 1 }] },
+      { ...command, removalReason: "Different removal explanation" },
+      { ...command, reviewReason: "Different approval explanation" },
+      { ...command, reviewedAssignmentIds: [samAssignment] },
+      { ...command, stopMapping: [...command.stopMapping, command.stopMapping[0]!] },
+    ]) {
+      expect(await other.mutation(api.routeMigrations.approveRevision, different))
+        .toMatchObject({ status: "refused", code: "already_decided" });
+    }
+    expect(await other.mutation(api.routes.approveDraft, { draftId, reason: command.reviewReason }))
+      .toMatchObject({ status: "refused", code: "already_decided" });
+    const retry = await office.mutation(api.routeMigrations.approveRevision, {
+      ...command, reviewedAssignmentIds: command.reviewedAssignmentIds.toReversed(),
+      stopMapping: command.stopMapping.toReversed(), removalReason: " Elm Court stop discontinued ",
+    });
+    expect(retry).toEqual({ ...approved, serverNowMs: retry.serverNowMs });
+    expect(await t.run(ctx => ctx.db.get(alexAssignment))).toMatchObject({ status: "revoked", revokeReason: command.removalReason });
+    expect(await t.run(ctx => ctx.db.query("routeVersions").collect())).toHaveLength(2);
+  });
+
   it("refuses until every enrolled stop has one valid decision, and changes nothing meanwhile", async () => {
     const { t, office, draftId, oak, elm, v1 } = await setup();
     const missing = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: [{ stopId: oak, toSequence: 0 }] });
