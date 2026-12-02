@@ -220,11 +220,12 @@ export const staffRecord = mutation({
   },
 });
 
-/** Office corrections only append on active trips, against the exact current row. */
+/** Office corrections and completed-trip amendments append against the exact current row. */
 export const staffCorrect = mutation({
   args: {
     requestId: v.string(), runId: v.string(), assignmentId: v.string(),
     correctsCheckInId: v.string(), reason: v.string(),
+    historicalAmendment: v.optional(v.literal(true)),
     status: v.union(v.literal("boarded"), v.literal("not_boarded")),
   },
   handler: async (ctx, args): Promise<StaffAttendanceCorrectionResult> => {
@@ -237,7 +238,9 @@ export const staffCorrect = mutation({
     }
     if (!isRequestId(args.requestId)) return refused("invalid_request", "Start a new correction and try again.");
     const scope = `staff-correction:${caller.user._id}`;
-    const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason]);
+    const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason,
+      ...(args.historicalAmendment ? [true] : []),
+    ]);
     const prior = await receiptFor(ctx, scope, args.requestId);
     if (prior && prior.fingerprint !== fingerprint) {
       return refused("request_id_conflict", "This request was already used for different details. Review attendance before starting a new correction.");
@@ -250,10 +253,11 @@ export const staffCorrect = mutation({
     const run = runId ? await ctx.db.get(runId) : null;
     const assignmentId = ctx.db.normalizeId("assignments", args.assignmentId);
     const assignment = assignmentId ? await ctx.db.get(assignmentId) : null;
-    // Recheck current authorization even for receipts. Frozen membership alone
-    // is not authority, and a replacement approval may have a different ID.
-    if (!run || !assignment || assignment.routeVersionId !== run.routeVersionId || assignment.status !== "approved") {
-      const message = "That student isn't currently approved for this trip's route.";
+    // A live correction requires current approval. For completed trips, current
+    // staff authority and the exact stored record establish historical scope.
+    if (!run || !assignment || assignment.routeVersionId !== run.routeVersionId ||
+      (!args.historicalAmendment && assignment.status !== "approved")) {
+      const message = args.historicalAmendment ? "That record isn't on this trip." : "That student isn't currently approved for this trip's route.";
       return prior ? refused("not_found", message) : await refuseAndRemember("not_found", message);
     }
     if (prior) {
@@ -268,20 +272,43 @@ export const staffCorrect = mutation({
       }
       return refused("request_id_conflict", "This request cannot be replayed. Review attendance before starting a new correction.");
     }
-    // An accepted retry above only reconciles history; it never appends after end.
-    if (run.state !== "active") return await refuseAndRemember("run_not_active", "This trip isn't running. Office corrections are only available during active trips.");
+    const requiredState = args.historicalAmendment ? "completed" : "active";
+    if (run.state !== requiredState) {
+      return await refuseAndRemember("run_not_active", args.historicalAmendment
+        ? "Historical amendments are only available after a trip is completed."
+        : "This trip isn't running. Office corrections are only available during active trips.");
+    }
     const reason = boundedText(args.reason, MAX_DRIVER_NOTE_LENGTH);
     if (!reason) return await refuseAndRemember("reason_required", `Give a reason between 1 and ${MAX_DRIVER_NOTE_LENGTH} characters.`);
-    const current = await currentCheckIn(ctx, run._id, assignment.studentId);
-    if (!current || current._id !== args.correctsCheckInId) {
-      return await refuseAndRemember("correction_target_invalid", "Attendance changed or the target doesn't match this student. Review the latest record before starting a new correction.");
+    const history = await historyFor(ctx, run._id, assignment.studentId);
+    const current = currentOf(history);
+    const invalidTarget = () => refuseAndRemember("correction_target_invalid",
+      "Attendance changed or the target doesn't match this student. Review the latest record before starting a new correction.");
+    if (!current || current._id !== args.correctsCheckInId) return await invalidTarget();
+
+    let recordedAssignment = assignment;
+    if (args.historicalAmendment && current.assignmentId !== assignment._id) {
+      // The staff roster preserves its accepted-start assignment even if the
+      // existing record belongs to a later reapproval of the same student.
+      const captured = (await expectedRoster(ctx, run))?.some((entry) =>
+        entry.assignmentId === assignment._id && entry.studentId === assignment.studentId);
+      if (!captured) return await invalidTarget();
+      const targetAssignment = await ctx.db.get(current.assignmentId);
+      if (!targetAssignment || targetAssignment.studentId !== assignment.studentId ||
+        targetAssignment.routeVersionId !== run.routeVersionId) return await invalidTarget();
+      recordedAssignment = targetAssignment;
     }
+    const original = args.historicalAmendment
+      ? history.find((row) => row.assignmentId === recordedAssignment._id) ?? current
+      : null;
     const row = await appendCorrection(ctx, {
-      run, assignment, corrects: current, status: args.status, reason,
+      run, assignment: recordedAssignment, corrects: current, status: args.status, reason,
+      ...(original ? { originalRecordedAtMs: original.recordedAtMs } : {}),
       recordedByUserId: caller.user._id, recordedAtMs: now(),
     });
     await storeReceipt(ctx, { scope, requestId: args.requestId, fingerprint, status: "accepted", checkInId: row._id });
-    await audit(ctx, caller.user, "checkIn.correct", "checkIns", row._id, "allowed", { source: "staff_web", reason });
+    await audit(ctx, caller.user, args.historicalAmendment ? "checkIn.amend" : "checkIn.correct",
+      "checkIns", row._id, "allowed", { source: "staff_web", reason });
     return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: now(), requestId: args.requestId, checkIn: toRecord(row) };
   },
 });

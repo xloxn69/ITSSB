@@ -523,6 +523,7 @@ export default defineSchema({
     viaDeviceId: v.optional(v.id("devices")),
     challengeId: v.optional(v.id("scopedTokens")),
     correctsCheckInId: v.optional(v.id("checkIns")),
+    originalRecordedAtMs: v.optional(v.number()),
     reason: v.optional(v.string()),
     /** When it happened (device capture time for a queued action). */
     recordedAtMs: v.number(),

@@ -32,10 +32,12 @@ const root=createRoot(document.getElementById('root'));
 window.attendanceTest={
   calls,
   render(id){return update(()=>root.render(<main className="shell"><RunAttendancePage source={source} runId={id}/></main>));},
+  complete(){return update(()=>{values.A.runState='completed';for(const emit of listeners)emit();});},
   reapprove(){return update(()=>{values.A.students[0].assignmentId='replacement-approval';for(const emit of listeners)emit();});},
   correct(){return update(()=>{const s=values.A.students[0];const row={...record('newer'),source:'staff_correction',status:'not_boarded',reason:'Earlier correction',recordedByName:'Riley Example'};s.current=row;s.history.push(row);for(const emit of listeners)emit();});},
   lose(index){return update(()=>pending[index].reject(Error('Lost acknowledgement')));},
-  accept(index){return update(()=>pending[index].resolve({schemaVersion:1,status:'accepted',serverNowMs:2000,requestId:pending[index].args.requestId,checkIn:{...record('accepted'),source:'staff_correction',status:pending[index].args.status}}));}
+  accept(index){return update(()=>pending[index].resolve({schemaVersion:1,status:'accepted',serverNowMs:2000,requestId:pending[index].args.requestId,checkIn:{...record('accepted'),source:'staff_correction',status:pending[index].args.status,
+    ...(pending[index].args.historicalAmendment ? {recordedAtMs:2000,receivedAtMs:2000,originalRecordedAtMs:1000} : {})}}));}
 };
 await window.attendanceTest.render('A');
 `;
@@ -45,6 +47,7 @@ declare global {
     attendanceTest: {
       calls: { requestId: string; runId: string; assignmentId: string; correctsCheckInId: string; status: string; reason: string }[];
       render(id: string): Promise<void>;
+      complete(): Promise<void>;
       reapprove(): Promise<void>;
       correct(): Promise<void>;
       lose(index: number): Promise<void>;
@@ -100,6 +103,28 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("mounted office correcti
     await page.evaluate(() => window.attendanceTest.render("B"));
     await page.getByRole("heading", { name: "Fictional B", exact: true }).waitFor();
   }
+
+  it("requires a fresh historical confirmation after completion and retries the exact amendment", () => withPage(async (page) => {
+    await page.getByRole("button", { name: "Correct attendance", exact: true }).press("Enter");
+    await page.getByLabel("Reason for correction").fill("Wrong student on trip A.");
+    await page.getByRole("button", { name: "Preview correction", exact: true }).press("Enter");
+    await page.evaluate(() => window.attendanceTest.complete());
+    expect(await page.getByRole("button", { name: "Confirm correction", exact: true }).isDisabled()).toBe(true);
+    await page.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "Amend past attendance", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "Preview amendment", exact: true }).press("Enter");
+    await page.getByText(/Families will see:.*Historical amendment by staff/).waitFor();
+    await page.getByRole("button", { name: "Confirm amendment", exact: true }).press("Enter");
+    await page.waitForFunction(() => window.attendanceTest.calls.length === 1);
+    await page.evaluate(() => window.attendanceTest.lose(0));
+    await page.getByRole("button", { name: "Retry this correction", exact: true }).press("Enter");
+    await page.waitForFunction(() => window.attendanceTest.calls.length === 2);
+    const [first, replay] = await page.evaluate(() => window.attendanceTest.calls);
+    expect(first).toMatchObject({ historicalAmendment: true, correctsCheckInId: "A-original", runId: "A" });
+    expect(replay).toEqual(first);
+    await page.evaluate(() => window.attendanceTest.accept(1));
+    await page.getByRole("status").filter({ hasText: "Historical amendment recorded" }).waitFor();
+  }));
 
   it("discards the previous trip's unsent draft when a cached trip replaces it", () => withPage(async (page) => {
     await draft(page);

@@ -28,6 +28,7 @@ class CheckInRecord:
     source: CheckInSource
     recorded_at_ms: int
     received_at_ms: int
+    original_recorded_at_ms: int | None = None
 
     @staticmethod
     def from_wire(d: dict[str, Any]) -> CheckInRecord:
@@ -37,6 +38,9 @@ class CheckInRecord:
             source=d["source"],
             recorded_at_ms=int(d["recordedAtMs"]),
             received_at_ms=int(d["receivedAtMs"]),
+            original_recorded_at_ms=(
+                int(d["originalRecordedAtMs"]) if "originalRecordedAtMs" in d else None
+            ),
         )
 
 

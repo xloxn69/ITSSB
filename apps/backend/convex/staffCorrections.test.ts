@@ -159,3 +159,106 @@ describe("office append-only attendance correction", () => {
     expect(await s.office.mutation(api.checkIns.staffCorrect, { ...s.command, correctsCheckInId: target })).toMatchObject({ status: "refused", code: "correction_target_invalid" });
   });
 });
+
+describe("completed-trip attendance amendments", () => {
+  const historicalAmendment = true as const;
+
+  it("preserves the original and closed run, while authorized family sees both event times", async () => {
+    const s = await setup();
+    const endedAtMs = Date.now() - 1_000;
+    const originalRecordedAtMs = endedAtMs - 1_000;
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(s.run, { state: "completed", endedAtMs });
+      await ctx.db.patch(s.original.checkInId as Id<"checkIns">, { recordedAtMs: originalRecordedAtMs });
+    });
+    const before = await s.t.run(async (ctx) => ({
+      run: await ctx.db.get(s.run), roster: await ctx.db.query("runRoster").collect(),
+      original: await ctx.db.get(s.original.checkInId as Id<"checkIns">),
+    }));
+    const command = { ...s.command, historicalAmendment };
+    const answer = await s.office.mutation(api.checkIns.staffCorrect, command);
+    if (answer.status !== "accepted") throw new Error("Historical amendment refused");
+    expect(answer.checkIn).toMatchObject({
+      originalRecordedAtMs, source: "staff_correction", status: "not_boarded",
+    });
+    const guardian = s.t.withIdentity({ tokenIdentifier: "test|family" });
+    expect(answer.checkIn.recordedAtMs).toBeGreaterThan(endedAtMs);
+    const family = await guardian.query(api.checkIns.receiptsForAssignment, { assignmentId: s.assignment });
+    expect(family).toMatchObject({ receipts: [{ runId: s.run, state: "completed", checkIn: answer.checkIn }] });
+    if (family.status !== "ready") throw new Error("Authorized receipt denied");
+    expect(family.receipts[0]?.checkIn).not.toHaveProperty("reason");
+    expect(family.receipts[0]?.checkIn).not.toHaveProperty("recordedByUserId");
+    expect(await s.office.query(api.checkIns.runAttendance, { runId: s.run })).toMatchObject({
+      students: [{ current: answer.checkIn, history: [
+        { checkInId: s.original.checkInId },
+        { checkInId: answer.checkIn.checkInId, reason: s.command.reason, recordedByName: "Riley Example" },
+      ] }],
+    });
+    const after = await s.t.run(async (ctx) => ({
+      run: await ctx.db.get(s.run), roster: await ctx.db.query("runRoster").collect(),
+      original: await ctx.db.get(s.original.checkInId as Id<"checkIns">),
+    }));
+    expect(after).toEqual(before);
+    expect(await s.office.mutation(api.checkIns.staffCorrect, command)).toMatchObject({ checkIn: answer.checkIn });
+    expect(await s.office.mutation(api.checkIns.staffCorrect, s.command)).toMatchObject({ code: "request_id_conflict" });
+    expect(await s.office.mutation(api.checkIns.staffCorrect, { ...command, requestId: "fictional-stale-target" }))
+      .toMatchObject({ code: "correction_target_invalid" });
+    const audit = await s.t.run((ctx) => ctx.db.query("auditLog").collect());
+    expect(audit.filter((row) => row.action === "checkIn.amend")).toHaveLength(1);
+    expect(await s.t.run((ctx) => ctx.db.query("checkIns").collect())).toHaveLength(2);
+  });
+
+  it.each(["active", "scheduled", "cancelled"] as const)("refuses to amend a %s trip", async (state) => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.patch(s.run, { state }));
+    expect(await s.office.mutation(api.checkIns.staffCorrect, { ...s.command, historicalAmendment }))
+      .toMatchObject({ status: "refused", code: "run_not_active" });
+  });
+
+  it("preserves the captured roster identity when the record used a replacement approval", async () => {
+    const s = await setup();
+    const replacement = await s.t.run(async (ctx) => {
+      await ctx.db.patch(s.assignment, { status: "revoked" });
+      return await ctx.db.insert("assignments", {
+        studentId: s.student, routeVersionId: s.route, stopId: s.stop, status: "approved",
+      });
+    });
+    const live = await s.office.mutation(api.checkIns.staffCorrect, { ...s.command, assignmentId: replacement });
+    if (live.status !== "accepted") throw new Error("Live correction refused");
+    await s.t.run((ctx) => ctx.db.patch(s.run, { state: "completed" }));
+    expect(await s.office.query(api.checkIns.runAttendance, { runId: s.run })).toMatchObject({
+      students: [{ assignmentId: s.assignment, current: live.checkIn }],
+    });
+    const command = {
+      ...s.command, requestId: "fictional-replacement-amend", correctsCheckInId: live.checkIn.checkInId,
+      status: "boarded" as const, historicalAmendment,
+    };
+    const answer = await s.office.mutation(api.checkIns.staffCorrect, command);
+    if (answer.status !== "accepted") throw new Error("Historical amendment refused");
+    expect(answer.checkIn.originalRecordedAtMs).toBe(live.checkIn.recordedAtMs);
+    expect(await s.t.run((ctx) => ctx.db.get(answer.checkIn.checkInId as Id<"checkIns">)))
+      .toMatchObject({ assignmentId: replacement, correctsCheckInId: live.checkIn.checkInId });
+    expect(await s.office.mutation(api.checkIns.staffCorrect, command)).toMatchObject({ checkIn: answer.checkIn });
+  });
+
+  it("requires active staff and the record's saved assignment even after reenrollment", async () => {
+    const s = await setup();
+    const replacement = await s.t.run(async (ctx) => {
+      await ctx.db.patch(s.run, { state: "completed" });
+      await ctx.db.patch(s.assignment, { status: "revoked" });
+      return await ctx.db.insert("assignments", {
+        studentId: s.student, routeVersionId: s.route, stopId: s.stop, status: "approved",
+      });
+    });
+    const command = { ...s.command, historicalAmendment };
+    const guardian = s.t.withIdentity({ tokenIdentifier: "test|family" });
+    expect(await guardian.mutation(api.checkIns.staffCorrect, command)).toMatchObject({ status: "access_unavailable" });
+    expect(await s.office.mutation(api.checkIns.staffCorrect, { ...command, assignmentId: replacement, requestId: "fictional-wrong-assignment" }))
+      .toMatchObject({ status: "refused", code: "correction_target_invalid" });
+    expect(await s.office.mutation(api.checkIns.staffCorrect, command)).toMatchObject({ status: "accepted" });
+    expect(await guardian.query(api.checkIns.receiptsForAssignment, { assignmentId: s.assignment })).toMatchObject({ status: "access_unavailable" });
+    expect(await guardian.query(api.checkIns.receiptsForAssignment, { assignmentId: replacement })).toMatchObject({ receipts: [] });
+    await s.t.run((ctx) => ctx.db.patch(s.staff, { role: "family" }));
+    expect(await s.office.mutation(api.checkIns.staffCorrect, command)).toMatchObject({ status: "access_unavailable" });
+  });
+});

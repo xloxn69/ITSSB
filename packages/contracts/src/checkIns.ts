@@ -44,6 +44,8 @@ export interface CheckInRecord {
   recordedAtMs: number;
   /** When the server accepted it. */
   receivedAtMs: number;
+  /** Present on a post-trip amendment. The original event time, separate from this amendment. */
+  originalRecordedAtMs?: number;
 }
 
 // MARK: checkIns:record (student)
@@ -460,6 +462,8 @@ export type StaffActionResult =
 
 /** Office-only command. A submitted identity always keeps its exact payload. */
 export interface StaffAttendanceCorrection {
+  /** Explicitly amend a completed trip. Omit for an active-trip correction. */
+  historicalAmendment?: true;
   requestId: string;
   runId: string;
   assignmentId: string;
