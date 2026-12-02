@@ -1,5 +1,5 @@
 import { gpsRecovery } from "./gpsRecovery.js";
-import { mapEta, mapRouteAge, mapProgressStale, type MapObservation } from "./mapState.js";
+import { mapEta, mapPlaceholder, mapRouteAge, mapProgressStale, type MapObservation } from "./mapState.js";
 import { icon, type IconName } from "./icons.js";
 import { formatAge } from "./format.js";
 import { allIndicators, environmentLabel, formatBytes, type Indicator } from "./indicators.js";
@@ -156,18 +156,21 @@ export function routePanel(o: Observed, live?: MapObservation): HTMLElement {
   const data = live?.data;
   const next = data?.stops.find((s) => s.stopId === data.routeMap?.nextStopId);
   const unlocked = o.snapshot?.session?.unlocked === true;
+  // Locked because the shift that started this trip ended: unlocking cannot help.
+  const shiftEnded = !unlocked && o.snapshot?.run?.state === "active" && !!o.snapshot.capabilities?.endAfterShift;
+  const placeholder = mapPlaceholder(o, live);
   const slot = h("div", { class: "live-map-slot" },
     h("div", { class: "map-placeholder" }, icon("route"),
-      h("h2", {}, !unlocked ? "Unlock to see the map" : live?.error ? "Map unavailable" : "Waiting for GPS"),
-      h("p", { class: "muted" }, !unlocked ? "Your driver PIN opens the live map." : live?.error ?? "The approved route and real bus position appear here.")));
+      h("h2", {}, placeholder.title),
+      h("p", { class: "muted" }, placeholder.detail)));
   slot.dataset.mapReady = String(unlocked && !!data && (!!data.position || !!data.routeMap?.path.length));
   const now = performance.now();
   const stale = live ? mapProgressStale(live, now) : true;
   const progressAge = live ? mapRouteAge(live, now) : null;
   return h("aside", { class: "journey-panel" }, slot,
     h("div", { class: "map-stop" }, h("div", {},
-      h("strong", {}, next ? `${stale ? "Last known next stop: " : ""}${next.label}` : (!unlocked ? "Unlock to see route details" : o.snapshot?.run ? "Next stop unavailable" : "No active route")),
-      h("p", { class: "muted" }, data?.routeMap ? `${data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}` : !unlocked ? "Driver access required" : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops")),
+      h("strong", {}, next ? `${stale ? "Last known next stop: " : ""}${next.label}` : (shiftEnded ? "Route details unavailable" : !unlocked ? "Unlock to see route details" : o.snapshot?.run ? "Next stop unavailable" : "No active route")),
+      h("p", { class: "muted" }, data?.routeMap ? `${data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}` : shiftEnded ? "They need a current driver shift" : !unlocked ? "Driver access required" : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops")),
       h("span", { class: "eta" }, live ? mapEta(live, performance.now()) : "ETA unavailable")));
 }
 

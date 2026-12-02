@@ -1048,13 +1048,15 @@ async function loadLiveMap(): Promise<void> {
   try {
     const response = await fetch("/api/map", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(4_000) });
     if (!response.ok) {
-      if (current()) live = { data: null, receivedAt: 0, error: response.status === 403 ? "Driver access is unavailable. Unlock again." : "The device could not load this map." };
+      if (current()) live = { data: null, receivedAt: 0, error: response.status === 403 ? "Driver access is unavailable. Unlock again." : "The device could not load this map.",
+        denied: response.status === 403 };
       return;
     }
     const data = await response.json() as LiveMapResponse;
     if (current() && data.runId === runId) live = { data, receivedAt: performance.now(), error: null };
   } catch {
-    if (current()) live.error = "Map update failed. The position below is last known.";
+    // Only a drawn map has a last known position to point at; otherwise say what happens next.
+    if (current()) live.error = live.data?.position ? "Map update failed. The position below is last known." : "Map update failed. Trying again.";
   } finally { mapLoading = false; render(); }
 }
 
