@@ -7,6 +7,7 @@ import Foundation
 struct NotificationPreferenceDTO: Decodable {
     let assignmentId: String
     let approachingEnabled: Bool
+    let tripUpdatesEnabled: Bool?
     @ConvexFloat var approachingMinutes: Double
     @OptionalConvexFloat var updatedAtMs: Double?
 }
@@ -95,6 +96,8 @@ enum MyAlertsDTO: Decodable {
         @ConvexFloat var schemaVersion: Double
         @ConvexFloat var serverNowMs: Double
         let alerts: [AlertSummaryDTO]
+        /// Absent on older backends; estimate-only entries remain unchanged.
+        let tripUpdates: [TripUpdateSummaryDTO]?
     }
 
     init(from decoder: Decoder) throws {
@@ -115,4 +118,15 @@ struct AlertSummaryDTO: Decodable {
     @ConvexFloat var createdAtMs: Double
     @ConvexFloat var predictedArrivalAtMs: Double
     @ConvexFloat var predictionGeneratedAtMs: Double
+}
+
+/// Historical operational facts; these carry no position or arrival estimate.
+struct TripUpdateSummaryDTO: Decodable {
+    let alertId: String
+    let type: String
+    let serviceDate: String?
+    let serviceTimezone: String?
+    let assignmentId: String
+    let runId: String
+    @ConvexFloat var createdAtMs: Double
 }

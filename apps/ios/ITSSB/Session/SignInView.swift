@@ -228,7 +228,7 @@ struct AccountView: View {
                         ForEach(assignments) { assignment in
                             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                                 Text(ChildTrips.label(for: assignment, in: assignments)).font(AppFonts.headline)
-                                Text("\(assignment.routeLabel) · \(assignment.stopLabel)")
+                                Text(assignment.tripTitle)
                                     .font(AppFonts.callout)
                                     .foregroundStyle(AppColors.textSecondary)
                             }
