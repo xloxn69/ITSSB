@@ -98,6 +98,7 @@ class FakeBackend(ThreadingHTTPServer):
         self.runs: dict[str, dict[str, Any]] = {}
         self.qr_issued: list[dict[str, Any]] = []
         self.prepare_roster_on_start = False  # False models an older server.
+        self.trip_identity_on_start = False
         self.preparation_ttl_ms = 3_600_000
         self.roster_students: dict[str, list[dict[str, Any]]] = {}  # route version -> students
         self.check_ins: dict[tuple[str, str], list[dict[str, Any]]] = {}  # (run, assignment)
@@ -267,6 +268,16 @@ class FakeBackend(ThreadingHTTPServer):
                 "endedAtMs": run.get("endedAtMs"),
                 "serverNowMs": now,
             }
+            if kind == "startRun" and self.trip_identity_on_start:
+                result["tripIdentity"] = {
+                    "routeVersionId": run["route"],
+                    "routeLabel": "Fictional Route 17",
+                    "direction": "from_school",
+                    "busLabel": "Fictional Bus 12",
+                    "serviceDate": body["serviceDate"],
+                    "serviceTimezone": body["serviceTimezone"],
+                    "startedAtMs": run["startedAtMs"],
+                }
             if kind == "startRun" and self.prepare_roster_on_start:
                 route = run["route"]
                 result["preparedRoster"] = {

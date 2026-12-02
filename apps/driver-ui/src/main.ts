@@ -137,9 +137,19 @@ let qrLoading = false;
 let qrLastTry = -Infinity;
 const QR_RETRY_MS = 5_000;
 
+function withoutTripIdentity<T extends { tripIdentity?: unknown }>(trip: T): T {
+  const result = { ...trip };
+  delete result.tripIdentity;
+  return result;
+}
+
 function observed(): Observed {
   return {
-    snapshot,
+    snapshot: live.denied && snapshot ? {
+      ...snapshot,
+      run: snapshot.run && withoutTripIdentity(snapshot.run),
+      ...(snapshot.lastEndedRun ? { lastEndedRun: withoutTripIdentity(snapshot.lastEndedRun) } : {}),
+    } : snapshot,
     elapsedMs: receivedAt === null ? null : performance.now() - receivedAt,
     pollFailed,
   };
@@ -1044,7 +1054,7 @@ function render(): void {
       case "D18":
         return detailView(sui, sctl, routeLabel(sui.roster?.routeVersionId ?? null));
       case "D14":
-        return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt);
+        return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt, o.snapshot?.run);
       case "D20":
         return reportView(o, rep, stopCtl, deviceNowMs(o));
       case "D19":
