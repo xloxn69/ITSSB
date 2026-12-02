@@ -161,7 +161,7 @@ struct SignedInTabs: View {
                 }
                 .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
-                .presentationBackgroundInteraction(.enabled(upThrough: highestInteractiveDetent))
+                .presentationBackgroundInteraction(mapBackgroundInteraction)
                 .presentationBackground(AppColors.background)
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
@@ -313,8 +313,14 @@ struct SignedInTabs: View {
         return textSize.isAccessibilitySize ? [.collapsed, .large] : [.collapsed, .medium, .large]
     }
 
-    private var highestInteractiveDetent: PresentationDetent {
-        textSize.isAccessibilitySize ? detent(.collapsed) : .medium
+    private var mapBackgroundInteraction: PresentationBackgroundInteraction {
+        guard tab == .track else { return .disabled }
+        // At accessibility sizes the compact stop is custom and its measured height
+        // can change with content. Use the selected stop, not a second height cutoff.
+        if textSize.isAccessibilitySize {
+            return stop == .collapsed ? .enabled : .disabled
+        }
+        return .enabled(upThrough: .medium)
     }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {
