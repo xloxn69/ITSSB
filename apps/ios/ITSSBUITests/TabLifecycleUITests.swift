@@ -146,7 +146,7 @@ final class TabLifecycleUITests: XCTestCase {
         field.tap()
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
-        let account = app.buttons["sheet-account"]
+        let account = app.buttons["map-account"].firstMatch
         XCTAssertTrue(account.isHittable)
         account.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))

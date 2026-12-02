@@ -21,6 +21,7 @@ struct BusMapView: View {
     /// A noninteractive overview inside the full-height trip sheet.
     var isPreview = false
     var bottomMapInset: CGFloat = 0
+    /// The full sheet covers the map below its toolbar row, including the compass.
     var controlsCovered = false
     @Namespace private var controlsScope
 
@@ -45,14 +46,25 @@ struct BusMapView: View {
             .toolbar {
                 if !isPreview {
                     ToolbarItem(placement: .topBarTrailing) {
-                        followButton.accessibilityHidden(controlsCovered)
+                        followButton
                     }
                 }
             }
     }
 
+    /// Covers the whole map without crossing the antimeridian or the poles.
+    private static let worldTint = [
+        CLLocationCoordinate2D(latitude: 85, longitude: -179.9),
+        CLLocationCoordinate2D(latitude: 85, longitude: 179.9),
+        CLLocationCoordinate2D(latitude: -85, longitude: 179.9),
+        CLLocationCoordinate2D(latitude: -85, longitude: -179.9)
+    ]
+
     private var map: some View {
         Map(position: $camera, interactionModes: isPreview ? [] : .all, scope: controlsScope) {
+            // Tints the base map only: everything declared after it draws on top.
+            MapPolygon(coordinates: Self.worldTint)
+                .foregroundStyle(AppColors.mapTint)
             if let route, route.path.count > 1 {
                 MapPolyline(coordinates: route.path.map(\.location))
                     .stroke(AppColors.route, style: StrokeStyle(lineWidth: AppSpacing.routeLine,

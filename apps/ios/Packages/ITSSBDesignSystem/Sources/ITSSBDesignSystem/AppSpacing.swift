@@ -33,6 +33,8 @@ public enum AppSpacing {
     public static let sheetCollapsedMinimum: CGFloat = 160
     /// Space between the map sheet's grabber and its first line, and below the header in the smallest sheet.
     public static let sheetInset: CGFloat = md
+    /// The map's toolbar row (Route, Account, Follow) kept visible above the full-height sheet.
+    public static let mapToolbarReserve: CGFloat = touchTarget + sm
 }
 
 /// Corner radius scale. Use these instead of numeric radii (lint-enforced).

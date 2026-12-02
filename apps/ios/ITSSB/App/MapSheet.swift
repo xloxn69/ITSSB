@@ -48,7 +48,7 @@ enum SheetStop: String {
         switch self {
         case .collapsed: .height(collapsedHeight)
         case .medium: .medium
-        case .large: .large
+        case .large: .custom(BelowMapToolbar.self)
         }
     }
 
@@ -56,6 +56,14 @@ enum SheetStop: String {
     /// `-ITSSBSheet collapsed|medium|large`, for screenshots.
     static var launch: SheetStop? { DebugLaunch.value(after: "-ITSSBSheet").flatMap(SheetStop.init(rawValue:)) }
     #endif
+}
+
+/// The full-height sheet stops below the map's toolbar row, so Route, Account and Follow stay
+/// in place and reachable on every tab and at every text size. They never move into the sheet.
+struct BelowMapToolbar: CustomPresentationDetent {
+    static func height(in context: Context) -> CGFloat? {
+        max(context.maxDetentValue - AppSpacing.mapToolbarReserve, 0)
+    }
 }
 
 /// The sheet's tab bar: the three tabs on one glass capsule, the selected one highlighted.
