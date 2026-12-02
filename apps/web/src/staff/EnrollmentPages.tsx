@@ -20,14 +20,14 @@ import {
   type RunAttendanceStudent,
   type StudentSummary,
 } from "@itssb/contracts";
-import { useState } from "react";
+import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StudentRecordEntry } from "./StudentRecordForm";
 import type { StudentRecordCommands } from "./studentRecordCommand";
 import { EnrollmentIdentityReview, SignInIdentity, accountLabel } from "./EnrollmentIdentityReview";
 import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
-import type { StaffSource } from "./source";
+import type { MutationOutcome, QueryState, StaffSource } from "./source";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
 import { useInvitationClock, unconfirmedExpiry, type InvitationClock } from "./useInvitationClock";
 
@@ -66,46 +66,234 @@ function useRequestId(): [string, () => void] {
   return [id, () => setId(crypto.randomUUID())];
 }
 
+// MARK: Steady press targets
+
+/** Only a button press holds updates; a select or text field may never report its release. */
+const PRESS_TARGET = "button";
+/** A press that never produces a click (or a cancel) stops holding after this long. */
+const PRESS_RELEASE_WAIT_MS = 1_000;
+const PRESS_HOLD_LIMIT_MS = 5_000;
+
+/**
+ * While a pointer presses a button in this region, keep showing the answer
+ * that was on screen when the press began, so a live update cannot move the
+ * pressed control; the latest answer shows once the press ends. A click that
+ * lands on a different button than the one pressed is dropped instead of
+ * reaching another child's control. Keyboard activation is never affected,
+ * and a denial, failure, loading state or new scope is never held back.
+ */
+export function useSteadyPress<T>(latest: QueryState<T>, scope: string) {
+  const [held, setHeld] = useState<{ value: QueryState<T>; scope: string } | null>(null);
+  const pressed = useRef<Element | null>(null);
+  const shown = held && held.scope === scope && latest.kind === "ready" ? held.value : latest;
+  useEffect(() => {
+    if (!held) return;
+    let timer = setTimeout(release, PRESS_HOLD_LIMIT_MS);
+    function release() { clearTimeout(timer); setHeld(null); }
+    // A touch click can arrive in a later task than its pointerup: release after it is handled.
+    const clicked = () => { clearTimeout(timer); timer = setTimeout(release, 0); };
+    const lifted = () => { clearTimeout(timer); timer = setTimeout(release, PRESS_RELEASE_WAIT_MS); };
+    window.addEventListener("click", clicked, true);
+    window.addEventListener("pointerup", lifted, true);
+    window.addEventListener("pointercancel", release, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("click", clicked, true);
+      window.removeEventListener("pointerup", lifted, true);
+      window.removeEventListener("pointercancel", release, true);
+    };
+  }, [held]);
+  const region = {
+    onPointerDownCapture(event: PointerEvent<HTMLElement>) {
+      const target = event.isPrimary && event.button === 0 && event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
+      pressed.current = target;
+      if (target && shown.kind === "ready") setHeld({ value: shown, scope });
+    },
+    onPointerCancelCapture() { pressed.current = null; },
+    onClickCapture(event: MouseEvent<HTMLElement>) {
+      const target = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
+      const intended = event.detail === 0 || (target !== null && target === pressed.current && target.isConnected);
+      pressed.current = null;
+      // preventDefault too: a dropped click on a submit button must not submit its form.
+      if (target && !intended) { event.preventDefault(); event.stopPropagation(); }
+    },
+  };
+  return { shown, region };
+}
+
+// MARK: Review queues
+
+/**
+ * Unsent review drafts for one staff source, by request ID. They survive
+ * selection changes, paging and refreshes, and are discarded when staff
+ * access is lost. Identity verification is never part of a draft.
+ */
+function useReviewDrafts<T>(source: StaffSource, state: QueryState<unknown>) {
+  const [store, setStore] = useState<{ source: StaffSource; drafts: Record<string, T> }>({ source, drafts: {} });
+  const denied = state.kind === "access_unavailable";
+  useEffect(() => { if (denied) setStore({ source, drafts: {} }); }, [denied, source]);
+  const drafts = store.source === source ? store.drafts : {};
+  return {
+    get: (id: string, initial: T): T => drafts[id] ?? initial,
+    update: (id: string, initial: T, patch: Partial<T>) => setStore(previous => {
+      const current = previous.source === source ? previous.drafts : {};
+      return { source, drafts: { ...current, [id]: { ...(current[id] ?? initial), ...patch } } };
+    }),
+  };
+}
+
+interface QueueEntry<R> { id: string; label: string; summary: string; pending: boolean; request: R }
+
+interface QueuePanel {
+  /** This request left the list while selected: show what happened, never decision controls. */
+  departed: boolean;
+  verified: boolean;
+  setVerified: (value: boolean) => void;
+}
+
+/** The next waiting request at or after `start`, wrapping, other than `skip`. */
+function nextWaiting<R>(entries: QueueEntry<R>[], start: number, skip: string | null): QueueEntry<R> | null {
+  for (let step = 0; step < entries.length; step++) {
+    const entry = entries[(start + step) % entries.length]!;
+    if (entry.pending && entry.id !== skip) return entry;
+  }
+  return null;
+}
+
+/**
+ * A compact list of one page's requests with one selected review detail.
+ * Every request's panel stays mounted (hidden unless selected), so its draft
+ * and its own decision outcome stay attached while staff switch requests.
+ * Verification belongs to one request at a time and is cleared on every
+ * selection change. A selected request that leaves the list keeps its panel,
+ * says so, and nothing else is selected automatically.
+ */
+function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
+  label: string;
+  entries: QueueEntry<R>[];
+  /** The server has older pages of waiting requests. */
+  waitingMayContinue: boolean;
+  panel: (entry: QueueEntry<R>, state: QueuePanel) => ReactNode;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(() => (entries.find(e => e.pending) ?? entries[0])?.id ?? null);
+  const [verifiedId, setVerifiedId] = useState<string | null>(null);
+  const lastSeen = useRef<{ entry: QueueEntry<R>; index: number } | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const id = useId();
+  const index = entries.findIndex(e => e.id === selectedId);
+  if (index >= 0) lastSeen.current = { entry: entries[index]!, index };
+  const departed = index < 0 && selectedId !== null && lastSeen.current?.entry.id === selectedId ? lastSeen.current : null;
+  const selected = index >= 0 ? entries[index]! : departed?.entry ?? null;
+  const next = nextWaiting(entries, index >= 0 ? index + 1 : departed?.index ?? 0, selectedId);
+  const waiting = entries.filter(e => e.pending).length;
+  if (entries.length === 0 && !departed) return <Empty text="No matching requests." />;
+  const select = (entryId: string) => {
+    setSelectedId(entryId);
+    setVerifiedId(null);
+    requestAnimationFrame(() => detail.current?.focus());
+  };
+  const panels = departed ? [...entries, departed.entry] : entries;
+  return (
+    <div className="stack">
+      <p role="status">
+        <strong>{waiting === 1 ? "1 request" : `${waiting} requests`} waiting for review on this page.</strong>
+        {waitingMayContinue && " More are waiting on older pages."}
+      </p>
+      <div className="staff-inventory">
+        <div className="stack staff-inventory-list" ref={list} tabIndex={-1} aria-label={`${label} list`}>
+          {entries.length === 0 ? <Empty text="No other requests on this page." /> : (
+            <ul className="staff-inventory-options" aria-label={label}>
+              {entries.map(entry => <li key={entry.id}>
+                <button type="button" aria-pressed={entry.id === selectedId} aria-controls={`${id}-detail`} onClick={() => select(entry.id)}>
+                  <strong>{entry.label}</strong><span className="muted small">{entry.summary}</span>
+                </button>
+              </li>)}
+            </ul>
+          )}
+        </div>
+        <section id={`${id}-detail`} ref={detail} className="stack staff-inventory-detail" tabIndex={-1}
+          aria-label={selected ? `Selected: ${selected.label}` : `Selected request`}>
+          <div className="row">
+            <button type="button" className="btn staff-inventory-back" onClick={() => list.current?.focus()}>Back to request list</button>
+            <button type="button" className="btn" disabled={!next} onClick={() => next && select(next.id)}>Next waiting request</button>
+          </div>
+          {!next && <p className="muted small">No other request on this page is waiting.{waitingMayContinue && " Use Older requests to continue."}</p>}
+          {!selected && <p>No request is selected. Choose one from the list.</p>}
+          {panels.map(entry => <div key={entry.id} className="staff-inventory-panel" hidden={entry.id !== selectedId}>
+            {panel(entry, {
+              departed: entry === departed?.entry,
+              verified: verifiedId === entry.id,
+              setVerified: value => setVerifiedId(value && entry.id === selectedId ? entry.id : null),
+            })}
+          </div>)}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** What staff see when the request they selected is no longer in this list. */
+function LeftQueue({ name, busy, outcome }: { name: string; busy: boolean; outcome: MutationOutcome | null }) {
+  return <div className="stack" style={{ gap: "var(--space-xs)" }}>
+    <p role="status">{busy ? `Waiting for the server to answer your decision for ${name}.`
+      : outcome?.kind === "done" ? `${name}'s request left this list after your decision.`
+        : `${name}'s request is no longer on this page. Another reviewer may have decided it, or newer requests moved it to an older page.`}</p>
+    <p className="muted small">Nothing else was selected. Choose a request from the list, or use Next waiting request.</p>
+  </div>;
+}
+
+/** The page of requests a held snapshot belongs to. */
+function historyScope(history: { page: number; filters: object }): string {
+  return JSON.stringify([history.page, history.filters]);
+}
+
 // MARK: Enrollment requests
+
+interface EnrollmentDraft {
+  stopId: string;
+  relationship: EnrollmentRelationship | "";
+  recordChoice: "new" | "existing" | "";
+  selectedStudent: StudentSummary | null;
+  reason: string;
+}
+
+function enrollmentDraft(r: EnrollmentRequestForReview): EnrollmentDraft {
+  return { stopId: r.requestedStopId ?? "", relationship: r.relationship ?? "", recordChoice: "", selectedStudent: null, reason: "" };
+}
 
 export function EnrollmentPage({ source }: { source: StaffSource }) {
   const history = useRequestHistory<Ready<EnrollmentRequestsPageResult>>(source, "enrollment:pageRequests");
-  const { state } = history;
+  const drafts = useReviewDrafts<EnrollmentDraft>(source, history.state);
+  const { shown, region } = useSteadyPress(history.state, historyScope(history));
   return (
-    <section className="card stack">
+    <section className="card stack" {...region}>
       <h1>Enrollment requests</h1>
       <p className="muted small">
         Families ask to join a route with the student's name and address. Nobody can track a bus until you approve.
         Addresses are private: they appear only here.
       </p>
       <RequestHistoryControls history={history} source={source} enrollment />
-      <Loaded state={state}>
+      <Loaded state={shown}>
         {({ requests, nextCursor }) => <>
           <p className="muted small">Page {history.page} · {requests.length} requests on this page · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
-          {
-          requests.length === 0 ? (
-            <Empty text="No matching requests." />
-          ) : (
-            <div className="stack">
-              {requests.map((r) => (
-                <EnrollmentRequestCard key={r.enrollmentRequestId} source={source} request={r} />
-              ))}
-            </div>
-          )}
+          <ReviewQueue key={historyScope(history)} label="Enrollment requests on this page"
+            waitingMayContinue={history.filters.status === "pending" && nextCursor !== null}
+            entries={requests.map(r => ({ id: r.enrollmentRequestId, label: r.studentName, pending: r.status === "pending", request: r,
+              summary: `${REQUEST_LABEL[r.status]} · ${r.routeLabel} · ${DIRECTION_LABEL[r.direction]} · submitted ${dateTime(r.submittedAtMs)}` }))}
+            panel={({ id, request }, state) => <EnrollmentRequestCard source={source} request={request} {...state}
+              draft={drafts.get(id, enrollmentDraft(request))} onDraft={patch => drafts.update(id, enrollmentDraft(request), patch)} />} />
         </>}
       </Loaded>
     </section>
   );
 }
 
-function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; request: EnrollmentRequestForReview }) {
+function EnrollmentRequestCard({ source, request: r, draft, onDraft, departed, verified, setVerified }: QueuePanel & {
+  source: StaffSource; request: EnrollmentRequestForReview; draft: EnrollmentDraft; onDraft: (patch: Partial<EnrollmentDraft>) => void;
+}) {
   const { busy, outcome, run } = useMutation(source);
-  const [stopId, setStopId] = useState(r.requestedStopId ?? "");
-  const [reason, setReason] = useState("");
-  const [relationship, setRelationship] = useState<EnrollmentRelationship | "">(r.relationship ?? "");
-  const [recordChoice, setRecordChoice] = useState<"new" | "existing" | "">("");
-  const [selectedStudent, setSelectedStudent] = useState<StudentSummary | null>(null);
-  const [verified, setVerified] = useState(false);
+  const { stopId, reason, relationship, recordChoice, selectedStudent } = draft;
   const canApprove = r.eligibleStops.some(s => s.stopId === stopId) && relationship && verified && (recordChoice === "new" || (recordChoice === "existing" && selectedStudent));
   const approve = () => {
     const stop = r.eligibleStops.find((s) => s.stopId === stopId);
@@ -116,6 +304,13 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
         ...(recordChoice === "existing" ? { existingStudentId: selectedStudent!.studentId } : {}) }, "Approved. The verified relationship can now track this route.");
     }
   };
+  if (departed) return (
+    <article className="card stack" style={{ gap: "var(--space-sm)" }}>
+      <h2>{r.studentName}</h2>
+      <LeftQueue name={r.studentName} busy={busy} outcome={outcome} />
+      <Outcome outcome={outcome} />
+    </article>
+  );
   return (
     <article className="card stack" style={{ gap: "var(--space-sm)" }}>
       <div className="row spread">
@@ -145,12 +340,12 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
         <>
           <EnrollmentIdentityReview source={source} request={r} relationship={relationship} recordChoice={recordChoice}
             selectedStudent={selectedStudent} verified={verified} disabled={busy}
-            onRelationship={(value) => { setRelationship(value); setVerified(false); }}
-            onRecordChoice={(value) => { setRecordChoice(value); setSelectedStudent(null); setVerified(false); }}
-            onStudent={(value) => { setSelectedStudent(value); setVerified(false); }} onVerified={setVerified} />
+            onRelationship={(value) => { onDraft({ relationship: value }); setVerified(false); }}
+            onRecordChoice={(value) => { onDraft({ recordChoice: value, selectedStudent: null }); setVerified(false); }}
+            onStudent={(value) => { onDraft({ selectedStudent: value }); setVerified(false); }} onVerified={setVerified} />
           <label>
             Approve at stop
-            <select aria-label="Approve at stop" value={stopId} onChange={(e) => { setStopId(e.target.value); setVerified(false); }}>
+            <select aria-label="Approve at stop" value={stopId} onChange={(e) => { onDraft({ stopId: e.target.value }); setVerified(false); }}>
               <option value="">Choose an approved stop…</option>
               {r.eligibleStops.map((s) => (
                 <option key={s.stopId} value={s.stopId}>
@@ -165,7 +360,7 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
           </button>
           <label>
             Reason for rejecting (shown to the family)
-            <textarea rows={2} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+            <textarea rows={2} value={reason} maxLength={300} onChange={(e) => onDraft({ reason: e.target.value })} />
           </label>
           <button
             type="button"
@@ -193,9 +388,10 @@ function EnrollmentRequestCard({ source, request: r }: { source: StaffSource; re
 
 export function GuardianLinksPage({ source }: { source: StaffSource }) {
   const history = useRequestHistory<Ready<GuardianLinkRequestsPageResult>>(source, "guardianLinks:pageRequests");
-  const { state } = history;
+  const drafts = useReviewDrafts<{ reason: string }>(source, history.state);
+  const { shown, region } = useSteadyPress(history.state, historyScope(history));
   return (
-    <section className="card stack">
+    <section className="card stack" {...region}>
       <h1>Guardian link requests</h1>
       <p className="muted small">
         A guardian redeems a single-use invitation you issued for one student. Check the sign-in, the child's school
@@ -203,32 +399,35 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
         name, access to this child. Knowing a student's name is never enough.
       </p>
       <RequestHistoryControls history={history} source={source} />
-      <Loaded state={state}>
+      <Loaded state={shown}>
         {({ requests, nextCursor }) => <>
           <p className="muted small">Page {history.page} · {requests.length} requests on this page · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
-          {
-          requests.length === 0 ? (
-            <Empty text="No matching requests." />
-          ) : (
-            <div className="stack">
-              {requests.map((r) => (
-                <LinkRequestCard key={r.linkRequestId} source={source} request={r} />
-              ))}
-            </div>
-          )}
+          <ReviewQueue key={historyScope(history)} label="Guardian link requests on this page"
+            waitingMayContinue={history.filters.status === "pending" && nextCursor !== null}
+            entries={requests.map(r => ({ id: r.linkRequestId, label: r.studentDisplayName, pending: r.status === "pending", request: r,
+              summary: `${REQUEST_LABEL[r.status]} · ${accountLabel(r.applicantAccount)} · submitted ${dateTime(r.submittedAtMs)}` }))}
+            panel={({ id, request }, state) => <LinkRequestCard source={source} request={request} {...state}
+              reason={drafts.get(id, { reason: "" }).reason} onReason={reason => drafts.update(id, { reason: "" }, { reason })} />} />
         </>}
       </Loaded>
     </section>
   );
 }
 
-function LinkRequestCard({ source, request: r }: { source: StaffSource; request: GuardianLinkRequestForReview }) {
+function LinkRequestCard({ source, request: r, reason, onReason, departed, verified, setVerified }: QueuePanel & {
+  source: StaffSource; request: GuardianLinkRequestForReview; reason: string; onReason: (reason: string) => void;
+}) {
   const { busy, outcome, run } = useMutation(source);
-  const [reason, setReason] = useState("");
-  const [verified, setVerified] = useState(false);
   const account = accountLabel(r.applicantAccount);
   // Without a verified email staff cannot tell this account from another one.
   const evidence = Boolean(r.applicantAccount?.verifiedEmail);
+  if (departed) return (
+    <article className="card stack" style={{ gap: "var(--space-sm)" }}>
+      <h2>Guardian access <span className="muted">for {r.studentDisplayName}</span></h2>
+      <LeftQueue name={r.studentDisplayName} busy={busy} outcome={outcome} />
+      <Outcome outcome={outcome} />
+    </article>
+  );
   return (
     <article className="card stack" style={{ gap: "var(--space-sm)" }}>
       <div className="row spread">
@@ -268,7 +467,7 @@ function LinkRequestCard({ source, request: r }: { source: StaffSource; request:
           </button>
           <label>
             Reason for rejecting
-            <textarea rows={2} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+            <textarea rows={2} value={reason} maxLength={300} onChange={(e) => onReason(e.target.value)} />
           </label>
           <button
             type="button"
@@ -692,12 +891,13 @@ export function AttendancePage({ source }: { source: StaffSource }) {
 
 export function RunAttendancePage({ source, runId }: { source: StaffSource; runId: string }) {
   const { state } = useStaffQuery<Ready<RunAttendanceResult>>(source, "checkIns:runAttendance", { runId });
+  const { shown, region } = useSteadyPress(state, runId);
   return (
-    <div className="stack">
+    <div className="stack" {...region}>
       <a href="#/staff/attendance" className="small">
         ← Attendance
       </a>
-      <Loaded state={state}>
+      <Loaded state={shown}>
         {(run) => {
           const students = run.expectedRosterAvailable === true
             ? run.students
@@ -748,9 +948,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                   ? "No riders were expected when this trip started."
                   : "No attendance records for this trip."} />
               ) : (
-                students.map((s) => (
-                  <AttendanceRow key={JSON.stringify([run.runId, s.history[0]?.checkInId ?? s.assignmentId])} source={source} runId={run.runId} active={run.runState === "active"} student={s} />
-                ))
+                <RunRoster key={run.runId} source={source} run={run} students={students} />
               )}
             </section>
           );
@@ -760,16 +958,140 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
   );
 }
 
+export type RecordFilter = "" | "none" | "boarded" | "not_boarded";
+export interface RosterFilters { name: string; stop: string; record: RecordFilter }
+const NO_ROSTER_FILTERS: RosterFilters = { name: "", stop: "", record: "" };
+
+/** Case- and accent-insensitive text for matching typed names. */
+function folded(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+}
+
+function filtering(f: RosterFilters): boolean {
+  return f.name.trim() !== "" || f.stop !== "" || f.record !== "";
+}
+
+/** Whether a rider matches the roster filters, using only what the loaded roster says. */
+export function rosterMatches(s: RunAttendanceStudent, f: RosterFilters): boolean {
+  const record = s.current === null ? "none" : s.current.status;
+  return (!f.name.trim() || folded(s.studentDisplayName).includes(folded(f.name.trim())))
+    && (!f.stop || s.stopLabel === f.stop) && (!f.record || f.record === record);
+}
+
+/**
+ * Identities a rider row keeps between live updates: a first record changes
+ * its row key, and a same-child reapproval changes its assignment.
+ */
+function rowIds(s: RunAttendanceStudent): string[] {
+  return s.history[0] ? [s.assignmentId, s.history[0].checkInId] : [s.assignmentId];
+}
+
+/** Counts of the loaded roster's current records; never an onboard headcount. */
+export function rosterCounts(students: readonly RunAttendanceStudent[]) {
+  const counts = { riders: students.length, boarded: 0, notBoarded: 0, nothing: 0 };
+  for (const s of students) {
+    if (!s.current) counts.nothing++;
+    else if (s.current.status === "boarded") counts.boarded++;
+    else counts.notBoarded++;
+  }
+  return counts;
+}
+
+function withKey(set: ReadonlySet<string>, key: string, present: boolean): ReadonlySet<string> {
+  if (set.has(key) === present) return set;
+  const next = new Set(set);
+  if (present) next.add(key);
+  else next.delete(key);
+  return next;
+}
+
+/**
+ * The trip's riders with name, stop and record filters. Filters choose rows
+ * when they change; live updates then edit those rows in place without adding
+ * or removing any, so nothing moves under a pointer. A row whose correction
+ * opens stays in view, even outside the filters, until the filters change
+ * after that correction has closed.
+ */
+function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<RunAttendanceResult>; students: RunAttendanceStudent[] }) {
+  const known = run.expectedRosterAvailable === true;
+  const [filters, setFilters] = useState(NO_ROSTER_FILTERS);
+  const [matched, setMatched] = useState<ReadonlySet<string> | null>(null);
+  const [openCorrections, setOpenCorrections] = useState<ReadonlySet<string>>(() => new Set());
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+  const stops = [...new Set(students.map(s => s.stopLabel))].toSorted((a, b) => a.localeCompare(b));
+  const apply = (next: RosterFilters) => {
+    setFilters(next);
+    setMatched(filtering(next) ? new Set(students.filter(s => rosterMatches(s, next)).flatMap(rowIds)) : null);
+    setKept(openCorrections);
+  };
+  const correcting = (key: string, isOpen: boolean) => {
+    setOpenCorrections(previous => withKey(previous, key, isOpen));
+    if (isOpen) setKept(previous => withKey(previous, key, true));
+  };
+  const rows = students.map(s => {
+    const key = JSON.stringify([run.runId, s.history[0]?.checkInId ?? s.assignmentId]);
+    const inMatches = matched === null || rowIds(s).some(id => matched.has(id));
+    return { s, key, inMatches, visible: inMatches || kept.has(key) };
+  });
+  const showing = rows.filter(r => r.visible).length;
+  const changed = matched !== null && rows.some(r => r.inMatches !== rosterMatches(r.s, filters));
+  const counts = rosterCounts(students);
+  const noun = known ? "riders" : "students";
+  return <>
+    <div className="row" style={{ alignItems: "flex-end" }}>
+      <label>Find a rider by name
+        <input type="search" value={filters.name} maxLength={MAX_STUDENT_NAME_LENGTH} autoComplete="off"
+          onChange={e => apply({ ...filters, name: e.target.value })} />
+      </label>
+      <label>Assigned stop
+        <select value={filters.stop} onChange={e => apply({ ...filters, stop: e.target.value })}>
+          <option value="">All stops</option>
+          {stops.map(stop => <option key={stop} value={stop}>{stop}</option>)}
+        </select>
+      </label>
+      <label>Attendance record
+        <select value={filters.record} onChange={e => apply({ ...filters, record: e.target.value as RecordFilter })}>
+          <option value="">All records</option>
+          {known && <option value="none">Nothing recorded</option>}
+          <option value="boarded">Recorded boarded</option>
+          <option value="not_boarded">Recorded not boarded</option>
+        </select>
+      </label>
+      <button type="button" className="btn" disabled={!filtering(filters)} onClick={() => apply(NO_ROSTER_FILTERS)}>Clear filters</button>
+    </div>
+    <p className="small">
+      {known ? `Loaded roster: ${counts.riders} riders` : `Recorded attendance only: ${counts.riders} students with records`}
+      {` · ${counts.boarded} recorded boarded · ${counts.notBoarded} recorded not boarded`}
+      {known && ` · ${counts.nothing} nothing recorded`}. Records are reports, not a headcount.
+    </p>
+    <p className="muted small" role="status">{matched === null ? `Showing all ${counts.riders} ${noun}.` : `Showing ${showing} of ${counts.riders} ${noun}.`}</p>
+    {changed && <div className="row">
+      <p className="small">Records changed after you filtered. Rows stay in place until you update the matches.</p>
+      <button type="button" className="btn" onClick={() => apply(filters)}>Update matches</button>
+    </div>}
+    {showing === 0 && <p>No {noun} match these filters. Clear filters to see the whole roster.</p>}
+    {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible}>
+      <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s}
+        keptForCorrection={visible && !inMatches} onCorrection={open => correcting(key, open)} />
+    </div>)}
+  </>;
+}
+
 function AttendanceRow({
   source,
   runId,
   active,
   student: s,
+  keptForCorrection = false,
+  onCorrection,
 }: {
   source: StaffSource;
   runId: string;
   active: boolean;
   student: RunAttendanceStudent;
+  /** Shown outside the filters only because of its correction. */
+  keptForCorrection?: boolean;
+  onCorrection?: (open: boolean) => void;
 }) {
   const { busy, outcome, run } = useMutation(source);
   const record = (status: "boarded" | "not_boarded") =>
@@ -783,6 +1105,7 @@ function AttendanceRow({
           {s.seatLabel && ` · seat ${s.seatLabel}`}
         </span>
       </div>
+      {keptForCorrection && <p className="muted small">Kept in view for its correction; it does not match the filters.</p>}
       <p className="status flush">
         <span className={`dot tone-${s.current ? (s.current.status === "boarded" ? "fresh" : "aging") : "unknown"}`} aria-hidden />
         <span>{recordText(s.current)}</span>
@@ -812,7 +1135,7 @@ function AttendanceRow({
           </button>
         </div>
       )}
-      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.assignmentId} studentName={s.studentDisplayName} current={s.current} active={active} />}
+      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.assignmentId} studentName={s.studentDisplayName} current={s.current} active={active} onOpenChange={onCorrection} />}
       <Outcome outcome={outcome} />
     </article>
   );

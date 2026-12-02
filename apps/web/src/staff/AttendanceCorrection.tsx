@@ -1,13 +1,19 @@
 import { MAX_DRIVER_NOTE_LENGTH, type AttendanceStatus, type CheckInRecord } from "@itssb/contracts";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AttendanceCorrectionSubmission } from "./correctionSubmission";
 import { recordText } from "./EnrollmentPages";
 import type { StaffSource } from "./source";
 
-export function AttendanceCorrection({ source, runId, assignmentId, studentName, current, active }: {
+export function AttendanceCorrection({ source, runId, assignmentId, studentName, current, active, onOpenChange }: {
   source: StaffSource; runId: string; assignmentId: string; studentName: string; current: CheckInRecord; active: boolean;
+  /** Told whenever the form opens or closes, so a roster can keep an open correction in view. */
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  const report = useRef(onOpenChange);
+  report.current = onOpenChange;
+  useEffect(() => { report.current?.(open); }, [open]);
+  useEffect(() => () => report.current?.(false), []);
   const [status, setStatus] = useState<AttendanceStatus>(current.status === "boarded" ? "not_boarded" : "boarded");
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<CheckInRecord | null>(null);
