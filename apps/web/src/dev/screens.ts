@@ -266,6 +266,16 @@ export const FIXTURE_SCREENS: {
   { name: "staff-students", path: "?fixture=staff#/staff/students", ready: "article" },
   { name: "staff-attendance", path: "?fixture=staff#/staff/attendance", ready: "table" },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
+  {
+    name: "staff-historical-attendance-amendment", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article",
+    steps: {
+      open: [".attendance-correction button:has-text('Amend past attendance')"],
+      fill: [[".attendance-correction textarea", "Verified the original entry with the transport office."]],
+      click: ".attendance-correction button:has-text('Preview amendment')",
+    },
+    click: [".attendance-correction button:has-text('Confirm amendment')", "article details > summary >> nth=0"],
+    after: ".attendance-correction [role=status]",
+  },
   { name: "staff-run-attendance", path: "?fixture=staff#/staff/attendance/demo_run_001", ready: "article" },
   ...["draft", "preview", "saved", "lost", "conflict", "ended", "denied"].map((stage) => ({
     name: `staff-attendance-correction-${stage}`,

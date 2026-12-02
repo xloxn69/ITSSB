@@ -17,6 +17,7 @@ import {
   type RequestStatus,
   type RunAttendanceResult,
   type RunAttendanceStudent,
+  type RunState,
   type StudentSummary,
 } from "@itssb/contracts";
 import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -58,7 +59,7 @@ export function recordText(record: CheckInRecord | null): string {
   const what = record.status === "boarded"
     ? record.source === "student_qr_claim" ? "Checked in" : "Boarding recorded"
     : "Recorded as not boarded";
-  return `${what} · ${SOURCE_LABEL[record.source]} · ${dateTime(record.recordedAtMs)}`;
+  return `${what} · ${record.originalRecordedAtMs === undefined ? SOURCE_LABEL[record.source] : "Historical amendment by staff"} · ${dateTime(record.recordedAtMs)}`;
 }
 
 /** One stable request identity per attempt, so a retry after a timeout reuses it. */
@@ -1270,7 +1271,7 @@ function RunRoster({ source, run, students, latest, held }: {
     {/* A held view describes what it showed; it never claims absence while newer records wait. */}
     {showing === 0 && <p>{asShown ? `No ${many} matched${asShown}.` : `No ${many} match these filters.`}{waitingText && ` ${waitingText.charAt(0).toUpperCase()}${waitingText.slice(1)}.`} Clear filters to see the whole roster.</p>}
     {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible} data-tap-anchor={key} data-press-context={s.assignmentId} data-press-fields>
-      <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s} anchor={key} newerWaiting={newerFor(s)}
+      <AttendanceRow source={source} runId={run.runId} runState={run.runState} student={s} anchor={key} newerWaiting={newerFor(s)}
         keptForCorrection={visible && !inMatches} onCorrection={open => correcting(key, open)} />
     </div>)}
   </>;
@@ -1279,7 +1280,7 @@ function RunRoster({ source, run, students, latest, held }: {
 function AttendanceRow({
   source,
   runId,
-  active,
+  runState,
   student: s,
   keptForCorrection = false,
   onCorrection,
@@ -1288,7 +1289,7 @@ function AttendanceRow({
 }: {
   source: StaffSource;
   runId: string;
-  active: boolean;
+  runState: RunState;
   student: RunAttendanceStudent;
   /** Shown outside the filters only because of its correction. */
   keptForCorrection?: boolean;
@@ -1331,7 +1332,7 @@ function AttendanceRow({
           </ol>
         </details>
       )}
-      {active && !s.current && (
+      {runState === "active" && !s.current && (
         <div className="row">
           <button type="button" className="btn" disabled={busy} onClick={() => record("boarded")}>
             Record boarded
@@ -1341,7 +1342,7 @@ function AttendanceRow({
           </button>
         </div>
       )}
-      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.assignmentId} studentName={s.studentDisplayName} current={s.current} active={active} onOpenChange={onCorrection} />}
+      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.amendmentAssignmentId ?? s.assignmentId} studentName={s.studentDisplayName} current={s.current} runState={runState} onOpenChange={onCorrection} />}
       <Outcome outcome={outcome} />
     </article>
   );

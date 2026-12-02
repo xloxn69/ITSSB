@@ -514,7 +514,7 @@ The first record for a student, run and `boarding` phase is the logical record; 
 | `POST /device/v1/route-roster` | device + current grant | `{ schemaVersion, driverOperatingGrant, routeVersionId }` | `200` `{ schemaVersion, serverNowMs, authorizedUntilMs, routeVersionId, routeLabel, direction, students, stops }`. Read-only preparation of a currently approved route version in the grant. `direction` is `to_school`, `from_school` or `null` for legacy unknown direction. `students` has the roster fields above except `checkIn`; no run, attendance, account or guardian data is returned or created. `authorizedUntilMs` is the server grant expiry. A denial contains no roster. |
 | `POST /device/v1/roster-actions` | device + grant valid when captured | `{ schemaVersion, requestId, driverOperatingGrant, capturedAtMs, type, assignmentId, … }` with `type` `recordAttendance` (`runId`, `status`), `correctAttendance` (`runId`, `status`, `correctsCheckInId`, `reason`, optional `expectedCurrentCheckInId`), `setSeatNote` (`seatLabel`, `driverNote`, nullable) or `removeAssignment` (`reason`) | `200` `{ requestId, status, checkIn, serverNowMs }` with `status` `accepted`, `already_recorded` or `superseded` (an older seat note); or `{ status: "rejected", code, message }` with `code` `grant_not_authorized`, `assignment_not_authorized`, `run_not_authorized`, `already_removed`, `correction_target_invalid`, `capture_time_out_of_range` or `request_id_conflict`. |
 | `checkIns:staffRecord` (mutation) | staff | `{ runId, assignmentId, status }` | Staff fallback for an active run: `accepted` or `already_recorded` with `checkIn`, or `refused`. |
-| `checkIns:staffCorrect` (mutation) | current staff + current approved assignment on the run's route | `{ requestId, runId, assignmentId, status, correctsCheckInId, reason }` | Office correction for an **active** trip only. `accepted` with `requestId` and `checkIn`, or `refused` with `not_found`, `run_not_active`, `reason_required`, `correction_target_invalid`, `invalid_request`, `request_id_conflict`; or `access_unavailable`. |
+| `checkIns:staffCorrect` (mutation) | active staff; live corrections also require current same-route approval | `{ requestId, runId, assignmentId, status, correctsCheckInId, reason, historicalAmendment? }` | Office correction on an **active** trip, or an explicit `historicalAmendment: true` on a **completed** trip. `accepted` with `requestId` and `checkIn`, or `refused` with `not_found`, `run_not_active`, `reason_required`, `correction_target_invalid`, `invalid_request`, `request_id_conflict`; or `access_unavailable`. |
 | `checkIns:tripPage` (query) | active staff | `{ cursor?, state? }`; state is `scheduled`, `active`, `completed` or `cancelled` | `{ status: "ready", runs: RecentRun[], nextCursor: string \| null }`. At most 10 trips per page, newest server-created records first, with an indexed optional state filter. Cursor is opaque and must be used with the same filter. Start/end capture times remain separate. Each row uses the same immutable expected roster and correction history as `recentRuns`; legacy unknown membership stays unknown. Authorization is rechecked before every page, including continuation processing. New staff-only endpoint; no Pi or Swift consumer. Deploy backend and the runs state index before the staff web update. |
 | `checkIns:runAttendance`, `checkIns:recentRuns` (queries) | staff | `{ runId }`, `{}` | Each student's current record and full history (with who recorded it and why), and recent runs with assigned and boarded counts. `runAttendance` also returns `history` (optional; `RunHistoryEvent[]`, oldest first): `started` (driver, bus), `cancelled` (staff name, reason, replacement bus selected), `replaces` / `replaced_by` (the linked run's `runId`, bus and state), `ended` (driver, bus), and `assignment_removed` for each removal from the run's route version made while it was going (student, who, reason, `source`; `atMs` is when it was made, the bus's capture time for a queued driver removal, and `receivedAtMs` when it arrived). Start, end and replacement-start times are the bus's capture times where recorded, else server receipt; the run is "going" between its captured start and its captured end (or the staff cancellation). At most 50 removals are listed; `historyTruncated: true` (optional) says more may exist, and staff can page through Audit history filtered to assignment records and server receipt dates to review older removals. A name the record lacks is `null`. Staff only; the Pi and the iOS app never decode it. |
 | `routes:removeAssignment` (mutation) | staff | `{ requestId, assignmentId, reason }` | `accepted`, or `refused` (`reason_required`, `not_found`, `already_removed`). |
@@ -530,20 +530,35 @@ Deploy the receipt endpoint and indexes before enabling a family client that con
 Office corrections use the existing append-only `staff_correction` record: the
 original row, actor, source and event/receipt times remain intact; the new row
 names the exact current record it corrects. A newer record refuses a stale
-target rather than overwriting it. A reason of 1–500 trimmed characters is
-required. The server assigns the correction time. No post-run office write is
-allowed. Current same-route approval is required even for a captured rider;
-a replacement approval can target that student's existing record without
-changing frozen roster labels or expected counts.
+target rather than overwriting it. A reason of 1–200 trimmed characters is
+required. The server assigns the correction time. For an active trip, a
+replacement approval can target the student's existing record without changing
+frozen roster labels or expected counts.
+
+A completed-trip amendment requires an explicit `historicalAmendment: true`
+and the exact current record for that run, student, and recorded assignment.
+When a completed trip's current record used a different assignment, the
+staff-only roster projects its ID as optional `amendmentAssignmentId`. The
+captured roster identity and labels remain unchanged. Current staff can
+amend after the assignment was revoked or moved, provided the run's version
+is in that assignment's recorded route history.
+This creates an audited `checkIn.amend` action and a new `staff_correction`
+row containing optional `originalRecordedAtMs`, the original recorded time
+within the same assignment. `recordedAtMs` is the amendment time. Existing
+source values, family access checks and assignment-scoped history are
+unchanged. A queued device correction cannot supersede a completed-trip
+amendment, even if the bus clock was ahead. Scheduled and cancelled trips
+cannot be amended; a completed trip without an attendance record cannot
+acquire one through this command.
 
 The office command has an 8–100 URL-safe character `requestId`, scoped to the
-current staff actor and operation. Its exact run, assignment, target, status
-and untrimmed reason bind the identity. Accepted and refused outcomes are
-receipted in the same transaction; changed payloads conflict. An exact retry
+current staff actor and operation. Its exact run, assignment, target, status,
+untrimmed reason and explicit amendment mode bind the identity. Accepted and
+refused outcomes are receipted in the same transaction; changed payloads conflict. An exact retry
 returns the original accepted record even after another correction or trip
-end, without adding a row or audit event. Current staff and assignment access
-are rechecked before returning any stored record. The web form previews the
-resulting family status, requires confirmation, preserves a refused reason,
+end, without adding a row or audit event. Current staff access and the
+applicable assignment scope are rechecked before returning any stored record.
+The web form previews the resulting family status, requires confirmation, preserves a refused reason,
 and locks an uncertain command for exact retry within the current page
 session. It stores no sensitive draft persistently.
 
