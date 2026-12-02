@@ -107,6 +107,7 @@ const SEED_GUARDED_TABLES = [
   "notificationPreferences",
   "pushTokens",
   "alerts",
+  "tripAlerts",
   "notificationJobs",
   "serviceDays",
   "schoolServiceSettings",
