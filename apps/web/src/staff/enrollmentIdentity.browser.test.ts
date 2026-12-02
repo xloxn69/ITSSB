@@ -152,7 +152,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment app
       expect(await card(page).getByText("Guardian's stated name: Jordan Guardian", { exact: true }).count()).toBe(1);
       expect(await card(page).getByText("Verified email: jordan.a@example.invalid", { exact: true }).count()).toBe(1);
       await linkVerified(page).check();
-      await select(page, "jordan\\.b@example\\.invalid");
+      // Rows show only what is needed to choose; the sign-in is checked in the selected detail.
+      await page.getByRole("list", { name: "Guardian link requests on this page" }).getByRole("button").nth(1).click();
       expect(await card(page).getByText("Guardian's stated name: Jordan Guardian", { exact: true }).count()).toBe(1);
       expect(await card(page).getByText("Verified email: jordan.b@example.invalid", { exact: true }).count()).toBe(1);
       expect(await card(page).getByRole("link", { name: "Review this child's school record" }).getAttribute("href")).toBe("#/staff/students/child-linkB");

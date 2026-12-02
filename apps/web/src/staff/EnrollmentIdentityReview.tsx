@@ -1,5 +1,6 @@
 import { MAX_STUDENT_NAME_LENGTH, type EnrollmentApplicantAccount, type EnrollmentRelationship, type EnrollmentRequestForReview, type SearchStudentsResult, type StudentSummary } from "@itssb/contracts";
 import { useState } from "react";
+import { TapDropped, useHeldWhilePressed } from "./EnrollmentPages";
 import type { StaffSource } from "./source";
 import { Loaded, type Ready, useStaffQuery } from "./ui";
 
@@ -30,7 +31,7 @@ export function EnrollmentIdentityReview({ source, request, relationship, record
         <option value="new">Create a separate child record</option>
       </select>
     </label>
-    {recordChoice === "existing" && <ExistingChild source={source} selected={selectedStudent} onSelect={onStudent} />}
+    {recordChoice === "existing" && <ExistingChild source={source} anchor={`child-search:${request.enrollmentRequestId}`} selected={selectedStudent} onSelect={onStudent} />}
     {recordChoice === "new" && <p className="muted small">A separate record will be created for {request.studentName}. Check for an existing child first to avoid splitting their routes and guardian links.</p>}
     <label className="choice">
       <input type="checkbox" checked={verified} onChange={(e) => onVerified(e.target.checked)} />
@@ -59,9 +60,13 @@ export function accountLabel(account: EnrollmentApplicantAccount | undefined): s
   return account?.displayName ? `${account.displayName} (no verified email)` : "this sign-in (no verified details)";
 }
 
-function ExistingChild({ source, selected, onSelect }: { source: StaffSource; selected: StudentSummary | null; onSelect: (value: StudentSummary | null) => void }) {
+function ExistingChild({ source, anchor, selected, onSelect }: {
+  source: StaffSource; anchor: string; selected: StudentSummary | null; onSelect: (value: StudentSummary | null) => void;
+}) {
   const [text, setText] = useState("");
   const { state } = useStaffQuery<Ready<SearchStudentsResult>>(source, "students:search", { text: text.trim() });
+  // A match cannot move while staff press it; a tap that still lands elsewhere is reported above the matches.
+  const shown = useHeldWhilePressed(state, text.trim());
   return <div className="stack">
     <label>Search school children by name
       <input value={text} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => { setText(e.target.value); onSelect(null); }} autoComplete="off" />
@@ -71,7 +76,8 @@ function ExistingChild({ source, selected, onSelect }: { source: StaffSource; se
       <p className="small">{selected.hasOwnAccount ? "Has a student sign-in" : "No student sign-in"} · {selected.assignments.length} route assignments · {selected.guardians.length} guardian relationships</p>
       <a className="btn" href={`#/staff/students/${encodeURIComponent(selected.studentId)}`}>Review this child's school record</a>
       <button type="button" className="btn" onClick={() => onSelect(null)}>Choose a different child</button>
-    </div> : text.trim().length >= 2 ? <Loaded state={state}>{({ students, hasMore }) => <div className="stack">
+    </div> : text.trim().length >= 2 ? <Loaded state={shown}>{({ students, hasMore }) => <div className="stack" data-tap-anchor={anchor}>
+      <TapDropped at={anchor} />
       {students.length === 0 && <p>No matching children. Check spelling before creating a separate record.</p>}
       {students.map((student) => <button key={student.studentId} type="button" className="btn" onClick={() => onSelect(student)}>
         {student.displayName} · {student.hasOwnAccount ? "Student sign-in" : "No student sign-in"} · {student.assignments.map(a => `${a.routeLabel}, ${a.stopLabel}`).join("; ") || "No assignments"}

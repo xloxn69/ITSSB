@@ -23,6 +23,9 @@ const link = n => ({ linkRequestId: 'link-' + n, guardianName: 'Guardian ' + n, 
   studentDisplayName: NAMES[n], status: 'pending', submittedAtMs: Date.UTC(2026, 10, 30, 12) - n * 60000, decidedAtMs: null, reviewerName: null, decisionReason: null });
 let requests = [0, 1, 2, 3, 4].map(n => links ? link(n) : enrollment(n));
 const idOf = r => r.enrollmentRequestId ?? r.linkRequestId;
+const child = (studentId, displayName) => ({ studentId, displayName, hasOwnAccount: false, assignments: [], guardians: [] });
+let found = [child('student-riley', 'Riley Example'), child('student-robin', 'Robin Example')];
+const searches = new Set();
 const listeners = new Set();
 const calls = [];
 window.confirm = () => true;
@@ -34,7 +37,10 @@ async function update(change) {
 const source = {
   watch(name, args, emit) {
     if (name === 'routes:list') emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, routes: [] });
-    else if (name === 'students:search') emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, students: [], hasMore: false });
+    else if (name === 'students:search') {
+      const send = () => emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, students: args.text.length >= 2 ? structuredClone(found) : [], hasMore: false });
+      searches.add(send); send(); return () => searches.delete(send);
+    }
     else if (name.endsWith(':pageRequests')) {
       const send = () => emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, requests: structuredClone(requests), nextCursor: null });
       listeners.add(send); send(); return () => listeners.delete(send);
@@ -56,6 +62,17 @@ window.queueTest = {
   decideElsewhere(id) { return update(() => { requests = requests.filter(r => idOf(r) !== id); }); },
   /** A newer request arrives at the top of the waiting list. */
   arrive() { return update(() => { requests = [{ ...(links ? link(5) : enrollment(5)), submittedAtMs: Date.UTC(2026, 10, 30, 13) }, ...requests]; }); },
+  /** A newly saved school record starts matching the child-record search. */
+  async searchArrives() {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    try { await act(async () => { found = [child('student-rowan', 'Rowan Example'), ...found]; for (const send of searches) send(); }); }
+    finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
+  },
+  /** Moves the page content down without a data change, as a late layout shift would; scroll anchoring would hide it. */
+  shiftLayout(px) {
+    document.documentElement.style.overflowAnchor = 'none';
+    const spacer = document.createElement('div'); spacer.style.height = px + 'px'; document.getElementById('root').before(spacer);
+  },
 };
 await update(() => createRoot(document.getElementById('root')).render(<main className="shell">{links ? <GuardianLinksPage source={source} /> : <EnrollmentPage source={source} />}</main>));
 `;
@@ -66,6 +83,8 @@ declare global {
       calls: { name: string; args: Record<string, unknown> }[];
       decideElsewhere(id: string): Promise<void>;
       arrive(): Promise<void>;
+      searchArrives(): Promise<void>;
+      shiftLayout(px: number): void;
     };
   }
 }
@@ -121,6 +140,9 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
 
   it("keeps each enrollment draft across selection and never carries verification to another child", () => withPage("enrollment", 390, async (page) => {
     await page.getByText("5 requests waiting for review on this page.", { exact: true }).waitFor();
+    // List rows hold only what is needed to choose; the address and sign-in stay in the selected detail.
+    expect(await list(page).innerText()).not.toMatch(/Fictional Lane|@/);
+    await detail(page).getByText("10 Fictional Lane", { exact: true }).waitFor();
     expect(await choose(page, "Alex Fictional").getAttribute("aria-pressed")).toBe("true");
     await detail(page).getByLabel("School child record", { exact: true }).selectOption("new");
     await detail(page).getByLabel("Approve at stop", { exact: true }).selectOption("stop-pine");
@@ -169,6 +191,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
 
   it("keeps guardian link verification with one request and their rejection drafts with each", () => withPage("links", 1280, async (page) => {
     await detail(page).getByText("Verified email: guardian.0@example.invalid", { exact: true }).waitFor();
+    // List rows hold only what is needed to choose; the verified email stays in the selected detail.
+    expect(await list(page).innerText()).not.toMatch(/@/);
     await detail(page).getByLabel(VERIFY, { exact: true }).check();
     await detail(page).getByLabel("Reason for rejecting").fill("Please redeem a new guardian code.");
     await choose(page, "Blake Fictional").click();
@@ -230,4 +254,42 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
       await page.getByText("6 requests waiting for review on this page.", { exact: true }).waitFor();
     }), 20_000);
   }
+  for (const input of ["mouse", "touch"] as const) {
+    it(`keeps a pressed child-record match still while the search updates (${input})`, () => withPage("enrollment", 390, async (page) => {
+      await detail(page).getByLabel("School child record", { exact: true }).selectOption("existing");
+      await detail(page).getByLabel("Search school children by name", { exact: true }).fill("Example");
+      const target = detail(page).getByRole("button", { name: /^Robin Example ·/ });
+      await target.scrollIntoViewIfNeeded();
+      const before = await target.boundingBox();
+      const x = before!.x + before!.width / 2, y = before!.y + before!.height / 2;
+      const touch = await page.context().newCDPSession(page);
+      if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      else { await page.mouse.move(x, y); await page.mouse.down(); }
+      await page.evaluate(() => window.queueTest.searchArrives());
+      expect(await target.boundingBox()).toEqual(before);
+      if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      else await page.mouse.up();
+      await touch.detach();
+      await detail(page).getByText("Selected school child: Robin Example", { exact: true }).waitFor();
+    }), 20_000);
+  }
+
+  it("says so on screen when a tap lands on a different match than the one pressed", () => withPage("enrollment", 390, async (page) => {
+    await detail(page).getByLabel("School child record", { exact: true }).selectOption("existing");
+    await detail(page).getByLabel("Search school children by name", { exact: true }).fill("Example");
+    const pressed = detail(page).getByRole("button", { name: /^Robin Example ·/ });
+    const above = detail(page).getByRole("button", { name: /^Riley Example ·/ });
+    await pressed.scrollIntoViewIfNeeded();
+    const [from, box] = [await above.boundingBox(), await pressed.boundingBox()];
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }] });
+    // A shift the hold cannot prevent puts another child's match under the finger.
+    await page.evaluate(px => window.queueTest.shiftLayout(px), box!.y - from!.y);
+    expect(await above.boundingBox()).toEqual(box);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touch.detach();
+    await detail(page).getByRole("alert").filter({ hasText: "That tap did nothing because the screen changed under it. Check your choice and tap again." }).waitFor();
+    expect(await detail(page).getByText(/^Selected school child/).count()).toBe(0);
+    await capture(page, "child-search-tap-dropped");
+  }), 20_000);
 });

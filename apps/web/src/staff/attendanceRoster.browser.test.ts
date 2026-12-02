@@ -216,9 +216,10 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     expect(await visibleRows(page)).toBe(10);
     // The counts follow the loaded roster, not the filtered view.
     await page.getByText("Loaded roster: 60 riders · 21 recorded boarded · 1 recorded not boarded · 38 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
-    await page.getByText("Records changed after you filtered. Rows stay in place until you update the matches.", { exact: true }).waitFor();
+    await page.getByText("Records changed since: 2 shown riders no longer match.", { exact: true }).waitFor();
+    await page.getByText("Showing 10 of 60 riders, as matched when you filtered.", { exact: true }).waitFor();
     await capture(page, "changed-after-filter");
-    await page.getByRole("button", { name: "Update matches", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "Show current matches", exact: true }).press("Enter");
     expect(await visibleRows(page)).toBe(8);
     // The used button is gone; keyboard focus lands on the result instead of the page.
     expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe("Showing 8 of 60 riders.");
@@ -257,6 +258,20 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
       await row(page, "Avery Fictional").getByText(/^Boarding recorded · Staff recorded/).first().waitFor();
     }), 20_000);
   }
+  it("describes a filtered view as matched when shown, never claiming absence for newer records", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    await page.getByLabel("Attendance record", { exact: true }).selectOption("not_boarded");
+    await page.getByText("No riders match these filters. Clear filters to see the whole roster.", { exact: true }).waitFor();
+    await page.evaluate(() => window.rosterTest.driverRecords("Blake Example", "not_boarded"));
+    await page.getByText("No riders matched when this list was shown. Clear filters to see the whole roster.", { exact: true }).waitFor();
+    expect(await page.getByText("No riders match these filters.", { exact: false }).count()).toBe(0);
+    await page.getByText("Records changed since: 1 more rider matches now.", { exact: true }).waitFor();
+    await capture(page, "matched-when-shown");
+    await page.getByRole("button", { name: "Show current matches", exact: true }).press("Enter");
+    await row(page, "Blake Example").waitFor();
+    expect(await visibleRows(page)).toBe(1);
+    expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe("Showing 1 of 60 riders.");
+  }), 20_000);
+
   it("lets a click arrive without a pointer press, as assistive technology may send it", () => withPage({ width: 1280, height: 900 }, async (page) => {
     // A finished press elsewhere must not make a later press-less click look retargeted.
     await page.getByLabel("Find a rider by name", { exact: true }).click();
@@ -278,6 +293,9 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     expect(await above.boundingBox()).toEqual(box);
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await touch.detach();
+    // Never silent: the row under the finger says the tap did nothing.
+    await row(page, "Avery Example").getByRole("alert").filter({ hasText: "That tap did nothing because the screen changed under it. Check your choice and tap again." }).waitFor();
+    expect(await page.evaluate(() => window.rosterTest.calls)).toEqual([]);
     // A fresh, deliberate tap still records the intended child.
     await target.tap();
     await page.waitForFunction(() => window.rosterTest.calls.length > 0);

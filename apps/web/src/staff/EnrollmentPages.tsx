@@ -20,7 +20,7 @@ import {
   type RunAttendanceStudent,
   type StudentSummary,
 } from "@itssb/contracts";
-import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StudentRecordEntry } from "./StudentRecordForm";
 import type { StudentRecordCommands } from "./studentRecordCommand";
@@ -70,78 +70,111 @@ function useRequestId(): [string, () => void] {
 
 /** Only a button press holds updates; a select or text field may never report its release. */
 const PRESS_TARGET = "button";
-/** A press that never produces a click (or a cancel) stops holding after this long. */
+/** A press that never produces a click (or a cancel) stops counting after this long. */
 const PRESS_RELEASE_WAIT_MS = 1_000;
 const PRESS_HOLD_LIMIT_MS = 5_000;
 
 /**
- * While a pointer presses a button in this region, keep showing the answer
- * that was on screen when the press began, so a live update cannot move the
- * pressed control; the latest answer shows once the press ends. A click that
- * follows a press but lands on a different button is dropped instead of
- * reaching another child's control. A click with no press (keyboard or
- * assistive technology) always goes through, and a denial, failure, loading
- * state or new scope is never held back.
+ * One pointer press at a time, page-wide: the button (or none) under the
+ * latest primary press until its click is judged, and whether a button press
+ * is holding live data still.
  */
-export function useSteadyPress<T>(latest: QueryState<T>, scope: string) {
-  const [held, setHeld] = useState<{ value: QueryState<T>; scope: string } | null>(null);
-  // The button (or none) under the latest primary press here, until its click is judged.
-  const press = useRef<{ button: Element | null } | null>(null);
-  const shown = held && held.scope === scope && latest.kind === "ready" ? held.value : latest;
-  useEffect(() => {
-    let expiry: ReturnType<typeof setTimeout> | undefined;
-    const forget = () => { press.current = null; };
+const press = {
+  current: null as { button: Element | null } | null,
+  holding: false,
+  listeners: new Set<(holding: boolean) => void>(),
+};
+let pressesTracked = false;
+
+function setHolding(holding: boolean) {
+  if (press.holding === holding) return;
+  press.holding = holding;
+  for (const listener of press.listeners) listener(holding);
+}
+
+function trackPresses() {
+  if (pressesTracked) return;
+  pressesTracked = true;
+  let hold: ReturnType<typeof setTimeout> | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  const release = () => { clearTimeout(hold); setHolding(false); };
+  document.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const button = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
+    press.current = { button };
+    clearTimeout(expiry);
+    if (!button) return;
+    clearTimeout(hold);
+    hold = setTimeout(release, PRESS_HOLD_LIMIT_MS);
+    setHolding(true);
+  }, true);
+  window.addEventListener("pointerup", () => {
+    const current = press.current;
+    clearTimeout(expiry);
     // A press whose click never comes (dragged away, held down) stops counting soon after release.
-    const lifted = () => {
-      const current = press.current;
-      clearTimeout(expiry);
-      expiry = setTimeout(() => { if (press.current === current) press.current = null; }, PRESS_RELEASE_WAIT_MS);
-    };
-    window.addEventListener("pointerup", lifted, true);
-    window.addEventListener("pointercancel", forget, true);
-    // Bubble phase: after this region has judged its own clicks.
-    window.addEventListener("click", forget);
-    return () => {
-      clearTimeout(expiry);
-      window.removeEventListener("pointerup", lifted, true);
-      window.removeEventListener("pointercancel", forget, true);
-      window.removeEventListener("click", forget);
-    };
-  }, []);
+    expiry = setTimeout(() => { if (press.current === current) press.current = null; }, PRESS_RELEASE_WAIT_MS);
+    if (press.holding) { clearTimeout(hold); hold = setTimeout(release, PRESS_RELEASE_WAIT_MS); }
+  }, true);
+  window.addEventListener("pointercancel", () => { press.current = null; release(); }, true);
+  // A touch click can arrive in a later task than its pointerup: release after it is handled.
+  window.addEventListener("click", () => { if (press.holding) { clearTimeout(hold); hold = setTimeout(release, 0); } }, true);
+  // Bubble phase: after a guard has judged the click.
+  window.addEventListener("click", () => { press.current = null; });
+}
+
+/**
+ * Live data shown here waits while a pointer presses any button on the page,
+ * so a pressed control cannot move; the latest answer shows once the press
+ * ends. A denial, failure, loading state or new scope is never held back.
+ */
+export function useHeldWhilePressed<T>(latest: QueryState<T>, scope: string): QueryState<T> {
+  const [held, setHeld] = useState<{ value: QueryState<T>; scope: string } | null>(null);
+  const shown = held && held.scope === scope && latest.kind === "ready" ? held.value : latest;
+  const onScreen = useRef({ shown, scope });
+  useEffect(() => { onScreen.current = { shown, scope }; });
   useEffect(() => {
-    if (!held) return;
-    let timer = setTimeout(release, PRESS_HOLD_LIMIT_MS);
-    function release() { clearTimeout(timer); setHeld(null); }
-    // A touch click can arrive in a later task than its pointerup: release after it is handled.
-    const clicked = () => { clearTimeout(timer); timer = setTimeout(release, 0); };
-    const lifted = () => { clearTimeout(timer); timer = setTimeout(release, PRESS_RELEASE_WAIT_MS); };
-    window.addEventListener("click", clicked, true);
-    window.addEventListener("pointerup", lifted, true);
-    window.addEventListener("pointercancel", release, true);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("click", clicked, true);
-      window.removeEventListener("pointerup", lifted, true);
-      window.removeEventListener("pointercancel", release, true);
+    trackPresses();
+    const listener = (holding: boolean) => {
+      const { shown: value, scope: at } = onScreen.current;
+      setHeld(holding && value.kind === "ready" ? { value, scope: at } : null);
     };
-  }, [held]);
-  const region = {
-    onPointerDownCapture(event: PointerEvent<HTMLElement>) {
-      if (!event.isPrimary || event.button !== 0) return;
-      const button = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
-      press.current = { button };
-      if (button && shown.kind === "ready") setHeld({ value: shown, scope });
-    },
-    onClickCapture(event: MouseEvent<HTMLElement>) {
-      const target = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
-      const seen = press.current;
-      press.current = null;
-      const retargeted = target !== null && event.detail !== 0 && seen !== null && (seen.button !== target || !target.isConnected);
+    press.listeners.add(listener);
+    return () => { press.listeners.delete(listener); };
+  }, []);
+  return shown;
+}
+
+/** The part of a page (its nearest `data-tap-anchor`) where a dropped tap landed. */
+export const TapDropContext = createContext<string | null>(null);
+
+/**
+ * Drops a click that follows a press but lands on a different button,
+ * instead of acting on another child, and keeps where it landed so that part
+ * of the page can say so. A click with no press seen (keyboard or assistive
+ * technology) always goes through; the next one that does clears the notice.
+ */
+export function useTapGuard() {
+  const [dropped, setDropped] = useState<string | null>(null);
+  useEffect(() => { trackPresses(); }, []);
+  const onClickCapture = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
+    const seen = press.current;
+    press.current = null;
+    if (target !== null && event.detail !== 0 && seen !== null && seen.button !== target) {
       // preventDefault too: a dropped click on a submit button must not submit its form.
-      if (retargeted) { event.preventDefault(); event.stopPropagation(); }
-    },
+      event.preventDefault();
+      event.stopPropagation();
+      setDropped(target.closest("[data-tap-anchor]")?.getAttribute("data-tap-anchor") ?? "page");
+    } else if (dropped !== null) setDropped(null);
   };
-  return { shown, region };
+  return { dropped, onClickCapture };
+}
+
+/** Says where a tap was dropped, never leaving staff to think it worked. */
+export function TapDropped({ at }: { at: string }) {
+  return useContext(TapDropContext) === at
+    ? <p role="alert" className="error-text">That tap did nothing because the screen changed under it. Check your choice and tap again.</p>
+    : null;
 }
 
 // MARK: Review queues
@@ -227,7 +260,8 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
         {waitingMayContinue && " More are waiting on older pages."}
       </p>
       <div className="staff-inventory">
-        <div className="stack staff-inventory-list" ref={list} tabIndex={-1} aria-label={`${label} list`}>
+        <div className="stack staff-inventory-list" ref={list} tabIndex={-1} aria-label={`${label} list`} data-tap-anchor="queue-list">
+          <TapDropped at="queue-list" />
           {entries.length === 0 ? <Empty text="No other requests on this page." /> : (
             <ul className="staff-inventory-options" aria-label={label}>
               {entries.map(entry => <li key={entry.id}>
@@ -239,11 +273,12 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
           )}
         </div>
         <section id={`${id}-detail`} ref={detail} className="stack staff-inventory-detail" tabIndex={-1}
-          aria-label={selected ? `Selected: ${selected.label}` : `Selected request`}>
+          aria-label={selected ? `Selected: ${selected.label}` : `Selected request`} data-tap-anchor="queue-detail">
           <div className="row">
             <button type="button" className="btn staff-inventory-back" onClick={() => list.current?.focus()}>Back to request list</button>
             <button type="button" className="btn" disabled={!next} onClick={() => next && select(next.id)}>Next waiting request</button>
           </div>
+          <TapDropped at="queue-detail" />
           {!next && <p className="muted small">No other request on this page is waiting.{waitingMayContinue && " Use Older requests to continue."}</p>}
           {!selected && <p>No request is selected. Choose one from the list.</p>}
           {panels.map(entry => <div key={entry.id} className="staff-inventory-panel" hidden={entry.id !== selectedId}>
@@ -291,10 +326,13 @@ function enrollmentDraft(r: EnrollmentRequestForReview): EnrollmentDraft {
 export function EnrollmentPage({ source }: { source: StaffSource }) {
   const history = useRequestHistory<Ready<EnrollmentRequestsPageResult>>(source, "enrollment:pageRequests");
   const drafts = useReviewDrafts<EnrollmentDraft>(source, history.state);
-  const { shown, region } = useSteadyPress(history.state, historyScope(history));
+  const shown = useHeldWhilePressed(history.state, historyScope(history));
+  const tap = useTapGuard();
   return (
-    <section className="card stack" {...region}>
+    <TapDropContext.Provider value={tap.dropped}>
+    <section className="card stack" onClickCapture={tap.onClickCapture}>
       <h1>Enrollment requests</h1>
+      <TapDropped at="page" />
       <p className="muted small">
         Families ask to join a route with the student's name and address. Nobody can track a bus until you approve.
         Addresses are private: they appear only here.
@@ -312,6 +350,7 @@ export function EnrollmentPage({ source }: { source: StaffSource }) {
         </>}
       </Loaded>
     </section>
+    </TapDropContext.Provider>
   );
 }
 
@@ -415,10 +454,13 @@ function EnrollmentRequestCard({ source, request: r, draft, onDraft, departed, v
 export function GuardianLinksPage({ source }: { source: StaffSource }) {
   const history = useRequestHistory<Ready<GuardianLinkRequestsPageResult>>(source, "guardianLinks:pageRequests");
   const drafts = useReviewDrafts<{ reason: string }>(source, history.state);
-  const { shown, region } = useSteadyPress(history.state, historyScope(history));
+  const shown = useHeldWhilePressed(history.state, historyScope(history));
+  const tap = useTapGuard();
   return (
-    <section className="card stack" {...region}>
+    <TapDropContext.Provider value={tap.dropped}>
+    <section className="card stack" onClickCapture={tap.onClickCapture}>
       <h1>Guardian link requests</h1>
+      <TapDropped at="page" />
       <p className="muted small">
         A guardian redeems a single-use invitation you issued for one student. Check the sign-in, the child's school
         record and the relationship against school records before approving. Approval gives that sign-in, not the typed
@@ -431,12 +473,14 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
           <ReviewQueue key={historyScope(history)} label="Guardian link requests on this page"
             waitingMayContinue={history.filters.status === "pending" && nextCursor !== null}
             entries={requests.map(r => ({ id: r.linkRequestId, label: r.studentDisplayName, pending: r.status === "pending", request: r,
-              summary: `${REQUEST_LABEL[r.status]} · ${accountLabel(r.applicantAccount)} · submitted ${dateTime(r.submittedAtMs)}` }))}
+              // Only what is needed to choose: the sign-in and its email stay in the selected detail.
+              summary: `${REQUEST_LABEL[r.status]} · submitted ${dateTime(r.submittedAtMs)}` }))}
             panel={({ id, request }, state) => <LinkRequestCard source={source} request={request} {...state}
               reason={drafts.get(id, { reason: "" }).reason} onReason={reason => drafts.update(id, { reason: "" }, { reason })} />} />
         </>}
       </Loaded>
     </section>
+    </TapDropContext.Provider>
   );
 }
 
@@ -917,12 +961,15 @@ export function AttendancePage({ source }: { source: StaffSource }) {
 
 export function RunAttendancePage({ source, runId }: { source: StaffSource; runId: string }) {
   const { state } = useStaffQuery<Ready<RunAttendanceResult>>(source, "checkIns:runAttendance", { runId });
-  const { shown, region } = useSteadyPress(state, runId);
+  const shown = useHeldWhilePressed(state, runId);
+  const tap = useTapGuard();
   return (
-    <div className="stack" {...region}>
+    <TapDropContext.Provider value={tap.dropped}>
+    <div className="stack" onClickCapture={tap.onClickCapture}>
       <a href="#/staff/attendance" className="small">
         ← Attendance
       </a>
+      <TapDropped at="page" />
       <Loaded state={shown}>
         {(run) => {
           const students = run.expectedRosterAvailable === true
@@ -981,6 +1028,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
         }}
       </Loaded>
     </div>
+    </TapDropContext.Provider>
   );
 }
 
@@ -1069,11 +1117,14 @@ function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<
     return { s, key, inMatches, visible: inMatches || kept.has(key) };
   });
   const showing = rows.filter(r => r.visible).length;
-  const changed = matched !== null && rows.some(r => r.inMatches !== rosterMatches(r.s, filters));
+  // What changed after the filters chose these rows: riders now matching but not shown, and shown ones that no longer match.
+  const nowMatching = matched === null ? 0 : rows.filter(r => !r.visible && rosterMatches(r.s, filters)).length;
+  const noLongerMatching = matched === null ? 0 : rows.filter(r => r.inMatches && !rosterMatches(r.s, filters)).length;
+  const changed = nowMatching + noLongerMatching > 0;
   const counts = rosterCounts(students);
   const [one, many] = known ? ["rider", "riders"] : ["student", "students"];
   return <>
-    <div className="row" style={{ alignItems: "flex-end" }}>
+    <div className="row" style={{ alignItems: "flex-end" }} data-tap-anchor="roster-tools">
       <label>Find a rider by name
         <input type="search" value={filters.name} maxLength={MAX_STUDENT_NAME_LENGTH} autoComplete="off"
           onChange={e => apply({ ...filters, name: e.target.value })} />
@@ -1094,21 +1145,28 @@ function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<
       </label>
       <button type="button" className="btn" disabled={!filtering(filters)} onClick={() => { apply(NO_ROSTER_FILTERS); setFocusResult(n => n + 1); }}>Clear filters</button>
     </div>
+    <TapDropped at="roster-tools" />
     <p className="small">
       {known ? `Loaded roster: ${counted(counts.riders, one, many)}` : `Recorded attendance only: ${counted(counts.riders, one, many)} with records`}
       {` · ${counts.boarded} recorded boarded · ${counts.notBoarded} recorded not boarded`}
       {known && ` · ${counts.nothing} nothing recorded`}. Records are reports, not a headcount.
     </p>
     <p ref={result} tabIndex={-1} className="muted small" role="status">
-      {matched !== null ? `Showing ${showing} of ${counted(counts.riders, one, many)}.` : counts.riders === 1 ? `Showing the only ${one}.` : `Showing all ${counts.riders} ${many}.`}
+      {matched === null ? counts.riders === 1 ? `Showing the only ${one}.` : `Showing all ${counts.riders} ${many}.`
+        : `Showing ${showing} of ${counted(counts.riders, one, many)}${changed ? ", as matched when you filtered" : ""}.`}
     </p>
-    {changed && <div className="row">
-      <p className="small">Records changed after you filtered. Rows stay in place until you update the matches.</p>
-      <button type="button" className="btn" onClick={() => { apply(filters); setFocusResult(n => n + 1); }}>Update matches</button>
+    {changed && <div className="row" data-tap-anchor="roster-changes">
+      <p className="small">Records changed since: {[
+        nowMatching > 0 && `${counted(nowMatching, `more ${one} matches`, `more ${many} match`)} now`,
+        noLongerMatching > 0 && counted(noLongerMatching, `shown ${one} no longer matches`, `shown ${many} no longer match`),
+      ].filter(Boolean).join("; ")}.</p>
+      <button type="button" className="btn" onClick={() => { apply(filters); setFocusResult(n => n + 1); }}>Show current matches</button>
     </div>}
-    {showing === 0 && <p>No {many} match these filters. Clear filters to see the whole roster.</p>}
-    {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible}>
-      <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s}
+    <TapDropped at="roster-changes" />
+    {/* A held view describes what it showed; it never claims absence while newer records wait. */}
+    {showing === 0 && <p>{changed ? `No ${many} matched when this list was shown.` : `No ${many} match these filters.`} Clear filters to see the whole roster.</p>}
+    {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible} data-tap-anchor={key}>
+      <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s} anchor={key}
         keptForCorrection={visible && !inMatches} onCorrection={open => correcting(key, open)} />
     </div>)}
   </>;
@@ -1121,6 +1179,7 @@ function AttendanceRow({
   student: s,
   keptForCorrection = false,
   onCorrection,
+  anchor = "",
 }: {
   source: StaffSource;
   runId: string;
@@ -1129,6 +1188,8 @@ function AttendanceRow({
   /** Shown outside the filters only because of its correction. */
   keptForCorrection?: boolean;
   onCorrection?: (open: boolean) => void;
+  /** Where this row says a tap on it was dropped. */
+  anchor?: string;
 }) {
   const { busy, outcome, run } = useMutation(source);
   const record = (status: "boarded" | "not_boarded") =>
@@ -1142,6 +1203,7 @@ function AttendanceRow({
           {s.seatLabel && ` · seat ${s.seatLabel}`}
         </span>
       </div>
+      {anchor && <TapDropped at={anchor} />}
       {keptForCorrection && <p className="muted small">Kept in view for its correction; it does not match the filters.</p>}
       <p className="status flush">
         <span className={`dot tone-${s.current ? (s.current.status === "boarded" ? "fresh" : "aging") : "unknown"}`} aria-hidden />
