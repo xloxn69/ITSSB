@@ -4,6 +4,7 @@
  * rules mirrored loosely so each page state can be seen. The real rules live
  * in apps/backend/convex/{enrollment,guardianLinks,checkIns,routes}.ts.
  */
+import { localDate } from "@itssb/contracts";
 import type {
   AuditEntry,
   CheckInRecord,
@@ -178,10 +179,16 @@ export function enrollmentFixtureState(empty: boolean) {
   const runs: RecentRun[] = [
     {
       runId: "demo_run_001",
+      routeVersionId: "demo_route_version_003",
+      deviceId: "demo_device_001",
+      direction: "to_school",
       routeLabel: "Route 17 Morning",
       busLabel: "Bus 12",
       state: "active",
+      serviceDate: localDate(now - 22 * MIN, "America/New_York"),
       startedAtMs: now - 22 * MIN,
+      startCapturedAtMs: now - 22 * MIN,
+      receivedAtMs: now - 22 * MIN + 2_200,
       endedAtMs: null,
       expectedRosterAvailable: true,
       assignedCount: 3,
@@ -211,6 +218,8 @@ export function enrollmentFixtureState(empty: boolean) {
     },
     {
       runId: "demo_run_000",
+      routeVersionId: "demo_route_version_unrecorded",
+      deviceId: "demo_device_002",
       routeLabel: "Route 4 Afternoon",
       busLabel: "Bus 7",
       state: "completed",
@@ -373,6 +382,8 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
     case "checkIns:tripPage": {
       const dated = args.order === "service" || args.fromServiceDate || args.throughServiceDate;
       const matches = state.runs.filter(run => (!args.state || run.state === args.state)
+        && (!args.routeVersionId || run.routeVersionId === args.routeVersionId)
+        && (!args.deviceId || run.deviceId === args.deviceId)
         && (!dated || (run.serviceDate && run.serviceDate >= (args.fromServiceDate ?? "0001-01-01")
           && run.serviceDate <= (args.throughServiceDate ?? "9999-12-31"))));
       if (args.order === "service") matches.sort((a, b) => b.serviceDate!.localeCompare(a.serviceDate!));

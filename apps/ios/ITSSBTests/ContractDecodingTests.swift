@@ -11,7 +11,24 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(page.runs.first?.serviceDate, "2026-11-25")
         XCTAssertEqual(page.runs.first?.startCapturedAtMs, 1_795_607_999_000)
         XCTAssertEqual(page.runs.first?.receivedAtMs, 1_795_608_000_200)
+        XCTAssertEqual(page.runs.first?.routeVersionId, "demo_route_version_001")
+        XCTAssertEqual(page.runs.first?.deviceId, "demo_device_001")
+        XCTAssertEqual(page.runs.first?.direction, "to_school")
         XCTAssertNil(page.runs.last?.serviceDate)
+        XCTAssertNil(page.runs.last?.routeVersionId)
+        XCTAssertNil(page.runs.last?.deviceId)
+        XCTAssertNil(page.runs.last?.direction)
+    }
+
+    func testStaffTripRouteChoicesDecodeOlderVersionsWithoutInventingDirection() throws {
+        struct ChoicePage: Decodable {
+            let versions: [StaffTripRouteChoiceDTO]
+        }
+        let page = try ContractFixture.decode(ChoicePage.self, "checkIns.tripRouteChoices.ready")
+        XCTAssertEqual(page.versions.first?.versionNumber, 2)
+        XCTAssertEqual(page.versions.first?.direction, "to_school")
+        XCTAssertNil(page.versions.last?.versionNumber)
+        XCTAssertNil(page.versions.last?.direction)
     }
 
     func testDevicePreparationAndAdditiveStartRosterDecode() throws {

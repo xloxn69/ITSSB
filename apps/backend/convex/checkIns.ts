@@ -3,6 +3,9 @@ import {
   type FamilyTripReceipt,
   type FamilyTripReceiptsResult,
   MAX_DRIVER_NOTE_LENGTH,
+  MAX_INVENTORY_SEARCH_LENGTH,
+  MAX_INVENTORY_SEARCH_TERMS,
+  inventorySearchRunnable,
   isCalendarDate,
   STAFF_CORRECTION_REFUSALS,
   type StaffAttendanceCorrectionResult,
@@ -11,6 +14,7 @@ import {
   type RecentRun,
   type RecentRunsResult,
   type StaffTripPageResult,
+  type StaffTripRouteChoicesResult,
   type RecordCheckInResult,
   type RunAttendanceResult,
   type RunAttendanceStudent,
@@ -386,8 +390,9 @@ export const tripPage = query({
   args: { cursor: v.optional(v.string()), state: v.optional(v.union(
     v.literal("scheduled"), v.literal("active"), v.literal("completed"), v.literal("cancelled"),
   )), fromServiceDate: v.optional(v.string()), throughServiceDate: v.optional(v.string()),
-  order: v.optional(v.union(v.literal("service"), v.literal("receipt"))) },
-  handler: async (ctx, { cursor, state, fromServiceDate, throughServiceDate, order }): Promise<StaffTripPageResult> => {
+  order: v.optional(v.union(v.literal("service"), v.literal("receipt"))),
+  routeVersionId: v.optional(v.string()), deviceId: v.optional(v.id("devices")) },
+  handler: async (ctx, { cursor, state, fromServiceDate, throughServiceDate, order, routeVersionId, deviceId }): Promise<StaffTripPageResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
     if ((fromServiceDate !== undefined && !isCalendarDate(fromServiceDate))
@@ -398,20 +403,31 @@ export const tripPage = query({
     const first = fromServiceDate ?? "0001-01-01";
     const last = throughServiceDate ?? "9999-12-31";
     const dated = fromServiceDate !== undefined || throughServiceDate !== undefined;
-    const receipt = state
-      ? ctx.db.query("runs").withIndex("by_state", q => q.eq("state", state))
-      : ctx.db.query("runs");
-    const trips = order === "service"
-      ? ctx.db.query("runs").withIndex("by_service_date", q => q.gte("serviceDate", first).lte("serviceDate", last))
-          .filter(q => state ? q.eq(q.field("state"), state) : true)
-      : dated ? receipt.filter(q => q.and(q.gte(q.field("serviceDate"), first), q.lte(q.field("serviceDate"), last)))
-        : receipt;
-    const result = await trips.order("desc").paginate({
-      cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256,
-    });
+    const runs = ctx.db.query("runs");
+    // Anchor on the recorded route version or device before applying any remaining
+    // predicates. Old trips use the same saved IDs and need no index backfill.
+    const service = order === "service";
+    const scoped = service
+      ? routeVersionId !== undefined
+        ? runs.withIndex("by_route_version_service_date", q => q.eq("routeVersionId", routeVersionId)
+          .gte("serviceDate", first).lte("serviceDate", last))
+        : deviceId !== undefined
+          ? runs.withIndex("by_device_service_date", q => q.eq("deviceId", deviceId)
+            .gte("serviceDate", first).lte("serviceDate", last))
+          : runs.withIndex("by_service_date", q => q.gte("serviceDate", first).lte("serviceDate", last))
+      : routeVersionId !== undefined
+        ? runs.withIndex("by_route_version_receipt", q => q.eq("routeVersionId", routeVersionId))
+        : deviceId !== undefined
+          ? runs.withIndex("by_device_receipt", q => q.eq("deviceId", deviceId))
+          : state ? runs.withIndex("by_state", q => q.eq("state", state)) : runs;
+    const result = await scoped.filter(q => q.and(
+      state ? q.eq(q.field("state"), state) : true,
+      deviceId !== undefined ? q.eq(q.field("deviceId"), deviceId) : true,
+      !service && dated ? q.and(q.gte(q.field("serviceDate"), first), q.lte(q.field("serviceDate"), last)) : true,
+    )).order("desc").paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256 });
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
       runs: await Promise.all(result.page.map(async run => ({
-        ...await summarizeRun(ctx, run),
+        ...await summarizeRun(ctx, run, true),
         ...(run.serviceDate ? { serviceDate: run.serviceDate } : {}),
         ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
         receivedAtMs: run._creationTime,
@@ -420,7 +436,32 @@ export const tripPage = query({
   },
 });
 
-async function summarizeRun(ctx: QueryCtx, run: Doc<"runs">): Promise<RecentRun> {
+/** Search approved route versions, including the versions used by earlier trips. */
+export const tripRouteChoices = query({
+  args: { cursor: v.optional(v.string()), text: v.optional(v.string()) },
+  handler: async (ctx, { cursor, text }): Promise<StaffTripRouteChoicesResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) {
+      return { schemaVersion: SCHEMA_VERSION, status: "refused", serverNowMs: now(), code: "invalid_search",
+        message: `Use at most ${MAX_INVENTORY_SEARCH_TERMS} words and ${MAX_INVENTORY_SEARCH_LENGTH} characters, with letters or numbers.` };
+    }
+    const versions = ctx.db.query("routeVersions");
+    const listing = term ? versions.withSearchIndex("search_label", q => q.search("label", term)) : versions.order("desc");
+    const result = await listing.paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256, maximumBytesRead: 4_000_000 });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      versions: await Promise.all(result.page.map(async version => {
+        const route = version.routeId ? await ctx.db.get(version.routeId) : null;
+        return { routeVersionId: version._id, label: version.label,
+          ...(version.versionNumber === undefined ? {} : { versionNumber: version.versionNumber }),
+          ...(route ? { direction: route.direction } : {}) };
+      })),
+      nextCursor: result.isDone ? null : result.continueCursor };
+  },
+});
+
+async function summarizeRun(ctx: QueryCtx, run: Doc<"runs">, includeContext = false): Promise<RecentRun> {
   const versionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
   const version = versionId ? await ctx.db.get(versionId) : null;
   const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
@@ -433,7 +474,9 @@ async function summarizeRun(ctx: QueryCtx, run: Doc<"runs">): Promise<RecentRun>
   for (const history of byStudent.values()) if (currentOf(history)?.status === "boarded") boarded++;
   return {
     runId: run._id,
-    routeLabel: route?.label ?? version?.label ?? "Route",
+    ...(includeContext ? { routeVersionId: run.routeVersionId, deviceId: run.deviceId,
+      ...(route ? { direction: route.direction } : {}) } : {}),
+    routeLabel: (includeContext ? version?.label : route?.label) ?? version?.label ?? "Route",
     busLabel: device?.busLabel ?? null,
     state: run.state,
     startedAtMs: run.startedAtMs ?? null,

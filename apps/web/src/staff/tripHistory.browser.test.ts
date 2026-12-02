@@ -5,14 +5,29 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 const harness = `
 import React from 'react';import{createRoot}from'react-dom/client';import{AttendancePage}from'/src/staff/EnrollmentPages.tsx';import{installStyles}from'/src/styles.ts';installStyles();
-const runs=Array.from({length:71},(_,i)=>({runId:'fictional-'+i,routeLabel:'Example route '+i,busLabel:'Example bus',state:i%2?'cancelled':'completed',startedAtMs:Date.UTC(2026,10,30)-i*86400000,endedAtMs:Date.UTC(2026,10,30)-i*86400000+3600000,assignedCount:12,boardedCount:10,expectedRosterAvailable:i!==0,serviceDate:i===1?undefined:new Date(Date.UTC(2026,10,30)-i*86400000).toISOString().slice(0,10),receivedAtMs:Date.UTC(2026,11,1)-i*86400000}));
+const runs=Array.from({length:71},(_,i)=>({runId:'fictional-'+i,routeVersionId:i===44||i===45?'old-riverside':'other-route',deviceId:i===44?'retired-bus':'other-bus',direction:i===44||i===45?'from_school':'to_school',routeLabel:'Example route '+i,busLabel:'Example bus',state:i%2?'cancelled':'completed',startedAtMs:Date.UTC(2026,10,30)-i*86400000,endedAtMs:Date.UTC(2026,10,30)-i*86400000+3600000,assignedCount:12,boardedCount:10,expectedRosterAvailable:i!==0,serviceDate:i===1?undefined:new Date(Date.UTC(2026,10,30)-i*86400000).toISOString().slice(0,10),receivedAtMs:Date.UTC(2026,11,1)-i*86400000}));
 let late;window.tripProbe={late(){late?.({schemaVersion:1,status:'ready',serverNowMs:Date.now(),runs:[{...runs[0],routeLabel:'Old trip answer'}],nextCursor:null});}};
-const source={watch(name,args,value,error){if(name==='checkIns:recentRuns')value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),runs:runs.slice(0,30)});else if(name==='checkIns:tripPage'){
+const source={watch(name,args,value,error){
+if(name==='checkIns:tripRouteChoices'){
+ const versions=[...Array.from({length:12},(_,i)=>({routeVersionId:'option-'+i,label:'Other route '+i,versionNumber:2})),
+  {routeVersionId:'old-riverside',label:'Old Riverside',direction:'from_school',versionNumber:1}];
+ const matches=versions.filter(version=>!args.text||version.label.toLowerCase().includes(args.text.toLowerCase()));
+ const offset=Number(args.cursor||0);
+ value({schemaVersion:1,status:'ready',serverNowMs:1,versions:matches.slice(offset,offset+10),nextCursor:offset+10<matches.length?String(offset+10):null});
+ return()=>{};
+}
+if(name==='fleet:pageDevices'){
+ const devices=[{deviceId:'other-bus',label:'Van Pi',busLabel:'Bus 2',revoked:false},{deviceId:'retired-bus',label:'Spare Pi',busLabel:'Bus 19',revoked:true}];
+ const matches=devices.filter(device=>!args.text||device[args.field||'label'].toLowerCase().includes(args.text.toLowerCase()));
+ value({schemaVersion:1,status:'ready',serverNowMs:1,devices:matches,nextCursor:null});
+ return()=>{};
+}
+if(name==='checkIns:recentRuns')value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),runs:runs.slice(0,30)});else if(name==='checkIns:tripPage'){
 if(args.state==='active'){late=value;return()=>{};}if(args.state==='scheduled'){value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});return()=>{};}
 if(location.search.includes('empty=1')){value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),runs:[],nextCursor:null});return()=>{};}
 if(location.search.includes('failure=1')){error(Error('fictional outage'));return()=>{};}
 const dated=args.order==='service'||args.fromServiceDate||args.throughServiceDate;
-const rows=runs.filter(r=>(!args.state||r.state===args.state)&&(!dated||(r.serviceDate&&r.serviceDate>=(args.fromServiceDate||'0001-01-01')&&r.serviceDate<=(args.throughServiceDate||'9999-12-31'))));const n=Number(args.cursor||0);value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),runs:rows.slice(n,n+10),nextCursor:location.search.includes('cursor=missing')?undefined:location.search.includes('cursor=same')?(args.cursor||'10'):location.search.includes('cursor=cycle')?(args.cursor==='20'?'10':String(n+10)):n+10<rows.length?String(n+10):null});}return()=>{};},mutate:async()=>{throw Error('Unexpected write');},act:async()=>{throw Error('Unexpected write');}};
+const rows=runs.filter(r=>(!args.state||r.state===args.state)&&(!args.routeVersionId||r.routeVersionId===args.routeVersionId)&&(!args.deviceId||r.deviceId===args.deviceId)&&(!dated||(r.serviceDate&&r.serviceDate>=(args.fromServiceDate||'0001-01-01')&&r.serviceDate<=(args.throughServiceDate||'9999-12-31'))));const n=Number(args.cursor||0);value({schemaVersion:1,status:'ready',serverNowMs:Date.now(),runs:rows.slice(n,n+10),nextCursor:location.search.includes('cursor=missing')?undefined:location.search.includes('cursor=same')?(args.cursor||'10'):location.search.includes('cursor=cycle')?(args.cursor==='20'?'10':String(n+10)):n+10<rows.length?String(n+10):null});}return()=>{};},mutate:async()=>{throw Error('Unexpected write');},act:async()=>{throw Error('Unexpected write');}};
 createRoot(document.getElementById('root')).render(<main className="shell"><AttendancePage source={source}/></main>);`;
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("bounded staff trip history", () => {
  let server:ViteDevServer,browser:Browser,url:string;
@@ -62,9 +77,51 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("bounded staff trip hist
      expect(await p.getByLabel("Through school date").inputValue()).toBe("2026-11-20");
      await p.getByLabel("Order").selectOption("receipt");
      await p.getByRole("link", { name: "Example route 10", exact: true }).waitFor();
-     await p.getByRole("button", { name: "Clear dates", exact: true }).click();
+     await p.getByRole("button", { name: "Clear dates", exact: true }).press("Enter");
      await p.getByRole("link", { name: "Example route 1", exact: true }).waitFor();
      expect(await p.getByText("Not recorded", { exact: true }).count()).toBe(1);
+   } finally { await p.close(); }
+ });
+ for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) it(`finds a historical route and retired bus at ${width} ${colorScheme}`, async () => {
+   const p = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });
+   p.setDefaultTimeout(3000);
+   const capture = async (state: string) => {
+     expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+     if (process.env.TRIP_SCREENSHOTS) {
+       mkdirSync(process.env.TRIP_SCREENSHOTS, { recursive: true });
+       await p.screenshot({ path: join(process.env.TRIP_SCREENSHOTS, `trip-context-${state}-${width}-${colorScheme}.png`), fullPage: true });
+     }
+   };
+   try {
+     await p.goto(url + "trip-test?mounted=1");
+     await p.getByRole("button", { name: "Older trips", exact: true }).and(p.locator(":enabled")).press("Enter");
+     await p.getByRole("link", { name: "Example route 10", exact: true }).waitFor();
+     await p.getByRole("button", { name: "Choose route version" }).press("Enter");
+     const route = p.getByRole("button", { name: "Old Riverside · From school · Version 1", exact: true });
+     expect(await route.count()).toBe(0);
+     await p.getByLabel("Route name").fill("Old Riverside");
+     await p.getByRole("button", { name: "Search routes" }).press("Enter");
+     await route.waitFor();
+     await capture("route-search");
+     await route.press("Enter");
+     expect(await p.getByRole("button", { name: /^Route version:/ }).evaluate(el => el === document.activeElement)).toBe(true);
+     await p.getByRole("link", { name: "Example route 45", exact: true }).waitFor();
+     expect(await p.getByRole("button", { name: "Newer trips", exact: true }).isDisabled()).toBe(true);
+     await p.getByRole("button", { name: "Choose bus", exact: true }).press("Enter");
+     await p.getByLabel("Bus or device name").fill("Bus 19");
+     await p.getByRole("button", { name: "Search buses" }).press("Enter");
+     const bus = p.getByRole("button", { name: "Bus 19 · Spare Pi · Retired", exact: true });
+     await bus.waitFor();
+     await capture("bus-search");
+     await bus.press("Enter");
+     await p.getByRole("link", { name: "Example route 44", exact: true }).waitFor();
+     expect(await p.locator("tbody a").allTextContents()).toEqual(["Example route 44"]);
+     await capture("combined");
+     await p.getByRole("button", { name: "Clear bus", exact: true }).press("Enter");
+     await p.getByRole("link", { name: "Example route 45", exact: true }).waitFor();
+     await p.getByLabel("Trip state", { exact: true }).selectOption("scheduled");
+     await p.getByRole("heading", { name: "Staff access needed", exact: true }).waitFor();
+     expect(await p.getByText(/Old Riverside/).count()).toBe(0);
    } finally { await p.close(); }
  });
  for(const width of [390,1280])for(const colorScheme of ['light','dark'] as const)it('states '+width+' '+colorScheme,async()=>{const p=await browser.newPage({viewport:{width,height:844},colorScheme});p.setDefaultTimeout(2000);const capture=async(state:string)=>{expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);if(process.env.TRIP_SCREENSHOTS){mkdirSync(process.env.TRIP_SCREENSHOTS,{recursive:true});await p.screenshot({path:join(process.env.TRIP_SCREENSHOTS,`${state}-${width}-${colorScheme}.png`),fullPage:true});}};try{await p.goto(url+'trip-test?mounted=1');await p.getByRole('link',{name:'Example route 0',exact:true}).waitFor();await capture('history');await p.getByRole('button',{name:'Older trips',exact:true}).and(p.locator(':enabled')).press('Enter');await p.getByRole('link',{name:'Example route 10',exact:true}).waitFor();await capture('older');await p.getByLabel('Trip state',{exact:true}).selectOption('cancelled');await p.getByRole('link',{name:'Example route 1',exact:true}).waitFor();await capture('filtered');await p.getByLabel('Trip state',{exact:true}).selectOption('active');await p.getByRole('heading',{name:'Loading…',exact:true}).waitFor();await capture('loading');await p.getByLabel('Trip state',{exact:true}).selectOption('scheduled');await p.getByRole('heading',{name:'Staff access needed',exact:true}).waitFor();await capture('denied');await p.goto(url+'trip-test?empty=1');await p.getByText('No matching trips.',{exact:true}).waitFor();await capture('empty');await p.goto(url+'trip-test?failure=1');await p.getByRole('heading',{name:'Something went wrong',exact:true}).waitFor();await capture('failed');}finally{await p.close();}});

@@ -254,6 +254,12 @@ export const FIXTURE_SCREENS: {
   { name: "staff-invitations", path: "?fixture=staff#/staff/invitations", ready: "table" },
   { name: "staff-students", path: "?fixture=staff#/staff/students", ready: "article" },
   { name: "staff-attendance", path: "?fixture=staff#/staff/attendance", ready: "table" },
+  { name: "staff-attendance-route-versions", path: "?fixture=staff#/staff/attendance", ready: "table",
+    click: ['button:has-text("Choose route version")'], after: 'section[aria-label="Find a route version"] li button' },
+  { name: "staff-attendance-trip-filters", path: "?fixture=staff#/staff/attendance", ready: "table",
+    click: ['button:has-text("Choose route version")', 'button:has-text("Route 17 Morning · To school")',
+      'button:has-text("Choose bus")', 'button:has-text("Bus 12 · Bench Pi")'],
+    after: 'table a[href="#/staff/attendance/demo_run_001"]' },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
   { name: "staff-run-attendance", path: "?fixture=staff#/staff/attendance/demo_run_001", ready: "article" },
   ...["draft", "preview", "saved", "lost", "conflict", "ended", "denied"].map((stage) => ({

@@ -257,6 +257,20 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
       }
       case "routes:list":
         return env({ status: "ready", routes: state.routes });
+      case "checkIns:tripRouteChoices": {
+        const versions = state.routes.flatMap(route => route.currentVersion ? [{
+          routeVersionId: route.currentVersion.routeVersionId, label: route.label,
+          direction: route.direction, versionNumber: route.currentVersion.versionNumber ?? undefined,
+        }] : []);
+        const choices = [...versions, ...(variant === "staff-empty" ? [] : [
+          { routeVersionId: "demo_route_version_unrecorded", label: "Route 4 Afternoon" },
+        ])];
+        const text = args.text?.trim().toLowerCase();
+        const matches = text ? choices.filter(choice => choice.label.toLowerCase().includes(text)) : choices;
+        const offset = Number(args.cursor ?? 0);
+        return env({ status: "ready", versions: matches.slice(offset, offset + 10),
+          nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });
+      }
       case "routes:listDrafts": {
         const summaries = state.drafts.map(({ path: _p, stops: _s, checks: _c, ...summary }) => summary);
         return env({

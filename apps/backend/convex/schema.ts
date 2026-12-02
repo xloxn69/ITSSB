@@ -116,6 +116,10 @@ export default defineSchema({
   })
     .index("by_state", ["state"])
     .index("by_service_date", ["serviceDate"])
+    .index("by_route_version_receipt", ["routeVersionId"])
+    .index("by_device_receipt", ["deviceId"])
+    .index("by_route_version_service_date", ["routeVersionId", "serviceDate"])
+    .index("by_device_service_date", ["deviceId", "serviceDate"])
     .index("by_device_state", ["deviceId", "state"])
     .index("by_route_version_state", ["routeVersionId", "state"])
     .index("by_device_start_request", ["deviceId", "startRequestId"])
@@ -332,7 +336,7 @@ export default defineSchema({
     approvedByUserId: v.optional(v.id("users")),
     approvedAtMs: v.optional(v.number()),
     effectiveFromMs: v.optional(v.number()),
-  }).index("by_route", ["routeId"]),
+  }).index("by_route", ["routeId"]).searchIndex("search_label", { searchField: "label" }),
 
   stops: defineTable({
     routeVersionId: v.id("routeVersions"),

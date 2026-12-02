@@ -11,6 +11,8 @@
 import type { SCHEMA_VERSION } from "./index.js";
 import type { TokenProblem } from "./enrollment.js";
 import type { StaffRunReport } from "./runReports.js";
+import type { RouteDirection } from "./staff.js";
+import type { InventorySearchRefused } from "./staffInventory.js";
 import type { AccessUnavailable, Eta } from "./tracking.js";
 
 type Envelope = { schemaVersion: typeof SCHEMA_VERSION; serverNowMs: number };
@@ -431,7 +433,14 @@ export type RunAttendanceResult =
   | (Envelope & { status: "not_found" })
   | AccessUnavailable;
 
-export interface RecentRun {
+/** Optional context of a staff-only history result, based on the saved trip IDs. */
+export interface StaffTripContext {
+  routeVersionId?: string;
+  deviceId?: string;
+  direction?: RouteDirection;
+}
+
+export interface RecentRun extends StaffTripContext {
   runId: string;
   routeLabel: string;
   busLabel: string | null;
@@ -457,6 +466,19 @@ export type RecentRunsResult = (Envelope & { status: "ready"; runs: RecentRun[] 
 /** Staff web only. Receipt-order history page; Pi and iOS never consume this endpoint. */
 export type StaffTripPageResult =
   | (Envelope & { status: "ready"; runs: RecentRun[]; nextCursor: string | null })
+  | AccessUnavailable;
+
+/** One immutable version available to staff for filtering trip history. */
+export interface StaffTripRouteChoice {
+  routeVersionId: string;
+  label: string;
+  direction?: RouteDirection;
+  versionNumber?: number;
+}
+
+export type StaffTripRouteChoicesResult =
+  | (Envelope & { status: "ready"; versions: StaffTripRouteChoice[]; nextCursor: string | null })
+  | InventorySearchRefused
   | AccessUnavailable;
 
 export type StaffActionResult =

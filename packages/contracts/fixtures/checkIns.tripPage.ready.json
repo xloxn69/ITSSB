@@ -13,6 +13,9 @@
       "expectedRosterAvailable": true,
       "assignedCount": 3,
       "boardedCount": 1,
+      "routeVersionId": "demo_route_version_001",
+      "deviceId": "demo_device_001",
+      "direction": "to_school",
       "serviceDate": "2026-11-25",
       "startCapturedAtMs": 1795607999000,
       "receivedAtMs": 1795608000200

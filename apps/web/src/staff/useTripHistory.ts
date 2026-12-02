@@ -5,10 +5,15 @@ import type { Ready } from "./ui";
 
 type TripPage = Ready<StaffTripPageResult>;
 
+export type TripFilterKind = "route" | "bus";
+export type TripFilterChoice = { id: string; label: string };
+export type TripFilterScope = Partial<Record<TripFilterKind, TripFilterChoice>>;
+
 /** Each answer belongs to its source, filter and cursor, even after unsubscribe. */
 export function useTripHistory(source: StaffSource) {
   const [filter, setFilter] = useState<RecentRun["state"] | "">("");
   const [dates, setDates] = useState({ from: "", through: "" });
+  const [scope, setScope] = useState<TripFilterScope>({});
   const [order, setOrder] = useState<"receipt" | "service">("receipt");
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
@@ -17,6 +22,8 @@ export function useTripHistory(source: StaffSource) {
     ...(dates.from ? { fromServiceDate: dates.from } : {}),
     ...(dates.through ? { throughServiceDate: dates.through } : {}),
     ...(order === "service" ? { order } : {}),
+    ...(scope.route ? { routeVersionId: scope.route.id } : {}),
+    ...(scope.bus ? { deviceId: scope.bus.id } : {}),
   });
   const [answer, setAnswer] = useState<{ source: StaffSource; key: string; state: QueryState<TripPage> } | null>(null);
   useEffect(() => {
@@ -24,6 +31,10 @@ export function useTripHistory(source: StaffSource) {
     const receive = (state: QueryState<TripPage>) => { if (active) setAnswer({ source, key, state }); };
     const unsubscribe = source.watch("checkIns:tripPage", JSON.parse(key) as Record<string, string>, raw => {
       const state = queryState<TripPage>(raw, "checkIns:tripPage");
+      if (active && state.kind === "access_unavailable") {
+        setScope(previous => previous.route || previous.bus ? {} : previous);
+        setCursors(previous => previous.length ? [] : previous);
+      }
       if (state.kind === "ready" && (state.value.nextCursor !== null
         && (typeof state.value.nextCursor !== "string" || !state.value.nextCursor || state.value.nextCursor === cursor))) {
         receive({ kind: "failed" });
@@ -34,9 +45,13 @@ export function useTripHistory(source: StaffSource) {
   let state: QueryState<TripPage> = answer?.source === source && answer.key === key ? answer.state : { kind: "loading" };
   if (state.kind === "ready" && state.value.nextCursor && cursors.includes(state.value.nextCursor)) state = { kind: "failed" };
   return {
-    state, filter, dates, order, page: cursors.length + 1,
+    state, filter, dates, order, scope, page: cursors.length + 1,
     changeDates(from: string, through: string) {
       setDates({ from, through }); setOrder(from || through ? "service" : "receipt"); setCursors([]);
+    },
+    changeScope(kind: TripFilterKind, choice?: TripFilterChoice) {
+      setScope(previous => ({ ...previous, [kind]: choice }));
+      setCursors([]);
     },
     changeOrder(value: "receipt" | "service") { setOrder(value); setCursors([]); },
     setFilter(value: RecentRun["state"] | "") { setFilter(value); setCursors([]); },

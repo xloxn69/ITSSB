@@ -123,6 +123,9 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .staff-review-grid h3 { font-size: var(--font-size-caption); }
 .staff-overview-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
 .staff-overview-list li + li { border-top: 1px solid var(--color-border); padding-top: var(--space-md); }
+.trip-context-filters .row { min-width: 0; }
+.trip-context-filters .btn { max-width: 100%; overflow-wrap: anywhere; }
+.trip-context-filters .staff-overview-list { grid-template-columns: minmax(0, 1fr); }
 .staff-content a.btn { display: inline-flex; align-items: center; }
 @media (min-width: 64rem) {
   .staff-workspace { grid-template-columns: calc(var(--space-xxl) * 6) minmax(0, 1fr); align-items: start; }

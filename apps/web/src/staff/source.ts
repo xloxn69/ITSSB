@@ -26,6 +26,7 @@ export type StaffQueryName =
   | "students:assignmentOptions"
   | "checkIns:recentRuns"
   | "checkIns:tripPage"
+  | "checkIns:tripRouteChoices"
   | "checkIns:runAttendance"
   | "audit:list"
   | "audit:page"

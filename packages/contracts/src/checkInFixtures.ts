@@ -237,11 +237,21 @@ export const mixedRecentRuns = {
 export const staffTripHistoryPage = {
   ...mixedRecentRuns,
   runs: [
-    { ...mixedRecentRuns.runs[0]!, serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200 },
+    { ...mixedRecentRuns.runs[0]!, routeVersionId: "demo_route_version_001", deviceId: "demo_device_001",
+      direction: "to_school", serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200 },
     { ...mixedRecentRuns.runs[1]!, receivedAtMs: 1795521600300 },
   ],
   nextCursor: null,
 } satisfies StaffTripPageResult;
+
+export const staffTripRouteChoices = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795608900000,
+  versions: [
+    { routeVersionId: "demo_route_version_001", label: "Route 17 Morning", direction: "to_school", versionNumber: 2 },
+    { routeVersionId: "demo_route_version_legacy", label: "Route 4 Afternoon" },
+  ],
+  nextCursor: null,
+} satisfies import("./checkIns.js").StaffTripRouteChoicesResult;
 
 export const staffCorrectionCommand = {
   requestId: "fictional-office-command-0001", runId: "demo_run_001", assignmentId: "demo_assignment_001",
@@ -274,6 +284,7 @@ export const checkInFixtureFiles = {
   "routeRoster.response": routeRosterResponse,
   "rosterAction.guardedCorrection.request": guardedDriverCorrection,
   "checkIns.tripPage.ready": staffTripHistoryPage,
+  "checkIns.tripRouteChoices.ready": staffTripRouteChoices,
   "checkIns.staffCorrect.request": staffCorrectionCommand,
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,
   "checkIns.runAttendance.legacy": legacyRunAttendance,
