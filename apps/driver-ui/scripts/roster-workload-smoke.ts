@@ -35,7 +35,8 @@ try {
       window.fetch = async (...args) => { tracker.pending++; try { const r = await original(...args); await r.clone().text(); return r; } finally { tracker.pending--; } };
     });
     let elapsed = 0; const now = () => NOW + elapsed;
-    let locked = false, moving = false, stale = false, loseCorrection = false, refuseCorrection = false;
+    let locked = false, moving = false, stale = false, loseCorrection = false, refuseCorrection = false, gateCorrection = false, dropCorrection = false;
+    let driverId = "fictional_driver";
     const runId = "fictional_run";
     const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
     const students: RosterStudent[] = Array.from({ length: 70 }, (_, i) => ({
@@ -53,9 +54,9 @@ try {
     await page.route("**/api/**", async route => {
       const path = new URL(route.request().url()).pathname;
       let body: unknown = {}, status = 200;
-      if (path === "/api/session") body = { csrfToken: "fictional", driver: locked ? null : { driverId: "fictional_driver", displayName: "Dana Example" }, routes: [], drivers: [], lockoutRemainingS: 0 };
+      if (path === "/api/session") body = { csrfToken: "fictional", driver: locked ? null : { driverId, displayName: "Dana Example" }, routes: [], drivers: [], lockoutRemainingS: 0 };
       if (path === "/api/status") body = snapshot({ generatedAtMs: now(), run: { runId, state: "active" },
-        session: { unlocked: !locked, driverName: "Dana Example", driverId: "fictional_driver" },
+        session: { unlocked: !locked, driverName: "Dana Example", driverId },
         motion: { state: moving ? "moving" : "stopped", parked: !moving },
         gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 100, lastValidFixAgeMs: 100, lastValidFixCapturedAtMs: now() - 100 },
         capabilities: { showStudents: { available: true }, showQr: { available: true } } });
@@ -68,7 +69,10 @@ try {
       }
       if (path === "/api/roster-actions") {
         const command = route.request().postDataJSON() as Record<string, unknown>; writes.push(command);
-        if (command.type === "correctAttendance" && refuseCorrection) { status = 409; body = { error: "CORRECTION_CHANGED", message: "The attendance record changed. Review it before correcting." }; }
+        // A request that never reached the device: nothing is saved, and no answer comes back.
+        if (command.type === "correctAttendance" && dropCorrection) { dropCorrection = false; await route.abort("timedout"); return; }
+        if (command.type === "correctAttendance" && gateCorrection) { gateCorrection = false; status = 409; body = { error: "NOT_PARKED", message: "Stop safely and confirm parked first." }; }
+        else if (command.type === "correctAttendance" && refuseCorrection) { status = 409; body = { error: "CORRECTION_CHANGED", message: "The attendance record changed. Review it before correcting." }; }
         else {
           let action = actions.find(a => a.requestId === command.requestId);
           if (!action) {
@@ -130,6 +134,110 @@ try {
       assert.deepEqual(writes[2], writes[1]); assert.equal(writes[1]?.expectedCurrentCheckInId, "record_1");
       assert.equal(actions.length, 3); assert.match(await rows().innerText(), /Not boarded · Staff correction/);
       await fit(page, `${prefix}-corrected-record`);
+      // A full correction keeps the record the driver reviewed; a newer record is never corrected unseen.
+      await rows().getByRole("button", { name: "Details" }).click(); await button("Correct attendance").click();
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Not boarded · Staff correction/);
+      const reasonBox = () => page.getByRole("textbox", { name: "Correction reason" });
+      await reasonBox().fill("Checked with the office");
+      students[31]!.checkIn = { checkInId: "office_newer", status: "boarded", source: "staff_correction", recordedAtMs: now(), receivedAtMs: now() + 1_000_000 };
+      await tick(4000);
+      await page.getByText(/^Changed while open\. Now: Boarded · Staff correction\./).waitFor();
+      assert.equal(await button("Save correction").count(), 0); // nothing can be saved against the unseen record
+      assert.equal(await reasonBox().inputValue(), "Checked with the office");
+      await fit(page, `${prefix}-correction-changed`);
+      const reviewedAt = writes.length;
+      await button("Review the new record").click();
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Boarded · Staff correction/);
+      loseCorrection = true; await button("Save correction").click();
+      await page.getByText("No answer from the device. Tap again to retry the same change.", { exact: true }).waitFor();
+      await button("Retry same correction").waitFor();
+      assert.equal(await reasonBox().count(), 0); // the unanswered command is frozen
+      await fit(page, `${prefix}-correction-unanswered`);
+      const back = () => page.getByRole("button", { name: /Back$/ }).click();
+      async function openCorrectionFor(searchTerm: string) {
+        await filters(); await button("Clear all filters").click(); await search(searchTerm);
+        await rows().getByRole("button", { name: "Details" }).click(); await button("Correct attendance").click();
+      }
+      await back(); await back();
+      students[34]!.checkIn = { ...students[32]!.checkIn!, checkInId: "student_claim_34" };
+      await tick(4000);
+      await openCorrectionFor("Example 034");
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Boarded · Student checked in/);
+      await reasonBox().fill("Checked the bus roster");
+      await button("Save correction").click(); await button("Correct attendance").waitFor();
+      const second = writes[reviewedAt + 1];
+      assert.equal(second?.expectedCurrentCheckInId, "student_claim_34");
+      await back();
+      await openCorrectionFor("Example 031");
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Boarded · Staff correction/);
+      await fit(page, `${prefix}-correction-resumed-after-another-student`);
+      await button("Retry same correction").click(); await button("Correct attendance").waitFor();
+      assert.deepEqual(writes[reviewedAt + 2], writes[reviewedAt]);
+      assert.equal(writes[reviewedAt]?.expectedCurrentCheckInId, "office_newer");
+      assert.equal(writes[reviewedAt]?.reason, "Checked with the office");
+      // A gate refusal (not parked) answers nothing about the saved request: the same correction stays.
+      await back();
+      students[36]!.checkIn = { ...students[32]!.checkIn!, checkInId: "student_claim_36" };
+      await tick(4000);
+      await openCorrectionFor("Example 036");
+      await reasonBox().fill("Checked the paper list");
+      loseCorrection = true; await button("Save correction").click(); await button("Retry same correction").waitFor();
+      const frozenAt = writes.length - 1;
+      gateCorrection = true; await button("Retry same correction").click();
+      await page.getByText("Stop safely and confirm parked first.", { exact: true }).waitFor();
+      await button("Retry same correction").waitFor(); assert.equal(await reasonBox().count(), 0);
+      await fit(page, `${prefix}-correction-gate-refused`);
+      // Locking and unlocking as the same driver keeps it; another driver never sees it.
+      async function reopenAfterUnlock() {
+        // Unlocking returns to the page with nothing selected: back to the roster, then the student.
+        for (let i = 0; i < 5 && await page.locator(".roster-page").count() === 0; i++) {
+          if (await button("Show students").count()) await button("Show students").click();
+          else if (await button("At this stop").count()) await button("At this stop").click();
+          else await page.getByRole("button", { name: /Back$/ }).click();
+        }
+        await tick(4000); await rows().first().waitFor();
+        await openCorrectionFor("Example 036");
+      }
+      locked = true; await tick(2000); assert.equal(await page.getByText(/Alex Example/).count(), 0);
+      driverId = "other_fictional_driver"; locked = false; await tick(2000);
+      await reopenAfterUnlock();
+      assert.equal(await button("Retry same correction").count(), 0); await reasonBox().waitFor();
+      locked = true; await tick(2000); driverId = "fictional_driver"; locked = false; await tick(2000);
+      await reopenAfterUnlock();
+      await button("Retry same correction").click(); await button("Correct attendance").waitFor();
+      assert.deepEqual(writes.slice(frozenAt), [writes[frozenAt], writes[frozenAt], writes[frozenAt]]);
+      await page.getByRole("button", { name: /Back$/ }).click();
+      // An unanswered undo keeps its exact retry after another student's tap replaces the shortcut.
+      await filters(); await button("Clear all filters").click(); await search("Example 039");
+      await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").click();
+      loseCorrection = true; await button("Record not boarded").click();
+      await page.getByText("No answer from the device. Tap again to retry the same change.", { exact: true }).waitFor();
+      const undoAt = writes.length - 1;
+      await page.getByRole("button", { name: /Back$/ }).click();
+      await filters(); await button("Clear all filters").click(); await search("Example 041");
+      await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").waitFor();
+      await openCorrectionFor("Example 039");
+      assert.equal(await reasonBox().count(), 0); assert.match(await page.locator(".student-form").innerText(), /Reason: Recorded the wrong attendance/);
+      await fit(page, `${prefix}-undo-retry-in-details`);
+      await button("Retry same correction").click(); await button("Correct attendance").waitFor();
+      assert.deepEqual(writes[writes.length - 1], writes[undoAt]);
+      await page.getByRole("button", { name: /Back$/ }).click();
+      // A full-form correction that never reached the device: Undo for the same tap opens it, never sends it unseen.
+      await filters(); await button("Clear all filters").click(); await search("Example 043");
+      await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").waitFor();
+      await rows().getByRole("button", { name: "Details" }).click(); await button("Correct attendance").click();
+      await reasonBox().fill("Checked the seating chart");
+      dropCorrection = true; await button("Save correction").click(); await button("Retry same correction").waitFor();
+      const heldAt = writes.length - 1;
+      await page.getByRole("button", { name: /Back$/ }).click(); await page.getByRole("button", { name: /Back$/ }).click();
+      await button("Undo tap").click();
+      await page.getByText("A correction for this student is waiting for the device's answer.", { exact: true }).waitFor();
+      await fit(page, `${prefix}-undo-opens-waiting-correction`);
+      await button("Open waiting correction").click();
+      assert.match(await page.locator(".student-form").innerText(), /Reason: Checked the seating chart/);
+      await button("Retry same correction").click(); await button("Correct attendance").waitFor();
+      assert.deepEqual(writes[writes.length - 1], writes[heldAt]);
+      await page.getByRole("button", { name: /Back$/ }).click();
       await filters(); await button("Clear all filters").click(); await search("Example 035");
       await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").click();
       refuseCorrection = true; await button("Record not boarded").click();
@@ -153,5 +261,5 @@ try {
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
   }
-  console.log(`PASS: ${checked} mounted roster workload states across both themes/fonts; current-stop, filters, search, undo, immutable retry, refusal, expiry and motion/lock gates.`);
+  console.log(`PASS: ${checked} mounted roster workload states across both themes/fonts; current-stop, filters, search, undo, reviewed-record corrections, immutable retry across gate refusals and lock, refusal, expiry and motion/lock gates.`);
 } finally { await browser.close(); await server.close(); }

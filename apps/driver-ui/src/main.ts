@@ -21,7 +21,7 @@ import {
 } from "./flows.js";
 import { type ActionId, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed } from "./screens.js";
 import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
-import { correctionView, detailView, emptyStudentUi, qrView, rosterView, undoRecord, type StudentController } from "./studentViews.js";
+import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, selectedCorrection, undoRecord, type StudentController, type StudentUi } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
 import { emptyPreparation, preparationView, type PreparationController } from "./preparation.js";
@@ -77,6 +77,22 @@ const ui: UiState = {
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
 let sui = emptyStudentUi();
+/**
+ * Unanswered corrections, per driver. A lock or a new screen state never drops
+ * one, so the same driver can only retry it exactly; another driver gets their
+ * own. Requests, record IDs and the typed reason only, never shown while locked.
+ */
+const correctionsByDriver = new Map<string, StudentUi["corrections"]>();
+function studentUiFor(data: DeviceSnapshot | null): StudentUi {
+  const fresh = emptyStudentUi();
+  const driverId = data?.session?.unlocked ? data.session.driverId : undefined;
+  if (driverId) {
+    const held = correctionsByDriver.get(driverId) ?? fresh.corrections;
+    correctionsByDriver.set(driverId, held);
+    fresh.corrections = held;
+  }
+  return fresh;
+}
 /** Transfer only this accepted start's confirmation into its new run context. */
 let startNotice: { runId: string; driverContext: string; message: NonNullable<typeof sui.message> } | null = null;
 let driverContextRevision = 0;
@@ -533,7 +549,18 @@ async function loadRoster(): Promise<void> {
   }
 }
 
-function studentAction(key: string, body: Record<string, unknown>, after?: (action: RosterAction) => void): void {
+/**
+ * The device's gates (session, request token, lock, parking, motion) refuse
+ * before it looks the request up, so their refusal says nothing about it: like
+ * no answer, the same request ID is retried and an unanswered correction stays.
+ */
+const GATE_REFUSALS = new Set(["NO_SESSION", "CSRF", "LOCKED", "NOT_PARKED", "MOVING"]);
+function settles(err: unknown): boolean {
+  return !noAnswer(err) && !(err instanceof ApiError && GATE_REFUSALS.has(err.code));
+}
+
+function studentAction(key: string, body: Record<string, unknown>, after?: (action: RosterAction) => void,
+  refused?: () => void): void {
   if (sui.busy) return;
   const state = sui;
   sui.busy = true;
@@ -555,12 +582,9 @@ function studentAction(key: string, body: Record<string, unknown>, after?: (acti
       after?.(r.action);
     })
     .catch((err: unknown) => {
-      if (!noAnswer(err)) ids.answered(key);
+      if (settles(err)) ids.answered(key);
       if (sui !== state) return;
-      if (!noAnswer(err) && body.expectedCurrentCheckInId !== undefined) {
-        sui.lastTap = null;
-        sui.rosterPanel = "list";
-      }
+      if (settles(err)) refused?.();
       sui.message = {
         kind: "problem",
         text: err instanceof ApiError ? err.message : "No answer from the device. Tap again to retry the same change.",
@@ -665,9 +689,12 @@ const stopCtl: StopController & ReportController = {
 const sctl: StudentController = {
   go(screen) {
     sui.message = null;
-    if (screen === "D19") {
+    if (screen === "D19" && !selectedCorrection(sui)) {
+      // Pin the record the driver is looking at now. An unanswered correction
+      // for this student keeps its own frozen target instead.
       const row = sui.roster && sui.assignmentId ? rosterRows(sui.roster).find((r) => r.assignmentId === sui.assignmentId) : undefined;
       sui.reason = "";
+      sui.correctionBaseline = row?.checkIn ?? null;
       sui.correctStatus = row?.checkIn?.status === "boarded" ? "not_boarded" : "boarded";
     }
     if (screen === "D18") sui.confirmRemove = false;
@@ -714,20 +741,35 @@ const sctl: StudentController = {
   },
   undoTap() {
     const tap = sui.lastTap;
-    if (!tap || sui.busy) return;
-    if (!tap.correction) {
+    const runId = snapshot?.run?.runId;
+    if (!tap || sui.busy || !runId || sui.roster?.runId !== runId) return;
+    // Held with the student's corrections: another student's tap replaces this
+    // shortcut, but the unanswered command keeps its exact retry in Details.
+    const key = correctionKey(runId, tap.assignmentId);
+    let held = sui.corrections.get(key);
+    if (held && held.command.requestId !== tap.correction?.requestId) {
+      // A full-form correction for this student is waiting: open it, frozen.
+      // This shortcut shows other details, so it never sends that command.
+      sui.assignmentId = tap.assignmentId;
+      sui.rosterPanel = "list";
+      this.go("D19");
+      return;
+    }
+    if (!held) {
       const row = undoRecord(sui, performance.now());
       if (!row?.checkIn) return;
-      tap.correction = { requestId: crypto.randomUUID(), expectedCurrentCheckInId: row.checkIn.checkInId,
-        status: tap.status === "boarded" ? "not_boarded" : "boarded" };
+      held = { command: { requestId: crypto.randomUUID(), assignmentId: tap.assignmentId, expectedCurrentCheckInId: row.checkIn.checkInId,
+        status: tap.status === "boarded" ? "not_boarded" : "boarded", reason: "Recorded the wrong attendance" }, reviewed: row.checkIn };
+      sui.corrections.set(key, held);
     }
-    const command = tap.correction;
-    studentAction(`undo:${command.requestId}`, { requestId: command.requestId, type: "correctAttendance",
-      assignmentId: tap.assignmentId, status: command.status, reason: "Recorded the wrong attendance",
-      expectedCurrentCheckInId: command.expectedCurrentCheckInId }, () => {
+    const pending = held, command = held.command;
+    tap.correction = { requestId: command.requestId, expectedCurrentCheckInId: command.expectedCurrentCheckInId, status: command.status };
+    const settle = () => {
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
       sui.lastTap = null;
       sui.rosterPanel = "list";
-    });
+    };
+    studentAction(`undo:${command.requestId}`, { ...command, type: "correctAttendance" }, settle, settle);
   },
   saveSeatNote() {
     const id = sui.assignmentId;
@@ -738,13 +780,50 @@ const sctl: StudentController = {
   },
   correct() {
     const id = sui.assignmentId;
-    const reason = sui.reason.trim();
-    if (!id || !reason) return;
-    const status = sui.correctStatus;
-    studentAction(`correct:${id}:${status}:${reason}`, { type: "correctAttendance", assignmentId: id, status, reason }, () => {
-      sui.reason = "";
-      ctl.go("D18");
+    const runId = snapshot?.run?.runId;
+    if (!id || !runId || sui.busy || sui.roster?.runId !== runId) return;
+    const key = correctionKey(runId, id);
+    let pending = sui.corrections.get(key);
+    if (!pending) {
+      const reason = sui.reason.trim();
+      const baseline = sui.correctionBaseline;
+      const row = rosterRows(sui.roster).find((r) => r.assignmentId === id);
+      // Never retarget: a record that changed since review must be reviewed again first.
+      if (!reason || !baseline || row?.checkIn?.checkInId !== baseline.checkInId) return;
+      const command = { requestId: crypto.randomUUID(), assignmentId: id,
+        expectedCurrentCheckInId: baseline.checkInId, status: sui.correctStatus, reason };
+      pending = { command, reviewed: baseline };
+      sui.corrections.set(key, pending);
+    }
+    const { command: sent, reviewed } = pending;
+    const stillEditing = () => requested === "D19" && sui.assignmentId === id;
+    // An answered command also retires the quick-undo shortcut that sent it.
+    const retireTap = () => { if (sui.lastTap?.correction?.requestId === sent.requestId) sui.lastTap = null; };
+    studentAction(`correct:${sent.requestId}`, { ...sent, type: "correctAttendance" }, () => {
+      retireTap();
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
+      if (stillEditing()) {
+        sui.reason = "";
+        ctl.go("D18");
+      }
+    }, () => {
+      // A definite refusal ends this command; the typed reason stays for a reviewed retry.
+      retireTap();
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
+      if (stillEditing()) {
+        sui.correctionBaseline = reviewed;
+        sui.correctStatus = sent.status;
+        sui.reason = sent.reason;
+      }
     });
+  },
+  reviewCorrectionTarget() {
+    const row = sui.roster && sui.assignmentId ? rosterRows(sui.roster).find((r) => r.assignmentId === sui.assignmentId) : undefined;
+    if (!row?.checkIn || selectedCorrection(sui)) return;
+    sui.correctionBaseline = row.checkIn;
+    sui.correctStatus = row.checkIn.status === "boarded" ? "not_boarded" : "boarded";
+    sui.message = null;
+    render();
   },
   remove() {
     const id = sui.assignmentId;
@@ -958,7 +1037,7 @@ async function poll(): Promise<void> {
       mapContext = context; clearPages(); mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
       const confirmation = startNotice?.runId === snapshot.run?.runId
         && startNotice?.driverContext === driverContext(snapshot) ? startNotice.message : null;
-      sui = emptyStudentUi();
+      sui = studentUiFor(snapshot);
       sui.message = confirmation;
       startNotice = null;
       stop = null; stopAt = null; stopError = null;
