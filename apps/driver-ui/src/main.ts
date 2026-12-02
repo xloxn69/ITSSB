@@ -133,9 +133,19 @@ let qrLoading = false;
 let qrLastTry = -Infinity;
 const QR_RETRY_MS = 5_000;
 
+function withoutTripIdentity<T extends { tripIdentity?: unknown }>(trip: T): T {
+  const result = { ...trip };
+  delete result.tripIdentity;
+  return result;
+}
+
 function observed(): Observed {
   return {
-    snapshot,
+    snapshot: live.denied && snapshot ? {
+      ...snapshot,
+      run: snapshot.run && withoutTripIdentity(snapshot.run),
+      ...(snapshot.lastEndedRun ? { lastEndedRun: withoutTripIdentity(snapshot.lastEndedRun) } : {}),
+    } : snapshot,
     elapsedMs: receivedAt === null ? null : performance.now() - receivedAt,
     pollFailed,
   };

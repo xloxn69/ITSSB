@@ -52,11 +52,11 @@ try {
       } else {
         await page.getByRole("heading", { name: "Trip still active · GPS unavailable", exact: true }).waitFor();
         await page.getByText(current === "configured" || current === "restarted" ? /Fictional Route 17 · From school · Example Bus 12/ : /Trip name unavailable/).waitFor();
-        if (await page.getByText("example_trip_12", { exact: false }).count()) throw Error("GPS handoff exposed an opaque trip ID");
+        await page.getByText(/Trip support ID: example_trip_12/).waitFor();
         if (current === "lost") await page.getByText(/Office contact not configured/).waitFor();
-        else if (current === "unicode") await page.getByText("📞".repeat(100), { exact: true }).waitFor();
-        else if (current === "maximum") await page.getByText("W".repeat(100), { exact: true }).waitFor();
-        else await page.getByText("Example transport office: dispatch radio channel 2", { exact: true }).waitFor();
+        else if (current === "unicode") await page.getByText("📞".repeat(100), { exact: false }).waitFor();
+        else if (current === "maximum") await page.getByText("W".repeat(100), { exact: false }).waitFor();
+        else await page.getByText("Example transport office: dispatch radio channel 2", { exact: false }).waitFor();
         if (current === "restarted") await page.getByText("No usable fix recorded since restart.", { exact: true }).waitFor();
       }
       const unsafe = await page.getByRole("button", { name: /End run|Show students|At this stop|Record route|Start route/i }).count();

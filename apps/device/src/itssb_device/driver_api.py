@@ -442,7 +442,11 @@ class DriverApi:
                     }
                     run = db.active_run()
             identities = []
-            if driver is not None and driver.operating_grant:
+            if (
+                driver is not None
+                and driver.operating_grant
+                and not db.trip_grant_denied(driver.operating_grant)
+            ):
                 route_ids = {route.route_version_id for route in driver.route_versions}
                 for trip in (run, last_ended):
                     if trip is not None:

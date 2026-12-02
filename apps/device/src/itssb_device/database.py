@@ -6,6 +6,7 @@ an observation is either fully saved and queued, or not saved at all.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import uuid
@@ -290,6 +291,26 @@ class Database:
             "state": row["state"],
             "nextRunSequence": row["next_run_sequence"],
         }
+
+    def remember_trip_grant_denial(self, tx: sqlite3.Connection, grant: str) -> None:
+        tx.execute("CREATE TABLE IF NOT EXISTS trip_label_denials (grant_hash TEXT PRIMARY KEY)")
+        tx.execute(
+            "INSERT OR IGNORE INTO trip_label_denials(grant_hash) VALUES(?)",
+            (hashlib.sha256(grant.encode()).hexdigest(),),
+        )
+
+    def trip_grant_denied(self, grant: str) -> bool:
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trip_label_denials'"
+        ).fetchone():
+            return False
+        return (
+            self.conn.execute(
+                "SELECT 1 FROM trip_label_denials WHERE grant_hash=?",
+                (hashlib.sha256(grant.encode()).hexdigest(),),
+            ).fetchone()
+            is not None
+        )
 
     def trip_identity(self, run_id: str) -> StartedTripIdentity | None:
         exists = self.conn.execute(

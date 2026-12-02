@@ -231,7 +231,7 @@ export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[]
       h("p", { class: "muted" }, recovery.fix),
       h("p", { class: "muted" }, "New usable positions need GPS recovery. Family receipt is not confirmed here; see the saved-location queue separately."),
       h("h3", {}, "Contact the transport office"),
-      h("p", {}, recovery.office),
+      h("p", {}, recovery.office, recovery.supportId ? ` · Trip support ID: ${recovery.supportId}` : null),
       h("p", { class: "muted" }, recovery.next),
     ) : live ? routePanel(o, live) : null,
     // First and largest: GPS, internet, school server and sync, each with its value and its age.

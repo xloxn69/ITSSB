@@ -613,6 +613,12 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "dashboard-map-no-trip": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "dashboard-map-no-trip-no-gps": () => coreSnap({ gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null },
     ...online, motion: { state: "unknown", parked: false }, session: driver, capabilities: allActions }),
+  "dashboard-long-trip-identity": () => {
+    const base = coreObserved["dashboard-active"]!();
+    return { ...base, snapshot: { ...base.snapshot!, run: {
+      ...activeTrip, tripIdentity: { ...tripIdentity, busLabel: "車".repeat(60), routeLabel: "W".repeat(100) },
+    } } };
+  },
   "dashboard-map-loading": () => coreObserved["dashboard-active"]!(),
   "dashboard-map-no-gps": () => ({ ...coreObserved["dashboard-active"]!(), snapshot: { ...coreObserved["dashboard-active"]!().snapshot!,
     gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: 95_000, lastValidFixCapturedAtMs: NOW - 95_000 } } }),
@@ -724,6 +730,7 @@ const coreScreen = (): HTMLElement => {
     case "dashboard-map-no-trip":
     case "dashboard-map-no-trip-no-gps":
     case "dashboard-map-loading":
+    case "dashboard-long-trip-identity":
     case "dashboard-map-no-gps":
     case "dashboard-map-shift-ended":
       // No map answer yet: the placeholder, not a drawn map.

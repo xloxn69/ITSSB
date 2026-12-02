@@ -15,7 +15,7 @@ from itssb_device.local_auth import Driver, RouteChoice, SessionManager, allowed
 from itssb_device.models import Fix
 from itssb_device.motion import MotionJudge, ObservedFixHolder
 from itssb_device.status import StatusBoard
-from itssb_device.students import ensure_schema
+from itssb_device.students import DeviceGrantClient, StudentDesk, ensure_schema
 from itssb_device.trips import EndRetryThread, HttpTripEvents
 from itssb_device.uploader import HttpTransport
 
@@ -173,6 +173,22 @@ def test_accepted_identity_survives_offline_restart_and_is_scoped(tmp_path, pin_
     assert offline.status()["lastEndedRun"]["tripIdentity"] == identity
     sign_in_relief(offline)
     assert "tripIdentity" not in offline.status()["lastEndedRun"]
+
+
+def test_map_grant_denial_hides_saved_trip_name_even_after_restart(tmp_path, pin_hash, backend):
+    backend.trip_identity_on_start = True
+    env = Env(tmp_path, pin_hash, events_for(backend))
+    env.api.students = StudentDesk(
+        env.db_path, DeviceGrantClient(HttpTransport(backend.origin, 3.0), "fake-dev-token")
+    )
+    assert env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})[0] == 200
+    assert "tripIdentity" in env.status()["run"]
+    backend.grants.clear()
+    reply = env.api.handle("GET", "/api/map", {"Cookie": env.cookie}, b"")
+    assert reply.status == 403
+    assert "tripIdentity" not in env.status()["run"]
+    restarted = Env(tmp_path, pin_hash, None)
+    assert "tripIdentity" not in restarted.status()["run"]
 
 
 def test_rejected_grant_records_nothing(tmp_path, pin_hash, backend):

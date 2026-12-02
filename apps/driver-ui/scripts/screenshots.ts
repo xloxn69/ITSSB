@@ -28,6 +28,7 @@ const STATES = [
   "dashboard-map-no-trip",
   "dashboard-map-no-trip-no-gps",
   "dashboard-map-loading",
+  "dashboard-long-trip-identity",
   "dashboard-map-no-gps",
   "dashboard-map-denied",
   "dashboard-map-shift-ended",
