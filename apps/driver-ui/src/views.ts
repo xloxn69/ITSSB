@@ -168,14 +168,16 @@ export function routePanel(o: Observed, live?: MapObservation): HTMLElement {
   const stale = live ? mapProgressStale(live, now) : true;
   const progressAge = live ? mapRouteAge(live, now) : null;
   const identity = unlocked && serviceAnswering(o) && o.snapshot?.run?.tripIdentity ? tripCaption(o.snapshot.run) : null;
+  const routeContext = data?.routeMap
+    ? `${identity ?? data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}`
+    : identity ?? (shiftEnded ? "They need a current driver shift" : !unlocked ? "Driver access required"
+      : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops");
   return h("aside", { class: "journey-panel" }, slot,
     h("div", { class: "map-stop" }, h("div", {},
       h("strong", {}, next ? `${stale ? "Last known next stop: " : ""}${next.label}` : (shiftEnded ? "Route details unavailable" : !unlocked ? "Unlock to see route details" : o.snapshot?.run ? "Next stop unavailable" : "No active route")),
-      h("p", { class: "muted trip-identity" }, data?.routeMap
-        ? `${identity ?? data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}`
-        : identity ?? (shiftEnded ? "They need a current driver shift" : !unlocked ? "Driver access required"
-          : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops"))),
-      h("span", { class: "eta" }, live ? mapEta(live, performance.now()) : "ETA unavailable")));
+      identity ? null : h("p", { class: "muted" }, routeContext)),
+      h("span", { class: "eta" }, live ? mapEta(live, performance.now()) : "ETA unavailable"),
+      identity ? h("p", { class: "muted trip-identity-wide" }, routeContext) : null));
 }
 
 /** Navigation changes views only; the existing state machine still enforces motion and access. */

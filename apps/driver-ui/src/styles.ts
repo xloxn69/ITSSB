@@ -281,6 +281,7 @@ button.field.active { border-color: var(--color-brand); }
 .map-placeholder h2 { font-size: var(--driver-font-headline); }
 .map-stop { min-height: var(--touch-driver-control); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-md); padding: var(--space-lg); }
 .map-stop p, .eta { font-size: var(--driver-font-min); overflow-wrap: anywhere; }
+.map-stop .trip-identity-wide { grid-column: 1 / -1; }
 .map-stop .eta { max-width: calc(var(--touch-driver-control) * 2); text-align: right; }
 .map-bus { position: relative; width: var(--driver-brand-icon); height: var(--driver-brand-icon); }
 .map-bus img { width: 100%; height: 100%; border: var(--stroke-ring) solid var(--color-marker-outline); border-radius: var(--radius-sm); }

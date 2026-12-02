@@ -140,6 +140,10 @@ try {
           }
           return results;
         });
+        if (state === "dashboard-long-trip-identity" && await page.locator(".journey-panel").evaluate(panel => {
+          const content = panel.querySelector(".trip-identity-wide")?.getBoundingClientRect();
+          return !content || content.bottom > panel.getBoundingClientRect().bottom;
+        })) overflow.push("long trip identity is clipped");
         if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
       }
       await capture();
