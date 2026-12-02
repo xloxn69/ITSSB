@@ -139,10 +139,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
   }, 30_000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
-  async function withPage(kind: "enrollment" | "links", width: number, test: (page: Page) => Promise<void>) {
+  async function withPage(kind: "enrollment" | "links", width: number, test: (page: Page) => Promise<void>, options: { clock?: boolean } = {}) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
     page.setDefaultTimeout(4000);
     try {
+      if (options.clock) await page.clock.install();
       // The first load compiles the page; the shorter limit is for interactions.
       await page.goto(`${url}queue-test?${kind}=1`, { timeout: 15_000 });
       await choose(page, "Alex Fictional").waitFor({ timeout: 15_000 });
@@ -333,5 +334,40 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
     await detail(page).getByText("No matching children when this list was shown. 1 new match is waiting.", { exact: true }).waitFor();
     await page.mouse.up();
     await detail(page).getByRole("button", { name: /^Rowan Example ·/ }).waitFor();
+  }), 20_000);
+
+  // A press is dropped when anything deciding its effect changes: its target, its destination or whether it is enabled.
+  for (const change of ["destination", "enabled state"] as const) {
+    it(`says so and does nothing when Next waiting request changes its ${change} after the hold ends`, () => withPage("enrollment", 1280, async (page) => {
+      const box = (await page.getByRole("button", { name: "Next waiting request", exact: true }).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.clock.runFor(6_000);
+      // Another reviewer resolves the request the button would open (or every other waiting one).
+      for (const id of change === "destination" ? ["request-1"] : ["request-1", "request-2", "request-3", "request-4"]) {
+        await page.evaluate(requestId => window.queueTest.decideElsewhere(requestId), id);
+      }
+      await page.mouse.up();
+      await page.getByRole("alert").filter({ hasText: "That tap did nothing because the screen changed under it. Check your choice and tap again." }).first().waitFor();
+      expect(await choose(page, "Alex Fictional").getAttribute("aria-pressed")).toBe("true");
+      expect(await page.evaluate(() => window.queueTest.calls)).toEqual([]);
+    }, { clock: true }), 20_000);
+  }
+
+  it("reports a dropped press at the page when the pressed request's panel is hidden", () => withPage("enrollment", 1280, async (page) => {
+    await detail(page).getByLabel("Reason for rejecting (shown to the family)").fill("Outside the walking zone.");
+    const box = (await detail(page).getByRole("button", { name: "Reject with this reason", exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    // While the pointer is down, the keyboard selects another request, hiding the pressed one's panel.
+    await choose(page, "Blake Fictional").focus();
+    await page.keyboard.press("Enter");
+    await detail(page).getByRole("heading", { name: "Blake Fictional", exact: true }).waitFor();
+    await page.mouse.move(2, box.y);
+    await page.mouse.up();
+    const notice = page.getByRole("alert").filter({ hasText: "That tap did nothing because the screen changed under it. Check your choice and tap again." });
+    await notice.first().waitFor();
+    expect(await notice.first().isVisible()).toBe(true);
+    expect(await page.evaluate(() => window.queueTest.calls)).toEqual([]);
   }), 20_000);
 });

@@ -82,7 +82,7 @@ function ExistingChild({ source, anchor, selected, onSelect }: {
     </div> : text.trim().length >= 2 ? <Loaded state={shown}>{({ students, hasMore }) => <div className="stack" data-tap-anchor={anchor}>
       <TapDropped at={anchor} />
       {students.length === 0 && <p>{waiting ? `No matching children when this list was shown. ${waiting}.` : "No matching children. Check spelling before creating a separate record."}</p>}
-      {students.map((student) => <button key={student.studentId} type="button" className="btn" onClick={() => onSelect(student)}>
+      {students.map((student) => <button key={student.studentId} type="button" className="btn" data-press={student.studentId} onClick={() => onSelect(student)}>
         {student.displayName} · {student.hasOwnAccount ? "Student sign-in" : "No student sign-in"} · {student.assignments.map(a => `${a.routeLabel}, ${a.stopLabel}`).join("; ") || "No assignments"}
       </button>)}
       {hasMore && <p className="muted small">Showing 20 matches{waiting && " when this list was shown"}. Refine the name to find another record.</p>}

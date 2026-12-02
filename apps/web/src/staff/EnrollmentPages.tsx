@@ -79,9 +79,19 @@ function anchorOf(element: Element): string {
   return element.closest("[data-tap-anchor]")?.getAttribute("data-tap-anchor") ?? "page";
 }
 
-/** What a control is: the rider or request it belongs to (its anchor) plus its action (its words). */
+/**
+ * Everything that decides what a control does: the rider, request or section
+ * it belongs to (its anchor and press context), its action (its words), the
+ * target or destination it names (`data-press`), whether it is enabled, and
+ * the values of the fields its action uses (its `data-press-fields` scope).
+ * A change to any of them drops the tap.
+ */
 function controlIdentity(button: Element): string {
-  return `${anchorOf(button)}\n${button.textContent?.trim() ?? ""}`;
+  const scope = button.closest("[data-press-fields]");
+  const fields = scope ? [...scope.querySelectorAll<HTMLInputElement>("input, select, textarea")]
+    .map(field => field.type === "checkbox" || field.type === "radio" ? String(field.checked) : field.value) : [];
+  return JSON.stringify([anchorOf(button), button.closest("[data-press-context]")?.getAttribute("data-press-context") ?? "",
+    button.getAttribute("data-press") ?? "", button.textContent?.trim() ?? "", button.matches(":disabled"), fields]);
 }
 
 interface Press {
@@ -128,8 +138,10 @@ function judgeRelease(current: Press, landing: Element | null, cancelled: boolea
   current.dropped = true;
   if (!current.guard) return;
   const page = document.querySelector(`[data-tap-guard="${CSS.escape(current.guard)}"]`);
-  const pressedAnchor = page?.querySelector(`[data-tap-anchor="${CSS.escape(current.anchor)}"]`) ? current.anchor : null;
-  press.guards.get(current.guard)?.(landing && page?.contains(landing) ? anchorOf(landing) : pressedAnchor ?? "page");
+  // A notice goes where it can be seen: where the release landed, else where the control was, else the page.
+  const shownAt = (anchor: string | null) => anchor !== null && (anchor === "page"
+    || (page?.querySelector(`[data-tap-anchor="${CSS.escape(anchor)}"]`)?.getClientRects().length ?? 0) > 0) ? anchor : null;
+  press.guards.get(current.guard)?.(shownAt(landing && page?.contains(landing) ? anchorOf(landing) : null) ?? shownAt(current.anchor) ?? "page");
 }
 
 function trackPresses() {
@@ -232,11 +244,13 @@ export function useTapGuard() {
   return { guard, dropped, onClickCapture };
 }
 
-/** Says where a tap was dropped, never leaving staff to think it worked. */
+/** Says where a tap was dropped, never leaving staff to think it worked. The page-wide notice stays on screen. */
 export function TapDropped({ at }: { at: string }) {
-  return useContext(TapDropContext) === at
-    ? <p role="alert" className="error-text">That tap did nothing because the screen changed under it. Check your choice and tap again.</p>
-    : null;
+  if (useContext(TapDropContext) !== at) return null;
+  const text = "That tap did nothing because the screen changed under it. Check your choice and tap again.";
+  return at === "page"
+    ? <p role="alert" className="card error-text" style={{ position: "sticky", top: "var(--space-sm)", zIndex: 1 }}>{text}</p>
+    : <p role="alert" className="error-text">{text}</p>;
 }
 
 /**
@@ -281,8 +295,17 @@ interface QueueEntry<R> { id: string; label: string; summary: string; pending: b
 interface QueuePanel {
   /** This request left the list while selected: show what happened, never decision controls. */
   departed: boolean;
+  /** A press holds this request as shown while a newer version of it is waiting. */
+  newer: boolean;
   verified: boolean;
   setVerified: (value: boolean) => void;
+}
+
+/** Requests whose newest version differs from the one a held list shows. */
+function changedWhileHeld<T>(shown: QueryState<{ requests: T[] }>, latest: QueryState<{ requests: T[] }>, id: (item: T) => string): ReadonlySet<string> {
+  if (shown === latest || shown.kind !== "ready" || latest.kind !== "ready") return new Set();
+  const before = new Map(shown.value.requests.map(item => [id(item), JSON.stringify(item)]));
+  return new Set(latest.value.requests.filter(item => before.has(id(item)) && before.get(id(item)) !== JSON.stringify(item)).map(id));
 }
 
 /** The next waiting request at or after `start`, wrapping, other than `skip`. */
@@ -302,13 +325,15 @@ function nextWaiting<R>(entries: QueueEntry<R>[], start: number, skip: string | 
  * selection change. A selected request that leaves the list keeps its panel,
  * says so, and nothing else is selected automatically.
  */
-function ReviewQueue<R>({ label, entries, waitingMayContinue, waiting, panel }: {
+function ReviewQueue<R>({ label, entries, waitingMayContinue, waiting, changed, panel }: {
   label: string;
   entries: QueueEntry<R>[];
   /** The server has older pages of waiting requests. */
   waitingMayContinue: boolean;
   /** While a press holds this page as shown: what newer data is waiting. */
   waiting: string | null;
+  /** Requests on this page with a newer version waiting while held. */
+  changed: ReadonlySet<string>;
   panel: (entry: QueueEntry<R>, state: QueuePanel) => ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(() => (entries.find(e => e.pending) ?? entries[0])?.id ?? null);
@@ -347,7 +372,7 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, waiting, panel }: 
           {entries.length === 0 ? <Empty text={`No other requests on this page${shown}.`} /> : (
             <ul className="staff-inventory-options" aria-label={label}>
               {entries.map(entry => <li key={entry.id}>
-                <button type="button" aria-pressed={entry.id === selectedId} aria-controls={`${id}-detail`} onClick={() => select(entry.id)}>
+                <button type="button" aria-pressed={entry.id === selectedId} aria-controls={`${id}-detail`} data-press={entry.id} onClick={() => select(entry.id)}>
                   <strong>{entry.label}</strong><span className="muted small">{entry.summary}</span>
                 </button>
               </li>)}
@@ -358,15 +383,16 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, waiting, panel }: 
           aria-label={selected ? `Selected: ${selected.label}` : `Selected request`} data-tap-anchor="queue-detail">
           <div className="row">
             <button type="button" className="btn staff-inventory-back" onClick={() => list.current?.focus()}>Back to request list</button>
-            <button type="button" className="btn" disabled={!next} onClick={() => next && select(next.id)}>Next waiting request</button>
+            <button type="button" className="btn" disabled={!next} data-press={next?.id ?? ""} onClick={() => next && select(next.id)}>Next waiting request</button>
           </div>
           <TapDropped at="queue-detail" />
           {!next && <p className="muted small">{waiting ? `No other request on this page was waiting${shown}.` : "No other request on this page is waiting."}{waitingMayContinue && " Use Older requests to continue."}</p>}
           {!selected && <p>No request is selected. Choose one from the list.</p>}
-          {panels.map(entry => <div key={entry.id} className="staff-inventory-panel stack" hidden={entry.id !== selectedId} data-tap-anchor={`request:${entry.id}`}>
+          {panels.map(entry => <div key={entry.id} className="staff-inventory-panel stack" hidden={entry.id !== selectedId} data-tap-anchor={`request:${entry.id}`} data-press-fields>
             <TapDropped at={`request:${entry.id}`} />
             {panel(entry, {
               departed: entry === departed?.entry,
+              newer: changed.has(entry.id),
               verified: verifiedId === entry.id,
               setVerified: value => setVerifiedId(value && entry.id === selectedId ? entry.id : null),
             })}
@@ -392,6 +418,11 @@ function historyScope(history: { page: number; filters: object }): string {
   return JSON.stringify([history.page, history.filters]);
 }
 
+/** What decides the history controls' effects: the page, the applied filters and where Older requests leads. */
+function historyPressContext(history: { page: number; filters: object; state: QueryState<{ nextCursor: string | null }> }): string {
+  return JSON.stringify([history.page, history.filters, history.state.kind === "ready" ? history.state.value.nextCursor : null]);
+}
+
 // MARK: Enrollment requests
 
 interface EnrollmentDraft {
@@ -412,6 +443,7 @@ export function EnrollmentPage({ source }: { source: StaffSource }) {
   const shown = useHeldWhilePressed(history.state, historyScope(history));
   const waiting = shown !== history.state && shown.kind === "ready" && history.state.kind === "ready"
     ? heldBack(shown.value.requests, history.state.value.requests, r => r.enrollmentRequestId, ["request", "requests"]) : null;
+  const changed = changedWhileHeld(shown, history.state, r => r.enrollmentRequestId);
   const tap = useTapGuard();
   return (
     <TapDropContext.Provider value={tap.dropped}>
@@ -422,11 +454,14 @@ export function EnrollmentPage({ source }: { source: StaffSource }) {
         Families ask to join a route with the student's name and address. Nobody can track a bus until you approve.
         Addresses are private: they appear only here.
       </p>
-      <RequestHistoryControls history={history} source={source} enrollment />
+      <div className="stack" data-tap-anchor="history" data-press-context={historyPressContext(history)} data-press-fields>
+        <RequestHistoryControls history={history} source={source} enrollment />
+      </div>
+      <TapDropped at="history" />
       <Loaded state={shown}>
         {({ requests, nextCursor }) => <>
           <p className="muted small">Page {history.page} · {requests.length} requests on this page{waiting && " when this list was shown"} · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
-          <ReviewQueue key={historyScope(history)} label="Enrollment requests on this page" waiting={waiting}
+          <ReviewQueue key={historyScope(history)} label="Enrollment requests on this page" waiting={waiting} changed={changed}
             waitingMayContinue={history.filters.status === "pending" && nextCursor !== null}
             entries={requests.map(r => ({ id: r.enrollmentRequestId, label: r.studentName, pending: r.status === "pending", request: r,
               summary: `${REQUEST_LABEL[r.status]} · ${r.routeLabel} · ${DIRECTION_LABEL[r.direction]} · submitted ${dateTime(r.submittedAtMs)}` }))}
@@ -439,7 +474,7 @@ export function EnrollmentPage({ source }: { source: StaffSource }) {
   );
 }
 
-function EnrollmentRequestCard({ source, request: r, draft, onDraft, departed, verified, setVerified }: QueuePanel & {
+function EnrollmentRequestCard({ source, request: r, draft, onDraft, departed, newer, verified, setVerified }: QueuePanel & {
   source: StaffSource; request: EnrollmentRequestForReview; draft: EnrollmentDraft; onDraft: (patch: Partial<EnrollmentDraft>) => void;
 }) {
   const { busy, outcome, run } = useMutation(source);
@@ -477,7 +512,7 @@ function EnrollmentRequestCard({ source, request: r, draft, onDraft, departed, v
         </div>
         <div>
           <dt className="muted small">Requested stop</dt>
-          <dd className="flush">{r.requestedStopLabel ?? "None fit — needs your choice"}</dd>
+          <dd className="flush">{r.requestedStopLabel ?? (newer ? "None fit when this list was shown; newer details are waiting" : "None fit — needs your choice")}</dd>
         </div>
         {r.note && (
           <div>
@@ -504,8 +539,10 @@ function EnrollmentRequestCard({ source, request: r, draft, onDraft, departed, v
               ))}
             </select>
           </label>
-          {r.eligibleStops.length === 0 && <p className="muted small">This route has no approved stops, so it can't be approved yet.</p>}
-          <button type="button" className="btn btn-primary" disabled={busy || !stopId || !canApprove} onClick={approve}>
+          {r.eligibleStops.length === 0 && <p className="muted small">{newer
+            ? "This route had no approved stops when this list was shown; newer details are waiting."
+            : "This route has no approved stops, so it can't be approved yet."}</p>}
+          <button type="button" className="btn btn-primary" disabled={busy || !stopId || !canApprove} data-press={selectedStudent?.studentId ?? ""} onClick={approve}>
             Approve
           </button>
           <label>
@@ -542,6 +579,7 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
   const shown = useHeldWhilePressed(history.state, historyScope(history));
   const waiting = shown !== history.state && shown.kind === "ready" && history.state.kind === "ready"
     ? heldBack(shown.value.requests, history.state.value.requests, r => r.linkRequestId, ["request", "requests"]) : null;
+  const changed = changedWhileHeld(shown, history.state, r => r.linkRequestId);
   const tap = useTapGuard();
   return (
     <TapDropContext.Provider value={tap.dropped}>
@@ -553,11 +591,14 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
         record and the relationship against school records before approving. Approval gives that sign-in, not the typed
         name, access to this child. Knowing a student's name is never enough.
       </p>
-      <RequestHistoryControls history={history} source={source} />
+      <div className="stack" data-tap-anchor="history" data-press-context={historyPressContext(history)} data-press-fields>
+        <RequestHistoryControls history={history} source={source} />
+      </div>
+      <TapDropped at="history" />
       <Loaded state={shown}>
         {({ requests, nextCursor }) => <>
           <p className="muted small">Page {history.page} · {requests.length} requests on this page{waiting && " when this list was shown"} · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
-          <ReviewQueue key={historyScope(history)} label="Guardian link requests on this page" waiting={waiting}
+          <ReviewQueue key={historyScope(history)} label="Guardian link requests on this page" waiting={waiting} changed={changed}
             waitingMayContinue={history.filters.status === "pending" && nextCursor !== null}
             entries={requests.map(r => ({ id: r.linkRequestId, label: r.studentDisplayName, pending: r.status === "pending", request: r,
               // Only what is needed to choose: the sign-in and its email stay in the selected detail.
@@ -1046,6 +1087,19 @@ export function AttendancePage({ source }: { source: StaffSource }) {
   );
 }
 
+/**
+ * A trip page with nobody to list. While a press holds it and newer records
+ * wait, it says it describes the page as shown and how many records wait.
+ */
+function emptyTripText(run: Ready<RunAttendanceResult>, waiting: readonly RunAttendanceStudent[]): string {
+  const records = waiting.reduce((total, s) => total + Math.max(s.history.length, s.current ? 1 : 0), 0);
+  const known = run.expectedRosterAvailable === true;
+  if (records === 0) return known ? "No riders were expected when this trip started." : "No attendance records for this trip.";
+  const pending = `${counted(records, "record is", "records are")} waiting.`;
+  return known ? `No riders were expected when this trip started, and none were listed when this list was shown. ${pending}`
+    : `No attendance records when this list was shown. ${pending}`;
+}
+
 /** The riders a trip page lists: the captured roster, or, without one, only students with records. */
 function rosterOf(run: Ready<RunAttendanceResult>): RunAttendanceStudent[] {
   return run.expectedRosterAvailable === true
@@ -1109,9 +1163,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                 <p className="muted small">Expected roster unavailable. Only recorded attendance is shown; historical membership is unknown.</p>
               )}
               {students.length === 0 ? (
-                <Empty text={run.expectedRosterAvailable === true
-                  ? "No riders were expected when this trip started."
-                  : "No attendance records for this trip."} />
+                <Empty text={emptyTripText(run, shown !== state && state.kind === "ready" && state.value.runId === run.runId ? rosterOf(state.value) : [])} />
               ) : (
                 <RunRoster key={run.runId} source={source} run={run} students={students}
                   held={shown !== state && state.kind === "ready" && state.value.runId === run.runId}
@@ -1237,10 +1289,16 @@ function RunRoster({ source, run, students, latest, held }: {
       `shown ${one} has a newer record`, `shown ${many} have newer records`),
   ].filter(part => part !== "" && !part.startsWith("0 "));
   const waitingText = held ? waiting.join("; ") || "newer records are waiting" : "";
+  // A held row whose newest version has another record or more history says so in its own texts.
+  const latestRow = new Map(latest.flatMap(s => rowIds(s).map(id => [id, s] as const)));
+  const newerFor = (s: RunAttendanceStudent) => {
+    const newest = held ? rowIds(s).map(id => latestRow.get(id)).find(Boolean) : undefined;
+    return newest !== undefined && ((newest.current?.checkInId ?? null) !== (s.current?.checkInId ?? null) || newest.history.length !== s.history.length);
+  };
   // Every count and empty text describes the list as shown whenever it is a snapshot.
   const asShown = held || changed ? " when this list was shown" : "";
   return <>
-    <div className="row" style={{ alignItems: "flex-end" }} data-tap-anchor="roster-tools">
+    <div className="row" style={{ alignItems: "flex-end" }} data-tap-anchor="roster-tools" data-press-fields>
       <label>Find a rider by name
         <input type="search" value={filters.name} maxLength={MAX_STUDENT_NAME_LENGTH} autoComplete="off"
           onChange={e => apply({ ...filters, name: e.target.value })} />
@@ -1272,18 +1330,19 @@ function RunRoster({ source, run, students, latest, held }: {
       {matched === null ? counts.riders === 1 ? `Showing the only ${one}` : `Showing all ${counts.riders} ${many}`
         : `Showing ${showing} of ${counted(counts.riders, one, many)}`}{asShown}{waitingText && `; ${waitingText}`}.
     </p>
+    {/* The button comes first, so its wording can change while held without moving it. */}
     {changed && <div className="row" data-tap-anchor="roster-changes">
+      <button type="button" className="btn" data-press={JSON.stringify(filters)} onClick={() => { apply(filters); setFocusResult(n => n + 1); }}>Show current matches</button>
       <p className="small">Records changed since: {[
         nowMatching > 0 && `${counted(nowMatching, `more ${one} matches`, `more ${many} match`)} now`,
         noLongerMatching > 0 && counted(noLongerMatching, `shown ${one} no longer matches`, `shown ${many} no longer match`),
-      ].filter(Boolean).join("; ")}.</p>
-      <button type="button" className="btn" onClick={() => { apply(filters); setFocusResult(n => n + 1); }}>Show current matches</button>
+      ].filter(Boolean).join("; ")}{held && ", when this list was shown"}.</p>
     </div>}
     <TapDropped at="roster-changes" />
     {/* A held view describes what it showed; it never claims absence while newer records wait. */}
     {showing === 0 && <p>{asShown ? `No ${many} matched${asShown}.` : `No ${many} match these filters.`}{waitingText && ` ${waitingText.charAt(0).toUpperCase()}${waitingText.slice(1)}.`} Clear filters to see the whole roster.</p>}
-    {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible} data-tap-anchor={key}>
-      <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s} anchor={key}
+    {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible} data-tap-anchor={key} data-press-context={s.assignmentId} data-press-fields>
+      <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s} anchor={key} newerWaiting={newerFor(s)}
         keptForCorrection={visible && !inMatches} onCorrection={open => correcting(key, open)} />
     </div>)}
   </>;
@@ -1297,6 +1356,7 @@ function AttendanceRow({
   keptForCorrection = false,
   onCorrection,
   anchor = "",
+  newerWaiting = false,
 }: {
   source: StaffSource;
   runId: string;
@@ -1307,6 +1367,8 @@ function AttendanceRow({
   onCorrection?: (open: boolean) => void;
   /** Where this row says a tap on it was dropped. */
   anchor?: string;
+  /** A press holds this row as shown while a newer record for it is waiting. */
+  newerWaiting?: boolean;
 }) {
   const { busy, outcome, run } = useMutation(source);
   const record = (status: "boarded" | "not_boarded") =>
@@ -1324,12 +1386,12 @@ function AttendanceRow({
       {keptForCorrection && <p className="muted small">Kept in view for its correction; it does not match the filters.</p>}
       <p className="status flush">
         <span className={`dot tone-${s.current ? (s.current.status === "boarded" ? "fresh" : "aging") : "unknown"}`} aria-hidden />
-        <span>{recordText(s.current)}</span>
+        <span>{recordText(s.current)}{newerWaiting && ", when this list was shown; a newer record is waiting"}</span>
       </p>
       {s.driverNote && <p className="muted small">Driver note: {s.driverNote}</p>}
       {s.history.length > 0 && (
         <details>
-          <summary className="small">History ({s.history.length})</summary>
+          <summary className="small">History ({s.history.length}){newerWaiting && " when this list was shown"}</summary>
           <ol className="small" style={{ margin: 0, paddingLeft: "var(--space-xl)" }}>
             {s.history.map((h) => (
               <li key={h.checkInId}>

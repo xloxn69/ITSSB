@@ -28,8 +28,12 @@ const trip = { schemaVersion: 1, status: 'ready', serverNowMs: T0 + 600000, runI
 const listeners = new Set();
 const failers = new Set();
 const receivers = new Set();
+// A trip without a captured roster: it lists only students with records.
+const legacy = [];
 const calls = [];
 let stamp = T0 + 600000;
+// While writes are held, a command stays unanswered until released, so its buttons stay busy.
+let heldWrites = null;
 async function update(change) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   try { await act(async () => { change(); for (const emit of listeners) emit(); }); }
@@ -46,12 +50,14 @@ const source = {
   watch(name, args, onValue, onError) {
     // Another trip is a different run with other riders, so its rows are other controls.
     const emit = () => onValue(structuredClone(args.runId === trip.runId ? trip
+      : args.runId === 'legacy-run' ? { ...trip, runId: 'legacy-run', routeLabel: 'Fictional Route 4', expectedRosterAvailable: false, students: legacy }
       : { ...trip, runId: args.runId, routeLabel: 'Fictional Route 9', students: trip.students.slice(30) }));
     listeners.add(emit); failers.add(onError); receivers.add(onValue); emit();
     return () => { listeners.delete(emit); failers.delete(onError); receivers.delete(onValue); };
   },
   async mutate(name, args) {
     calls.push({ name, args });
+    if (heldWrites) await heldWrites.promise;
     const s = trip.students.find(x => x.assignmentId === args.assignmentId);
     // As on the server: the live update lands before the command's answer.
     let row = null;
@@ -89,8 +95,11 @@ window.rosterTest = {
   },
   /** The read recovers with a record the driver made meanwhile. */
   recoverWith(name, status) { return update(() => { recordFor(find(name), status, 'staff_recorded', 'Dana Driver'); }); },
-  /** Opens another trip's page, as following a link does. */
-  show(runId) { return update(() => root.render(<main className="shell"><RunAttendancePage source={source} runId={runId} /></main>)); },
+  holdWrites() { let release; heldWrites = { promise: new Promise(resolve => { release = resolve; }), release: () => release() }; },
+  /** The first record on the trip without a captured roster. */
+  legacyFirstRecord() { return update(() => { const s = { ...rider('Robin Latecomer', 98, 'Oak & Pine'), current: null, history: [] }; recordFor(s, 'boarded', 'staff_recorded', 'Dana Driver'); legacy.push(s); }); },
+  /** Opens another trip's page, as following a link does. A control outside the page sits below it. */
+  show(runId) { return update(() => root.render(<main className="shell"><RunAttendancePage source={source} runId={runId} /><button type="button" className="btn">Fictional other control</button></main>)); },
 };
 const root = createRoot(document.getElementById('root'));
 await window.rosterTest.show('fictional-run');
@@ -109,6 +118,8 @@ declare global {
       deny(): Promise<void>;
       recoverWith(name: string, status: "boarded" | "not_boarded"): Promise<void>;
       show(runId: string): Promise<void>;
+      legacyFirstRecord(): Promise<void>;
+      holdWrites(): void;
     };
   }
 }
@@ -419,6 +430,52 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     await page.mouse.up();
     await page.waitForFunction(() => window.rosterTest.calls.length === 1);
     await page.getByText("Loaded roster: 60 riders · 22 recorded boarded · 0 recorded not boarded · 38 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
+  }), 20_000);
+
+  it("describes an empty held trip as shown, and says its first record is waiting", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    await page.evaluate(() => window.rosterTest.show("legacy-run"));
+    await page.getByText("No attendance records for this trip.", { exact: true }).waitFor();
+    const box = (await page.getByRole("button", { name: "Fictional other control", exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => window.rosterTest.legacyFirstRecord());
+    // Still pressed: the held page never claims there are no records.
+    expect(await page.getByText("No attendance records for this trip.", { exact: true }).count()).toBe(0);
+    await page.getByText("No attendance records when this list was shown. 1 record is waiting.", { exact: true }).waitFor();
+    await page.mouse.up();
+    await row(page, "Robin Latecomer").waitFor();
+  }), 20_000);
+
+  it("words a held row's empty record and history count as shown when a newer record waits", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    const target = row(page, "Avery Fictional").getByRole("button", { name: "Record boarded", exact: true });
+    const before = (await target.boundingBox())!;
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => window.rosterTest.driverRecords("Avery Example", "boarded"));
+    await page.evaluate(() => window.rosterTest.driverRecords("Avery Placeholder", "not_boarded"));
+    expect(await row(page, "Avery Example").locator(".status").innerText()).toBe("Nothing recorded, when this list was shown; a newer record is waiting");
+    expect(await row(page, "Avery Placeholder").locator(".status").innerText()).toMatch(/^Checked in · Student QR claim · .+, when this list was shown; a newer record is waiting$/);
+    expect(await row(page, "Avery Placeholder").locator("summary").innerText()).toBe("History (1) when this list was shown");
+    expect(await target.boundingBox()).toEqual(before);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.rosterTest.calls.length === 1);
+    await row(page, "Avery Placeholder").getByText("History (2)", { exact: true }).waitFor();
+  }), 20_000);
+
+  it("says so and writes nothing when the pressed control is disabled before release", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    await page.evaluate(() => window.rosterTest.holdWrites());
+    const avery = row(page, "Avery Fictional");
+    const box = (await avery.getByRole("button", { name: "Record boarded", exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    // A keyboard action on the same rider starts a write, which disables both of the rider's buttons.
+    await avery.getByRole("button", { name: "Record not boarded", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => window.rosterTest.calls.length === 1);
+    expect(await avery.getByRole("button", { name: "Record boarded", exact: true }).isDisabled()).toBe(true);
+    await page.mouse.up();
+    await avery.getByRole("alert").filter({ hasText: DROPPED }).waitFor();
+    expect(await page.evaluate(() => window.rosterTest.calls.map(c => c.args.status))).toEqual(["not_boarded"]);
   }), 20_000);
 
   it("lets a click arrive without a pointer press, as assistive technology may send it", () => withPage({ width: 1280, height: 900 }, async (page) => {
