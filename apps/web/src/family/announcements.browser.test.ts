@@ -116,12 +116,20 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("tracking announcements"
 
   async function open(eta = false): Promise<Page> {
     const page = await browser.newPage();
+    // Settle the street layer before measuring trip announcements. Tile failures
+    // and their separate status announcements are exercised by the map suite.
+    await page.route("https://tile.openstreetmap.org/**", route => route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=", "base64"),
+    }));
     page.setDefaultTimeout(5_000);
     await page.clock.install({ time: new Date("2027-01-15T12:00:00Z") });
     await page.clock.pauseAt(new Date("2027-01-15T12:00:01Z"));
     await page.goto(`${url}announcement-test?${eta ? "eta=1" : "live=1"}`);
     await page.getByRole("heading", { name: "Bus 12 is reporting its location", exact: true }).waitFor();
     await page.getByText("Updated 6s ago", { exact: true }).waitFor();
+    await page.locator(".street-figure").first().waitFor();
+    await page.locator('.street-figure:not([data-streets="ready"])').first().waitFor({ state: "detached" });
     await page.evaluate(() => window.announcementTest.reset());
     return page;
   }

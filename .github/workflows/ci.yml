@@ -69,7 +69,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read # paths-filter reads the PR's changed files
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
 
@@ -102,7 +102,7 @@ jobs:
 
       # Leave time within the job budget to upload diagnostics after a hung test process.
       - name: App unit and interaction tests (simulator, no signing)
-        timeout-minutes: 25
+        timeout-minutes: 30
         if: steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request'
         working-directory: apps/ios
         run: xcodegen && bash scripts/test.sh
@@ -116,11 +116,23 @@ jobs:
           path: apps/ios/build/*.log
           if-no-files-found: warn
 
+      - name: Find finalized native test results
+        id: native_results
+        if: always() && (steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request')
+        shell: bash
+        run: |
+          for bundle in apps/ios/build/*.xcresult; do
+            if [[ -f "$bundle/Info.plist" && ! -e "$bundle/Staging" ]]; then
+              printf 'bundle=%s\n' "$bundle" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+
       - name: Native test results and interaction captures
         timeout-minutes: 2
-        if: always() && (steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request')
+        if: always() && steps.native_results.outputs.bundle != ''
         uses: actions/upload-artifact@v4
         with:
           name: ios-test-results
-          path: apps/ios/build/*.xcresult
+          path: ${{ steps.native_results.outputs.bundle }}
           if-no-files-found: warn

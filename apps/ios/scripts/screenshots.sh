@@ -81,6 +81,7 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   shoot alertsTabEmpty -ITSSBScenario live -ITSSBTab alerts
   shoot inboxContext -ITSSBScenario inboxContext -ITSSBTab alerts
   shoot inboxContextDetail -ITSSBScenario inboxContext -ITSSBTab alerts -ITSSBOpen alert
+  shoot inboxMissingDetail -ITSSBScenario alerts -ITSSBTab alerts -ITSSBOpen missingAlert
   shoot tripUpdates -ITSSBScenario tripUpdates -ITSSBTab alerts
   shoot tripUpdatesDetail -ITSSBScenario tripUpdates -ITSSBTab alerts -ITSSBOpen alert
   shoot tripUpdatesPreferences -ITSSBScenario tripUpdates -ITSSBTab alerts -ITSSBOpen alertPreferences

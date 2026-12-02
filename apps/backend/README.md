@@ -60,8 +60,10 @@ staff account comes from the one command-line step below.
    point these steps at production.
 2. **Clerk application.** In the Clerk dashboard create an application with
    *Email code* sign-in. Under *Configure → JWT templates* add the **Convex**
-   template and keep its name `convex`. Copy the **Issuer** (the Frontend API
-   URL, `https://<name>.clerk.accounts.dev`).
+   template and keep its name `convex` and its `email` and `email_verified`
+   claims: staff can approve a guardian link only for a request that recorded
+   a verified email. Copy the **Issuer** (the Frontend API URL,
+   `https://<name>.clerk.accounts.dev`).
 3. **Issuer on Convex.** `bunx convex env set CLERK_JWT_ISSUER_DOMAIN <issuer>`.
    `bunx convex dev` then pushes the auth config.
 4. **Client keys.** The Clerk *publishable* key goes into the iOS and web app

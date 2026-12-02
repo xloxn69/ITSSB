@@ -2,7 +2,7 @@ import XCTest
 
 /// Installed production screens backed by fictional facts and exact-command retry receipts.
 @MainActor
-final class TripUpdateUITests: XCTestCase {
+final class TripUpdateUITests: ITSSBUITestCase {
     func testCancellationKeepsHistoricalFactsAndOpensItsExactApprovedTrip() {
         let app = launch("tripUpdates")
         defer { app.terminate() }
@@ -90,7 +90,7 @@ final class TripUpdateUITests: XCTestCase {
 
     private func launch(_ scenario: String) -> XCUIApplication {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", scenario, "-ITSSBTab", "alerts"]
         app.launch()

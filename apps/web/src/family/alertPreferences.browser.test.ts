@@ -86,6 +86,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   beforeAll(async () => {
     server = await createServer({
       configFile: new URL("../../vite.config.ts", import.meta.url).pathname,
+      cacheDir: "node_modules/.vite-alert-preference-tests",
+      optimizeDeps: {
+        noDiscovery: true,
+        include: ["react", "react-dom/client", "react/jsx-dev-runtime", "leaflet"],
+      },
       server: {host:"127.0.0.1",port:0},
       plugins: [{name:"alert-preference-recovery-test",
         resolveId: id => id === "/preference-test.tsx" ? id : undefined,

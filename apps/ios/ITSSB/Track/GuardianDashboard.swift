@@ -164,6 +164,7 @@ struct GuardianDashboardView: View {
             }
             // No page background: the sheet's glass shows through, as on the trip.
             .scrollContentBackground(.hidden)
+            .accessibilityIdentifier("persistent-map-sheet")
             // The smallest sheet shows only the title, never rows half-cut by the tab bar.
             .opacity(collapsed ? 0 : 1)
             .accessibilityHidden(collapsed)
