@@ -288,8 +288,8 @@ button.field.active { border-color: var(--color-brand); }
 .map-bus span { position: absolute; bottom: calc(100% + var(--space-sm)); left: 50%; transform: translateX(-50%); white-space: nowrap;
   color: var(--color-text-primary); background: var(--color-surface); border: var(--stroke-ring) solid var(--color-border-strong);
   font-size: var(--driver-font-min); font-weight: var(--font-weight-semibold); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm); }
-.leaflet-control-attribution { font-size: var(--driver-font-min); background: var(--color-surface); color: var(--color-text-primary); }
-.leaflet-control-attribution a { color: var(--color-route); }
+.live-map.leaflet-container .leaflet-control-attribution { font-size: var(--driver-font-min); background: var(--color-surface); color: var(--color-text-primary); }
+.live-map.leaflet-container .leaflet-control-attribution a { color: var(--color-route); }
 .tile-note { position: absolute; z-index: 500; top: var(--space-sm); left: var(--space-sm); max-width: calc(100% - var(--space-lg));
   background: var(--color-surface); color: var(--color-text-secondary); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm); font-size: var(--driver-font-min); pointer-events: none; }
 .page:has(> .journey-panel) { grid-template-columns: 1fr 1fr; }
@@ -330,7 +330,10 @@ button.field.active { border-color: var(--color-brand); }
 .pager .btn { min-width: calc(var(--touch-driver-control) + var(--space-xxl)); }
 .measurements { display: grid; gap: var(--space-sm); align-content: start; }
 .map-stop { align-items: center; }
-.leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
+.live-map .leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
+@media (prefers-color-scheme: dark) {
+  .live-map .leaflet-tile-pane { filter: grayscale(.82) invert(.9) brightness(.68) contrast(.9); }
+}
 .student-form .card { padding: var(--space-md); gap: var(--space-xs); }
 .student-form .field { padding: var(--space-sm); font-size: var(--driver-font-callout); line-height: 1.25; }
 .student-form .split > .card { font-size: var(--driver-font-callout); line-height: 1.25; }

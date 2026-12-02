@@ -13,11 +13,12 @@ let drawn: L.LayerGroup | null = null;
 let lastGeometry = "";
 let marker: L.Marker | null = null;
 let followed: string | null = null;
-let tileFailure = false;
 let tileCaption: HTMLDivElement | null = null;
 
 export function clearLiveMap(): void {
   map?.remove(); map = null; host = null; drawn = null; marker = null; followed = null; lastGeometry = "";
+  tileCaption?.remove();
+  tileCaption = null;
 }
 
 /** Reuse the map across one-second DOM refreshes: no new tile requests or camera resets from rendering. */
@@ -33,15 +34,29 @@ export function mountLiveMap(root: HTMLElement, o: Observed, observation: MapObs
       doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, zoomAnimation: false,
       fadeAnimation: false, markerZoomAnimation: false });
     map.attributionControl.setPrefix(false);
+    const caption = document.createElement("div");
+    caption.className = "tile-note";
+    caption.hidden = true;
+    caption.textContent = "Street tiles incomplete";
+    tileCaption = caption;
+    // A successful neighbor does not make a missing tile available. Clear failures
+    // when their own tile loads or leaves the layer, including when the map closes.
+    const missingTiles = new Set<HTMLElement>();
+    function removeFailure({ tile }: L.TileEvent) {
+      missingTiles.delete(tile);
+      caption.hidden = missingTiles.size === 0;
+    }
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
       referrerPolicy: "strict-origin-when-cross-origin",
-    }).on("tileerror", () => { tileFailure = true; if (tileCaption) { tileCaption.hidden = false; tileCaption.textContent = "Street tiles unavailable · route and GPS still shown"; } })
-      .on("tileload", () => { tileFailure = false; if (tileCaption) { tileCaption.hidden = true; tileCaption.textContent = ""; } }).addTo(map);
+    }).on({
+      tileerror: ({ tile }) => { missingTiles.add(tile); caption.hidden = false; },
+      tileload: removeFailure,
+      tileunload: removeFailure,
+    }).addTo(map);
     drawn = L.layerGroup().addTo(map);
-    tileCaption = document.createElement("div"); tileCaption.className = "tile-note";
   } else if (host.parentElement !== slot) slot.replaceChildren(host);
-  if (tileCaption) { tileCaption.hidden = !tileFailure; tileCaption.textContent = tileFailure ? "Street tiles unavailable · route and GPS still shown" : ""; slot.append(tileCaption); }
+  if (tileCaption && tileCaption.parentElement !== slot) slot.append(tileCaption);
   // Measure the current layout before choosing a camera center.
   map!.invalidateSize({ animate: false, pan: false });
   const viewport = `${slot.clientWidth}x${slot.clientHeight}`;
@@ -53,7 +68,7 @@ export function mountLiveMap(root: HTMLElement, o: Observed, observation: MapObs
     drawn!.clearLayers();
     const path = d.routeMap?.path ?? [];
     if (path.length > 1) L.polyline(path.map((p) => [p.latitude, p.longitude]), { color: palette.route, weight: 5, interactive: false }).addTo(drawn!);
-    for (const stop of d.stops) L.circleMarker([stop.latitude, stop.longitude], { radius: 7, color: palette.route, fillColor: driverColors.light.surface,
+    for (const stop of d.stops) L.circleMarker([stop.latitude, stop.longitude], { radius: 7, color: palette.route, fillColor: driverColors[dark ? "dark" : "light"].surface,
       fillOpacity: 1, weight: 3, interactive: false }).addTo(drawn!);
     if (!d.position && path.length > 1) map!.fitBounds(path.map((p) => [p.latitude, p.longitude]), { padding: [24, 24] });
     lastGeometry = geometry;

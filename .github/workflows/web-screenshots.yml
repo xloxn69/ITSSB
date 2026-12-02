@@ -140,6 +140,9 @@ jobs:
       - name: Driver screen-fit check and screenshots
         working-directory: apps/driver-ui
         run: bun run screenshots build/screenshots
+      - name: Night map, tile recovery and stale GPS
+        working-directory: apps/driver-ui
+        run: ITSSB_MAP_CAPTURES=build/screenshots bun scripts/night-map-smoke.ts
       - name: GPS loss and read-only office handoff
         working-directory: apps/driver-ui
         run: GPS_RECOVERY_SCREENSHOTS=build/screenshots bun scripts/gps-recovery-smoke.ts
