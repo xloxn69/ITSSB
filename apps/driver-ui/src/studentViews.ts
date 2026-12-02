@@ -63,7 +63,7 @@ export interface StudentUi {
   /** The record the driver reviewed when the correction form opened (or re-reviewed after a change). */
   correctionBaseline: CheckIn | null;
   /** A full correction sent without an answer: retried exactly, never rebuilt from the form. */
-  correctionCommand: CorrectionCommand | null;
+  corrections: Map<string, PendingCorrection>;
   confirmRemove: boolean;
   editingStudent?: boolean;
   historyOpen?: boolean;
@@ -92,7 +92,7 @@ export function emptyStudentUi(): StudentUi {
     reason: "",
     correctStatus: "boarded",
     correctionBaseline: null,
-    correctionCommand: null,
+    corrections: new Map(),
     confirmRemove: false,
     message: null,
     busy: false,
@@ -107,10 +107,19 @@ export interface CorrectionCommand {
   reason: string;
 }
 
-/** True when the record on screen is no longer the one the driver reviewed. */
-export function correctionTargetChanged(ui: StudentUi, current: CheckIn | null): boolean {
-  if (ui.correctionCommand) return false;
-  return ui.correctionBaseline !== null && current?.checkInId !== ui.correctionBaseline.checkInId;
+interface PendingCorrection {
+  command: CorrectionCommand;
+  reviewed: CheckIn;
+}
+
+export function correctionKey(runId: string, assignmentId: string): string {
+  return JSON.stringify([runId, assignmentId]);
+}
+
+export function selectedCorrection(ui: StudentUi): PendingCorrection | undefined {
+  if (ui.roster && ui.assignmentId) {
+    return ui.corrections.get(correctionKey(ui.roster.runId, ui.assignmentId));
+  }
 }
 
 export interface StudentController {
@@ -444,9 +453,10 @@ export function detailView(ui: StudentUi, c: StudentController, routeLabel: stri
 
 export function correctionView(_o: Observed, ui: StudentUi, c: StudentController): HTMLElement {
   const row = selectedRow(ui);
-  const command = ui.correctionCommand?.assignmentId === row?.assignmentId ? ui.correctionCommand : null;
-  const baseline = command ? { checkInId: command.expectedCurrentCheckInId } : ui.correctionBaseline;
-  if (!row || (!row.checkIn && !command) || !baseline) {
+  const pending = selectedCorrection(ui);
+  const command = pending?.command ?? null;
+  const reviewed = pending?.reviewed ?? ui.correctionBaseline;
+  if (!row || (!row.checkIn && !command) || !reviewed) {
     return h(
       "main",
       { class: "page" },
@@ -454,8 +464,7 @@ export function correctionView(_o: Observed, ui: StudentUi, c: StudentController
       h("p", { class: "muted" }, "There is no record to correct for this student yet."),
     );
   }
-  const changed = correctionTargetChanged(ui, row.checkIn);
-  const reviewed = ui.correctionBaseline;
+  const changed = !command && row.checkIn?.checkInId !== reviewed.checkInId;
   // Sent and not answered: the payload is frozen; only an identical retry is offered.
   const unanswered = command !== null && !ui.busy;
   return h(
@@ -473,7 +482,7 @@ export function correctionView(_o: Observed, ui: StudentUi, c: StudentController
         "div",
         { class: "card" },
         h("h2", {}, row.name),
-        h("span", {}, reviewed ? `Correcting: ${checkInText(reviewed)} · ${recordedAt(reviewed.recordedAtMs)}` : "Correcting the record you reviewed"),
+        h("span", {}, `Correcting: ${checkInText(reviewed)} · ${recordedAt(reviewed.recordedAtMs)}`),
         h(
           "div",
           { class: "row" },

@@ -24,7 +24,7 @@ import type { SessionInfo } from "../api.js";
 import type { DraftDetail, DraftSummary, EndedRun, SubmissionDetail } from "../snapshot.js";
 import { css } from "../styles.js";
 import type { ScreenId } from "../screens.js";
-import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController, type StudentUi } from "../studentViews.js";
+import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController, type StudentUi } from "../studentViews.js";
 import { type DeviceQrCode, type RosterAction, type RosterResponse, studentChangeLines } from "../students.js";
 import type { StoragePart } from "../snapshot.js";
 import { dashboardView, noticesView, diagnosticsView, drivingView, h, offlineView, startupView, statusBar, navigation } from "../views.js";
@@ -170,7 +170,10 @@ const states: Record<string, Partial<StudentUi>> = {
     correctionBaseline: { ...reviewedRecord, checkInId: "c0", source: "staff_recorded", recordedAtMs: at(9), receivedAtMs: at(9) } },
   // The device never answered: the exact command is locked for an identical retry.
   "correction-unanswered": { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctionBaseline: reviewedRecord,
-    correctionCommand: { requestId: "fictional-correction", assignmentId: "demo_assignment_001", expectedCurrentCheckInId: "c1", status: "not_boarded", reason: "Scanned but stayed home" },
+    corrections: new Map([[correctionKey(RUN, "demo_assignment_001"), {
+      reviewed: reviewedRecord,
+      command: { requestId: "fictional-correction", assignmentId: "demo_assignment_001", expectedCurrentCheckInId: "c1", status: "not_boarded", reason: "Scanned but stayed home" },
+    }]]),
     message: { kind: "problem", text: "No answer from the device. Tap again to retry the same change." } },
 };
 

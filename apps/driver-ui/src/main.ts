@@ -21,7 +21,7 @@ import {
 } from "./flows.js";
 import { type ActionId, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed } from "./screens.js";
 import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
-import { correctionView, detailView, emptyStudentUi, qrView, rosterView, undoRecord, type StudentController } from "./studentViews.js";
+import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, selectedCorrection, undoRecord, type StudentController } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
 import { emptyPreparation, preparationView, type PreparationController } from "./preparation.js";
@@ -663,7 +663,7 @@ const stopCtl: StopController & ReportController = {
 const sctl: StudentController = {
   go(screen) {
     sui.message = null;
-    if (screen === "D19" && sui.correctionCommand?.assignmentId !== sui.assignmentId) {
+    if (screen === "D19" && !selectedCorrection(sui)) {
       // Pin the record the driver is looking at now. An unanswered correction
       // for this student keeps its own frozen target instead.
       const row = sui.roster && sui.assignmentId ? rosterRows(sui.roster).find((r) => r.assignmentId === sui.assignmentId) : undefined;
@@ -742,32 +742,42 @@ const sctl: StudentController = {
   },
   correct() {
     const id = sui.assignmentId;
-    if (!id) return;
-    let command = sui.correctionCommand?.assignmentId === id ? sui.correctionCommand : null;
-    if (!command) {
+    const runId = snapshot?.run?.runId;
+    if (!id || !runId || sui.busy || sui.roster?.runId !== runId) return;
+    const key = correctionKey(runId, id);
+    let pending = sui.corrections.get(key);
+    if (!pending) {
       const reason = sui.reason.trim();
       const baseline = sui.correctionBaseline;
-      const row = sui.roster ? rosterRows(sui.roster).find((r) => r.assignmentId === id) : undefined;
+      const row = rosterRows(sui.roster).find((r) => r.assignmentId === id);
       // Never retarget: a record that changed since review must be reviewed again first.
       if (!reason || !baseline || row?.checkIn?.checkInId !== baseline.checkInId) return;
-      command = { requestId: crypto.randomUUID(), assignmentId: id, expectedCurrentCheckInId: baseline.checkInId, status: sui.correctStatus, reason };
-      sui.correctionCommand = command;
+      const command = { requestId: crypto.randomUUID(), assignmentId: id,
+        expectedCurrentCheckInId: baseline.checkInId, status: sui.correctStatus, reason };
+      pending = { command, reviewed: baseline };
+      sui.corrections.set(key, pending);
     }
-    const sent = command;
-    studentAction(`correct:${sent.requestId}`, { requestId: sent.requestId, type: "correctAttendance", assignmentId: sent.assignmentId,
-      status: sent.status, reason: sent.reason, expectedCurrentCheckInId: sent.expectedCurrentCheckInId }, () => {
-      if (sui.correctionCommand === sent) sui.correctionCommand = null;
-      sui.reason = "";
-      ctl.go("D18");
+    const { command: sent, reviewed } = pending;
+    const stillEditing = () => requested === "D19" && sui.assignmentId === id;
+    studentAction(`correct:${sent.requestId}`, { ...sent, type: "correctAttendance" }, () => {
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
+      if (stillEditing()) {
+        sui.reason = "";
+        ctl.go("D18");
+      }
     }, () => {
       // A definite refusal ends this command; the typed reason stays for a reviewed retry.
-      if (sui.correctionCommand === sent) sui.correctionCommand = null;
-      sui.reason = sent.reason;
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
+      if (stillEditing()) {
+        sui.correctionBaseline = reviewed;
+        sui.correctStatus = sent.status;
+        sui.reason = sent.reason;
+      }
     });
   },
   reviewCorrectionTarget() {
     const row = sui.roster && sui.assignmentId ? rosterRows(sui.roster).find((r) => r.assignmentId === sui.assignmentId) : undefined;
-    if (!row?.checkIn || sui.correctionCommand) return;
+    if (!row?.checkIn || selectedCorrection(sui)) return;
     sui.correctionBaseline = row.checkIn;
     sui.correctStatus = row.checkIn.status === "boarded" ? "not_boarded" : "boarded";
     sui.message = null;

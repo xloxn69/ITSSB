@@ -149,8 +149,26 @@ try {
       await button("Retry same correction").waitFor();
       assert.equal(await reasonBox().count(), 0); // the unanswered command is frozen
       await fit(page, `${prefix}-correction-unanswered`);
+      const back = () => page.getByRole("button", { name: /Back$/ }).click();
+      async function openCorrectionFor(searchTerm: string) {
+        await filters(); await button("Clear all filters").click(); await search(searchTerm);
+        await rows().getByRole("button", { name: "Details" }).click(); await button("Correct attendance").click();
+      }
+      await back(); await back();
+      students[34]!.checkIn = { ...students[32]!.checkIn!, checkInId: "student_claim_34" };
+      await tick(4000);
+      await openCorrectionFor("Example 034");
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Boarded · Student checked in/);
+      await reasonBox().fill("Checked the bus roster");
+      await button("Save correction").click(); await button("Correct attendance").waitFor();
+      const second = writes[reviewedAt + 1];
+      assert.equal(second?.expectedCurrentCheckInId, "student_claim_34");
+      await back();
+      await openCorrectionFor("Example 031");
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Boarded · Staff correction/);
+      await fit(page, `${prefix}-correction-resumed-after-another-student`);
       await button("Retry same correction").click(); await button("Correct attendance").waitFor();
-      assert.deepEqual(writes[reviewedAt + 1], writes[reviewedAt]);
+      assert.deepEqual(writes[reviewedAt + 2], writes[reviewedAt]);
       assert.equal(writes[reviewedAt]?.expectedCurrentCheckInId, "office_newer");
       assert.equal(writes[reviewedAt]?.reason, "Checked with the office");
       await page.getByRole("button", { name: /Back$/ }).click();
