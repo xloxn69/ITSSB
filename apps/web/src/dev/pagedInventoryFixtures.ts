@@ -3,6 +3,7 @@ import {
   type DriverGrantSummary,
   type DriverSummary,
   type GrantableRouteVersion,
+  INVITATION_SCOPE_PAGE_SIZE,
   type InvitationSummary,
   STAFF_INVENTORY_PAGE_SIZE,
   type StaffInvitationSummary,
@@ -58,7 +59,8 @@ export function withPagedInventory(base: StaffSource): StaffSource {
           return combine(base, ["enrollment:listInvitations"], onValue, onError, (listed) => {
             const labels = (listed.invitations as InvitationSummary[]).filter((i) => i.purpose === args.purpose)
               .map((i) => i.routeLabel ?? i.studentDisplayName ?? "").filter((label) => label && matches(args.text, label));
-            return { ...listed, invitations: undefined, scopes: [...new Set(labels)].map((label) => ({ scopeId: label, label, direction: null })), complete: true };
+            const scopes = [...new Set(labels)].map((label) => ({ scopeId: label, label, direction: null }));
+            return { ...listed, invitations: undefined, ...page(scopes, args.cursor, "scopes", INVITATION_SCOPE_PAGE_SIZE) };
           });
         case "enrollment:pageInvitations":
           return combine(base, ["enrollment:listInvitations"], onValue, onError, (listed) => {
@@ -114,8 +116,8 @@ function matches(text: string | undefined, name: string | null | undefined) {
   return name !== null && name !== undefined && terms.some((term) => words.some((word) => word.startsWith(term)));
 }
 
-function page<T>(rows: T[], cursor: string | undefined, key: string) {
+function page<T>(rows: T[], cursor: string | undefined, key: string, size = STAFF_INVENTORY_PAGE_SIZE) {
   const offset = Number(cursor ?? 0);
-  const end = offset + STAFF_INVENTORY_PAGE_SIZE;
+  const end = offset + size;
   return { [key]: rows.slice(offset, end), nextCursor: end < rows.length ? String(end) : null };
 }

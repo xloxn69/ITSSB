@@ -16,13 +16,19 @@ const params=new URLSearchParams(location.search),now=Date.now(),DAY=86400000,PA
 const empty=params.has('empty');
 const routes=[{routeId:'fictional-route-busy',label:'Example route',direction:'to_school'},{routeId:'fictional-route-harbor',label:'Harbor Loop',direction:'from_school'},
  ...Array.from({length:11},(_,i)=>({routeId:'fictional-route-loop-'+i,label:'Example loop '+pad(i),direction:'to_school'}))];
-const students=[{studentId:'fictional-student-sam',displayName:'Sam Example'},{studentId:'fictional-student-zuri',displayName:'Zuri Example'}];
+// Two students share a name; the details the Students page shows tell them apart.
+const students=[
+ {studentId:'fictional-student-sam',displayName:'Sam Example',student:{routes:[{routeLabel:'Example route',stopLabel:'Oak & Pine'}],guardians:['Pat Example'],hasOwnAccount:false,more:false}},
+ {studentId:'fictional-student-sam-2',displayName:'Sam Example',student:{routes:[{routeLabel:'Harbor Loop',stopLabel:'Maple Court'}],guardians:[],hasOwnAccount:false,more:false}},
+ {studentId:'fictional-student-zuri',displayName:'Zuri Example',student:{routes:[{routeLabel:'Example route',stopLabel:'Cedar Park'}],guardians:['Jordan Example'],hasOwnAccount:true,more:false}}];
 let seq=0;
 const row=(purpose,scopeId,label,minute)=>({invitationId:'fictional-invitation-'+pad(seq),purpose,scopeId,routeLabel:purpose==='route_enrollment'?label:null,
- studentDisplayName:purpose==='guardian_link'?label:null,issuedAtMs:now-DAY+minute*60000,issuedByName:'Fictional issuer '+pad(seq++),expiresAtMs:now+30*DAY,revoked:false,usedAtMs:null});
+ studentDisplayName:purpose==='guardian_link'?label:null,issuedAtMs:now-DAY+minute*60000,issuedByName:'Fictional issuer '+pad(seq++),expiresAtMs:now+30*DAY,revoked:false,usedAtMs:null,
+ ...(purpose==='guardian_link'?{student:students.find(s=>s.studentId===scopeId).student}:{routeDirection:routes.find(r=>r.routeId===scopeId).direction})});
 let invitations=empty?[]:[...Array.from({length:30},(_,i)=>row('route_enrollment','fictional-route-harbor','Harbor Loop',i)),
  ...Array.from({length:130},(_,i)=>row('route_enrollment','fictional-route-busy','Example route',100+i)),
  ...Array.from({length:3},(_,i)=>row('guardian_link','fictional-student-zuri','Zuri Example',i)),
+ ...Array.from({length:4},(_,i)=>row('guardian_link','fictional-student-sam-2','Sam Example',50+i)),
  ...Array.from({length:120},(_,i)=>row('guardian_link','fictional-student-sam','Sam Example',100+i))];
 let staffInvitations=empty?[]:Array.from({length:121},(_,i)=>({invitationId:'fictional-staff-invitation-'+pad(i),displayName:i===0?'Quinn Harbor':'Staff Example '+pad(i),
  issuedAtMs:now-DAY+i*60000,issuedByName:'Riley Staff',expiresAtMs:now+3*DAY,revoked:false,usedAtMs:null}));
@@ -40,8 +46,9 @@ function answer(name,args){
   case 'staffAccess:list':return env({members:[]});
   case 'enrollment:invitationScopes':{
    if(refuseSearches)return{...refusal,serverNowMs:Date.now()};
-   const all=args.purpose==='route_enrollment'?routes.map(r=>({scopeId:r.routeId,label:r.label,direction:r.direction})):students.map(s=>({scopeId:s.studentId,label:s.displayName,direction:null}));
-   const found=all.filter(x=>matches(args.text,x.label));return env({scopes:found.slice(0,10),complete:found.length<=10});}
+   const all=args.purpose==='route_enrollment'?routes.map(r=>({scopeId:r.routeId,label:r.label,direction:r.direction})):students.map(s=>({scopeId:s.studentId,label:s.displayName,direction:null,student:s.student}));
+   const found=all.filter(x=>matches(args.text,x.label)),listing='scopes|'+args.purpose+'|'+args.text,offset=offsetFor(args.cursor,listing);
+   return env({scopes:found.slice(offset,offset+10),nextCursor:offset+10<found.length?listing+'|'+(offset+10):null});}
   case 'enrollment:pageInvitations':{
    const listing=args.purpose+'|'+(args.scopeId??'all');
    if(args.scopeId&&!(args.purpose==='route_enrollment'?routes.some(r=>r.routeId===args.scopeId):students.some(s=>s.studentId===args.scopeId)))return{schemaVersion:1,status:'not_found',serverNowMs:Date.now()};
@@ -69,7 +76,8 @@ const source={serverTime:async()=>Date.now(),
   throw Error('Unexpected action '+name);}};
 window.invitationTest={calls,searched,mismatches,
  nth(purpose,n){const list=purpose==='staff'?newest(staffInvitations):newest(invitations.filter(i=>i.purpose===purpose));return list[n-1];},
- release(name){held.delete(name);for(const l of listeners)if(l.name===name)deliver(l);},
+ scopeOf(id){return invitations.find(i=>i.invitationId===id)?.scopeId??null;},
+ hold(name){held.add(name);},release(name){held.delete(name);for(const l of listeners)if(l.name===name)deliver(l);},
  fail(name){held.delete(name);failing.add(name);for(const l of listeners)if(l.name===name)deliver(l);},recover(name){failing.delete(name);},
  deny(){denied=true;held.clear();emitAll();},refuseSearches(){refuseSearches=true;}};
 createRoot(document.getElementById('root')).render(<main className="shell">{params.get('page')==='staff'?<StaffTeamPage source={source}/>:<InvitationsPage source={source}/>}</main>);
@@ -85,7 +93,8 @@ declare global {
       calls: { name: string; args: Record<string, unknown> }[];
       searched: string[]; mismatches: string[];
       nth(purpose: string, n: number): Row;
-      release(name: string): void; fail(name: string): void; recover(name: string): void; deny(): void; refuseSearches(): void;
+      scopeOf(invitationId: string): string | null;
+      hold(name: string): void; release(name: string): void; fail(name: string): void; recover(name: string): void; deny(): void; refuseSearches(): void;
     };
   }
 }
@@ -132,10 +141,13 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian a
   }, 30_000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
+  const confirmations = new WeakMap<Page, string[]>();
   async function open(query = ""): Promise<Page> {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(4000);
-    page.on("dialog", dialog => void dialog.accept());
+    const asked: string[] = [];
+    confirmations.set(page, asked);
+    page.on("dialog", dialog => { asked.push(dialog.message()); void dialog.accept(); });
     await page.goto(`${url}invitation-paging-test?${query}`);
     return page;
   }
@@ -185,13 +197,77 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian a
       await page.getByRole("list", { name: "Matching students" }).getByRole("button", { name: /Zuri Example/ }).click();
       await status(page, "Page 1 · 3 invitations on this page · End of results.");
       expect(await rowOf(page, "Zuri Example").count()).toBe(3);
-      // Too many matches are named as such.
+      // Every match can be reached: matches page too.
       await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("route_enrollment");
       await page.getByRole("searchbox", { name: "Find a route by name", exact: true }).fill("loop");
       await page.getByRole("button", { name: "Find route", exact: true }).click();
-      await page.getByText("More routes match than are listed. Use a more specific name.", { exact: true }).waitFor();
+      await status(page, "Matches page 1 · 10 matches on this page · More matches available.");
       expect(await page.getByRole("list", { name: "Matching routes" }).getByRole("button").count()).toBe(10);
       await capture(page, "more-routes-match");
+      await page.getByRole("button", { name: "Next matches", exact: true }).click();
+      await status(page, "Matches page 2 · 2 matches on this page · No more matches returned.");
+      await page.getByRole("list", { name: "Matching routes" }).getByRole("button", { name: /Example loop 010/ }).waitFor();
+      expect(await page.evaluate(() => window.invitationTest.mismatches)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it("clears the chosen student and lists nothing to act on as soon as staff search another name", async () => {
+    const page = await open();
+    try {
+      await status(page, "Page 1 · 25 invitations on this page");
+      await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
+      await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("zuri");
+      await page.getByRole("button", { name: "Find student", exact: true }).click();
+      await page.getByRole("list", { name: "Matching students" }).getByRole("button", { name: /Zuri Example/ }).click();
+      await status(page, "Page 1 · 3 invitations on this page");
+      expect(await page.getByRole("button", { name: "Revoke", exact: true }).count()).toBe(3);
+      // A new name is searched while its matches are still on the way.
+      await page.evaluate(() => window.invitationTest.hold("enrollment:invitationScopes"));
+      await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("sam");
+      await page.getByRole("button", { name: "Find student", exact: true }).click();
+      await page.getByText("Finding students…", { exact: true }).waitFor();
+      expect(await page.locator("tbody tr").count()).toBe(0);
+      expect(await page.getByRole("button", { name: "Revoke", exact: true }).count()).toBe(0);
+      expect(await page.getByText(/Zuri Example/).count()).toBe(0);
+      await capture(page, "new-search-clears-choice");
+      await page.evaluate(() => window.invitationTest.release("enrollment:invitationScopes"));
+      await page.getByRole("list", { name: "Matching students" }).waitFor();
+      // Nothing to act on until staff choose one of the new matches.
+      expect(await page.locator("tbody tr").count()).toBe(0);
+      await page.getByText("Choose a student above to see their invitations.", { exact: true }).waitFor();
+      expect(await page.evaluate(() => window.invitationTest.mismatches)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it("tells same-name students apart, keeps the chosen one named, and names them in the revoke confirmation", async () => {
+    const page = await open();
+    try {
+      await status(page, "Page 1 · 25 invitations on this page");
+      await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
+      await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("sam");
+      await page.getByRole("button", { name: "Find student", exact: true }).click();
+      const choices = page.getByRole("list", { name: "Matching students" }).getByRole("button");
+      await choices.first().waitFor();
+      expect(await choices.count()).toBe(2);
+      expect(await choices.nth(0).innerText()).toContain("Example route, Oak & Pine · guardians: Pat Example");
+      expect(await choices.nth(1).innerText()).toContain("Harbor Loop, Maple Court · no linked guardians");
+      await page.getByText("2 matches are named Sam Example. Check their routes, stops and guardians before choosing.", { exact: true }).waitFor();
+      await capture(page, "same-name-matches");
+      await choices.nth(1).click();
+      await status(page, "Page 1 · 4 invitations on this page · End of results.");
+      await page.getByText("Invitations for Sam Example · Harbor Loop, Maple Court · no linked guardians, newest first.", { exact: true }).waitFor();
+      expect(await page.locator("tbody tr").filter({ hasNotText: "Harbor Loop, Maple Court" }).count()).toBe(0);
+      await capture(page, "same-name-chosen");
+      const target = page.locator("tbody tr").first();
+      await target.getByRole("button", { name: "Revoke", exact: true }).click();
+      await target.getByText("Revoked", { exact: true }).waitFor();
+      expect(confirmations.get(page)).toEqual([
+        "Revoke this invitation for Sam Example (Harbor Loop, Maple Court · no linked guardians)? Anyone holding it can no longer use it.",
+      ]);
+      const revoked = (await page.evaluate(() => window.invitationTest.calls)).filter(c => c.name === "enrollment:revokeInvitation");
+      expect(revoked).toHaveLength(1);
+      // The invitation revoked is the chosen student's, not the other Sam Example's.
+      expect(await page.evaluate((id) => window.invitationTest.scopeOf(id), String(revoked[0]!.args.invitationId))).toBe("fictional-student-sam-2");
       expect(await page.evaluate(() => window.invitationTest.mismatches)).toEqual([]);
     } finally { await page.close(); }
   });

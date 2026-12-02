@@ -1,21 +1,22 @@
 import {
   countSearchTerms,
   type InvitationListPurpose,
+  type InvitationListRow,
   type InvitationPageResult,
   type InvitationScope,
   type InvitationScopesResult,
-  type InvitationSummary,
   MAX_INVENTORY_SEARCH_LENGTH,
   MAX_INVENTORY_SEARCH_TERMS,
   STAFF_INVENTORY_PAGE_SIZE,
   type StaffInvitationPageResult,
   type StaffInvitationSummary,
 } from "@itssb/contracts";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DIRECTION_LABEL, dateTime, invitationState } from "./format";
-import { queryState, type StaffSource } from "./source";
+import { lookAlikeNotes, scopeDetail, studentDetail } from "./invitationIdentity";
+import type { StaffSource } from "./source";
 import { Empty, Notice, Outcome, type Ready, useMutation } from "./ui";
-import { type InventoryPage, type InventoryPages, type PageState, refusal, useInventoryPages } from "./useInventoryPages";
+import { type InventoryPage, type InventoryPages, type PageState, useInventoryPages } from "./useInventoryPages";
 import { type InvitationClock, unconfirmedExpiry } from "./useInvitationClock";
 
 /**
@@ -90,24 +91,27 @@ function PageStates({ state, retry, noun, notFound }: { state: PageState<unknown
 // MARK: Route and guardian invitations
 
 const KIND = {
-  route_enrollment: { list: "route", subject: "route", subjects: "routes" },
-  guardian_link: { list: "guardian", subject: "student", subjects: "students" },
+  route_enrollment: { list: "route", subject: "route", subjects: "routes", choose: "Choose a route above to see its invitations." },
+  guardian_link: { list: "guardian", subject: "student", subjects: "students", choose: "Choose a student above to see their invitations." },
 } as const;
 
 /**
- * Issued route or guardian invitations. With no route or student chosen,
- * every invitation of the kind, newest first; staff can find a route or
- * student by name and list only theirs. Changing the kind or the choice
- * starts again at the first page.
+ * Issued route or guardian invitations. With no search, every invitation of
+ * the kind, newest first. A name search drops any earlier choice at once and
+ * lists nothing to act on until staff choose one of its matches, each shown
+ * with what tells it from others of the same name. Changing the kind, the
+ * search or the choice starts again at the first page.
  */
 export function IssuedInvitations({ source, clock }: { source: StaffSource; clock: InvitationClock }) {
   const [purpose, setPurpose] = useState<InvitationListPurpose>("route_enrollment");
   const [scope, setScope] = useState<InvitationScope | null>(null);
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
+  const [searches, setSearches] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const kind = KIND[purpose];
   const reset = () => { setScope(null); setText(""); setQuery(""); setProblem(null); };
+  const detail = scope ? scopeDetail(scope) : null;
   return (
     <div className="stack">
       <label style={{ maxWidth: "20rem" }}>
@@ -121,9 +125,11 @@ export function IssuedInvitations({ source, clock }: { source: StaffSource; cloc
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          const found = searchProblem(text);
-          setProblem(found);
-          if (!found) setQuery(text.trim());
+          // A new search, even one that can't run, drops the earlier choice at once.
+          setScope(null);
+          setProblem(searchProblem(text));
+          setQuery(text.trim());
+          setSearches((count) => count + 1);
         }}
       >
         <label>
@@ -138,39 +144,41 @@ export function IssuedInvitations({ source, clock }: { source: StaffSource; cloc
         </div>
         {problem && <p role="alert" className="error-text small flush">{problem}</p>}
       </form>
-      {query && <ScopeMatches key={`${purpose}:${query}`} source={source} purpose={purpose} text={query} chosen={scope} onChoose={setScope} />}
-      <p className="muted small">
-        {scope
-          ? `Invitations for ${scope.label}${scope.direction ? ` · ${DIRECTION_LABEL[scope.direction]}` : ""}, newest first.`
-          : `Every ${kind.list} invitation on the server, newest first, ${STAFF_INVENTORY_PAGE_SIZE} at a time.`}
-      </p>
-      <InvitationPage key={`${purpose}:${scope?.scopeId ?? "all"}`} source={source} clock={clock} purpose={purpose} scope={scope} />
+      {query && !problem && (
+        <ScopeMatches key={`${purpose}:${query}:${searches}`} source={source} purpose={purpose} text={query} chosen={scope} onChoose={setScope} />
+      )}
+      {(scope || !query) && (
+        <>
+          <p className="muted small">
+            {scope
+              ? `Invitations for ${scope.label}${detail ? ` · ${detail}` : ""}, newest first.`
+              : `Every ${kind.list} invitation on the server, newest first, ${STAFF_INVENTORY_PAGE_SIZE} at a time.`}
+          </p>
+          <InvitationPage key={`${purpose}:${scope?.scopeId ?? "all"}`} source={source} clock={clock} purpose={purpose} scope={scope} />
+        </>
+      )}
     </div>
   );
 }
 
-/** The routes or students matching a name search; each answer belongs to its kind and text. */
-function useInvitationScopes(source: StaffSource, purpose: InvitationListPurpose, text: string) {
-  const key = JSON.stringify({ purpose, text });
-  const [refresh, setRefresh] = useState(0);
-  const [answer, setAnswer] = useState<{ source: StaffSource; key: string; refresh: number; state: PageState<Ready<InvitationScopesResult>> } | null>(null);
-  useEffect(() => {
-    let active = true;
-    const receive = (state: PageState<Ready<InvitationScopesResult>>) => { if (active) setAnswer({ source, key, refresh, state }); };
-    const unsubscribe = source.watch("enrollment:invitationScopes", JSON.parse(key) as Record<string, string>, (raw) => {
-      const refused = refusal(raw);
-      if (refused !== null) return receive({ kind: "refused", message: refused });
-      const state = queryState<Ready<InvitationScopesResult>>(raw, "enrollment:invitationScopes");
-      if (state.kind === "ready" && (!Array.isArray(state.value.scopes) || typeof state.value.complete !== "boolean")) return receive({ kind: "failed" });
-      receive(state);
-    }, () => receive({ kind: "failed" }));
-    return () => { active = false; unsubscribe(); };
-  }, [source, key, refresh]);
-  const state: PageState<Ready<InvitationScopesResult>> =
-    answer?.source === source && answer.key === key && answer.refresh === refresh ? answer.state : { kind: "loading" };
-  return { state, retry: () => setRefresh((n) => n + 1) };
+/** Paging for the matches of one name search, labelled apart from the invitation pages. */
+function MatchNav({ pages, count }: { pages: InventoryPages<Ready<InvitationScopesResult>>; count: number }) {
+  const value = pages.state.kind === "ready" ? pages.state.value : null;
+  return (
+    <>
+      <nav className="row" aria-label="Match pages">
+        <button type="button" className="btn" disabled={pages.page === 1} onClick={pages.previous}>Previous matches</button>
+        <button type="button" className="btn" disabled={!value?.nextCursor} onClick={pages.next}>Next matches</button>
+        {pages.page > 1 && <button type="button" className="btn" onClick={pages.first}>First matches</button>}
+      </nav>
+      <p className="muted small" role="status">
+        Matches page {pages.page} · {count} {count === 1 ? "match" : "matches"} on this page · {value?.nextCursor ? "More matches available" : "No more matches returned"}.
+      </p>
+    </>
+  );
 }
 
+/** The routes or students matching a name search, a page at a time; each answer belongs to its kind, text and page. */
 function ScopeMatches({ source, purpose, text, chosen, onChoose }: {
   source: StaffSource;
   purpose: InvitationListPurpose;
@@ -178,34 +186,38 @@ function ScopeMatches({ source, purpose, text, chosen, onChoose }: {
   chosen: InvitationScope | null;
   onChoose: (scope: InvitationScope) => void;
 }) {
-  const { state, retry } = useInvitationScopes(source, purpose, text);
+  const pages = useInventoryPages<Ready<InvitationScopesResult>>(source, "enrollment:invitationScopes", "scopes", { purpose, text });
+  const { state } = pages;
   const kind = KIND[purpose];
   if (state.kind === "loading") return <p className="muted small" aria-busy="true">Finding {kind.subjects}…</p>;
   if (state.kind === "refused") return <p role="alert" className="error-text small">{state.message} Change the search.</p>;
-  if (state.kind === "access_unavailable" || state.kind === "not_found") return <PageStates state={state} retry={retry} noun={kind.subjects} notFound="" />;
+  if (state.kind === "access_unavailable" || state.kind === "not_found") return <PageStates state={state} retry={pages.retry} noun={kind.subjects} notFound="" />;
   if (state.kind === "failed") {
     return (
       <div className="row">
         <p className="error-text small flush">Couldn&apos;t search {kind.subjects}. Nothing is assumed.</p>
-        <button type="button" className="btn" onClick={retry}>Retry search</button>
+        <button type="button" className="btn" onClick={pages.retry}>Retry search</button>
       </div>
     );
   }
-  const { scopes, complete } = state.value;
-  if (scopes.length === 0) return <p className="muted small">No {kind.subject} matches &quot;{text}&quot;. Try another name.</p>;
+  const { scopes, nextCursor } = state.value;
+  const paged = pages.page > 1 || nextCursor !== null;
+  if (scopes.length === 0 && !paged) return <p className="muted small">No {kind.subject} matches &quot;{text}&quot;. Try another name.</p>;
   return (
     <div className="stack" style={{ gap: "var(--space-xs)" }}>
+      {paged && <MatchNav pages={pages} count={scopes.length} />}
       <ul className="staff-inventory-options" aria-label={`Matching ${kind.subjects}`}>
         {scopes.map((s) => (
           <li key={s.scopeId}>
             <button type="button" aria-pressed={chosen?.scopeId === s.scopeId} onClick={() => onChoose(s)}>
               <strong>{s.label}</strong>
-              <span className="muted small">{s.direction ? DIRECTION_LABEL[s.direction] : purpose === "guardian_link" ? "Student" : "Route"}</span>
+              <span className="muted small">{scopeDetail(s) ?? (purpose === "guardian_link" ? "Student details not loaded" : "Route")}</span>
             </button>
           </li>
         ))}
       </ul>
-      {!complete && <p className="muted small">More {kind.subjects} match than are listed. Use a more specific name.</p>}
+      {lookAlikeNotes(scopes, purpose, paged).map((note) => <p key={note} className="small flush" role="note">{note}</p>)}
+      {!chosen && <p className="muted small flush">{kind.choose}</p>}
     </div>
   );
 }
@@ -259,8 +271,10 @@ function InvitationPage({ source, clock, purpose, scope }: {
   );
 }
 
-function InvitationRow({ source, invitation: i, clock }: { source: StaffSource; invitation: InvitationSummary; clock: InvitationClock }) {
+function InvitationRow({ source, invitation: i, clock }: { source: StaffSource; invitation: InvitationListRow; clock: InvitationClock }) {
   const { busy, outcome, run } = useMutation(source);
+  const name = i.routeLabel ?? i.studentDisplayName;
+  const detail = i.student ? studentDetail(i.student) : i.routeDirection ? DIRECTION_LABEL[i.routeDirection] : null;
   const state = i.revoked
     ? "Revoked"
     : i.usedAtMs !== null
@@ -271,7 +285,10 @@ function InvitationRow({ source, invitation: i, clock }: { source: StaffSource; 
   const live = !i.revoked && i.usedAtMs === null && (clock.nowMs === null || i.expiresAtMs > clock.nowMs);
   return (
     <tr>
-      <td data-label="For">{i.routeLabel ?? i.studentDisplayName ?? "—"}</td>
+      <td data-label="For"><div>
+        <span>{name ?? "—"}</span>
+        {detail && <div className="muted small">{detail}</div>}
+      </div></td>
       <td data-label="Kind">{i.purpose === "route_enrollment" ? "Route" : "Guardian (single use)"}</td>
       <td data-label="State"><div>
         <span>{state}</span>
@@ -288,7 +305,8 @@ function InvitationRow({ source, invitation: i, clock }: { source: StaffSource; 
             className="btn"
             disabled={busy}
             onClick={() => {
-              if (window.confirm("Revoke this invitation? Anyone holding it can no longer use it.")) {
+              const subject = name ? ` for ${name}${detail ? ` (${detail})` : ""}` : "";
+              if (window.confirm(`Revoke this invitation${subject}? Anyone holding it can no longer use it.`)) {
                 void run("enrollment:revokeInvitation", { invitationId: i.invitationId }, "Revoked.");
               }
             }}

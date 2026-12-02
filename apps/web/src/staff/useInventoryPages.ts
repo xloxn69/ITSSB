@@ -12,7 +12,7 @@ export type InventorySearch = { text?: string; field?: string };
 export type PageState<T> = QueryState<T> | { kind: "refused"; message: string };
 
 /** The server's message when it refused the request, else null. */
-export function refusal(raw: unknown): string | null {
+function refusal(raw: unknown): string | null {
   const env = (raw ?? {}) as { schemaVersion?: unknown; status?: unknown; message?: unknown };
   if (env.schemaVersion !== 1 || env.status !== "refused") return null;
   return typeof env.message === "string" && env.message ? env.message : "The server refused this search.";
