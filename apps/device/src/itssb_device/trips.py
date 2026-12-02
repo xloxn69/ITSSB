@@ -24,7 +24,9 @@ never reactivated and the end is never lost or duplicated.
 Ending a trip that outlived its driver shift is the one exception: the server
 answers first. The command is saved, then sent; only the server's acceptance of
 those exact bytes completes the run here (`send_shift_end`). Until then the run
-stays active and keeps recording, and a resend reuses the same requestId.
+stays active and keeps recording, and a resend reuses the same requestId. It is
+only ever sent from a parked bus, checked once the connection is up, right
+before the request bytes are written; nothing resends it on its own.
 
 Offline start of a NEW run is out of scope (`allow_new_offline_run=false`).
 """
@@ -183,7 +185,8 @@ class HttpTripEvents:
     def send(
         self, payload: dict[str, Any], ready: Callable[[], None] | None = None
     ) -> TripEventResult:
-        """`ready` runs right before the request leaves, after any wait for this
+        """`ready` runs once the connection (TLS included) is up, immediately
+        before the request bytes are written, after any wait for this
         connection; it raises to send nothing."""
         body = json.dumps(payload, separators=(",", ":")).encode()
         headers = {
@@ -193,9 +196,11 @@ class HttpTripEvents:
         }
         try:
             with self._lock:
-                if ready is not None:
-                    ready()
-                resp = self.transport.post(TRIP_EVENTS_PATH, body, headers)
+                resp = (
+                    self.transport.post(TRIP_EVENTS_PATH, body, headers)
+                    if ready is None
+                    else self.transport.post(TRIP_EVENTS_PATH, body, headers, ready=ready)
+                )
         except TransportError as exc:
             return TripEventResult("unknown", code=exc.reason)
         try:
@@ -334,14 +339,6 @@ def send_shift_end(
         db.resolve_shift_end(request_id, None, r.code, now_ms)
         log.warning("end after shift not answered (%s); the trip stays active", r.code)
     return r
-
-
-def resend_pending_shift_ends(db: Database, events: HttpTripEvents, now_ms: int) -> None:
-    """After a restart, resends each saved, unanswered end with its own requestId,
-    so a trip the school already ended (its answer lost in a crash) completes
-    here too. The caller holds the operation lock."""
-    for end in db.pending_shift_ends():
-        send_shift_end(db, events, end["requestId"], end["payload"], now_ms)
 
 
 class EndRetryThread(threading.Thread):

@@ -108,6 +108,10 @@ AFTER_SHIFT_UNANSWERED = (
     "No answer from the school. The trip is still active on this bus and keeps reporting. "
     "Stop safely and try again."
 )
+AFTER_SHIFT_UNSENT = (
+    "The end is saved on this bus but has not reached the school. The trip is still active; "
+    "stop safely and end again to send it."
+)
 
 
 def after_shift_refusal(code: str | None) -> str:
@@ -129,10 +133,10 @@ def after_shift_refusal(code: str | None) -> str:
 
 
 def after_shift_end_words(end: dict[str, Any]) -> str:
-    """The latest end sent for a trip that is still active on this bus."""
+    """The latest end saved for a trip that is still active on this bus."""
     if end["status"] == "rejected":
         return after_shift_refusal(end.get("code"))
-    return AFTER_SHIFT_UNANSWERED
+    return AFTER_SHIFT_UNANSWERED if end.get("sent") else AFTER_SHIFT_UNSENT
 
 
 NOT_YET = {
@@ -993,9 +997,10 @@ class DriverApi:
         position stopped because the bus gave up on its own. Once the school
         accepts, the trip completes here even if the bus has moved since: the
         school already ended it. Needs that shift's PIN and a fresh fix showing
-        the bus stopped, checked again right before every send. It unlocks
-        nothing: the expired shift can do nothing else on this bus, and a
-        withdrawn shift cannot do even this.
+        the bus parked, checked again once the connection is up, right before
+        the request bytes are written. It unlocks nothing: the expired shift
+        can do nothing else on this bus. After a withdrawal only the end
+        already saved may be sent again, never a new one.
         """
         assert self.shifts is not None  # noqa: S101 - routed only with a shift desk
         try:
@@ -1043,11 +1048,12 @@ class DriverApi:
             # Nothing may have changed during the PIN check: same shift, same run.
             if self.shifts.trip_after_expiry_grant(run_id) != allowed:
                 return _error(HTTPStatus.FORBIDDEN, "END_UNAVAILABLE", AFTER_SHIFT_UNAVAILABLE)
-            return self._send_end_after_shift(run_id, rid, allowed[1])
+            return self._send_end_after_shift(run_id, rid, allowed[1], resend_only=allowed[2])
 
     def _require_stopped_for_end(self) -> None:
         """Parked with a fresh fix. Runs after every wait: once the SQLite write
-        lock is held, and again right before the request leaves."""
+        lock is held, and again once the connection (TLS included) is up,
+        immediately before the request bytes are written."""
         if not self.judge.parked():
             raise GuardRefused(
                 "NOT_STOPPED",
@@ -1055,13 +1061,18 @@ class DriverApi:
                 "nothing was sent to the school.",
             )
 
-    def _send_end_after_shift(self, run_id: str, rid: str, grant: str) -> Response:
+    def _send_end_after_shift(
+        self, run_id: str, rid: str, grant: str, *, resend_only: bool
+    ) -> Response:
         """Caller holds the operation lock. At most one unanswered end per run: it
         is resent byte for byte, whatever requestId this tap carries, so the
-        school can never receive two different ends for one trip."""
+        school can never receive two different ends for one trip. With
+        `resend_only` (the shift was withdrawn) nothing new is ever built."""
         assert self.trip_events is not None  # noqa: S101 - checked by the caller
         with self._db() as db:
             pending = db.pending_shift_end(run_id)
+            if pending is None and resend_only:
+                return _error(HTTPStatus.FORBIDDEN, "END_UNAVAILABLE", AFTER_SHIFT_UNAVAILABLE)
             if pending is None:
                 # Saved before sending, so a crash cannot lose or change it.
                 db.write_guard = self._require_stopped_for_end
@@ -1078,8 +1089,9 @@ class DriverApi:
                 request_id = rid
             else:
                 payload, request_id = pending["payload"], pending["requestId"]
-            # Stopped, with a fresh fix, right before the request leaves: after
-            # every wait for the operation lock, SQLite and the connection.
+            # Parked, with a fresh fix, once the connection is up and right
+            # before the bytes are written: after every wait for the operation
+            # lock, SQLite, this connection and its (TLS) handshake.
             result = send_shift_end(
                 db,
                 self.trip_events,

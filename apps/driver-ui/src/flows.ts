@@ -255,13 +255,29 @@ export function afterShiftOutcome(o: Observed, runId: string | null): UiState["m
     const end = after?.runId === runId ? after.end : undefined;
     if (!end) return null;
     if (end.status === "rejected") return { kind: "problem", text: end.message ?? "The school did not accept this end. The trip is still active on this bus." };
-    return { kind: "pending", text: end.message ?? "No answer from the school. The trip is still active on this bus and keeps reporting." };
+    return { kind: "pending", text: end.message ?? (end.sent === false
+      ? "The end is saved on this bus but has not reached the school. The trip is still active."
+      : "No answer from the school. The trip is still active on this bus and keeps reporting.") };
   }
   const last = s.lastEndedRun;
   if (last?.runId !== runId) return null;
   if (last.endedBy === "school") return { kind: "problem", text: "The school cancelled this trip. Ask the office about your next shift." };
   if (last.endSync === "accepted") return { kind: "ok", text: "Trip ended and confirmed by the school. Ask the office to approve your next shift." };
   return { kind: "pending", text: "Trip ended on this bus. The school has not confirmed it." };
+}
+
+/**
+ * Whether the device has recorded an answer for the trip's end since the screen
+ * sent one (`attempts` was the trip's send count then), or the trip is over. A
+ * "no answer from the device" message gives way once this is true, so a later
+ * school answer is never masked by a timeout on this screen.
+ */
+export function afterShiftAnswered(o: Observed, runId: string, attempts: number): boolean {
+  const s = o.snapshot;
+  if (!s) return false;
+  if (s.run?.runId !== runId || s.run.state !== "active") return true;
+  const end = s.capabilities?.endAfterShift?.runId === runId ? s.capabilities.endAfterShift.end : undefined;
+  return (end?.attempts ?? 0) > attempts;
 }
 
 /**
@@ -286,8 +302,11 @@ function endAfterShiftCard(o: Observed, after: NonNullable<CapabilitiesPart["end
   return h("div", { class: "split" },
     h("div", { class: "card" },
       h("h2", {}, "This trip is still active"),
-      h("p", {}, `${after.driverName ? `The shift for ${after.driverName}` : "Your shift"} ended${ended}. You can still end this trip with your shift PIN. Nothing else unlocks.`),
-      button(lockout > 0 ? `Try again in ${lockout} s` : "End this trip", () => c.endAfterShift(), {
+      // After a withdrawal only the saved end can go again: say so, and never offer a new end.
+      after.resendOnly
+        ? h("p", {}, `${after.reason ?? "The office withdrew this shift."} Enter your shift PIN. Nothing unlocks.`)
+        : h("p", {}, `${after.driverName ? `The shift for ${after.driverName}` : "Your shift"} ended${ended}. You can still end this trip with your shift PIN. Nothing else unlocks.`),
+      button(lockout > 0 ? `Try again in ${lockout} s` : after.resendOnly ? "Send saved end" : "End this trip", () => c.endAfterShift(), {
         primary: true,
         disabled: ui.busy || lockout > 0 || lockoutState.checking || ui.pin.length < 4 || !stopped,
       }),

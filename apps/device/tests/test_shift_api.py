@@ -338,16 +338,22 @@ def test_worker_resolves_saved_start_after_expiry_without_restoring_pin(env, out
 
 
 class SchoolTrips:
-    """A fictional school that accepts this bus's start, then answers its end."""
+    """A fictional school that accepts this bus's start, then answers its end.
+    After a withdrawal it answers only an exact retry of an end it already
+    accepted (#157); anything else is refused."""
 
     def __init__(self):
         self.bodies = []
         self.end = "accepted"
         self.on_end = None
+        self.accepted = {}  # requestId -> the exact end the school accepted
+        self.withdrawn = False
 
-    def post(self, path, body, headers):
+    def post(self, path, body, headers, ready=None):
         from itssb_device.uploader import HttpResponse
 
+        if ready is not None:
+            ready()  # the connection is up; a refusal here writes nothing
         data = json.loads(body)
         self.bodies.append(data)
         if data["type"] == "startRun":
@@ -355,15 +361,20 @@ class SchoolTrips:
             return HttpResponse(200, {}, json.dumps(answer).encode())
         if self.on_end is not None:
             self.on_end(data)
+        done = {"status": "accepted", "runId": data["runId"], "state": "completed"}
+        if self.accepted.get(data["requestId"]) == data:
+            return HttpResponse(200, {}, json.dumps(done).encode())
+        if self.withdrawn or self.end == "refused":
+            return HttpResponse(403, {}, b'{"error":{"code":"GRANT_NOT_AUTHORIZED"}}')
         if self.end == "lost":
             return HttpResponse(503, {}, b"{}")
-        if self.end == "refused":
-            return HttpResponse(403, {}, b'{"error":{"code":"GRANT_NOT_AUTHORIZED"}}')
         if self.end == "stale":
             # The school already holds positions after this end's final sequence.
             return HttpResponse(400, {}, b'{"error":{"code":"INVALID_REQUEST"}}')
-        answer = {"status": "accepted", "runId": data["runId"], "state": "completed"}
-        return HttpResponse(200, {}, json.dumps(answer).encode())
+        self.accepted[data["requestId"]] = data
+        if self.end == "accepted-lost":
+            return HttpResponse(503, {}, b"{}")  # ended at school; the answer never arrives
+        return HttpResponse(200, {}, json.dumps(done).encode())
 
     def ends(self):
         return [b for b in self.bodies if b["type"] == "endRun"]
@@ -644,9 +655,11 @@ def test_the_bus_moving_while_the_end_waits_for_the_connection_sends_nothing(env
     assert "nothing was sent" in json.loads(reply.body)["message"]
     assert trips.ends() == []
     assert ended_here(env) == ("active", None)
-    # Saved but never sent: the screen shows no school answer for it, and the
-    # next stop sends those same bytes.
-    assert "end" not in kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    # Saved but never sent: the screen says so and what to do, and the next
+    # stop sends those same bytes.
+    shown = kiosk.get("/api/status")["capabilities"]["endAfterShift"]["end"]
+    assert shown["status"] == "pending" and shown["sent"] is False and shown["attempts"] == 0
+    assert "has not reached the school" in shown["message"]
     env.gps(0.0)
     assert kiosk.post(END, {**command, "requestId": rid_()})["completedLocally"] is True
     assert trips.ends()[0]["requestId"] == command["requestId"]
@@ -663,41 +676,131 @@ def test_an_accepted_end_completes_here_even_if_the_bus_moved_since(env):
     assert "endAfterShift" not in kiosk.get("/api/status")["capabilities"]
 
 
-@pytest.mark.parametrize("answer", ["accepted", "refused", "lost"])
-def test_a_saved_end_is_resent_with_the_same_request_when_the_service_starts(env, answer):
-    """A crash or restart after saving an end: the school may already have ended
-    the trip. The same bytes go again at start; only acceptance completes it."""
+def test_a_saved_end_is_never_sent_on_its_own_only_from_a_parked_bus(env):
+    """Review finding: a restart sent the saved end without any GPS check."""
     _desk, school, kiosk, trips, _candidate = started_then_expired(env)
-    trips.end = "lost"
+    trips.end = "accepted-lost"  # the school ended it; a crash lost the answer
     env.gps(0.0)
     kiosk.post(END, {"requestId": rid_(), "pin": PIN}, expect=202)
     saved = trips.ends()[0]
-    trips.end = answer
     restarted = ShiftDesk(
         env.db_path, env.api.sessions, school, lambda: True, now_ms=lambda: T0, monotonic=env.clock
     )
     restarted.trip_events = env.api.trip_events
     env.api.shifts, env.api._start_lock = restarted, restarted.operation_lock
-    restarted.sync_once()  # the first tick after the service starts
-    assert trips.ends() == [saved, saved]
+    env.gps(6.0)  # the bus is driving when the service comes back
     restarted.sync_once()
-    assert trips.ends() == [saved, saved]  # once per start, not a background loop
-    offered = kiosk.get("/api/status")["capabilities"].get("endAfterShift")
-    if answer == "accepted":
-        assert ended_here(env) == ("completed", (saved, "accepted"))
-        assert offered is None
-    elif answer == "refused":
-        assert ended_here(env) == ("active", None)
-        assert offered["available"] is False and "office" in offered["reason"]
-        assert offered["end"]["status"] == "rejected" and "office" in offered["end"]["message"]
-    else:
-        assert ended_here(env) == ("active", None)
-        assert offered["available"] is True and offered["end"]["status"] == "pending"
-        trips.end = "accepted"  # the driver's next try sends the same bytes again
+    restarted.sync_once()
+    assert trips.ends() == [saved]  # nothing goes on its own
+    shown = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert shown["available"] is True and shown["end"]["status"] == "pending"
+    assert "Stop safely and try again" in shown["end"]["message"]
+    command = {"requestId": rid_(), "pin": PIN}
+    assert kiosk.post(END, command, expect=409)["error"] == "NOT_STOPPED"
+    assert trips.ends() == [saved]
+    env.gps(0.0)  # parked again: the same bytes go, and the school's answer ends it here
+    assert kiosk.post(END, command)["completedLocally"] is True
+    assert trips.ends() == [saved, saved]
+    assert ended_here(env) == ("completed", (saved, "accepted"))
+
+
+@pytest.mark.parametrize("closed", ["dropped", "ended_by_server"])
+def test_the_bus_moving_during_a_slow_reconnect_sends_nothing(env, monkeypatch, closed):
+    """Review finding: the stop was checked before a slow (TLS) reconnect, so the
+    end could still leave after the bus moved. Real HTTP to the local fake school."""
+    import http.client
+
+    from itssb_device.devtools.fake_backend import FakeBackend
+    from itssb_device.trips import HttpTripEvents
+    from itssb_device.uploader import HttpTransport
+
+    desk, _school, kiosk = install_for_api(env)
+    with closing(Database(env.db_path)) as db:
+        candidate = db.conn.execute("SELECT candidate FROM driver_shift_requests").fetchone()[0]
+    backend = FakeBackend(0, token="EXAMPLE_ONLY_DEVICE_TOKEN").start()  # noqa: S106
+    try:
+        backend.grants[candidate] = {"fictional_route_1"}
+        events = HttpTripEvents(HttpTransport(backend.origin, 3.0), "EXAMPLE_ONLY_DEVICE_TOKEN")
+        desk.trip_events = env.api.trip_events = events
+        env.api.service_timezone = "America/New_York"
         env.gps(0.0)
-        assert kiosk.post(END, {"requestId": rid_(), "pin": PIN})["completedLocally"] is True
-        assert trips.ends() == [saved, saved, saved]
+        kiosk.post("/api/motion/parked")
+        start = {"requestId": rid_(), "routeVersionId": "fictional_route_1"}
+        run_id = kiosk.post("/api/runs/start", start)["runId"]
+        env.clock.t += 3601
+        assert kiosk.get("/api/shift")["status"] == "expired"
+        if closed == "dropped":
+            events.transport.close()  # the kept-alive connection is gone
+        else:
+            events.transport._conn.close()  # the server ended it after its answer
+        connect = http.client.HTTPConnection.connect
+        moving = {"on": True}
+
+        def slow_connect(conn):
+            connect(conn)
+            if moving["on"]:
+                env.gps(6.0)  # the bus pulls away during a slow handshake
+
+        monkeypatch.setattr(http.client.HTTPConnection, "connect", slow_connect)
+        env.gps(0.0)
+        end = f"/api/runs/{run_id}/end-after-shift"
+        refused = kiosk.post(end, {"requestId": rid_(), "pin": PIN}, expect=409)
+        assert refused["error"] == "NOT_STOPPED"
+        sent = [json.loads(body)["type"] for body, _ in backend.trip_requests.values()]
+        assert sent == ["startRun"]  # the end never reached the school
+        assert backend.runs[run_id]["state"] == "active"  # families keep the live trip
+        with closing(Database(env.db_path)) as db:
+            assert db.active_run_id() == run_id
+        moving["on"] = False
+        env.gps(0.0)
+        assert kiosk.post(end, {"requestId": rid_(), "pin": PIN})["completedLocally"] is True
+        assert backend.runs[run_id]["state"] == "completed"
+    finally:
+        backend.stop()
+
+
+@pytest.mark.parametrize("school_had_accepted", [True, False])
+def test_after_a_withdrawal_only_the_saved_end_goes_again(env, school_had_accepted):
+    """Review finding: once the office withdrew the shift, a saved end whose
+    acceptance was lost could never be reconciled. Only that exact end may go,
+    with the shift PIN, from a parked bus; it never unlocks anything."""
+    desk, school, kiosk, trips, _candidate = started_then_expired(env)
+    desk.sync_once()  # the service has been running a while: its start is behind it
+    trips.end = "accepted-lost" if school_had_accepted else "lost"
+    env.gps(0.0)
+    kiosk.post(END, {"requestId": rid_(), "pin": PIN}, expect=202)
+    saved = trips.ends()[0]
+    school.offline = False
+    school.terminal = "revoked"  # then the office withdraws the expired shift
+    desk.sync_once()
+    trips.withdrawn = True
+    offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert offered["available"] is True and offered["resendOnly"] is True
+    assert "withdrew" in offered["reason"] and "saved" in offered["reason"]
+    env.gps(6.0)
+    assert kiosk.post(END, {"requestId": rid_(), "pin": PIN}, expect=409)["error"] == "NOT_STOPPED"
+    env.gps(0.0)
+    wrong = kiosk.post(END, {"requestId": rid_(), "pin": "000000"}, expect=403)
+    assert wrong["error"] == "WRONG_PIN"
+    answer = kiosk.post(END, {"requestId": rid_(), "pin": PIN})
+    assert trips.ends() == [saved, saved]  # the same bytes; nothing new was built
+    assert kiosk.get("/api/session")["driver"] is None
+    if school_had_accepted:
+        assert answer["completedLocally"] is True and answer["endSync"] == "accepted"
         assert ended_here(env) == ("completed", (saved, "accepted"))
+        return
+    assert answer["completedLocally"] is False and answer["endSync"] == "rejected"
+    assert "office" in answer["message"]
+    assert ended_here(env) == ("active", None)
+    offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert offered["available"] is False and "office" in offered["reason"]
+    env.gps(0.0)
+    assert kiosk.post(END, {"requestId": rid_(), "pin": PIN}, expect=403)["error"] == (
+        "END_UNAVAILABLE"
+    )
+    assert trips.ends() == [saved, saved]
+    with closing(Database(env.db_path)) as db:
+        assert db.conn.execute("SELECT COUNT(*) FROM run_shift_ends").fetchone()[0] == 1
 
 
 def test_a_retried_end_reports_its_own_trip_not_a_later_one(env):

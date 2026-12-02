@@ -3,6 +3,7 @@ import { DraftLibrary } from "./draftLibrary.js";
 import { clearLiveMap, mountLiveMap, type LiveMapResponse, type MapObservation } from "./liveMap.js";
 import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, refreshExpiredLockout, RequestIds, sessionLockout } from "./api.js";
 import {
+  afterShiftAnswered,
   cancelledBanner,
   awaitingView,
   type Controller,
@@ -55,6 +56,12 @@ let requested: ScreenId | null = null;
 let showingNotices = false;
 let shown: ScreenId = "D01";
 const ids = new RequestIds();
+/**
+ * An end after the shift that this screen sent but got no answer for (the
+ * device may still be waiting on the school): the trip's send count then, and
+ * the message shown. A poll that shows that attempt's answer clears it.
+ */
+let endWatch: { runId: string; attempts: number; message: UiState["message"] } | null = null;
 
 const library = new DraftLibrary(() => render());
 
@@ -433,9 +440,17 @@ const ctl: Controller & Nav = {
     // One requestId per trip until the device answers, so a retry never ends twice.
     const key = `endAfterShift:${after.runId}`;
     ui.endingRunId = after.runId;
-    let schoolAnswered = false;
+    const attempts = after.end?.attempts ?? 0;
+    endWatch = null;
+    let schoolAnswered = false, deviceSilent = false;
     void run(key, async () => {
-      const r = await api.endAfterShift(after.runId, ids.for(key), pin);
+      let r: Awaited<ReturnType<typeof api.endAfterShift>>;
+      try {
+        r = await api.endAfterShift(after.runId, ids.for(key), pin);
+      } catch (err) {
+        deviceSilent = noAnswer(err);
+        throw err;
+      }
       schoolAnswered = true;
       // No answer from the school: keep this requestId; the device resends the same end.
       if (r.endSync === "unknown") throw new ApiError(503, "SCHOOL_NO_ANSWER", r.message ?? "No answer from the school.");
@@ -444,6 +459,9 @@ const ctl: Controller & Nav = {
       // The school's answer is read from the polled state for this trip, so it
       // follows later changes instead of freezing this reply on screen.
       if (schoolAnswered) ui.message = null;
+      // The device may still be waiting on the school: its answer replaces this
+      // timeout as soon as a poll shows it.
+      else if (deviceSilent) endWatch = { runId: after.runId, attempts, message: ui.message };
       render();
     });
   },
@@ -977,6 +995,10 @@ async function poll(): Promise<void> {
     }
     receivedAt = performance.now();
     pollFailed = false;
+    if (endWatch && (ui.message !== endWatch.message || afterShiftAnswered(observed(), endWatch.runId, endWatch.attempts))) {
+      if (ui.message === endWatch.message) ui.message = null;
+      endWatch = null;
+    }
     const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverId, snapshot.session?.driverName]);
     if (context !== mapContext) {
       preparationGeneration++;

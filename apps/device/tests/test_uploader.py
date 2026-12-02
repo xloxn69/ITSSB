@@ -309,3 +309,78 @@ def test_a_backend_that_answers_badly_keeps_its_backoff(db, backend):
     assert up.upload_once() == "transport_error"
     up.probe_network()  # TCP connects fine, but the server is the problem
     assert up.upload_once() == "paused"
+
+
+@pytest.mark.parametrize("refuse_after_reconnect", [True, False])
+def test_a_send_check_runs_after_every_connect_and_a_refused_resend_is_unknown(
+    monkeypatch, refuse_after_reconnect
+):
+    """The stop check for a trip end runs once the connection is up, right
+    before the bytes are written, on every attempt. On the one resend after a
+    dead kept-alive connection the first copy may already have arrived, so a
+    refusal there is an unknown outcome, never "nothing was sent"."""
+    import http.client
+
+    log = []
+
+    class Dead:
+        sock = object()
+
+        def request(self, *args, **kwargs):
+            log.append("wrote on the old connection")
+            raise BrokenPipeError
+
+        def close(self):
+            pass
+
+    class Answer:
+        status = 200
+
+        def read(self):
+            return b"{}"
+
+        def getheader(self, name, default=""):
+            return default
+
+        def getheaders(self):
+            return []
+
+    class Fresh:
+        def __init__(self, host, port, timeout):
+            self.sock = None
+
+        def connect(self):
+            log.append("connected")
+            self.sock = object()
+
+        def request(self, *args, **kwargs):
+            log.append("wrote on the new connection")
+
+        def getresponse(self):
+            return Answer()
+
+        def close(self):
+            self.sock = None
+
+    monkeypatch.setattr(http.client, "HTTPConnection", Fresh)
+    transport = HttpTransport("http://127.0.0.1:9", 1.0)
+    transport._conn = Dead()
+
+    def ready():
+        log.append("checked")
+        if refuse_after_reconnect and "connected" in log:
+            raise RuntimeError("the bus moved")
+
+    if refuse_after_reconnect:
+        with pytest.raises(TransportError):
+            transport.post("/device/v1/trip-events", b"{}", {}, ready=ready)
+        assert log == ["checked", "wrote on the old connection", "connected", "checked"]
+    else:
+        assert transport.post("/device/v1/trip-events", b"{}", {}, ready=ready).status == 200
+        assert log == [
+            "checked",
+            "wrote on the old connection",
+            "connected",
+            "checked",
+            "wrote on the new connection",
+        ]

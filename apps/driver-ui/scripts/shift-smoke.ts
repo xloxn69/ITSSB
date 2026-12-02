@@ -126,8 +126,8 @@ try {
   for (const theme of ["light", "dark"] as const) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme: theme });
     page.setDefaultTimeout(4000);
-    let active = true, behaviour: "silent" | "ended-lost" = "silent";
-    let end: { status: "pending" | "rejected"; message: string } | undefined;
+    let active = true, behaviour: "silent" | "device-timeout" | "ended-lost" = "silent";
+    let end: { status: "pending" | "rejected"; message: string; sent?: boolean; attempts?: number } | undefined;
     let lastEnded: EndedRun | null = null;
     const ends: { path: string; requestId: string; pin: string }[] = [];
     const errors: string[] = [];
@@ -145,8 +145,11 @@ try {
         if (payload.pin !== "482916") { status = 403; body = { error: "WRONG_PIN", message: "That PIN is not right." }; }
         else if (behaviour === "silent") {
           // The school did not answer: the trip stays active and the same end is resent next time.
-          end = { status: "pending", message: "No answer from the school. The trip is still active on this bus and keeps reporting. Stop safely and try again." };
+          end = { status: "pending", sent: true, attempts: 1, message: "No answer from the school. The trip is still active on this bus and keeps reporting. Stop safely and try again." };
           status = 202; body = { completedLocally: false, runId: "fictional_run", endSync: "unknown", message: end.message };
+        } else if (behaviour === "device-timeout") {
+          // The device is still waiting on the school when this screen gives up.
+          await route.abort("timedout"); return;
         } else {
           // The school accepted and the bus ended the trip, but this answer never reaches the screen.
           active = false; end = undefined;
@@ -174,10 +177,22 @@ try {
       });
       await fit(page, `${theme}-trip-after-shift-unanswered`);
       await finding("4b: a later school answer for this trip replaces the shown one", async () => {
-        end = { status: "rejected", message: "The school asked for an updated end because the bus kept reporting. The trip is still active; stop safely and end again." };
+        end = { status: "rejected", sent: true, attempts: 2, message: "The school asked for an updated end because the bus kept reporting. The trip is still active; stop safely and end again." };
         await page.getByText(/^The school asked for an updated end/).waitFor();
       });
       await fit(page, `${theme}-trip-after-shift-refused`);
+      // This screen times out while the device still waits on the school; the school's later
+      // refusal for that attempt must replace the timeout, never hide behind it.
+      behaviour = "device-timeout";
+      for (const digit of "482916") await page.getByRole("button", { name: digit, exact: true }).click();
+      await page.getByRole("button", { name: "End this trip", exact: true }).click();
+      await page.getByText(/^No answer from the device/).waitFor();
+      await finding("P2: the school's answer replaces this screen's timeout", async () => {
+        end = { status: "rejected", sent: true, attempts: 3, message: "This device's clock does not match the school server. The trip is still active on this bus; ask the office to end it." };
+        await page.getByText(/^This device's clock does not match the school server/).waitFor();
+        if (await page.getByText(/^No answer from the device/).count()) throw Error("The timeout still shows beside the school's answer");
+      });
+      await fit(page, `${theme}-trip-after-shift-timeout-answered`);
       behaviour = "ended-lost";
       for (const digit of "482916") await page.getByRole("button", { name: digit, exact: true }).click();
       await page.getByRole("button", { name: "End this trip", exact: true }).click();
@@ -187,10 +202,56 @@ try {
       });
       await fit(page, `${theme}-trip-after-shift-ended`);
       // A definite refusal starts a new command; an unanswered one is retried with the same requestId.
-      if (ends.length !== 3 || ends[0]!.requestId === ends[1]!.requestId || ends[1]!.requestId !== ends[2]!.requestId
+      if (ends.length !== 4 || ends[0]!.requestId === ends[1]!.requestId || ends.slice(2).some(end => end.requestId !== ends[1]!.requestId)
         || ends.some(end => end.path !== "/api/runs/fictional_run/end-after-shift"))
         findings.push(`End after shift request identity: ${JSON.stringify(ends)}`);
       if (await page.getByRole("button", { name: "Unlock", exact: true }).count()) throw Error("No driver session may appear after ending");
+      if (errors.length) throw Error(errors.join("\n"));
+    } finally { await page.close(); }
+  }
+  // The office withdrew the shift after the end was sent with no answer: only that saved end may go.
+  for (const theme of ["light", "dark"] as const) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme: theme });
+    page.setDefaultTimeout(4000);
+    let active = true;
+    let lastEnded: EndedRun | null = null;
+    const sends: { requestId: string; pin: string }[] = [];
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      let body: unknown = {};
+      if (path === "/api/status") body = snapshot({ generatedAtMs: Date.now(), session: { unlocked: false, driverName: null }, gps: fix(),
+        run: active ? { runId: "fictional_run", state: "active" } : null, motion: { state: "stopped", parked: true }, lastEndedRun: lastEnded,
+        capabilities: { manageShift: { available: false }, ...(active ? { endAfterShift: { available: true, resendOnly: true, runId: "fictional_run",
+          driverName: "Dana Example", shiftEndedAtMs: Date.now() - 600_000,
+          reason: "The office withdrew this shift. Only the end already saved on this bus can be sent again, to learn whether the school accepted it.",
+          end: { status: "pending", sent: true, attempts: 1, message: "No answer from the school. The trip is still active on this bus and keeps reporting. Stop safely and try again." } } } : {}) } });
+      else if (path === "/api/session") body = { csrfToken: "fictional_csrf", driver: null, drivers: [], routes: [], lockoutRemainingS: 0 };
+      else if (path.endsWith("/end-after-shift")) {
+        sends.push(route.request().postDataJSON());
+        // The school had accepted it before the withdrawal: its saved answer ends the trip here.
+        active = false;
+        lastEnded = { runId: "fictional_run", endedBy: "driver", endedAtMs: Date.now(), endSync: "accepted", endError: null, endAttempts: 2,
+          positionsRecorded: 40, positionsWaiting: 0, positionsAccepted: 40, positionsRejected: 0 };
+        body = { completedLocally: true, runId: "fictional_run", endSync: "accepted" };
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    try {
+      await page.goto(server.resolvedUrls!.local[0]!);
+      await page.getByRole("button", { name: "Shift ended · End trip", exact: true }).click();
+      await finding("2: a withdrawn shift offers only the saved end, with its PIN", async () => {
+        await page.getByText(/^The office withdrew this shift\. Only the end already saved on this bus can be sent again/).waitFor();
+        if (await page.getByRole("button", { name: "End this trip", exact: true }).count()) throw Error("A new end must not be offered");
+        if (await page.getByRole("button", { name: "Send saved end", exact: true }).isEnabled()) throw Error("The saved end needs the shift PIN");
+        await fit(page, `${theme}-trip-after-shift-resend`);
+        for (const digit of "482916") await page.getByRole("button", { name: digit, exact: true }).click();
+        await page.getByRole("button", { name: "Send saved end", exact: true }).click();
+        await page.getByText("Trip ended and confirmed by the school. Ask the office to approve your next shift.", { exact: true }).waitFor();
+        if (sends.length !== 1 || sends[0]!.pin !== "482916") throw Error(`Saved end sends: ${JSON.stringify(sends)}`);
+      });
+      if (await page.getByRole("button", { name: "Unlock", exact: true }).count()) throw Error("No driver session may appear");
       if (errors.length) throw Error(errors.join("\n"));
     } finally { await page.close(); }
   }

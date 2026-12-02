@@ -458,13 +458,12 @@ class Database:
             ).fetchone()
         )
 
-    def pending_shift_ends(self) -> list[dict]:
-        """Saved, unanswered ends for runs still active here, oldest first."""
-        rows = self.conn.execute(
-            "SELECT s.* FROM run_shift_ends s JOIN local_runs r ON r.run_id=s.run_id "
-            "WHERE s.status='pending' AND r.state='active' ORDER BY s.rowid"
-        ).fetchall()
-        return [_shift_end(r) for r in rows]
+    def shift_end_sends(self, run_id: str) -> int:
+        """How many times an end for this trip was sent, across its saved ends.
+        Never goes down, so the screen can tell a new answer from an old one."""
+        return self.conn.execute(
+            "SELECT COALESCE(SUM(attempts), 0) FROM run_shift_ends WHERE run_id=?", (run_id,)
+        ).fetchone()[0]
 
     def latest_shift_end(self, run_id: str) -> dict | None:
         return _shift_end(

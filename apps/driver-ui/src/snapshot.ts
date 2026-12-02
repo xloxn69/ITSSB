@@ -135,11 +135,17 @@ export interface CapabilitiesPart {
   endAfterShift?: {
     available: boolean; reason?: string | null; runId: string; driverName?: string | null; shiftEndedAtMs?: number | null;
     /**
-     * The latest end sent to the school for this still-active trip; absent until one is sent.
-     * `pending`: no answer yet (the same end is sent again); `rejected`: refused (`message`
-     * says what to do). An accepted end completes the trip, so it is never shown here.
+     * The shift was withdrawn: only the end already saved on this bus may be sent again, to learn
+     * whether the school accepted it. Nothing new is built, and it still needs the shift PIN.
      */
-    end?: { status: "pending" | "rejected"; code?: string | null; message?: string };
+    resendOnly?: boolean;
+    /**
+     * The latest end saved for this still-active trip; absent until one is saved. `pending`: not
+     * sent yet (`sent: false`) or no answer yet (the same end goes again); `rejected`: refused
+     * (`message` says what to do). An accepted end completes the trip, so it never shows here.
+     * `attempts` counts every send for this trip and never goes down.
+     */
+    end?: { status: "pending" | "rejected"; code?: string | null; message?: string; sent?: boolean; attempts?: number };
   };
 }
 

@@ -25,7 +25,7 @@ from .drafts import Drafts
 from .local_auth import Driver, SessionManager, hash_pin, valid_pin_format
 from .shift_contracts import DriverSessionAnswer
 from .students import DeviceGrantClient
-from .trips import HttpTripEvents, resend_pending_shift_ends, retry_pending_start
+from .trips import HttpTripEvents, retry_pending_start
 
 log = logging.getLogger(__name__)
 
@@ -84,8 +84,6 @@ class ShiftDesk:
         self._state_deadline: float | None = None
         self._observed_mono: float | None = None
         self._restored_age_ms = 0
-        # Ends saved before a crash or restart are resent once at start (docs/08 §6).
-        self._ends_resent = False
         with closing(Database(database_path)) as db:
             db.conn.executescript(SCHEMA + SHIFT_ENDS_SCHEMA)
             columns = {
@@ -239,13 +237,14 @@ class ShiftDesk:
 
     def _trip_after_expiry(
         self, db: Database
-    ) -> tuple[dict[str, Any], tuple[str, str] | None] | None:
+    ) -> tuple[dict[str, Any], tuple[str, str, bool] | None] | None:
         """The trip a managed shift started that is still active after the shift ended.
 
         Returns the screen's view of it and, only when ending is allowed, the
-        (PIN hash, grant) that may end exactly that run (docs/08 §6). Read-only:
-        expiry itself is persisted by `expire_if_due` on every API request.
-        Never a session, and never for any run this shift did not start.
+        (PIN hash, grant, resend only) that may end exactly that run (docs/08
+        §6). Read-only: expiry itself is persisted by `expire_if_due` on every
+        API request. Never a session, and never for any run this shift did not
+        start.
         """
         row = self._current(db)
         if row is None or not row["answer"]:
@@ -261,28 +260,44 @@ class ShiftDesk:
             "shiftEndedAtMs": grant.get("expiresAtMs"),
         }
         last = db.latest_shift_end(run_id)
-        if last is not None and last["attempts"]:
-            # The latest end sent for this trip, so the screen follows the
-            # school's answer instead of freezing the first reply it saw.
-            view["end"] = {"status": last["status"], "code": last["code"]}
-        allowed = (row["pin_hash"], row["candidate"])
+        if last is not None:
+            # The latest end saved for this trip, sent or not, so the screen
+            # follows the school's answer and keeps showing what to do.
+            # `attempts` counts every send for this trip and never goes down.
+            view["end"] = {
+                "status": last["status"],
+                "code": last["code"],
+                "sent": bool(last["attempts"]),
+                "attempts": db.shift_end_sends(run_id),
+            }
+        pending = db.pending_shift_end(run_id) is not None
         if row["denied"] or answer.get("status") == "revoked":
-            return {
-                **view,
-                "available": False,
-                "reason": "The office withdrew this shift. Ask the office to end this trip.",
-            }, None
-        if db.shift_end_refused(run_id, "GRANT_NOT_AUTHORIZED"):
+            stopped = "The office withdrew this shift."
+        elif db.shift_end_refused(run_id, "GRANT_NOT_AUTHORIZED"):
             # Withdrawn after expiry, or past the school's completion window.
+            stopped = "The school no longer accepts an end from this shift."
+        else:
+            stopped = None
+        if stopped is not None:
+            if not pending:
+                return {
+                    **view,
+                    "available": False,
+                    "reason": f"{stopped} Ask the office to end this trip.",
+                }, None
+            # The school may have accepted the saved end before this, with its
+            # answer lost. Only that exact end may go again, to learn the
+            # answer; nothing new is built or authorized.
             return {
                 **view,
-                "available": False,
-                "reason": "The school no longer accepts an end from this shift. "
-                "Ask the office to end this trip.",
-            }, None
+                "available": True,
+                "resendOnly": True,
+                "reason": f"{stopped} Only the end already saved on this bus can be sent "
+                "again, to learn whether the school accepted it.",
+            }, (row["pin_hash"], row["candidate"], True)
         if not (row["local_expired"] or answer.get("status") == "expired"):
             return None  # still a current shift: unlock and End as usual
-        return {**view, "available": True}, allowed
+        return {**view, "available": True}, (row["pin_hash"], row["candidate"], False)
 
     def trip_after_expiry(self) -> dict[str, Any] | None:
         """What the screen may show about a trip that outlived its shift."""
@@ -290,8 +305,9 @@ class ShiftDesk:
             found = self._trip_after_expiry(db)
         return found[0] if found else None
 
-    def trip_after_expiry_grant(self, run_id: str) -> tuple[str, str] | None:
-        """(PIN hash, grant) allowed to end `run_id` after the shift expired, or None."""
+    def trip_after_expiry_grant(self, run_id: str) -> tuple[str, str, bool] | None:
+        """(PIN hash, grant, resend only) allowed to end `run_id` after the shift
+        expired, or None. With resend only, nothing but the saved end may go."""
         with self.operation_lock, closing(Database(self.database_path)) as db:
             found = self._trip_after_expiry(db)
         if found is None or found[1] is None or found[0]["runId"] != run_id:
@@ -486,12 +502,6 @@ class ShiftDesk:
                     self._expire_if_due(db, row)
                 if self.trip_events is not None:
                     retry_pending_start(db, self.trip_events, self.now_ms())
-                    if not self._ends_resent:
-                        # The school may have ended a trip whose answer a crash
-                        # lost: its exact end goes again, and only acceptance
-                        # completes the trip here.
-                        self._ends_resent = True
-                        resend_pending_shift_ends(db, self.trip_events, self.now_ms())
             # A bounded sequence handles an ordinary approval in one round;
             # every step is persisted and can resume after a crash/timeout.
             for _ in range(4):

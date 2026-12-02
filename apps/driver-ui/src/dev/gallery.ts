@@ -556,6 +556,15 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "unlock-shift-ended-unanswered": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
     capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
       end: { status: "pending", code: "HTTP_503", message: "No answer from the school. The trip is still active on this bus and keeps reporting. Stop safely and try again." } } } }),
+  // Saved on the bus, never sent (the bus moved, or the service restarted): nothing goes on its own.
+  "unlock-shift-ended-unsent": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      end: { status: "pending", code: null, sent: false, attempts: 0, message: "The end is saved on this bus but has not reached the school. The trip is still active; stop safely and end again to send it." } } } }),
+  // Withdrawn after the end was sent with no answer: only that saved end may go again.
+  "unlock-shift-ended-resend": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, resendOnly: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      reason: "The office withdrew this shift. Only the end already saved on this bus can be sent again, to learn whether the school accepted it.",
+      end: { status: "pending", code: "HTTP_503", sent: true, attempts: 1, message: "No answer from the school. The trip is still active on this bus and keeps reporting. Stop safely and try again." } } } }),
   "unlock-shift-ended-refused": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
     capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
       end: { status: "rejected", code: "INVALID_REQUEST", message: "The school asked for an updated end because the bus kept reporting. The trip is still active; stop safely and end again." } } } }),
@@ -653,6 +662,8 @@ const coreScreen = (): HTMLElement => {
       return withBar(unlockView(co, coreSession, { ...du, pinDriverId: "demo_driver_001", pin: "12" }, draftCtl));
     case "unlock-shift-ended":
     case "unlock-shift-ended-unanswered":
+    case "unlock-shift-ended-unsent":
+    case "unlock-shift-ended-resend":
     case "unlock-shift-ended-refused":
     case "unlock-shift-withdrawn":
       return withBar(unlockView(co, { ...coreSession, drivers: [] }, { ...du, pin: "1234" }, draftCtl));
