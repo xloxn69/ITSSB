@@ -82,7 +82,23 @@ final class JoinCodeChangeUITests: ITSSBUITestCase {
         let check = app.buttons["Check code"].firstMatch
         XCTAssertTrue(check.waitForExistence(timeout: 5))
         scrollTo(check, app: app)
+        settle(check)
         check.tap()
+    }
+
+    /// Closing the keyboard lowers the whole sheet with an animation, and a tap computed
+    /// mid-animation lands beside the button. Each frame read is a fresh accessibility
+    /// snapshot, so this waits for real layout without a clock.
+    private func settle(_ element: XCUIElement) {
+        var last = element.frame
+        var unchanged = 0
+        for _ in 0..<30 {
+            let now = element.frame
+            unchanged = now == last ? unchanged + 1 : 0
+            if unchanged >= 2, element.isHittable { return }
+            last = now
+        }
+        XCTFail("\(element) kept moving")
     }
 
     private func scrollTo(_ element: XCUIElement, app: XCUIApplication) {
