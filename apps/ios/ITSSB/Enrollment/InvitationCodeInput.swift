@@ -30,7 +30,10 @@ struct InvitationCodeInput: View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             switch cameraEntry.access {
             case .ready, .needsRequest:
-                Button { Task { await cameraEntry.open { !locked } } } label: {
+                Button {
+                    manualFocused = false
+                    Task { await cameraEntry.open { !locked } }
+                } label: {
                     Label(purpose.scanTitle, systemImage: AppSymbols.checkIn)
                 }
             case .denied:
