@@ -86,6 +86,7 @@ const ui: UiState = {
   busy: false,
   routeVersionId: null,
   endingRunId: null,
+  reviewTripDelivery: false,
 };
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
@@ -939,6 +940,7 @@ function render(): void {
   const screen = selectScreen(o, requested);
   if (screen !== shown) {
     if (shown === "D26") shiftFlow.leave();
+    if (shown === "D23") ui.reviewTripDelivery = false;
     // A forced change (the bus moved, the service restarted) drops half-typed input.
     if (DETAIL_SCREENS.has(screen) && !DETAIL_SCREENS.has(shown)) void refreshDetail().then(render);
     if (screen === "D04") void fetchSession().then(render, () => undefined);
@@ -1070,7 +1072,7 @@ async function poll(): Promise<void> {
   try {
     const previousBoot = snapshot?.process.bootId;
     const previousDriverContext = driverContext(snapshot);
-    snapshot = await fetchSnapshot();
+    snapshot = await fetchSnapshot(shown === "D23");
     if (previousDriverContext !== driverContext(snapshot)) driverContextRevision++;
     if (previousBoot !== undefined && previousBoot !== snapshot.process.bootId) {
       ui.pin = "";
@@ -1085,6 +1087,7 @@ async function poll(): Promise<void> {
     }
     const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverId, snapshot.session?.driverName]);
     if (context !== mapContext) {
+      ui.reviewTripDelivery = false;
       preparationGeneration++;
       preparation = emptyPreparation();
       void fetchSession().then(() => { if (requested === "D25") void loadPreparation(); else render(); }, render);

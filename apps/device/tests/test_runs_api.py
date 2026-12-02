@@ -1,11 +1,13 @@
 """Run start and end from the touchscreen, against the local fake backend
 (real HTTP, FICTIONAL grants and route versions)."""
 
+import http.client
 import json
 import uuid
 
 import pytest
 
+from itssb_device.api import LocalApiServer
 from itssb_device.database import Database, RunNotActive
 from itssb_device.devtools.fake_backend import FakeBackend
 from itssb_device.driver_api import DriverApi
@@ -13,6 +15,7 @@ from itssb_device.local_auth import Driver, RouteChoice, SessionManager, allowed
 from itssb_device.models import Fix
 from itssb_device.motion import MotionJudge, ObservedFixHolder
 from itssb_device.status import StatusBoard
+from itssb_device.students import ensure_schema
 from itssb_device.trips import EndRetryThread, HttpTripEvents
 from itssb_device.uploader import HttpTransport
 
@@ -303,6 +306,78 @@ def test_summary_counts_rejected_positions(tmp_path):
     s = db.last_ended_run()
     assert (s["positionsRejected"], s["positionsWaiting"], s["positionsAccepted"]) == (1, 1, 0)
     db.close()
+
+
+def test_trip_closeout_counts_only_persisted_rows_for_the_authorized_active_run(
+    tmp_path, pin_hash, backend
+):
+    env = Env(tmp_path, pin_hash, events_for(backend))
+    fix = Fix(T0, 34.1, -83.98, 0.0, 0.0, 6.0, 3)
+    db = env.db()
+    ensure_schema(db)
+    db.save_run("older", "active")
+    db.record_observation("older", fix, "boot", 0)
+    db.save_run("older", "completed")
+    db.close()
+
+    code, body = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    assert code == 200
+    run_id = body["runId"]
+    db = env.db()
+    for i, status in enumerate(("acknowledged", "pending", "rejected"), start=1):
+        event = db.record_observation(run_id, fix, "boot", i)
+        db.conn.execute("UPDATE outbox SET status=? WHERE event_id=?", (status, event.event_id))
+    for target in (run_id, "older"):
+        for status in ("pending", "rejected") if target == run_id else ("pending",):
+            db.conn.execute(
+                "INSERT INTO roster_actions(request_id, run_id, assignment_id, "
+                "student_display_name, type, intent, payload, sync, captured_at_ms) "
+                "VALUES(?, ?, 'demo', 'Fictional Student', 'recordAttendance', '{}', '{}', ?, ?)",
+                (rid(), target, status, T0),
+            )
+        db.conn.execute(
+            "INSERT INTO run_reports(request_id, run_id, category, payload, sync, captured_at_ms) "
+            "VALUES(?, ?, 'traffic', '{}', ?, ?)",
+            (rid(), target, "rejected" if target == run_id else "pending", T0),
+        )
+    db.close()
+
+    with LocalApiServer("127.0.0.1", 0, env.api.board, env.api) as server:
+        server.start()
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+
+        def get(path="/api/status/trip-closeout"):
+            conn.request("GET", path, headers={"Cookie": env.cookie})
+            response = conn.getresponse()
+            assert response.status == 200
+            return json.loads(response.read())
+
+        try:
+            assert "tripCloseout" not in get("/api/status")
+            data = get()
+            assert data["outbox"]["pending"] == 2
+            assert data["tripCloseout"] == {
+                "runId": run_id,
+                "positions": {
+                    "positionsRecorded": 3,
+                    "positionsWaiting": 1,
+                    "positionsAccepted": 1,
+                    "positionsRejected": 1,
+                },
+                "studentChanges": {"waiting": 1, "refused": 1},
+                "reports": {"waiting": 0, "refused": 1},
+            }
+            env.latest.set(Fix(T0, 34.1, -83.98, 10.0, 0.0, 6.0, 3), env.mono)
+            assert "tripCloseout" not in get()
+            env.park()
+            assert env.post("/api/motion/parked")[0] == 200
+            assert env.post("/api/session/lock")[0] == 200
+            assert "tripCloseout" not in get()
+            sign_in_relief(env)
+            assert "tripCloseout" not in get()
+        finally:
+            conn.close()
+            server.shutdown()
 
 
 def sign_in_relief(env):

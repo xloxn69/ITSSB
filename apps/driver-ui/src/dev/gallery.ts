@@ -382,6 +382,7 @@ const draftUi = (detail: DraftDetail | null): UiState => ({
   busy: false,
   routeVersionId: null,
   endingRunId: null,
+  reviewTripDelivery: false,
 });
 const draftCtl: Controller = {
   go: () => {},
@@ -639,8 +640,23 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "driving-gps-office": () => ({ ...coreObserved["driving-no-gps"]!(), snapshot: { ...coreObserved["driving-no-gps"]!().snapshot!, operatingHelp: { busLabel: "Example Bus 12", officeContact: "Example transport office: radio dispatch channel 2" } } }),
   "driving-gps-restarted": () => ({ ...coreObserved["driving-gps-office"]!(), snapshot: { ...coreObserved["driving-gps-office"]!().snapshot!, gps: { status: "receiver_missing", gpsd: "connected", receivers: 0, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null }, network: { status: "offline" }, backend: { status: "unreachable" } } }),
   "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: { runId: RUN, state: "active" }, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
-  "end-confirm-refused": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 0, acknowledged: 20, rejected: 3 } } }),
-  "end-confirm-waiting": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 8, rejected: 0 } } }),
+  "end-confirm-refused": () => coreSnap({
+    ...coreObserved["end-confirm"]!().snapshot!,
+    outbox: { pending: 8, acknowledged: 20, rejected: 5 },
+    tripCloseout: {
+      runId: RUN, positions: { positionsRecorded: 17, positionsWaiting: 0, positionsAccepted: 14, positionsRejected: 3 },
+      studentChanges: { waiting: 2, refused: 1 }, reports: { waiting: 0, refused: 1 },
+    },
+  }),
+  "end-confirm-waiting": () => coreSnap({
+    ...coreObserved["end-confirm"]!().snapshot!,
+    outbox: { pending: 8, rejected: 2 },
+    tripCloseout: {
+      runId: RUN, positions: { positionsRecorded: 3, positionsWaiting: 2, positionsAccepted: 1, positionsRejected: 0 },
+      studentChanges: { waiting: 1, refused: 0 }, reports: { waiting: 1, refused: 0 },
+    },
+  }),
+  "end-confirm-details": () => coreObserved["end-confirm-refused"]!(),
   "summary-unknown": () => ({ ...coreObserved["summary"]!(), snapshot: { ...coreObserved["summary"]!().snapshot!, lastEndedRun: { runId: RUN, endedAtMs: NOW, endSync: "pending", endError: null, endAttempts: 0, positionsRecorded: 20, positionsWaiting: 0 } } }),
   "summary": () => coreSnap({
     gps: fix(400),
@@ -730,7 +746,8 @@ const coreScreen = (): HTMLElement => {
     case "end-confirm-refused":
     case "end-confirm-waiting":
     case "end-confirm":
-      return withBar(endConfirmView(co, du, draftCtl));
+    case "end-confirm-details":
+      return withBar(endConfirmView(co, { ...du, reviewTripDelivery: name === "end-confirm-details" }, draftCtl));
     case "summary-unknown":
     case "summary":
       return withBar(summaryView(co, du, draftCtl));

@@ -388,7 +388,7 @@ class DriverApi:
         d = session.driver
         return {"driverId": d.driver_id, "displayName": d.display_name} if d else None
 
-    def status(self, session: KioskSession) -> dict[str, Any]:
+    def status(self, session: KioskSession, *, include_closeout: bool = False) -> dict[str, Any]:
         snap = self.board.snapshot()
         unlocked = session.driver is not None
         # A trip that outlived the shift that started it (docs/08 §6).
@@ -410,6 +410,16 @@ class DriverApi:
             # every publish interval, and a just-ended run must not read as active.
             run = db.active_run()
             outbox = db.outbox_counts()
+            closeout = None
+            if include_closeout and run is not None and self.judge.parked():
+                context = StudentDesk.authorized_run_context(session, db, run["runId"])
+                if not isinstance(context, tuple):
+                    closeout = {
+                        "runId": context.run_id,
+                        "positions": db.run_position_counts(context.run_id),
+                        "studentChanges": StudentDesk.trip_delivery_counts(db, context.run_id),
+                        "reports": RunReportDesk.trip_delivery_counts(db, context.run_id),
+                    }
             # Driver changes to students (students.py); names only when unlocked.
             changes = (
                 self.students.summary(
@@ -477,6 +487,7 @@ class DriverApi:
                 "outbox": outbox,
                 "studentChanges": changes,
                 "runReports": reports,
+                **({"tripCloseout": closeout} if closeout is not None else {}),
             }
         )
         return snap
@@ -506,8 +517,10 @@ class DriverApi:
     def _get(self, path: str, session: KioskSession) -> Response:
         if path == "/api/shift" and self.shifts is not None:
             return _json(HTTPStatus.OK, self.shifts.status())
-        if path == "/api/status":
-            return _json(HTTPStatus.OK, self.status(session))
+        if path in ("/api/status", "/api/status/trip-closeout"):
+            return _json(
+                HTTPStatus.OK, self.status(session, include_closeout=path != "/api/status")
+            )
         if session.driver is None:
             return _error(HTTPStatus.FORBIDDEN, "LOCKED", "Unlock with your driver PIN first.")
         if path == "/api/map":
