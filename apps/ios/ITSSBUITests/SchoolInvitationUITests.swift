@@ -65,7 +65,7 @@ final class SchoolInvitationUITests: ITSSBUITestCase {
         let back = draft.buttons["BackButton"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         back.tap()
-        XCTAssertTrue(app.navigationBars["My Route"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["My route"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Route actions"].firstMatch.isHittable)
     }
 

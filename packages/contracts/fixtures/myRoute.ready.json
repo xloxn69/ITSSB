@@ -1499,6 +1499,10 @@
       "longitude": -83.96981
     }
   ],
+  "stopChange": {
+    "previousStopLabel": "Maple Court",
+    "effectiveAtMs": 1795608000000
+  },
   "assignedStop": {
     "stopId": "demo_stop_003",
     "label": "Oak & Pine",

@@ -114,6 +114,8 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   shoot enroll-checkInNoTrip -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant noTrip
   shoot enroll-checkInCameraDenied -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant cameraDenied
   shoot enroll-checkInReadFailed -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant tripReadRetry
+  shoot enroll-checkInDirections -ITSSBEnrollmentScreen checkIn -ITSSBEnrollmentVariant checkInDirections
+  shoot enroll-checkInHomewardReceipt -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant checkInDirections
   shoot enroll-checkInGuardian -ITSSBEnrollmentScreen checkIn -ITSSBEnrollmentVariant guardian
   shoot enroll-requestsEmpty -ITSSBEnrollmentScreen requests -ITSSBEnrollmentVariant empty
   shoot enroll-home -ITSSBEnrollmentScreen home
