@@ -1,3 +1,4 @@
+import { tripCaption } from "./tripIdentity.js";
 import { keyboard } from "./flows.js";
 import { formatAge } from "./format.js";
 import { qrSvg } from "./qr.js";
@@ -172,8 +173,8 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
   const showable = qrShowable(code, ago, runId);
   const scope =
     mode.purpose === "trip_check_in"
-      ? `This trip: ${runId ?? "no active run"}`
-      : `Route: ${routeLabel ?? code?.routeVersionId ?? "the active run's route"}`;
+      ? tripCaption(runId ? o.snapshot?.run : null)
+      : `Route: ${routeLabel ?? "Route name unavailable"}`;
   const panel = (() => {
     if (code && showable) {
       const remaining = qrRemainingMs(code, ago);
@@ -228,7 +229,7 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
       ),
     ),
     message(ui),
-    h("div", { class: "row" }, h("h2", {}, mode.label), h("span", { class: "muted" }, scope)),
+    h("div", { class: "row" }, h("h2", {}, mode.label), h("span", { class: "muted trip-identity" }, scope)),
     panel,
   );
 }

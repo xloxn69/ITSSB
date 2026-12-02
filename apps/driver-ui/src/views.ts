@@ -1,3 +1,4 @@
+import { tripCaption } from "./tripIdentity.js";
 import { gpsRecovery } from "./gpsRecovery.js";
 import { mapEta, mapPlaceholder, mapRouteAge, mapProgressStale, type MapObservation } from "./mapState.js";
 import { icon, type IconName } from "./icons.js";
@@ -33,9 +34,8 @@ function dot(level: string): HTMLElement {
 
 function runLabel(o: Observed): string {
   const r = o.snapshot?.run;
-  if (!serviceAnswering(o) || !o.snapshot) return "Run status unknown";
-  if (!r) return "No active run";
-  return r.state === "active" ? `Run active (${r.runId})` : `Run ${r.state} (${r.runId})`;
+  if (!serviceAnswering(o) || !o.snapshot) return "Trip status unknown";
+  return tripCaption(r);
 }
 
 export function statusBar(o: Observed, nav: Nav, now = Date.now()): HTMLElement {
@@ -165,7 +165,7 @@ export function dashboardView(o: Observed, nav: Nav, plan: HomePlan, task: (task
   };
   return h("main", { class: "page cockpit" },
     h("div", { class: "cockpit-heading" },
-      h("h1", {}, live?.data?.routeMap?.busLabel ?? "School bus"),
+      h("h1", {}, acceptedTripIdentity(o, live)?.busLabel ?? live?.data?.routeMap?.busLabel ?? "School bus"),
       h("span", { class: `motion-badge ${parked(o) ? "lv-ok" : ""}` }, icon("pin"), motion), ...extra.filter((x) => x?.tagName === "BUTTON"),
       o.snapshot?.recording && plan.primary !== "continueRecording" ? h("button", { class: "btn", onclick: () => nav.action("recordRoute"),
         disabled: !actionAvailability(o, "recordRoute").enabled }, "Continue recording") : null,
@@ -187,11 +187,12 @@ function tripCard(eyebrow: string, title: string, detail: string): HTMLElement {
   return h("section", { class: "trip-context card" }, h("span", { class: "eyebrow" }, eyebrow), h("strong", {}, title), h("span", { class: "muted" }, detail));
 }
 
-/**
- * The trip in progress: route, next stop and how fresh that is. Locked, only what
- * this bus itself reports; route details need a driver who can see them.
- * Direction is not shown: the run roster and route map do not carry it.
- */
+function acceptedTripIdentity(o: Observed, live?: MapObservation) {
+  return serviceAnswering(o) && !live?.denied && o.snapshot?.session?.unlocked === true
+    ? o.snapshot.run?.tripIdentity : undefined;
+}
+
+/** The current stop and its freshness, when an unlocked driver has route details. */
 export function tripContext(o: Observed, live?: MapObservation): HTMLElement {
   const s = o.snapshot;
   if (s?.session?.unlocked !== true) {
@@ -210,7 +211,7 @@ export function tripContext(o: Observed, live?: MapObservation): HTMLElement {
   const next = data.stops.find((stop) => stop.stopId === data.routeMap?.nextStopId);
   const stale = live ? mapProgressStale(live, now) : true;
   const age = live ? mapRouteAge(live, now) : null;
-  return tripCard(data.routeMap.routeLabel,
+  return tripCard(acceptedTripIdentity(o, live)?.routeLabel ?? data.routeMap.routeLabel,
     next ? `${stale ? "Last known next stop: " : "Next stop: "}${next.label}` : "Next stop unavailable",
     `${age === null ? "Progress age unknown" : `${stale ? "Last updated" : "Progress"} ${formatAge(age)}`} · ${live ? mapEta(live, now) : "ETA unavailable"}`);
 }
@@ -227,16 +228,25 @@ export function routePanel(o: Observed, live?: MapObservation, opts: { stop?: bo
       h("h2", {}, placeholder.title),
       h("p", { class: "muted" }, placeholder.detail)));
   slot.dataset.mapReady = String(unlocked && !!data && (!!data.position || !!data.routeMap?.path.length));
+  // Home and driving put next stop and freshness in the trip card. Keep the
+  // accepted trip name below the map, including when map data is unavailable.
+  if (opts.stop === false) {
+    const tripIdentity = acceptedTripIdentity(o, live);
+    return h("aside", { class: "journey-panel" }, slot,
+      tripIdentity ? h("p", { class: "muted trip-identity-wide" }, tripCaption({ tripIdentity })) : null);
+  }
   const now = performance.now();
   const stale = live ? mapProgressStale(live, now) : true;
   const progressAge = live ? mapRouteAge(live, now) : null;
-  // Without the strip, the trip card beside the map carries route, next stop and freshness.
-  if (opts.stop === false) return h("aside", { class: "journey-panel" }, slot);
+  const routeContext = data?.routeMap
+    ? `${data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}`
+    : shiftEnded ? "They need a current driver shift" : !unlocked ? "Driver access required"
+      : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops";
   return h("aside", { class: "journey-panel" }, slot,
     h("div", { class: "map-stop" }, h("div", {},
       h("strong", {}, next ? `${stale ? "Last known next stop: " : ""}${next.label}` : (shiftEnded ? "Route details unavailable" : !unlocked ? "Unlock to see route details" : o.snapshot?.run ? "Next stop unavailable" : "No active route")),
-      h("p", { class: "muted" }, data?.routeMap ? `${data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}` : shiftEnded ? "They need a current driver shift" : !unlocked ? "Driver access required" : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops")),
-      h("span", { class: "eta" }, live ? mapEta(live, performance.now()) : "ETA unavailable")));
+      h("p", { class: "muted" }, routeContext)),
+      h("span", { class: "eta" }, live ? mapEta(live, now) : "ETA unavailable")));
 }
 
 /** Navigation changes views only; the existing state machine still enforces motion and access. */
@@ -290,7 +300,7 @@ export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[]
       h("p", { class: "muted" }, recovery.fix),
       h("p", { class: "muted" }, "New usable positions need GPS recovery. Family receipt is not confirmed here; see the saved-location queue separately."),
       h("h3", {}, "Contact the transport office"),
-      h("p", {}, recovery.office),
+      h("p", {}, recovery.office, recovery.supportId ? ` · Trip support ID: ${recovery.supportId}` : null),
       h("p", { class: "muted" }, recovery.next),
     ) : live ? routePanel(o, live, { stop: false }) : null,
     failures.length ? h("div", { class: "glance promoted" }, ...failures.map((i) =>
@@ -400,7 +410,9 @@ export function diagnosticsView(o: Observed, nav: Nav): HTMLElement {
             : `${formatBytes(s.storage.disk.freeBytes)} (warning below ${formatBytes(s.storage.disk.warnFreeBytes)}, reduced recording below ${formatBytes(s.storage.disk.criticalFreeBytes)})`,
         ],
         ...measurementRows(o),
-        ["Run", runLabel(o)],
+        ["Trip", runLabel(o)],
+        ...(serviceAnswering(o) && s.run ? [["Active trip support ID", s.run.runId] as [string, string]] : []),
+        ...(serviceAnswering(o) && s.lastEndedRun ? [["Last trip support ID", s.lastEndedRun.runId] as [string, string]] : []),
       ]
     : [];
   return h(
