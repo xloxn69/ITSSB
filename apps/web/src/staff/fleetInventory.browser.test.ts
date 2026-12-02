@@ -18,10 +18,11 @@ const drivers=empty?[]:Array.from({length:530},(_,i)=>({userId:'fictional-driver
 if(!empty)drivers[515].displayName='Zuri Harbor';
 const routeVersions=[{routeVersionId:'fictional-route-17',label:'Route 17 Morning',versionNumber:2}];
 const grantOf=(id,driver,device,hours)=>({grantId:id,driverUserId:driver.userId,deviceId:device.deviceId,deviceLabel:device.label,routeVersions:[{routeVersionId:'fictional-route-17',label:'Route 17 Morning'}],issuedAtMs:now-HOUR,expiresAtMs:now+hours*HOUR,issuedByName:'Riley Staff'});
-let grants=empty?[]:[grantOf('fictional-grant-zuri',drivers[515],devices[3],6),...[1,2,3,4].map(h=>grantOf('fictional-grant-busy-'+h,drivers[2],devices[h],h))];
+let grants=empty?[]:[{...grantOf('fictional-grant-zuri',drivers[515],devices[3],6),moreRouteVersions:2},...[1,2,3,4].map(h=>grantOf('fictional-grant-busy-'+h,drivers[2],devices[h],h)),
+ ...Array.from({length:30},(_,h)=>grantOf('fictional-grant-long-'+h,drivers[4],devices[5],h+1))];
 const held=new Set(params.getAll('hold')),failing=new Set(params.getAll('fail')),listeners=new Set(),calls=[],searched=[];let denied=params.has('deny'),refuseSearches=false;
-// One driver whose finishing check stopped at its bound on the server.
-const unchecked=empty?null:drivers[3].userId;
+// Drivers whose finishing check stopped at its bound on the server; 004 also has 30 current grants.
+const unchecked=new Set(empty?[]:[drivers[3].userId,drivers[4].userId]);
 const byName=(a,b)=>a<b?-1:a>b?1:0;
 const matches=(text,name)=>{const terms=(text??'').trim().toLowerCase().split(/\\s+/).filter(Boolean);if(!terms.length)return true;if(!name)return false;const words=name.toLowerCase().split(/\\s+/);return terms.some(t=>words.some(w=>w.startsWith(t)));};
 const pageOf=(rows,cursor,key)=>{const offset=Number(cursor??0);return{[key]:rows.slice(offset,offset+PAGE),nextCursor:offset+PAGE<rows.length?String(offset+PAGE):null};};
@@ -34,8 +35,8 @@ function answer(name,args){
   case 'fleet:pageDevices':{const field=args.field==='busLabel'?'busLabel':'label';return env(pageOf(devices.toSorted((a,b)=>byName(a.label,b.label)).filter(d=>matches(args.text,d[field])),args.cursor,'devices'));}
   case 'fleet:listDevices':return env({devices:devices.slice(0,500).toSorted((a,b)=>a.label.localeCompare(b.label))});
   case 'fleet:listMaintenance':return env({windows:[]});
-  case 'fleet:pageDrivers':return env(pageOf(drivers.toSorted((a,b)=>byName(a.displayName,b.displayName)).filter(d=>matches(args.text,d.displayName)).map(d=>{const own=grants.filter(g=>g.driverUserId===d.userId).toSorted((a,b)=>a.expiresAtMs-b.expiresAtMs);return{...d,currentGrants:{grants:own.slice(0,3),complete:own.length<=3&&d.userId!==unchecked}};}),args.cursor,'drivers'));
-  case 'driverGrants:forDriver':{const d=drivers.find(x=>x.userId===args.driverUserId);if(!d)return{schemaVersion:1,status:'not_found',serverNowMs:Date.now()};return env({driver:d,...pageOf(grants.filter(g=>g.driverUserId===d.userId).toSorted((a,b)=>b.expiresAtMs-a.expiresAtMs),args.cursor,'grants'),finishingComplete:d.userId!==unchecked});}
+  case 'fleet:pageDrivers':return env(pageOf(drivers.toSorted((a,b)=>byName(a.displayName,b.displayName)).filter(d=>matches(args.text,d.displayName)).map(d=>{const own=grants.filter(g=>g.driverUserId===d.userId).toSorted((a,b)=>a.expiresAtMs-b.expiresAtMs);return{...d,currentGrants:{grants:own.slice(0,3),complete:own.length<=3&&!unchecked.has(d.userId)}};}),args.cursor,'drivers'));
+  case 'driverGrants:forDriver':{const d=drivers.find(x=>x.userId===args.driverUserId);if(!d)return{schemaVersion:1,status:'not_found',serverNowMs:Date.now()};return env({driver:d,...pageOf(grants.filter(g=>g.driverUserId===d.userId).toSorted((a,b)=>b.expiresAtMs-a.expiresAtMs),args.cursor,'grants'),finishingComplete:!unchecked.has(d.userId)});}
   case 'driverGrants:routeChoices':return env({routeVersions,complete:true});
   default:return env({});
  }
@@ -345,6 +346,19 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged staff devices, dr
     } finally { await page.close(); }
   });
 
+  it("keeps the not-fully-checked warning on every page of a driver's grants", async () => {
+    const page = await open("page=drivers");
+    try {
+      await options(page).filter({ hasText: "Driver Example 004" }).click();
+      const warning = /^Not every recently expired grant of Driver Example 004 was checked/;
+      await panel(page).getByText(warning).waitFor();
+      await panel(page).getByRole("button", { name: "More grants", exact: true }).click();
+      await panel(page).getByText("Page 2 of unexpired grants, latest expiry first · End of unexpired grants.", { exact: true }).waitFor();
+      expect(await panel(page).getByText(warning).isVisible()).toBe(true);
+      await capture(page, "drivers-grants-page-two-unchecked");
+    } finally { await page.close(); }
+  });
+
   it("says a driver has no current grant only from that driver's own lookup, and says when it is unavailable", async () => {
     const page = await open("page=drivers");
     try {
@@ -375,6 +389,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged staff devices, dr
       expect(await options(page).first().innerText()).toContain("Example device 003 · until");
       await options(page).first().click();
       await panel(page).getByRole("listitem").filter({ hasText: "Example device 003" }).waitFor();
+      // Route names are bounded on the server; the rest are counted, never dropped silently.
+      expect(await panel(page).getByRole("listitem").filter({ hasText: "Example device 003" }).innerText()).toContain("Route 17 Morning and 2 more routes");
       await capture(page, "drivers-found-beyond-first-page");
       await panel(page).getByRole("button", { name: "Revoke grant", exact: true }).click();
       await panel(page).getByText("No current grant. Approve a shift on the bus before this driver departs.", { exact: true }).waitFor();

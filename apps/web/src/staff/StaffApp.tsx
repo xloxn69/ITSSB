@@ -2,12 +2,12 @@ import type {
   DeviceSummary,
   DevicePageResult,
   DriverCurrentGrants,
-  DriverGrantSummary,
   DriverGrantsResult,
   DriverPageResult,
   DriverSummary,
   GrantableRouteVersion,
   GrantRouteChoicesResult,
+  InventoryGrantSummary,
   DiagnosticsResult,
   ListMaintenanceResult,
   DraftDetail,
@@ -750,7 +750,8 @@ function DriverGrants({ source, driver, revoke }: { source: StaffSource; driver:
     );
   }
   const { grants, nextCursor, finishingComplete } = state.value;
-  const unchecked = page === 1 && finishingComplete !== true ? (
+  // Every page says when the check of recently expired grants stopped at its bound.
+  const unchecked = finishingComplete !== true ? (
     <p className="small">
       Not every recently expired grant of {driver.displayName} was checked for a trip it can still end, so one may be missing
       here. Check this driver&apos;s bus under Buses &amp; devices before departure.
@@ -764,7 +765,7 @@ function DriverGrants({ source, driver, revoke }: { source: StaffSource; driver:
     <div className="stack" style={{ gap: "var(--space-sm)" }}>
       {unchecked}
       {grants.length === 0 ? (
-        <p className="muted small">No more current grants on this page.</p>
+        <p className="muted small">No more unexpired grants on this page.</p>
       ) : (
         <ul className="stack" style={{ gap: "var(--space-sm)", margin: 0, paddingLeft: "var(--space-lg)" }}>
           {grants.map((g) => <GrantItem key={g.grantId} grant={g} driver={driver} revoke={revoke} />)}
@@ -777,7 +778,7 @@ function DriverGrants({ source, driver, revoke }: { source: StaffSource; driver:
             <button type="button" className="btn" disabled={nextCursor === null} onClick={lookup.next}>More grants</button>
           </nav>
           <p className="muted small" role="status">
-            Page {page} of current grants, latest expiry first · {nextCursor ? "More available" : "End of current grants"}.
+            Page {page} of unexpired grants, latest expiry first · {nextCursor ? "More available" : "End of unexpired grants"}.
           </p>
         </>
       )}
@@ -785,10 +786,18 @@ function DriverGrants({ source, driver, revoke }: { source: StaffSource; driver:
   );
 }
 
-function GrantItem({ grant: g, driver, revoke }: { grant: DriverGrantSummary; driver: DriverSummary; revoke: ReturnType<typeof useMutation> }) {
+/** A grant's route names as the server listed them, counting any it bounded away. */
+function routeNames({ routeVersions, moreRouteVersions = 0 }: InventoryGrantSummary): string {
+  const named = routeVersions.map((r) => r.label).join(", ");
+  if (moreRouteVersions <= 0) return named;
+  const more = `${moreRouteVersions} ${named ? "more " : ""}route${moreRouteVersions === 1 ? "" : "s"}`;
+  return named ? `${named} and ${more}` : more;
+}
+
+function GrantItem({ grant: g, driver, revoke }: { grant: InventoryGrantSummary; driver: DriverSummary; revoke: ReturnType<typeof useMutation> }) {
   return (
     <li>
-      <strong>{g.deviceLabel}</strong>: {g.routeVersions.map((r) => r.label).join(", ")}
+      <strong>{g.deviceLabel}</strong>: {routeNames(g)}
       <span className="muted small">
         {" "}
         · {g.finishingTrip ? "shift ended" : "until"} {dateTime(g.expiresAtMs)}
