@@ -85,7 +85,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
         await page.getByRole("searchbox", { name: "Search devices", exact: true }).press("Enter");
         await page.getByText('No devices match device name "zebra". Try another name, or show all devices.', { exact: true }).waitFor();
         expect(await options(page).count()).toBe(0);
-        expect(await detail(page).getByText(/^Not on this page\. Shown as last received/).isVisible()).toBe(true);
+        expect(await detail(page).getByText(/^Not on this page\. Shown as received at /).isVisible()).toBe(true);
         await capture(page, `device-no-matches-${label}`);
         await page.getByRole("searchbox", { name: "Search devices", exact: true }).fill("bench");
         await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -276,7 +276,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       await page.getByRole("searchbox", { name: "Search devices", exact: true }).waitFor();
       await panel(page).getByLabel("Bus name families see").fill("Fictional unsaved bus");
       await page.evaluate(() => window.staffInventoryTest.removeSelected());
-      await detail(page).getByText(/^Not on this page\. Shown as last received/).waitFor();
+      await detail(page).getByText(/^Not on this page\. Shown as received at /).waitFor();
       expect(await options(page).filter({ hasText: "Bench Pi" }).count()).toBe(0);
       expect(await page.locator(".staff-inventory-options [aria-pressed=true]").count()).toBe(0);
       expect(await panel(page).getByLabel("Bus name families see").inputValue()).toBe("Fictional unsaved bus");

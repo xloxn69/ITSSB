@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 
 // The real staff pages over a fictional server with 530 devices and drivers: offset cursors,
@@ -47,6 +47,8 @@ const source={serverTime:async()=>Date.now(),
   setTimeout(emitAll,0);return{schemaVersion:1,status:'ok',serverNowMs:Date.now()};},
  async act(name,args){calls.push({name,args});
   if(name==='fleet:rotateDeviceCredential')return{schemaVersion:1,status:'issued',serverNowMs:Date.now(),deviceId:args.deviceId,deviceSecret:'fictional-one-time-secret-'+'x'.repeat(40)};
+  if(name==='fleet:provisionDevice'){const d={deviceId:'fictional-device-provisioned',label:String(args.label).trim(),busLabel:String(args.busLabel??'').trim()||null,revoked:false,activeRun:null,lastContactAtMs:null};devices.push(d);setTimeout(emitAll,0);
+   return{schemaVersion:1,status:'issued',serverNowMs:Date.now(),deviceId:d.deviceId,deviceSecret:'fictional-new-device-secret-'+'y'.repeat(40)};}
   if(name==='driverGrants:issueForDriver'){const d=drivers.find(x=>x.userId===args.driverUserId),device=devices.find(x=>x.deviceId===args.deviceId),g={...grantOf('fictional-grant-new',d,device,8)};grants=[...grants,g];setTimeout(emitAll,0);
    return{schemaVersion:1,status:'issued',serverNowMs:Date.now(),grantId:g.grantId,grant:'F'.repeat(43),expiresAtMs:g.expiresAtMs,driverUserId:d.userId,driverName:d.displayName,deviceId:device.deviceId,routeVersions:g.routeVersions};}
   throw Error('Unexpected action '+name);},
@@ -59,6 +61,9 @@ window.fleetTest={calls,
 location.hash=params.get('page')==='drivers'?'#/staff/drivers':'#/staff/devices';
 createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional data</span>}><StaffApp source={source}/></Shell>);
 `;
+
+// Walking 20 pages with captures at four sizes takes seconds; slower runners need room.
+vi.setConfig({ testTimeout: 30_000 });
 
 declare global {
   interface Window {
@@ -155,7 +160,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged staff devices, dr
       await page.getByRole("button", { name: "First page", exact: true }).click();
       await status(page, "Page 1 · 25 devices on this page");
       expect(await options(page).filter({ hasText: "Example device 500" }).count()).toBe(0);
-      await detail(page).getByText(/^Not on this page\. Shown as last received/).waitFor();
+      await detail(page).getByText(/^Not on this page\. Shown as received at /).waitFor();
       expect(await panel(page).getByLabel("Device credential").inputValue()).toBe(shown);
       await capture(page, "devices-credential-kept-off-page");
       // Choosing another device hides it; finding the device again shows the same result.
@@ -173,11 +178,35 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged staff devices, dr
       await panel(page).getByRole("button", { name: "Replace credential", exact: true }).click();
       const second = await panel(page).getByLabel("Device credential").inputValue();
       await page.evaluate(() => window.fleetTest.insertFirst());
-      await detail(page).getByText(/^Not on this page\. Shown as last received/).waitFor();
+      await detail(page).getByText(/^Not on this page\. Shown as received at /).waitFor();
       expect(await options(page).filter({ hasText: "Example device 024" }).count()).toBe(0);
       expect(await page.locator(".staff-inventory-options [aria-pressed=true]").count()).toBe(0);
       expect(await panel(page).getByLabel("Device credential").inputValue()).toBe(second);
       await capture(page, "devices-kept-after-live-update");
+    } finally { await page.close(); }
+  });
+
+  it("keeps a new device's one-time credential through page changes and a failed page read", async () => {
+    const page = await open("page=devices");
+    try {
+      await status(page, "Page 1 · 25 devices on this page");
+      await page.locator(".add-device summary").click();
+      await page.locator(".add-device").getByLabel("Device name").fill("Example new Pi");
+      await page.locator(".add-device").getByRole("button", { name: "Add device", exact: true }).click();
+      const secret = page.locator(".add-device").getByLabel("Device credential");
+      await secret.waitFor();
+      const shown = await secret.inputValue();
+      await nextPages(page, 1);
+      expect(await secret.inputValue()).toBe(shown);
+      await page.evaluate(() => window.fleetTest.fail("fleet:pageDevices"));
+      await page.getByRole("heading", { name: "Something went wrong", exact: true }).waitFor();
+      expect(await secret.inputValue()).toBe(shown);
+      await capture(page, "devices-new-credential-kept-through-failure");
+      await page.evaluate(() => window.fleetTest.recover("fleet:pageDevices"));
+      await page.getByRole("button", { name: "Retry", exact: true }).click();
+      await status(page, "Page 2 ·");
+      expect(await secret.inputValue()).toBe(shown);
+      expect((await page.evaluate(() => window.fleetTest.calls)).filter(c => c.name === "fleet:provisionDevice")).toHaveLength(1);
     } finally { await page.close(); }
   });
 
@@ -314,7 +343,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged staff devices, dr
       expect(once).toContain("fictional-driver-500");
       await page.getByRole("button", { name: "Previous page", exact: true }).click();
       await status(page, "Page 20 ·");
-      await detail(page).getByText(/^Not on this page\. Shown as last received/).waitFor();
+      await detail(page).getByText(/^Not on this page\. Shown as received at /).waitFor();
       expect(await panel(page).getByLabel("Drivers file entry").inputValue()).toBe(once);
       await capture(page, "drivers-one-time-grant-kept-off-page");
     } finally { await page.close(); }

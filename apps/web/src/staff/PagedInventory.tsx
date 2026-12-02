@@ -1,5 +1,6 @@
 import { MAX_INVENTORY_SEARCH_LENGTH, STAFF_INVENTORY_PAGE_SIZE } from "@itssb/contracts";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { dateTime } from "./format";
 import type { InventoryPage, InventoryPages } from "./useInventoryPages";
 import { Notice } from "./ui";
 
@@ -41,9 +42,16 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
   const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [opened, setOpened] = useState<string[]>([]);
-  const lastSeen = useRef(new Map<string, PagedItem>());
+  /** Each opened record as last received, and when this browser received it. */
+  const lastSeen = useRef(new Map<string, { item: PagedItem; receivedAtWallMs: number }>());
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
+  // Activating a record moves focus to its detail as soon as it is shown, in the
+  // same task as the click, so it never lands after staff have moved on.
+  const [focusRequest, setFocusRequest] = useState(0);
+  useLayoutEffect(() => {
+    if (focusRequest > 0) document.getElementById(`${id}-detail`)?.focus();
+  }, [focusRequest, id]);
 
   const ready = state.kind === "ready";
   if (state.kind === "access_unavailable" && (selectedId !== null || opened.length > 0)) {
@@ -59,7 +67,9 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
     setOpened((previous) => (previous.includes(first.id) ? previous : [...previous, first.id]));
   }
   // Remember each opened record as last received, so it stays open off its page.
-  for (const item of items) if (item.id === selectedId || opened.includes(item.id)) lastSeen.current.set(item.id, item);
+  for (const item of items) {
+    if (item.id === selectedId || opened.includes(item.id)) lastSeen.current.set(item.id, { item, receivedAtWallMs: inventory.receivedAtWallMs });
+  }
 
   if (state.kind === "access_unavailable") {
     return state.reason === "unauthenticated" ? (
@@ -72,13 +82,14 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
   const select = (itemId: string) => {
     setSelectedId(itemId);
     setOpened((previous) => (previous.includes(itemId) ? previous : [...previous, itemId]));
-    requestAnimationFrame(() => document.getElementById(`${id}-detail`)?.focus());
+    setFocusRequest((previous) => previous + 1);
   };
   const value = ready ? state.value : null;
   const count = items.length;
   const matches = items.filter((item) => !filter || item.groups?.includes(filter));
   const onPage = items.some((item) => item.id === selectedId);
-  const selected = selectedId === null ? undefined : (items.find((item) => item.id === selectedId) ?? lastSeen.current.get(selectedId));
+  const kept = selectedId === null ? undefined : lastSeen.current.get(selectedId);
+  const selected = selectedId === null ? undefined : (items.find((item) => item.id === selectedId) ?? kept?.item);
   const fieldLabel = fields?.find((option) => option.value === (search.field ?? fields[0]?.value))?.label.toLowerCase() ?? "name";
   const searching = search.text ? `${fieldLabel} "${search.text}"` : null;
   const kind = count === 1 ? noun.one : noun.many;
@@ -191,14 +202,15 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
         )}
         {ready && selected && !onPage && (
           <p className="muted small">
-            Not on this page. Shown as last received; go back to its page or search for it to see it updated.
+            Not on this page. Shown as received at {dateTime(kept?.receivedAtWallMs ?? null)}; go back to its page or search
+            for it to see it updated.
           </p>
         )}
         {ready && selected && onPage && filter && !matches.some((item) => item.id === selected.id) && (
           <p className="muted small">The selected {noun.one} does not match the current filter.</p>
         )}
         {opened.map((openedId) => {
-          const item = items.find((x) => x.id === openedId) ?? lastSeen.current.get(openedId);
+          const item = items.find((x) => x.id === openedId) ?? lastSeen.current.get(openedId)?.item;
           const visible = ready && openedId === selectedId;
           return item ? (
             <div key={openedId} className="staff-inventory-panel" hidden={!visible}>
