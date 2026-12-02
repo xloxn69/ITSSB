@@ -139,7 +139,7 @@ async function setup() {
       expiresAtMs: now + HOUR,
       singleUse: false,
     });
-    return { staffId, routeId, versionId, stopA, stopB, otherRouteId, otherStop, studentId, assignmentId };
+    return { staffId, routeId, versionId, stopA, stopB, otherRouteId, otherVersionId, otherStop, studentId, assignmentId };
   });
   return { t, ...ids };
 }
@@ -557,6 +557,71 @@ describe("guardian linking", () => {
     });
     expect(await as(t, GUARDIAN).query(api.guardianLinks.myRequests, {})).toMatchObject({
       requests: [{ status: "approved", studentDisplayName: "Sam Example" }],
+    });
+  });
+
+  it.each([
+    { role: "staff", active: true },
+    { role: "staff", active: false },
+    { role: "driver", active: false },
+  ] as const)("an existing $role account with active staff access $active can become a guardian", async ({ role, active }) => {
+    const { t, assignmentId, otherVersionId, otherStop } = await setup();
+    const employeeId = await t.run(async (ctx) => {
+      return await ctx.db.insert("users", {
+        tokenIdentifier: GUARDIAN, role, displayName: "Jordan Employee",
+        ...(role === "staff" ? { staffAccessActive: active } : {}),
+      });
+    });
+    const unrelatedAssignment = await t.run(async (ctx) => {
+      const studentId = await ctx.db.insert("students", { displayName: "Other Student" });
+      return await ctx.db.insert("assignments", {
+        studentId, routeVersionId: otherVersionId, stopId: otherStop, status: "approved",
+      });
+    });
+    const employee = asVerified(t, GUARDIAN);
+    const reviewer = as(t, STAFF);
+    const request = await employee.mutation(api.guardianLinks.request, linkArgs());
+    if (request.status !== "submitted") throw Error("Request failed");
+    expect(await employee.query(api.tracking.myAssignments, {}))
+      .toMatchObject({ status: "ready", assignments: [] });
+    const decision = { linkRequestId: request.linkRequestId, identityVerified: true };
+
+    expect(await employee.mutation(api.guardianLinks.approve, decision)).toMatchObject(active
+      ? { status: "refused", code: "account_conflict" }
+      : { status: "access_unavailable" });
+    expect(await employee.mutation(api.guardianLinks.reject, {
+      linkRequestId: request.linkRequestId, reason: "Cannot review my own request.",
+    })).toMatchObject(active
+      ? { status: "refused", code: "account_conflict" }
+      : { status: "access_unavailable" });
+    expect(await t.run((ctx) => ctx.db.query("guardianLinks").collect())).toHaveLength(0);
+
+    const result = await reviewer.mutation(api.guardianLinks.approve, decision);
+    expect(result).toMatchObject({ status: "approved" });
+    expect(await t.run((ctx) => ctx.db.query("guardianLinks").collect()))
+      .toEqual([expect.objectContaining({ guardianUserId: employeeId, status: "approved" })]);
+    expect(await t.run((ctx) => ctx.db.get(employeeId))).toMatchObject({
+      tokenIdentifier: GUARDIAN, role, displayName: "Jordan Employee",
+      ...(role === "staff" ? { staffAccessActive: active } : {}),
+    });
+    expect(await employee.query(api.tracking.myAssignments, {})).toMatchObject({
+      status: "ready", assignments: [{ assignmentId, relationship: "guardian" }],
+    });
+    expect(await employee.query(api.tracking.myRoute, { assignmentId: unrelatedAssignment }))
+      .toMatchObject({ status: "access_unavailable" });
+    expect(await employee.query(api.routes.list, {})).toMatchObject({
+      status: active ? "ready" : "access_unavailable",
+    });
+
+    if (active) {
+      await reviewer.mutation(api.staffAccess.set, {
+        requestId: "deactivate-guardian-staff-01", userId: employeeId, access: "inactive",
+        reason: "Staff contract ended.", confirmationName: "Jordan Employee",
+      });
+    }
+    expect(await employee.query(api.routes.list, {})).toMatchObject({ status: "access_unavailable" });
+    expect(await employee.query(api.tracking.myAssignments, {})).toMatchObject({
+      status: "ready", assignments: [{ assignmentId, relationship: "guardian" }],
     });
   });
 

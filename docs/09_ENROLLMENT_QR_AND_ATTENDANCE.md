@@ -89,6 +89,8 @@ The relationship has its own status and audit history. Pending linking shows a l
 
 Staff review guardian links to the same identity standard as route enrollment. The request keeps the signed-in account's verified claims (sign-in name and verified email, or explicit "unavailable") beside the typed guardian name, which stays a claim. Staff check the sign-in, the child's school record and the relationship against school records and confirm that check before approving; the server refuses an approval without it, and refuses any request without a recorded verified email (older requests included): staff reject those with a reason and issue a new guardian code. Approval links the requesting sign-in, never whoever matches the typed name, and the confirmation names that account.
 
+Staff and drivers can use their existing sign-in for a guardian link. A different active staff member makes the decision. Approval leaves the employee's work access as it was, and deactivating staff access leaves independently approved guardian links in place. In the web app, active staff use **Family trips** for their family workspace.
+
 Guardian-link submissions use the same immutable retry rule as enrollment: capture the request identity, code and guardian name before sending, lock edits until an uncertain result is reconciled, and retry that exact command.
 
 A guardian with multiple students can switch contexts, but each query rechecks the selected relationship. The backend should not return every child's information and depend on a client filter. When a relationship changes, the app cancels obsolete subscriptions and clears known restricted state. Offline caches remain subject to limited lifetime because they cannot detect new remote changes immediately.
