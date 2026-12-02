@@ -207,9 +207,10 @@ export function reportView(o: Observed, ui: ReportUi, c: ReportController, devic
   return h("main", { class: "page report-page" },
     h("div", { class: "row" },
       h("button", { class: "btn back", onclick: () => choosing ? c.go("D14") : c.setReport({ choosingReason: true }) }, "Back"),
-      h("h1", {}, choosing ? "Report: choose a reason" : `Report: ${words(ui.category!)}`),
+      h("div", { class: "report-heading" },
+        h("h1", {}, choosing ? "Report: choose a reason" : `Report: ${words(ui.category!)}`),
+        runId ? h("p", { class: "muted trip-identity" }, tripCaption(o.snapshot?.run)) : null),
       h("button", { class: "btn", onclick: () => c.setReport({ historyOpen: true }) }, `Reports (${reports.length})`)),
-    runId ? h("p", { class: "muted trip-identity" }, tripCaption(o.snapshot?.run)) : null,
     ui.message ? h("div", { class: `banner lv-${level}` }, ui.message.text) : null,
     choosing ? h("div", { class: "report-reasons" }, ...REPORT_CATEGORIES.map((cat) =>
       h("button", { class: `choice${ui.category === cat.id ? " selected" : ""}`, onclick: () => c.setReport({ category: cat.id, choosingReason: false }) }, cat.label))) :

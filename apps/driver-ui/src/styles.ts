@@ -338,6 +338,8 @@ button.field.active { border-color: var(--color-brand); }
 .student-form .confirm .row .btn { padding-inline: var(--space-sm); min-width: 0; white-space: normal; margin-left: 0; }
 .report-reasons { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-lg); }
 .report-page, .report-delay { gap: var(--space-sm); }
+.report-heading { flex: 1; min-width: 0; }
+.report-heading .trip-identity { font-size: var(--driver-font-min); overflow-wrap: anywhere; }
 .report-delay { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: var(--space-lg); }
 .report-delay > h2 { grid-column: 1 / -1; }
 .report-delay > .card { padding: var(--space-sm) var(--space-lg); gap: var(--space-xs); }
