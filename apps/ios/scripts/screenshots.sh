@@ -7,6 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-build/screenshots}"
 mkdir -p "$OUT"
+CHECK_DIR="$(mktemp -d)"
+trap 'rm -f "$CHECK_DIR/check-screenshot"; rmdir "$CHECK_DIR"' EXIT
+xcrun swiftc scripts/check-screenshot.swift -o "$CHECK_DIR/check-screenshot"
 
 UDID="${ITSSB_SIMULATOR_UDID:-$(xcrun simctl list devices available -j | python3 -I -c '
 import json, sys
@@ -38,6 +41,7 @@ shoot() { # name, then launch arguments
   xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" >/dev/null
   sleep "${ITSSB_SCREENSHOT_WAIT:-8}" # let map tiles load
   xcrun simctl io "$UDID" screenshot "$OUT/$name-$APPEARANCE.png" >/dev/null
+  "$CHECK_DIR/check-screenshot" "$OUT/$name-$APPEARANCE.png"
   echo "  $name ($APPEARANCE)"
 }
 

@@ -11,6 +11,7 @@ on:
       - 'apps/ios/ITSSB/**'
       - 'apps/ios/Packages/**'
       - 'apps/ios/scripts/screenshots.sh'
+      - 'apps/ios/scripts/check-screenshot.swift'
       - '.github/workflows/ios-screenshots.yml'
 
 permissions:
