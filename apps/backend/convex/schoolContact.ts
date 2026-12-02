@@ -24,7 +24,7 @@ const settings = (ctx: Pick<QueryCtx, "db">) => ctx.db.query("schoolTransportCon
   .withIndex("by_scope", q => q.eq("scope", "school")).unique();
 
 export const get = query({
-  args: {},
+  args: { readKey: v.optional(v.string()) },
   returns: v.union(accessUnavailable, v.object({
     schemaVersion: v.literal(SCHEMA_VERSION),
     status: v.literal("ready"),
@@ -66,8 +66,9 @@ export const save = mutation({
         !/^\d{7,15}$/.test(phone.replace(/\D/g, "")))) {
       return refusedResult<Refusal>("invalid_contact", "Enter an office phone number with 7 to 15 digits.");
     }
+    const emailPattern = /^[A-Za-z0-9!_+-]+(?:\.[A-Za-z0-9!_+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
     if (email && (email.length > MAX_TRANSPORT_EMAIL_LENGTH ||
-        !/^[A-Za-z0-9.!_+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(email))) {
+        email.indexOf("@") > 64 || !emailPattern.test(email))) {
       return refusedResult<Refusal>("invalid_contact", "Enter an office email address.");
     }
     if (!phone && !email) return refusedResult<Refusal>("missing_channel", "Enter an office phone number or email address.");

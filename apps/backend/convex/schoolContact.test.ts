@@ -28,7 +28,8 @@ describe("school transport contact", () => {
     expect(await t.query(api.schoolContact.get, {})).toMatchObject({ status: "access_unavailable" });
     expect(await applicant.query(api.schoolContact.get, {})).toMatchObject({ contact: null });
     expect(await staff.mutation(api.schoolContact.save, input)).toMatchObject({ status: "ok" });
-    expect(await applicant.query(api.schoolContact.get, {})).toEqual({ ...wire, serverNowMs: expect.any(Number) });
+    expect(await applicant.query(api.schoolContact.get, { readKey: "fresh-read" }))
+      .toEqual({ ...wire, serverNowMs: expect.any(Number) });
     expect(await staff.mutation(api.schoolContact.clear, {})).toMatchObject({ status: "ok" });
     expect(await applicant.query(api.schoolContact.get, {})).toMatchObject({ contact: null });
   });
@@ -48,7 +49,14 @@ describe("school transport contact", () => {
   it("rejects invalid channels and preserves the only published setting", async () => {
     const { t, staff, applicant } = await setup();
     await staff.mutation(api.schoolContact.save, input);
-    for (const update of [{ phone: "javascript:alert(1)" }, { email: "office@example.invalid?body=hello" }, { hours: "x".repeat(161) }]) {
+    for (const update of [
+      { phone: "javascript:alert(1)" },
+      { email: "office@example.invalid?body=hello" },
+      { phone: "", email: "transport..desk@example.invalid" },
+      { phone: "", email: "transport@example..invalid" },
+      { phone: "", email: "transport@-office.example" },
+      { hours: "x".repeat(161) },
+    ]) {
       expect(await staff.mutation(api.schoolContact.save, { ...input, ...update })).toMatchObject({ status: "refused", code: "invalid_contact" });
     }
     expect(await staff.mutation(api.schoolContact.save, { ...input, phone: "", email: "" }))
