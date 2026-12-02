@@ -10,7 +10,7 @@ final class TrackSheetUITests: XCTestCase {
 
     private func assertFit(at height: String) {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", height]
         app.launch()
@@ -36,7 +36,7 @@ final class TrackSheetUITests: XCTestCase {
 
     func testCollapsingAfterScrollReturnsToTheSummary() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "large",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -69,7 +69,7 @@ final class TrackSheetUITests: XCTestCase {
 
     func testAccessibilityExpansionKeepsAccountReachable() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "collapsed",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -95,7 +95,7 @@ final class TrackSheetUITests: XCTestCase {
 
     func testAccessibilityNotificationExpansionKeepsAccountReachable() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "eta", "-ITSSBSheet", "collapsed",
                                "-ITSSBOpen", "notificationTrip",

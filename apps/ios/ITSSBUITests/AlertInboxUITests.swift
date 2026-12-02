@@ -5,7 +5,7 @@ import XCTest
 final class AlertInboxUITests: XCTestCase {
     func testAlertOpensItsExactTrip() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         defer { app.terminate() }
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
         let namespace = UUID().uuidString
@@ -39,7 +39,7 @@ final class AlertInboxUITests: XCTestCase {
 
     func testReadMarkSurvivesRelaunch() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         defer { app.terminate() }
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
         let namespace = UUID().uuidString

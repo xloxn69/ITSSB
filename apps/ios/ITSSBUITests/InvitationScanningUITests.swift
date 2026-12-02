@@ -95,7 +95,7 @@ final class InvitationScanningUITests: XCTestCase {
 
     private func launch(_ screen: String, variant: String, largeText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBEnrollmentScreen", screen, "-ITSSBEnrollmentVariant", variant]
         if largeText {
