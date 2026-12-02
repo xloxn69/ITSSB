@@ -4,6 +4,8 @@ import SwiftUI
 /// A server answer that isn't a success, in plain words.
 struct OutcomeNotice: View {
     let outcome: CommandOutcome
+    /// Which code a token problem is about, so the next step names where that code comes from.
+    var purpose: ScopedToken.Purpose?
     var retryTitle = "Try again"
     var retryEnabled = true
     var onRetry: (() -> Void)?
@@ -31,7 +33,7 @@ struct OutcomeNotice: View {
 
     private var title: String {
         switch outcome {
-        case .problem(let problem): problem.title
+        case .problem(let problem): problem.text(for: purpose).title
         case .refused: "Not accepted"
         case .signedOut: "Signed out"
         case .notPermitted: "Not available for this account"
@@ -42,7 +44,7 @@ struct OutcomeNotice: View {
 
     private var detail: String {
         switch outcome {
-        case .problem(let problem): problem.detail
+        case .problem(let problem): problem.text(for: purpose).detail
         case .refused(_, let message): message
         case .signedOut: "Sign in again, then send it again. Nothing was sent."
         case .notPermitted: "This account can't do that. Ask your school."
