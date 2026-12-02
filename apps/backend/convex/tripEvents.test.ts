@@ -404,6 +404,26 @@ describe("narrow completion after the driver shift expires (docs/08 §6)", () =>
     expect(listed.grants.filter((g) => g.finishingTrip).map((g) => [g.grantId, g.finishingTrip?.runId])).toEqual([[grantA, runId]]);
   });
 
+  it("lists a finishing shift however many other trips are running", async () => {
+    const s = await setup();
+    // 500 trips already running on other buses and routes, started before this one.
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 500; i++) {
+        const deviceId = await ctx.db.insert("devices", { label: `Bus ${i}`, credentialHash: `other-${i}`, revoked: false });
+        const routeVersionId = await ctx.db.insert("routeVersions", { label: `Route ${i}`, path: [] });
+        await ctx.db.insert("runs", { deviceId, routeVersionId, state: "active", startRequestId: `other-start-${i}`, startedAtMs: Date.now() - HOUR });
+      }
+      await ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" });
+    });
+    const start = await post(s.t, "/device/v1/trip-events", SECRET_A, startBody(s.routeA, { capturedAtMs: Date.now() - 30 * MIN }));
+    expect(start.status).toBe(200);
+    const runId = start.body.runId as string;
+    await s.t.run((ctx) => ctx.db.patch(s.grantA, { expiresAtMs: Date.now() - 5 * MIN }));
+    const listed = await s.t.withIdentity({ tokenIdentifier: "test|office" }).query(api.driverGrants.listForStaff, {});
+    if (listed.status !== "ready") throw Error("Grant list failed");
+    expect(listed.grants.find((g) => g.grantId === s.grantA)?.finishingTrip?.runId).toBe(runId);
+  });
+
   it("an expired shift is not listed once it has no trip left to end", async () => {
     const { t, runId, grantA } = await startedThenExpired();
     await t.run((ctx) => ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" }));

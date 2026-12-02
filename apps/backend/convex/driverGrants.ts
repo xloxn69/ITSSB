@@ -52,7 +52,9 @@ export const END_AFTER_GRANT_EXPIRY_MS = MAX_START_AGE_MS;
  * deadline is inclusive, as in `endRun`.
  */
 export async function grantsFinishingTrips(ctx: QueryCtx, nowMs: number): Promise<{ grant: Doc<"driverGrants">; run: Doc<"runs"> }[]> {
-  const active = await ctx.db.query("runs").withIndex("by_state", (q) => q.eq("state", "active")).take(500);
+  // Every active run: a device has at most one, so the fleet bounds this and
+  // no cap can leave a finishing grant out of the list.
+  const active = await ctx.db.query("runs").withIndex("by_state", (q) => q.eq("state", "active")).collect();
   const found: { grant: Doc<"driverGrants">; run: Doc<"runs"> }[] = [];
   for (const run of active) {
     const grant = run.startGrantId ? await ctx.db.get(run.startGrantId) : null;
