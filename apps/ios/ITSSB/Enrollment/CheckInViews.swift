@@ -151,8 +151,7 @@ struct CheckInView: View {
         Section {
             // The time and the source stay in the sentence: a check-in always says where it came from.
             Label {
-                Text("\(record.boarded ? "Checked in" : "Marked not on the bus") at "
-                     + "\(record.recordedAt.formatted(date: .omitted, time: .shortened)), \(record.source.familyText)")
+                Text(record.familyLine(time: record.recordedAt.formatted(date: .omitted, time: .shortened)))
                     .font(AppFonts.headline)
                     .foregroundStyle(AppColors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
