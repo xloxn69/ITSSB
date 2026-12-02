@@ -159,7 +159,7 @@ export type ReviewRefused = {
 export type ApproveDraftResult =
   | {
       schemaVersion: typeof SCHEMA_VERSION;
-      /** Also returned when the draft was already approved: approval is idempotent. */
+      /** Also returned when replaying an ordinary approval. Enrolled-stop approvals use the migration entry point. */
       status: "approved";
       serverNowMs: number;
       routeId: string;

@@ -145,6 +145,8 @@ describe("revising a route with enrolled children", () => {
       expect(await other.mutation(api.routeMigrations.approveRevision, different))
         .toMatchObject({ status: "refused", code: "already_decided" });
     }
+    expect(await other.mutation(api.routes.approveDraft, { draftId, reason: command.reviewReason }))
+      .toMatchObject({ status: "refused", code: "already_decided" });
     const retry = await office.mutation(api.routeMigrations.approveRevision, {
       ...command, reviewedAssignmentIds: command.reviewedAssignmentIds.toReversed(),
       stopMapping: command.stopMapping.toReversed(), removalReason: " Elm Court stop discontinued ",
