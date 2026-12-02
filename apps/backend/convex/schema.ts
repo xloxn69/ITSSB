@@ -557,7 +557,10 @@ export default defineSchema({
     requestId: v.string(),
     invitationId: v.id("scopedTokens"),
     studentId: v.id("students"),
+    /** Typed by the requester; a claim for staff to check. */
     guardianName: v.string(),
+    /** Verified sign-in claims captured at request time. Absent on older rows. */
+    applicantAccount: v.optional(v.object({ displayName: v.union(v.string(), v.null()), verifiedEmail: v.union(v.string(), v.null()) })),
     status: v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")),
     submittedAtMs: v.number(),
     reviewedByUserId: v.optional(v.id("users")),

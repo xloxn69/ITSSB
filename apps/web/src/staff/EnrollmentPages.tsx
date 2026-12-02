@@ -24,7 +24,7 @@ import { useState } from "react";
 import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StudentRecordEntry } from "./StudentRecordForm";
 import type { StudentRecordCommands } from "./studentRecordCommand";
-import { EnrollmentIdentityReview } from "./EnrollmentIdentityReview";
+import { EnrollmentIdentityReview, SignInIdentity, accountLabel } from "./EnrollmentIdentityReview";
 import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
 import type { StaffSource } from "./source";
@@ -198,8 +198,9 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
     <section className="card stack">
       <h1>Guardian link requests</h1>
       <p className="muted small">
-        A guardian redeems a single-use invitation you issued for one student. Check them against school records before
-        approving. Knowing a student's name is never enough.
+        A guardian redeems a single-use invitation you issued for one student. Check the sign-in, the child's school
+        record and the relationship against school records before approving. Approval gives that sign-in, not the typed
+        name, access to this child. Knowing a student's name is never enough.
       </p>
       <RequestHistoryControls history={history} source={source} />
       <Loaded state={state}>
@@ -224,24 +225,42 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
 function LinkRequestCard({ source, request: r }: { source: StaffSource; request: GuardianLinkRequestForReview }) {
   const { busy, outcome, run } = useMutation(source);
   const [reason, setReason] = useState("");
+  const [verified, setVerified] = useState(false);
+  const account = accountLabel(r.applicantAccount);
+  // Without a verified email staff cannot tell this account from another one.
+  const evidence = Boolean(r.applicantAccount?.verifiedEmail);
   return (
     <article className="card stack" style={{ gap: "var(--space-sm)" }}>
       <div className="row spread">
         <h2>
-          {r.guardianName} <span className="muted">for {r.studentDisplayName}</span>
+          Guardian access <span className="muted">for {r.studentDisplayName}</span>
         </h2>
         <span className="badge">{REQUEST_LABEL[r.status]}</span>
       </div>
       <p className="muted small">Submitted {dateTime(r.submittedAtMs)}</p>
       {r.status === "pending" ? (
         <>
+          <fieldset disabled={busy} className="stack flush" style={{ minWidth: 0 }}>
+            <legend>Verify account and child</legend>
+            <SignInIdentity account={r.applicantAccount} statedName={r.guardianName} />
+            <p>
+              School child record: {r.studentDisplayName}{" "}
+              <a href={`#/staff/students/${encodeURIComponent(r.studentId)}`}>Review this child's school record</a>
+            </p>
+            {evidence ? <label className="choice">
+              <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />
+              <span>I verified this sign-in, the child's school record, and this relationship against school records.</span>
+            </label> : <p className="error">No verified sign-in email was recorded for this request, so this account can't be told apart from another.
+              Reject it with a reason and issue a new guardian code.</p>}
+            <p className="muted small">Approval links this sign-in to this child only. The typed name is never checked by the system.</p>
+          </fieldset>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy}
+            disabled={busy || !verified || !evidence}
             onClick={() => {
-              if (window.confirm(`Link ${r.guardianName} to ${r.studentDisplayName}? They will see this student's bus.`)) {
-                void run("guardianLinks:approve", { linkRequestId: r.linkRequestId }, "Linked. The guardian can now see this student's bus.");
+              if (window.confirm(`Give ${account} guardian access to ${r.studentDisplayName}? This sign-in will see this student's bus.`)) {
+                void run("guardianLinks:approve", { linkRequestId: r.linkRequestId, identityVerified: true }, "Linked. The verified sign-in can now see this student's bus.");
               }
             }}
           >
@@ -261,11 +280,14 @@ function LinkRequestCard({ source, request: r }: { source: StaffSource; request:
           </button>
         </>
       ) : (
-        <p className="muted small">
-          {REQUEST_LABEL[r.status]}
-          {r.reviewerName && ` by ${r.reviewerName}`} · {dateTime(r.decidedAtMs)}
-          {r.decisionReason && ` · ${r.decisionReason}`}
-        </p>
+        <>
+          <SignInIdentity account={r.applicantAccount} statedName={r.guardianName} />
+          <p className="muted small">
+            {REQUEST_LABEL[r.status]}
+            {r.reviewerName && ` by ${r.reviewerName}`} · {dateTime(r.decidedAtMs)}
+            {r.decisionReason && ` · ${r.decisionReason}`}
+          </p>
+        </>
       )}
       <Outcome outcome={outcome} />
     </article>

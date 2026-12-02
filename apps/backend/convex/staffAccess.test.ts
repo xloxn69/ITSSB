@@ -54,7 +54,7 @@ const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][
   ["mutation", "enrollment:approve", { enrollmentRequestId: "missing", stopId: "missing" }],
   ["mutation", "enrollment:reject", { enrollmentRequestId: "missing", reason: "Moved" }],
   ["mutation", "enrollment:revokeInvitation", { invitationId: "missing" }],
-  ["mutation", "guardianLinks:approve", { linkRequestId: "missing" }],
+  ["mutation", "guardianLinks:approve", { linkRequestId: "missing", identityVerified: true }],
   ["mutation", "guardianLinks:reject", { linkRequestId: "missing", reason: "Moved" }],
   ["mutation", "guardianLinks:revoke", { guardianLinkId: "missing", reason: "Moved" }],
   ["mutation", "checkIns:staffRecord", { runId: "missing", assignmentId: "missing", status: "boarded" }],
