@@ -89,6 +89,11 @@ export default defineSchema({
     endRequestId: v.optional(v.string()),
     endCapturedAtMs: v.optional(v.number()),
     endedByDriverUserId: v.optional(v.id("users")),
+    /**
+     * Set when the end arrived after the ending (= starting) grant expired and
+     * was accepted under the narrow completion rule (docs/08 §6): that grant's expiry.
+     */
+    endGrantExpiredAtMs: v.optional(v.number()),
     /** Final `runSequence` boundary from the end request; bounds late history. */
     lastRunSequence: v.optional(v.union(v.number(), v.null())),
     /** Staff cancellation (docs/12 §7): who, when, and why. `endedAtMs` is set too. */
