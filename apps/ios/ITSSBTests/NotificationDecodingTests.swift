@@ -16,6 +16,7 @@ final class NotificationDecodingTests: XCTestCase {
         }
         XCTAssertFalse(defaults.preference.approachingEnabled)
         XCTAssertNil(defaults.preference.updatedAtMs)
+        XCTAssertNil(defaults.preference.tripUpdatesEnabled)
     }
 
     func testSaveAndRegisterFixturesDecode() throws {
@@ -43,5 +44,20 @@ final class NotificationDecodingTests: XCTestCase {
             return XCTFail("expected ready")
         }
         XCTAssertTrue(empty.alerts.isEmpty)
+    }
+
+    func testAdditiveTripUpdatesKeepTheLegacyEstimateListSeparate() throws {
+        let dto = try ContractFixture.decode(MyAlertsDTO.self, "myAlerts.tripUpdates")
+        guard case let .ready(ready) = dto else { return XCTFail("expected ready") }
+        XCTAssertEqual(ready.alerts.map(\.type), ["approaching"])
+        XCTAssertEqual(ready.tripUpdates?.map(\.type), ["replacement_started", "trip_cancelled"])
+        XCTAssertEqual(ready.tripUpdates?.first?.createdAtMs, 1_795_609_085_500)
+        let old = try ContractFixture.decode(MyAlertsDTO.self, "myAlerts.ready")
+        guard case let .ready(legacy) = old else { return XCTFail("expected ready") }
+        XCTAssertNil(legacy.tripUpdates)
+        let pref = try ContractFixture.decode(MyPreferenceDTO.self, "myPreference.tripUpdates")
+        guard case let .ready(preference) = pref else { return XCTFail("expected ready") }
+        XCTAssertEqual(preference.preference.tripUpdatesEnabled, true)
+        XCTAssertFalse(preference.preference.approachingEnabled)
     }
 }

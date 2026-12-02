@@ -76,6 +76,23 @@ export const myAlertsEmpty: MyAlertsResult = {
   alerts: [],
 };
 
+/** Additive envelope: legacy `alerts` is unchanged, with no invented arrival fields on trip facts. */
+export const myAlertsTripUpdates: MyAlertsResult = {
+  ...myAlertsReady,
+  status: "ready",
+  tripUpdates: [
+    { alertId: "demo_trip_update_002", type: "replacement_started", assignmentId: "demo_assignment_001",
+      runId: "demo_replacement_run_001", serviceDate: "2026-11-25", serviceTimezone: "America/New_York", createdAtMs: SERVER_NOW_MS },
+    { alertId: "demo_trip_update_001", type: "trip_cancelled", assignmentId: "demo_assignment_001",
+      runId: "demo_run_001", serviceDate: "2026-11-25", serviceTimezone: "America/New_York", createdAtMs: SERVER_NOW_MS - 60_000 },
+  ],
+};
+export const myPreferenceTripUpdates: MyPreferenceResult = {
+  schemaVersion: 1, status: "ready", serverNowMs: SERVER_NOW_MS,
+  preference: { assignmentId: "demo_assignment_001", approachingEnabled: false,
+    approachingMinutes: 5, tripUpdatesEnabled: true, updatedAtMs: SERVER_NOW_MS },
+};
+
 /** File name (without `.json`) → fixture. The Swift tests load these names. */
 export const notificationFixtureFiles = {
   "myPreference.ready": myPreferenceReady,
@@ -84,4 +101,6 @@ export const notificationFixtureFiles = {
   "registerDevice.registered": registerDeviceRegistered,
   "myAlerts.ready": myAlertsReady,
   "myAlerts.empty": myAlertsEmpty,
+  "myAlerts.tripUpdates": myAlertsTripUpdates,
+  "myPreference.tripUpdates": myPreferenceTripUpdates,
 } as const;

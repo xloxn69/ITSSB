@@ -100,7 +100,7 @@ final class TabLifecycleUITests: ITSSBUITestCase {
         if throughActions {
             app.buttons["Route actions"].tap()
             app.buttons["Check in"].tap()
-            let route = app.buttons["Route 17 Morning"]
+            let route = app.buttons["check-in-trip-demo_assignment_001"]
             XCTAssertTrue(route.waitForExistence(timeout: 10))
             route.tap()
         } else {

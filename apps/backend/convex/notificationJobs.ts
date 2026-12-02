@@ -1,6 +1,7 @@
 import {
   ALERT_MAX_INPUT_AGE_MS,
   MAX_DELIVERY_ATTEMPTS,
+  localDate,
   NOTIFICATION_JOB_STATES,
   type NotificationJobAge,
   type NotificationJobState,
@@ -110,16 +111,33 @@ async function stopReason(ctx: MutationCtx, job: Doc<"notificationJobs">, nowMs:
     ctx.db.get(job.userId),
     ctx.db.get(job.pushTokenId),
   ]);
-  if (!run || run.state !== "active") return "run_not_active";
-  if (!alert || !user) return "access_revoked";
+  if (!alert || !user || !run) return "access_revoked";
   const access = await getTrackableAssignment(ctx, user, alert.assignmentId);
-  if (
-    !access ||
-    access.assignment.stopId !== alert.stopId ||
-    access.assignment.routeVersionId !== run.routeVersionId
-  ) {
-    return "access_revoked";
+  if (!access || access.assignment.routeVersionId !== run.routeVersionId) return "access_revoked";
+  if (alert.type !== "approaching") {
+    if (alert.userId !== job.userId || alert.runId !== job.runId) return "access_revoked";
+    // A phone update is useful only for today's service, never yesterday's outbox.
+    try {
+      if (!run.serviceDate || !run.serviceTimezone || localDate(nowMs, run.serviceTimezone) !== run.serviceDate) return "service_day_ended";
+    } catch { return "service_day_ended"; }
+    if (alert.type === "trip_cancelled") {
+      if (run.state !== "cancelled" || run.replacedByRunId) return "trip_update_obsolete";
+      const active = await ctx.db.query("runs")
+        .withIndex("by_route_version_state", (q) => q.eq("routeVersionId", run.routeVersionId).eq("state", "active")).first();
+      if (active) return "trip_update_obsolete";
+    } else {
+      if (run.state !== "active" || !run.replacesRunId) return "trip_update_obsolete";
+      const original = await ctx.db.get(run.replacesRunId);
+      if (original?.replacedByRunId !== run._id) return "trip_update_obsolete";
+    }
+    const pref = await ctx.db.query("notificationPreferences")
+      .withIndex("by_user_assignment", (q) => q.eq("userId", user._id).eq("assignmentId", alert.assignmentId)).unique();
+    if (!pref?.tripUpdatesEnabled) return "preference_off";
+    return token?.active && token.token && token.userId === job.userId
+      && (token.permission === "authorized" || token.permission === "provisional") ? null : "token_inactive";
   }
+  if (run.state !== "active") return "run_not_active";
+  if (access.assignment.stopId !== alert.stopId) return "access_revoked";
   // The bus already reached or passed the stop: "approaching" is obsolete.
   const progress = await getRunProgress(ctx, run._id);
   const outcome = progress?.stops.find((o) => o.stopId === alert.stopId);
@@ -207,13 +225,14 @@ export const claim = internalMutation({
       attempt,
       token: token.token!,
       environment: token.environment,
-      title: TITLE,
-      body: BODY,
+      title: alert.type === "approaching" ? TITLE : "School bus update",
+      body: alert.type === "approaching" ? BODY : "Open ITSSB to check your current trip.",
       expiresAtMs: job.expiresAtMs,
       // Same for every attempt, so a resend after an ambiguous timeout
       // replaces rather than adds a notification.
       collapseId: alert._id,
       assignmentId: alert.assignmentId,
+      type: alert.type === "approaching" ? "approaching" as const : "trip_update" as const,
     };
   },
 });
