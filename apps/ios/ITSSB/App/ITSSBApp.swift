@@ -20,7 +20,8 @@ struct ITSSBApp: App {
             AppRootView(session: environment.session, source: environment.source,
                         notifications: environment.notifications, registrar: environment.registrar,
                         initialTab: environment.initialTab, enrollment: environment.enrollment,
-                        enrollmentScreen: debugEnrollmentScreen, showsWelcome: environment.showsWelcome)
+                        enrollmentScreen: debugEnrollmentScreen, showsWelcome: environment.showsWelcome,
+                        schoolContact: environment.schoolContact)
                 .preferredColorScheme(AppAppearance(rawValue: appearance)?.colorScheme)
                 .onAppear { AppDelegate.registrar = environment.registrar }
         }

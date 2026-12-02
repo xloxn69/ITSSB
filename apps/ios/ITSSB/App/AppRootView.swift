@@ -13,6 +13,7 @@ struct AppRootView: View {
     var enrollmentScreen: FamilyScreen?
     /// False for sign-in screenshot scenarios that start past Welcome.
     var showsWelcome = true
+    var schoolContact: (any SchoolContactSource)?
     /// Once per launch: "Sign in again" from Track goes straight to sign-in.
     @State private var welcomeDismissed = false
 
@@ -47,6 +48,7 @@ struct AppRootView: View {
                     Task { await session.signOut() }
                 }
                 .id(session.accountId)
+                .environment(\.schoolContactSource, schoolContact)
                 .onAppear { welcomeDismissed = true }
             }
         }
@@ -364,8 +366,8 @@ struct SignInNotConfiguredView: View {
     var body: some View {
         FitOrScroll {
             EmptyStateView("Sign-in isn't set up", symbol: AppSymbols.signedOut,
-                           detail: "This build has no sign-in service configured, "
-                               + "so it can't show any bus information.")
+                           detail: "This build has no sign-in service configured, so it can't show bus information. "
+                               + "Use your school's usual phone, email or family portal for help.")
         }
         .background(AppColors.background)
     }
@@ -378,8 +380,8 @@ struct RestoreFailedView: View {
     var body: some View {
         FitOrScroll {
             EmptyStateView("Couldn't reach sign-in", symbol: AppSymbols.offline,
-                           detail: "Your sign-in couldn't be checked, so bus information is hidden. "
-                               + "Check your connection and try again.",
+                           detail: "Your sign-in couldn't be checked. Check your connection and try again. "
+                               + "You can also use your school's usual phone, email or family portal.",
                            tint: AppColors.statusOffline, action: ("Try again", onRetry))
         }
         .background(AppColors.background)

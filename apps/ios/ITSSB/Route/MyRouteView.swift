@@ -124,6 +124,7 @@ struct MyRouteView: View {
             }
             checkInSection(assignment)
             Section("Help") {
+                SchoolHelpLink()
                 DisclosureGroup("About your route") {
                     Text("The blue line is the route your school approved. The live bus is on Track.")
                     Text("Walking directions open Apple Maps, which plans the walk. "
@@ -235,6 +236,7 @@ private struct StopDetailsContent: View {
             } footer: {
                 Text("Opens Apple Maps. Maps plans the walk; ITSSB doesn't check the path or how long it takes.")
             }
+            Section("Help") { SchoolHelpLink() }
         }
         .font(AppFonts.body)
         .crosswalkList()
