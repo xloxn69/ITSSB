@@ -26,6 +26,7 @@ import type { StudentRecordCommands } from "./studentRecordCommand";
 import { EnrollmentIdentityReview, SignInIdentity, accountLabel } from "./EnrollmentIdentityReview";
 import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
+import { studentRecordLabel } from "./invitationIdentity";
 import type { MutationOutcome, QueryState, StaffSource } from "./source";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
 import { useInvitationClock } from "./useInvitationClock";
@@ -821,6 +822,8 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
         <a className="small" href={`#/staff/audit/students/${encodeURIComponent(s.studentId)}`}>Student record actions</a>
         <span className="muted small">{s.hasOwnAccount ? "Has own account" : "No phone account"}</span>
       </div>
+      {/* The same reference invitation lists show, so staff can tell same-name records apart. */}
+      <p className="muted small flush">{studentRecordLabel(s.studentId)}</p>
       <h3 className="small">Routes</h3>
       {s.assignments.length === 0 ? (
         <Empty text="Not on any route." />

@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 
@@ -16,11 +16,18 @@ const params=new URLSearchParams(location.search),now=Date.now(),DAY=86400000,PA
 const empty=params.has('empty');
 const routes=[{routeId:'fictional-route-busy',label:'Example route',direction:'to_school'},{routeId:'fictional-route-harbor',label:'Harbor Loop',direction:'from_school'},
  ...Array.from({length:11},(_,i)=>({routeId:'fictional-route-loop-'+i,label:'Example loop '+pad(i),direction:'to_school'}))];
-// Two students share a name; the details the Students page shows tell them apart.
+// Three records named Sam Example: the 2nd and 3rd look the same but for their record references, and the
+// 3rd falls on the second page of matches. Two Kai Example records collide even in reference.
+const ident=(studentId,reference,routes,guardians,hasOwnAccount,namesakes=0,lookalikes=[])=>({studentId,reference,routes,guardians,hasOwnAccount,more:false,namesakes,namesakesComplete:true,lookalikes});
+const harbor=()=>[{routeLabel:'Harbor Loop',stopLabel:'Maple Court'}],birch=()=>[{routeLabel:'Example route',stopLabel:'Birch Lane'}];
 const students=[
- {studentId:'fictional-student-sam',displayName:'Sam Example',student:{routes:[{routeLabel:'Example route',stopLabel:'Oak & Pine'}],guardians:['Pat Example'],hasOwnAccount:false,more:false}},
- {studentId:'fictional-student-sam-2',displayName:'Sam Example',student:{routes:[{routeLabel:'Harbor Loop',stopLabel:'Maple Court'}],guardians:[],hasOwnAccount:false,more:false}},
- {studentId:'fictional-student-zuri',displayName:'Zuri Example',student:{routes:[{routeLabel:'Example route',stopLabel:'Cedar Park'}],guardians:['Jordan Example'],hasOwnAccount:true,more:false}}];
+ {studentId:'fictional-student-sam',displayName:'Sam Example',student:ident('fictional-student-sam','7K2-QX9',[{routeLabel:'Example route',stopLabel:'Oak & Pine'}],['Pat Example'],false,2)},
+ {studentId:'fictional-student-sam-2',displayName:'Sam Example',student:ident('fictional-student-sam-2','4M8-ZT1',harbor(),[],false,2,[{studentId:'fictional-student-sam-3',reference:'9HB-2RC'}])},
+ ...Array.from({length:8},(_,i)=>({studentId:'fictional-student-filler-'+i,displayName:'Sam Filler '+pad(i),student:ident('fictional-student-filler-'+i,'F0'+i+'-ABC',[{routeLabel:'Example route',stopLabel:'Stop '+pad(i)}],[],false)})),
+ {studentId:'fictional-student-sam-3',displayName:'Sam Example',student:ident('fictional-student-sam-3','9HB-2RC',harbor(),[],false,2,[{studentId:'fictional-student-sam-2',reference:'4M8-ZT1'}])},
+ {studentId:'fictional-student-zuri',displayName:'Zuri Example',student:ident('fictional-student-zuri','P3D-6WN',[{routeLabel:'Example route',stopLabel:'Cedar Park'}],['Jordan Example'],true)},
+ {studentId:'fictional-student-kai-1',displayName:'Kai Example',student:ident('fictional-student-kai-1','5TJ-8YE',birch(),['Lee Example'],false,1,[{studentId:'fictional-student-kai-2',reference:'5TJ-8YE'}])},
+ {studentId:'fictional-student-kai-2',displayName:'Kai Example',student:ident('fictional-student-kai-2','5TJ-8YE',birch(),['Lee Example'],false,1,[{studentId:'fictional-student-kai-1',reference:'5TJ-8YE'}])}];
 let seq=0;
 const row=(purpose,scopeId,label,minute)=>({invitationId:'fictional-invitation-'+pad(seq),purpose,scopeId,routeLabel:purpose==='route_enrollment'?label:null,
  studentDisplayName:purpose==='guardian_link'?label:null,issuedAtMs:now-DAY+minute*60000,issuedByName:'Fictional issuer '+pad(seq++),expiresAtMs:now+30*DAY,revoked:false,usedAtMs:null,
@@ -29,6 +36,7 @@ let invitations=empty?[]:[...Array.from({length:30},(_,i)=>row('route_enrollment
  ...Array.from({length:130},(_,i)=>row('route_enrollment','fictional-route-busy','Example route',100+i)),
  ...Array.from({length:3},(_,i)=>row('guardian_link','fictional-student-zuri','Zuri Example',i)),
  ...Array.from({length:4},(_,i)=>row('guardian_link','fictional-student-sam-2','Sam Example',50+i)),
+ ...Array.from({length:2},(_,i)=>row('guardian_link','fictional-student-kai-1','Kai Example',60+i)),
  ...Array.from({length:120},(_,i)=>row('guardian_link','fictional-student-sam','Sam Example',100+i))];
 let staffInvitations=empty?[]:Array.from({length:121},(_,i)=>({invitationId:'fictional-staff-invitation-'+pad(i),displayName:i===0?'Quinn Harbor':'Staff Example '+pad(i),
  issuedAtMs:now-DAY+i*60000,issuedByName:'Riley Staff',expiresAtMs:now+3*DAY,revoked:false,usedAtMs:null}));
@@ -77,6 +85,7 @@ const source={serverTime:async()=>Date.now(),
 window.invitationTest={calls,searched,mismatches,
  nth(purpose,n){const list=purpose==='staff'?newest(staffInvitations):newest(invitations.filter(i=>i.purpose===purpose));return list[n-1];},
  scopeOf(id){return invitations.find(i=>i.invitationId===id)?.scopeId??null;},
+ changeStudent(id,patch){Object.assign(students.find(x=>x.studentId===id).student,patch);emitAll();},
  hold(name){held.add(name);},release(name){held.delete(name);for(const l of listeners)if(l.name===name)deliver(l);},
  fail(name){held.delete(name);failing.add(name);for(const l of listeners)if(l.name===name)deliver(l);},recover(name){failing.delete(name);},
  deny(){denied=true;held.clear();emitAll();},refuseSearches(){refuseSearches=true;}};
@@ -94,11 +103,13 @@ declare global {
       searched: string[]; mismatches: string[];
       nth(purpose: string, n: number): Row;
       scopeOf(invitationId: string): string | null;
+      changeStudent(studentId: string, patch: Record<string, unknown>): void;
       hold(name: string): void; release(name: string): void; fail(name: string): void; recover(name: string): void; deny(): void; refuseSearches(): void;
     };
   }
 }
 
+const hrefs = (links: Locator) => links.evaluateAll(found => found.map(a => a.getAttribute("href")));
 const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text }).first().waitFor();
 const rowOf = (page: Page, text: string) => page.locator("tbody tr").filter({ hasText: text });
 
@@ -239,36 +250,117 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian a
     } finally { await page.close(); }
   });
 
-  it("tells same-name students apart, keeps the chosen one named, and names them in the revoke confirmation", async () => {
+  it("tells same-name students apart by record reference, warns of a look-alike on another page, and names the record when revoking", async () => {
     const page = await open();
     try {
       await status(page, "Page 1 · 25 invitations on this page");
       await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
       await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("sam");
       await page.getByRole("button", { name: "Find student", exact: true }).click();
-      const choices = page.getByRole("list", { name: "Matching students" }).getByRole("button");
-      await choices.first().waitFor();
-      expect(await choices.count()).toBe(2);
-      expect(await choices.nth(0).innerText()).toContain("Example route, Oak & Pine · guardians: Pat Example");
-      expect(await choices.nth(1).innerText()).toContain("Harbor Loop, Maple Court · no linked guardians");
-      await page.getByText("2 matches are named Sam Example. Check their routes, stops and guardians before choosing.", { exact: true }).waitFor();
+      const sams = page.getByRole("list", { name: "Matching students" }).getByRole("button", { name: /^Sam Example/ });
+      await sams.first().waitFor();
+      expect(await sams.count()).toBe(2);
+      expect(await sams.nth(0).innerText()).toContain("Record 7K2-QX9 · Example route, Oak & Pine · guardians: Pat Example");
+      expect(await sams.nth(1).innerText()).toContain("Record 4M8-ZT1 · Harbor Loop, Maple Court · no linked guardians");
+      // The second one's look-alike is on the next page of matches; the warning still says so here.
+      await status(page, "Matches page 1 · 10 matches on this page · More matches available.");
+      await page.getByText("3 records are named Sam Example, not all on this page of matches. Some have the same routes, stops and guardians, so only the record reference tells them apart. Check it on the Students page before choosing.", { exact: true }).waitFor();
       await capture(page, "same-name-matches");
-      await choices.nth(1).click();
+      await sams.nth(1).click();
       await status(page, "Page 1 · 4 invitations on this page · End of results.");
-      await page.getByText("Invitations for Sam Example · Harbor Loop, Maple Court · no linked guardians, newest first.", { exact: true }).waitFor();
-      expect(await page.locator("tbody tr").filter({ hasNotText: "Harbor Loop, Maple Court" }).count()).toBe(0);
+      await page.getByText("Invitations for Sam Example · Record 4M8-ZT1 · Harbor Loop, Maple Court · no linked guardians, newest first.", { exact: true }).waitFor();
+      expect(await page.locator("tbody tr").filter({ hasNotText: "Record 4M8-ZT1 · Harbor Loop, Maple Court" }).count()).toBe(0);
       await capture(page, "same-name-chosen");
+      // A guardian is linked after the choice: the heading and the confirmation show the record as it is now.
+      await page.evaluate(() => window.invitationTest.changeStudent("fictional-student-sam-2", { guardians: ["Morgan Example"] }));
+      await page.getByText("Invitations for Sam Example · Record 4M8-ZT1 · Harbor Loop, Maple Court · guardians: Morgan Example, newest first.", { exact: true }).waitFor();
       const target = page.locator("tbody tr").first();
+      await target.getByText(/guardians: Morgan Example/).waitFor();
       await target.getByRole("button", { name: "Revoke", exact: true }).click();
       await target.getByText("Revoked", { exact: true }).waitFor();
       expect(confirmations.get(page)).toEqual([
-        "Revoke this invitation for Sam Example (Harbor Loop, Maple Court · no linked guardians)? Anyone holding it can no longer use it.",
+        "Revoke this invitation for Sam Example (Record 4M8-ZT1 · Harbor Loop, Maple Court · guardians: Morgan Example)? Anyone holding it can no longer use it.",
       ]);
       const revoked = (await page.evaluate(() => window.invitationTest.calls)).filter(c => c.name === "enrollment:revokeInvitation");
       expect(revoked).toHaveLength(1);
-      // The invitation revoked is the chosen student's, not the other Sam Example's.
+      // The invitation revoked is the chosen student's, not another Sam Example's.
       expect(await page.evaluate((id) => window.invitationTest.scopeOf(id), String(revoked[0]!.args.invitationId))).toBe("fictional-student-sam-2");
       expect(await page.evaluate(() => window.invitationTest.mismatches)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  for (const input of ["mouse", "touch"] as const) {
+    it(`drops a tap on a match whose details change under the press, and says so (${input})`, async () => {
+      const page = await open();
+      try {
+        await status(page, "Page 1 · 25 invitations on this page");
+        await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
+        await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("sam");
+        await page.getByRole("button", { name: "Find student", exact: true }).click();
+        const target = page.getByRole("list", { name: "Matching students" }).getByRole("button", { name: /^Sam Example.*Harbor Loop, Maple Court/ });
+        await target.scrollIntoViewIfNeeded();
+        const box = (await target.boundingBox())!;
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        const touch = await page.context().newCDPSession(page);
+        if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        else { await page.mouse.move(x, y); await page.mouse.down(); }
+        // A live update links a guardian to the pressed record while the press is down.
+        await page.evaluate(() => window.invitationTest.changeStudent("fictional-student-sam-2", { guardians: ["Morgan Example"] }));
+        await target.filter({ hasText: "guardians: Morgan Example" }).waitFor();
+        if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        else await page.mouse.up();
+        await touch.detach();
+        await page.getByRole("alert").filter({ hasText: "That tap did nothing because the screen changed under it. Check your choice and tap again." }).first().waitFor();
+        expect(await target.getAttribute("aria-pressed")).toBe("false");
+        expect(await page.locator("tbody tr").count()).toBe(0);
+        if (input === "touch") await capture(page, "match-tap-dropped");
+      } finally { await page.close(); }
+    }, 20_000);
+  }
+
+  it("blocks revoking for records that look the same even by reference, with a link to open each record", async () => {
+    const page = await open();
+    try {
+      await status(page, "Page 1 · 25 invitations on this page");
+      await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
+      await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("kai");
+      await page.getByRole("button", { name: "Find student", exact: true }).click();
+      const kais = page.getByRole("list", { name: "Matching students" }).getByRole("button", { name: /^Kai Example/ });
+      await kais.first().waitFor();
+      expect(await kais.count()).toBe(2);
+      await kais.first().click();
+      await status(page, "Page 1 · 2 invitations on this page · End of results.");
+      expect(await page.getByRole("button", { name: "Revoke", exact: true }).count()).toBe(0);
+      const both = ["#/staff/students/fictional-student-kai-1", "#/staff/students/fictional-student-kai-2"];
+      await page.getByText("2 records are named Kai Example. Some can't be told apart here, even by record reference, so their invitations can't be revoked here. Open each record to check.", { exact: true }).waitFor();
+      expect(await hrefs(page.getByRole("list", { name: "Records named Kai Example" }).getByRole("link"))).toEqual(both);
+      const row = page.locator("tbody tr").first();
+      await row.getByText("Revoke is blocked: another record looks the same here, even its record reference. Open each record to check.", { exact: true }).waitFor();
+      expect(await hrefs(row.getByRole("link"))).toEqual(both);
+      expect(await row.getByRole("link").allInnerTexts()).toEqual(["Open this invitation's record", "Open the other record"]);
+      await capture(page, "revoke-blocked");
+      expect((await page.evaluate(() => window.invitationTest.calls)).filter(c => c.name === "enrollment:revokeInvitation")).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it("asks for a name, and lists nothing to act on, when Find is pressed with no name", async () => {
+    const page = await open();
+    try {
+      await status(page, "Page 1 · 25 invitations on this page");
+      await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
+      await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("zuri");
+      await page.getByRole("button", { name: "Find student", exact: true }).click();
+      await page.getByRole("list", { name: "Matching students" }).getByRole("button", { name: /^Zuri Example/ }).click();
+      await status(page, "Page 1 · 3 invitations on this page");
+      await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("");
+      await page.getByRole("button", { name: "Find student", exact: true }).click();
+      await page.getByRole("alert").filter({ hasText: "Enter a student's name to find their invitations, or show all guardian invitations." }).waitFor();
+      expect(await page.locator("tbody tr").count()).toBe(0);
+      expect(await page.getByRole("button", { name: "Revoke", exact: true }).count()).toBe(0);
+      await capture(page, "empty-find");
+      // Every invitation is one deliberate choice away.
+      await page.getByRole("button", { name: "Show all guardian invitations", exact: true }).click();
+      await status(page, "Page 1 · 25 invitations on this page · More available.");
     } finally { await page.close(); }
   });
 

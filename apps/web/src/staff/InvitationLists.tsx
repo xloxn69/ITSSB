@@ -11,9 +11,10 @@ import {
   type StaffInvitationPageResult,
   type StaffInvitationSummary,
 } from "@itssb/contracts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { TapDropContext, TapDropped, useTapGuard } from "./EnrollmentPages";
 import { DIRECTION_LABEL, dateTime, invitationState } from "./format";
-import { lookAlikeNotes, scopeDetail, studentDetail } from "./invitationIdentity";
+import { indistinguishableRecords, lookAlikeNotes, scopeDetail, studentDetail } from "./invitationIdentity";
 import type { StaffSource } from "./source";
 import { Empty, Notice, Outcome, type Ready, useMutation } from "./ui";
 import { type InventoryPage, type InventoryPages, type PageState, useInventoryPages } from "./useInventoryPages";
@@ -91,29 +92,43 @@ function PageStates({ state, retry, noun, notFound }: { state: PageState<unknown
 // MARK: Route and guardian invitations
 
 const KIND = {
-  route_enrollment: { list: "route", subject: "route", subjects: "routes", choose: "Choose a route above to see its invitations." },
-  guardian_link: { list: "guardian", subject: "student", subjects: "students", choose: "Choose a student above to see their invitations." },
+  route_enrollment: {
+    list: "route", subject: "route", subjects: "routes", choose: "Choose a route above to see its invitations.",
+    empty: "Enter a route's name to find its invitations, or show all route invitations.",
+  },
+  guardian_link: {
+    list: "guardian", subject: "student", subjects: "students", choose: "Choose a student above to see their invitations.",
+    empty: "Enter a student's name to find their invitations, or show all guardian invitations.",
+  },
 } as const;
+
+/** A name search staff submitted: its text, which submission it was, and why it can't run, if so. */
+interface Finding { text: string; attempt: number; problem: string | null }
+
+/** Where a student record opens, on its own Students page. */
+const recordHref = (studentId: string) => `#/staff/students/${encodeURIComponent(studentId)}`;
 
 /**
  * Issued route or guardian invitations. With no search, every invitation of
- * the kind, newest first. A name search drops any earlier choice at once and
- * lists nothing to act on until staff choose one of its matches, each shown
- * with what tells it from others of the same name. Changing the kind, the
- * search or the choice starts again at the first page.
+ * the kind, newest first. A name search, even an empty or refused one, drops
+ * any earlier choice at once and lists nothing to act on until staff choose
+ * one of its matches, each shown with what tells it from others of the same
+ * name. A tap on a match whose details changed under it does nothing and says
+ * so. Changing the kind, the search or the choice starts at the first page.
  */
 export function IssuedInvitations({ source, clock }: { source: StaffSource; clock: InvitationClock }) {
   const [purpose, setPurpose] = useState<InvitationListPurpose>("route_enrollment");
   const [scope, setScope] = useState<InvitationScope | null>(null);
   const [text, setText] = useState("");
-  const [query, setQuery] = useState("");
-  const [searches, setSearches] = useState(0);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [finding, setFinding] = useState<Finding | null>(null);
+  const tap = useTapGuard();
   const kind = KIND[purpose];
-  const reset = () => { setScope(null); setText(""); setQuery(""); setProblem(null); };
+  const reset = () => { setScope(null); setText(""); setFinding(null); };
   const detail = scope ? scopeDetail(scope) : null;
   return (
-    <div className="stack">
+    <TapDropContext.Provider value={tap.dropped}>
+    <div className="stack" data-tap-guard={tap.guard} onClickCapture={tap.onClickCapture}>
+      <TapDropped at="page" />
       <label style={{ maxWidth: "20rem" }}>
         Show
         <select value={purpose} onChange={(event) => { setPurpose(event.target.value as InvitationListPurpose); reset(); }}>
@@ -125,11 +140,10 @@ export function IssuedInvitations({ source, clock }: { source: StaffSource; cloc
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
+          const trimmed = text.trim();
           // A new search, even one that can't run, drops the earlier choice at once.
           setScope(null);
-          setProblem(searchProblem(text));
-          setQuery(text.trim());
-          setSearches((count) => count + 1);
+          setFinding((previous) => ({ text: trimmed, attempt: (previous?.attempt ?? 0) + 1, problem: trimmed ? searchProblem(trimmed) : kind.empty }));
         }}
       >
         <label>
@@ -138,16 +152,16 @@ export function IssuedInvitations({ source, clock }: { source: StaffSource; cloc
         </label>
         <div className="row">
           <button type="submit" className="btn">Find {kind.subject}</button>
-          {(scope || query) && (
+          {(scope || finding) && (
             <button type="button" className="btn" onClick={reset}>Show all {kind.list} invitations</button>
           )}
         </div>
-        {problem && <p role="alert" className="error-text small flush">{problem}</p>}
+        {finding?.problem && <p role="alert" className="error-text small flush">{finding.problem}</p>}
       </form>
-      {query && !problem && (
-        <ScopeMatches key={`${purpose}:${query}:${searches}`} source={source} purpose={purpose} text={query} chosen={scope} onChoose={setScope} />
+      {finding && !finding.problem && (
+        <ScopeMatches key={`${purpose}:${finding.text}:${finding.attempt}`} source={source} purpose={purpose} text={finding.text} chosen={scope} onChoose={setScope} />
       )}
-      {(scope || !query) && (
+      {(scope || !finding) && (
         <>
           <p className="muted small">
             {scope
@@ -158,6 +172,7 @@ export function IssuedInvitations({ source, clock }: { source: StaffSource; cloc
         </>
       )}
     </div>
+    </TapDropContext.Provider>
   );
 }
 
@@ -204,22 +219,49 @@ function ScopeMatches({ source, purpose, text, chosen, onChoose }: {
   const paged = pages.page > 1 || nextCursor !== null;
   if (scopes.length === 0 && !paged) return <p className="muted small">No {kind.subject} matches &quot;{text}&quot;. Try another name.</p>;
   return (
-    <div className="stack" style={{ gap: "var(--space-xs)" }}>
+    <div className="stack" style={{ gap: "var(--space-xs)" }} data-tap-anchor="invitation-matches">
+      <ChosenStaysCurrent scopes={scopes} chosen={chosen} onChoose={onChoose} />
       {paged && <MatchNav pages={pages} count={scopes.length} />}
+      <TapDropped at="invitation-matches" />
       <ul className="staff-inventory-options" aria-label={`Matching ${kind.subjects}`}>
-        {scopes.map((s) => (
-          <li key={s.scopeId}>
-            <button type="button" aria-pressed={chosen?.scopeId === s.scopeId} onClick={() => onChoose(s)}>
-              <strong>{s.label}</strong>
-              <span className="muted small">{scopeDetail(s) ?? (purpose === "guardian_link" ? "Student details not loaded" : "Route")}</span>
-            </button>
-          </li>
-        ))}
+        {scopes.map((s) => {
+          const detail = scopeDetail(s) ?? (purpose === "guardian_link" ? "Student details not loaded" : "Route");
+          // What staff see on the match is part of what they press: if it changes under the press, the tap is dropped.
+          return (
+            <li key={s.scopeId}>
+              <button type="button" aria-pressed={chosen?.scopeId === s.scopeId} data-press={JSON.stringify([s.scopeId, s.label, detail])} onClick={() => onChoose(s)}>
+                <strong>{s.label}</strong>
+                <span className="muted small">{detail}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      {lookAlikeNotes(scopes, purpose, paged).map((note) => <p key={note} className="small flush" role="note">{note}</p>)}
+      {lookAlikeNotes(scopes, purpose, paged).map((note) => (
+        <div key={note.text} className="stack" style={{ gap: "var(--space-xs)" }}>
+          <p className="small flush" role="note">{note.text}</p>
+          {note.records.length > 0 && (
+            <ul className="staff-record-links small" aria-label={`Records named ${note.name}`}>
+              {note.records.map((studentId, k) => <li key={studentId}><a href={recordHref(studentId)}>Open record {k + 1}</a></li>)}
+            </ul>
+          )}
+        </div>
+      ))}
       {!chosen && <p className="muted small flush">{kind.choose}</p>}
     </div>
   );
+}
+
+/** The chosen match's newest details, so the list heading never keeps ones a live update replaced. */
+function ChosenStaysCurrent({ scopes, chosen, onChoose }: {
+  scopes: InvitationScope[];
+  chosen: InvitationScope | null;
+  onChoose: (scope: InvitationScope) => void;
+}) {
+  const latest = chosen ? scopes.find((s) => s.scopeId === chosen.scopeId) : undefined;
+  const changed = latest !== undefined && JSON.stringify(latest) !== JSON.stringify(chosen);
+  useEffect(() => { if (changed && latest) onChoose(latest); }, [changed, latest, onChoose]);
+  return null;
 }
 
 function InvitationPage({ source, clock, purpose, scope }: {
@@ -275,6 +317,8 @@ function InvitationRow({ source, invitation: i, clock }: { source: StaffSource; 
   const { busy, outcome, run } = useMutation(source);
   const name = i.routeLabel ?? i.studentDisplayName;
   const detail = i.student ? studentDetail(i.student) : i.routeDirection ? DIRECTION_LABEL[i.routeDirection] : null;
+  // Another record looks exactly the same, even by reference: staff open each record instead of revoking here.
+  const blocked = i.student ? indistinguishableRecords(i.student) : [];
   const state = i.revoked
     ? "Revoked"
     : i.usedAtMs !== null
@@ -299,7 +343,17 @@ function InvitationRow({ source, invitation: i, clock }: { source: StaffSource; 
         {i.issuedByName && <div className="muted small">by {i.issuedByName}</div>}
       </td>
       <td data-label="">
-        {live && (
+        {live && blocked.length > 0 && (
+          <div className="stack small" style={{ gap: "var(--space-xs)" }}>
+            <p className="flush">Revoke is blocked: another record looks the same here, even its record reference. Open each record to check.</p>
+            {blocked.map((studentId, k) => (
+              <a key={studentId} href={recordHref(studentId)}>
+                {k === 0 ? "Open this invitation's record" : blocked.length === 2 ? "Open the other record" : `Open other record ${k}`}
+              </a>
+            ))}
+          </div>
+        )}
+        {live && blocked.length === 0 && (
           <button
             type="button"
             className="btn"
