@@ -63,11 +63,13 @@ final class EtaPresentationTests: XCTestCase {
         XCTAssertNil(eta(try readyRun("run.state", "cancelled"), 5))
         let atStop = try readyRun("run.assignedStop.status", "at_stop")
         XCTAssertNil(eta(atStop, 5))
-        XCTAssertEqual(EtaPresentation.stopProgress(atStop, presentation: .live(.fresh)),
+        XCTAssertEqual(StopProgressPresentation.make(atStop, presentation: .live(.fresh))?.headline,
                        "Bus reported near your stop.")
         let passed = try readyRun("run.assignedStop.status", "passed")
-        XCTAssertEqual(EtaPresentation.stopProgress(passed, presentation: .live(.fresh)),
-                       "The bus has passed your stop.")
+        let progress = try XCTUnwrap(StopProgressPresentation.make(passed, presentation: .live(.fresh), timeZone: utc))
+        XCTAssertEqual(progress.headline, "The bus has passed your stop.")
+        let captured = StatusCopy.capturedTime(try XCTUnwrap(passed.position).capturedAt, timeZone: utc)
+        XCTAssertEqual(progress.detail, "Location last reported at \(captured).")
     }
 
     func testNeverCountsDownToAFalseArrivingNow() throws {
@@ -90,15 +92,17 @@ final class EtaPresentationTests: XCTestCase {
             let now = start.addingTimeInterval(age)
             let presentation = LivePresentation.make(run: run, clock: clock, now: now,
                                                      monotonicNow: mono.advanced(by: .seconds(age)))
-            let progress = EtaPresentation.stopProgress(run, presentation: presentation, timeZone: utc)!
+            let progress = try XCTUnwrap(StopProgressPresentation.make(run, presentation: presentation, timeZone: utc))
             let entry = CheckInEntry.make(relationship: .self, run: run, presentation: presentation)
             if age == 5 {
                 XCTAssertEqual(entry, .atStop)
-                XCTAssertEqual(progress, "Bus reported near your stop.")
+                XCTAssertEqual(progress.headline, "Bus reported near your stop.")
             } else {
                 XCTAssertEqual(entry, .available)
-                XCTAssertTrue(progress.contains("Current proximity is unconfirmed."))
-                XCTAssertTrue(progress.contains(StatusCopy.capturedTime(start, timeZone: utc)))
+                XCTAssertEqual(progress.headline, "Last reported near your stop.")
+                let detail = try XCTUnwrap(progress.detail)
+                XCTAssertTrue(detail.contains("Current proximity is unconfirmed."))
+                XCTAssertTrue(detail.contains(StatusCopy.capturedTime(start, timeZone: utc)))
             }
         }
     }
@@ -112,8 +116,9 @@ final class EtaPresentationTests: XCTestCase {
         for presentation in [unverified, LivePresentation.live(.fresh).whileDisconnected(true),
                              .gpsUnavailable(.noFix), .gpsUnavailable(.receiverMissing), .awaitingFirstPosition] {
             XCTAssertEqual(CheckInEntry.make(relationship: .self, run: run, presentation: presentation), .available)
-            XCTAssertTrue(EtaPresentation.stopProgress(run, presentation: presentation)!
-                .contains("Current proximity is unconfirmed."))
+            let progress = try XCTUnwrap(StopProgressPresentation.make(run, presentation: presentation))
+            XCTAssertEqual(progress.headline, "Last reported near your stop.")
+            XCTAssertTrue(try XCTUnwrap(progress.detail).contains("Current proximity is unconfirmed."))
         }
         XCTAssertEqual(CheckInEntry.make(relationship: .guardian, run: run, presentation: .live(.fresh)), .none)
     }
