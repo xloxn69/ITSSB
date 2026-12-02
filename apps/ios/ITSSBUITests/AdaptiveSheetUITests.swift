@@ -2,12 +2,12 @@ import XCTest
 
 /// Fictional installed acceptance for useful compact summaries and one reachable set of controls.
 @MainActor
-final class AdaptiveSheetUITests: XCTestCase {
+final class AdaptiveSheetUITests: ITSSBUITestCase {
     func testCompactStudentsOpenTheCorrectTrip() { assertStudentSelection(largeText: false) }
     func testCompactStudentsRemainUsableAtLargestText() { assertStudentSelection(largeText: true) }
 
     private func assertStudentSelection(largeText: Bool) {
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         continueAfterFailure = false
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "guardians", "-ITSSBSheet", "collapsed"]
@@ -38,7 +38,7 @@ final class AdaptiveSheetUITests: XCTestCase {
     }
 
     func testMapControlsStayBehindTheSheet() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         continueAfterFailure = false
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "live", "-ITSSBSheet", "collapsed"]
