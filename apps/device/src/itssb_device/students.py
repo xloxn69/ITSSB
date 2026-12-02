@@ -726,21 +726,10 @@ class StudentDesk:
             if kind in ("recordAttendance", "correctAttendance"):
                 fields += [("runId", run_id), ("status", intent["status"])]
             if kind == "correctAttendance":
-                current = self._current_check_in(db, run_id, intent["assignmentId"])
-                if not current:
-                    return _error(
-                        HTTPStatus.CONFLICT,
-                        "NOTHING_TO_CORRECT",
-                        "There is no record to correct yet. Record boarded or not boarded.",
-                    )
-                if intent["expectedCurrentCheckInId"] != current["checkInId"]:
-                    return _error(
-                        HTTPStatus.CONFLICT,
-                        "CORRECTION_CHANGED",
-                        "The attendance record changed. Review it before correcting.",
-                    )
+                # The record the driver reviewed; checked against the current one
+                # under the write lock below, after the saved-request lookup.
                 fields += [
-                    ("correctsCheckInId", current["checkInId"]),
+                    ("correctsCheckInId", intent["expectedCurrentCheckInId"]),
                     ("reason", intent["reason"]),
                 ]
             if kind == "setSeatNote":
@@ -793,11 +782,18 @@ class StudentDesk:
                             "CORRECTION_PENDING",
                             "A correction for this student is already waiting to sync.",
                         )
-                    # Read again under the write lock: an earlier correction may have
-                    # synced, or the roster refreshed, since the record was read above.
+                    # The reviewed record must still be the current one, read under the
+                    # write lock after the saved-request lookup: an earlier correction
+                    # may have synced, or the roster refreshed, since this request began.
                     if kind == "correctAttendance":
                         latest = self._current_check_in(db, run_id, intent["assignmentId"])
-                        if not latest or latest["checkInId"] != intent["expectedCurrentCheckInId"]:
+                        if not latest:
+                            return _error(
+                                HTTPStatus.CONFLICT,
+                                "NOTHING_TO_CORRECT",
+                                "There is no record to correct yet. Record boarded or not boarded.",
+                            )
+                        if latest["checkInId"] != intent["expectedCurrentCheckInId"]:
                             return _error(
                                 HTTPStatus.CONFLICT,
                                 "CORRECTION_CHANGED",

@@ -688,6 +688,44 @@ def test_an_overlapping_retry_gets_the_saved_correction(tmp_path, pin_hash, back
     assert [a["requestId"] for a in corrections] == [request_id]
 
 
+def test_a_retry_whose_original_synced_meanwhile_gets_the_saved_answer(
+    tmp_path, pin_hash, backend, monkeypatch
+):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    env.advance(ROSTER_REUSE_MS + 1)
+    roster = env.roster()[1]
+    reviewed = next(s for s in roster["students"] if s["assignmentId"] == "demo_assignment_002")
+    correction = {
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "not_boarded",
+        "reason": "Stayed home today",
+        "expectedCurrentCheckInId": reviewed["checkIn"]["checkInId"],
+    }
+    request_id = rid()
+    # The retry's saved-request lookup misses; the original then saves and syncs,
+    # so the record changes before the retry checks it.
+    original_seen = StudentDesk._seen
+    started: list[bool] = []
+
+    def original_saves_and_syncs(db, rid_, intent, run_id):
+        answer = original_seen(db, rid_, intent, run_id)
+        if answer is None and not started:
+            started.append(True)
+            assert env.action(requestId=request_id, **correction)[0] == 200
+            env.advance(120_000)
+            env.tick()
+        return answer
+
+    monkeypatch.setattr(StudentDesk, "_seen", staticmethod(original_saves_and_syncs))
+    code, body = env.action(requestId=request_id, **correction)
+    assert started and env.actions()[request_id]["sync"] == "synced"
+    assert code == 200 and body["action"]["requestId"] == request_id
+
+
 def test_a_correction_needs_an_existing_record(tmp_path, pin_hash, backend):
     env = Env(tmp_path, pin_hash, backend)
     env.roster()
