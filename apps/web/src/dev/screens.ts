@@ -281,4 +281,47 @@ export const FIXTURE_SCREENS: {
   { name: "staff-denied", path: "?fixture=staff-denied#/staff/routes", ready: "main .message h2" },
   { name: "staff-error", path: "?fixture=staff-error#/staff/devices", ready: "main .message h2" },
   { name: "staff-loading", path: "?fixture=staff-loading#/staff/routes", ready: "[aria-busy=true]" },
+  // Compact review queues and a 60-rider roster with filters (fictional `staff-busy` data).
+  { name: "staff-busy-enrollment-queue", path: "?fixture=staff-busy#/staff/enrollment", ready: ".staff-inventory-options button" },
+  {
+    name: "staff-busy-enrollment-draft",
+    path: "?fixture=staff-busy#/staff/enrollment",
+    ready: ".staff-inventory-options button",
+    steps: {
+      open: [".staff-inventory-options button:has-text('Jules Placeholder')"],
+      fill: [[".staff-inventory-panel:not([hidden]) textarea", "This address is inside the school's walking zone."]],
+      select: [[".staff-inventory-panel:not([hidden]) select[aria-label='School child record']", "new"]],
+    },
+  },
+  {
+    name: "staff-busy-enrollment-left",
+    path: "?fixture=staff-busy#/staff/enrollment",
+    ready: ".staff-inventory-options button",
+    steps: {
+      select: [[".staff-inventory-panel:not([hidden]) select[aria-label='School child record']", "new"]],
+      check: [".staff-inventory-panel:not([hidden]) input[type=checkbox]"],
+      click: ".staff-inventory-panel:not([hidden]) button.btn-primary",
+    },
+    after: "text=left this list after your decision",
+  },
+  { name: "staff-busy-guardian-queue", path: "?fixture=staff-busy#/staff/guardians", ready: ".staff-inventory-options button" },
+  { name: "staff-busy-run-attendance", path: "?fixture=staff-busy#/staff/attendance/demo_run_004", ready: "article" },
+  { name: "staff-busy-run-attendance-search", path: "?fixture=staff-busy#/staff/attendance/demo_run_004", ready: "article", steps: { fill: [["input[type=search]", "Quinn Pl"]] } },
+  {
+    name: "staff-busy-run-attendance-filters",
+    path: "?fixture=staff-busy#/staff/attendance/demo_run_004",
+    ready: "article",
+    steps: { select: [["select >> nth=0", "Maple Court"], ["select >> nth=1", "none"]] },
+  },
+  { name: "staff-busy-run-attendance-no-match", path: "?fixture=staff-busy#/staff/attendance/demo_run_004", ready: "article", steps: { fill: [["input[type=search]", "Nobody Example"]] } },
+  {
+    name: "staff-busy-run-attendance-kept-correction",
+    path: "?fixture=staff-busy#/staff/attendance/demo_run_004",
+    ready: "article",
+    steps: {
+      open: ["article:has-text('Avery Fictional') .attendance-correction button"],
+      fill: [["article:has-text('Avery Fictional') textarea", "Selected the wrong student."], ["input[type=search]", "Quinn"]],
+    },
+    after: "text=Kept in view for its correction",
+  },
 ];
