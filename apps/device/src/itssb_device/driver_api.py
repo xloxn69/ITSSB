@@ -110,8 +110,14 @@ AFTER_SHIFT_UNANSWERED = (
     "Stop safely and try again."
 )
 AFTER_SHIFT_NOT_SENT = (
-    "Not sent: the bus moved or GPS went stale before the end could leave. Nothing reached "
-    "the school. Stop safely and end again."
+    "Not sent: the bus moved or GPS went stale before this attempt could leave. "
+    "Stop safely and end again."
+)
+# Only this attempt was blocked: an earlier send may have reached the school
+# and its answer been lost, so the school may already have ended the trip.
+AFTER_SHIFT_NOT_SENT_AFTER_SEND = (
+    "Not sent: the bus moved or GPS went stale before this attempt could leave. An earlier "
+    "attempt may already have reached the school. Stop safely and end again to resend it."
 )
 AFTER_SHIFT_UNSENT = (
     "The end is saved on this bus but has not reached the school. The trip is still active; "
@@ -390,7 +396,10 @@ class DriverApi:
         if after is not None and "end" in after:
             after["end"]["message"] = after_shift_end_words(after["end"])
         if after is not None and "notSent" in after:
-            after["notSent"]["message"] = AFTER_SHIFT_NOT_SENT
+            sent_before = bool(after.get("end", {}).get("attempts"))
+            after["notSent"]["message"] = (
+                AFTER_SHIFT_NOT_SENT_AFTER_SEND if sent_before else AFTER_SHIFT_NOT_SENT
+            )
         with self._db() as db:
             local_recording = Drafts(db).recording()
             recording = local_recording if unlocked else None

@@ -259,7 +259,7 @@ describe("end after the shift: the school's answer comes from the polled trip st
   type End = { status: "pending" | "rejected"; message?: string; sent?: boolean; attempts?: number };
   const active = (end?: End, notSent?: { count: number; latest: boolean; message?: string }) => observed(snapshot({ run: { runId: RUN, state: "active" },
     capabilities: { endAfterShift: { available: true, runId: RUN, ...(end ? { end } : {}), ...(notSent ? { notSent } : {}) } } }));
-  const blocked = "Not sent: the bus moved or GPS went stale before the end could leave. Nothing reached the school. Stop safely and end again.";
+  const blocked = "Not sent: the bus moved or GPS went stale before this attempt could leave. Stop safely and end again.";
 
   it("shows nothing until an end was sent, then follows the latest answer for that trip", () => {
     expect(afterShiftOutcome(active(), RUN)).toBeNull();

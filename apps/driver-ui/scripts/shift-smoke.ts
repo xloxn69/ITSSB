@@ -200,7 +200,7 @@ try {
       await page.getByRole("button", { name: "End this trip", exact: true }).click();
       await page.getByText(/^No answer from the device/).waitFor();
       await finding("P2b: a refusal before sending replaces this screen's timeout", async () => {
-        notSent = { count: 1, latest: true, message: "Not sent: the bus moved or GPS went stale before the end could leave. Nothing reached the school. Stop safely and end again." };
+        notSent = { count: 1, latest: true, message: "Not sent: the bus moved or GPS went stale before this attempt could leave. Stop safely and end again." };
         await page.getByText(/^Not sent: the bus moved or GPS went stale/).waitFor();
         if (await page.getByText(/^No answer from the device/).count()) throw Error("The timeout still shows beside the refusal");
       });

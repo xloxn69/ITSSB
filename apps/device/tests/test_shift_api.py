@@ -821,6 +821,7 @@ def test_an_end_refused_before_sending_is_reported_in_polling(env):
     assert shown["notSent"]["count"] == 1 and shown["notSent"]["latest"] is True
     assert shown["notSent"]["message"].startswith("Not sent:")
     assert "Stop safely and end again" in shown["notSent"]["message"]
+    assert "earlier attempt" not in shown["notSent"]["message"]
     assert shown["end"]["sent"] is False and shown["end"]["attempts"] == 0
     # Refused at the door too (still moving): counted the same way.
     env.gps(6.0)
@@ -840,6 +841,15 @@ def test_an_end_refused_before_sending_is_reported_in_polling(env):
     shown = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
     assert shown["notSent"] == {**shown["notSent"], "count": 2, "latest": False}
     assert shown["end"]["sent"] is True and shown["end"]["attempts"] == 1
+    # A later attempt blocked by motion: that earlier send may have reached the
+    # school (answer lost), so the message never says nothing did.
+    trips.on_connect = lambda: env.gps(6.0)
+    env.gps(0.0)
+    assert kiosk.post(END, command, expect=409)["error"] == "NOT_STOPPED"
+    shown = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert shown["notSent"]["latest"] is True and shown["end"]["attempts"] == 1
+    assert "earlier attempt may already have reached the school" in shown["notSent"]["message"]
+    assert "Nothing reached" not in shown["notSent"]["message"]
 
 
 def test_a_retried_end_reports_its_own_trip_not_a_later_one(env):

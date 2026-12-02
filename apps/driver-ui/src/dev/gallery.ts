@@ -564,7 +564,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "unlock-shift-ended-not-sent": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
     capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
       end: { status: "pending", code: null, sent: false, attempts: 0, message: "The end is saved on this bus but has not reached the school. The trip is still active; stop safely and end again to send it." },
-      notSent: { count: 1, latest: true, message: "Not sent: the bus moved or GPS went stale before the end could leave. Nothing reached the school. Stop safely and end again." } } } }),
+      notSent: { count: 1, latest: true, message: "Not sent: the bus moved or GPS went stale before this attempt could leave. Stop safely and end again." } } } }),
   // Withdrawn after the end was sent with no answer: only that saved end may go again.
   "unlock-shift-ended-resend": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
     capabilities: { ...allActions, endAfterShift: { available: true, resendOnly: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
