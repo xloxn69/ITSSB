@@ -211,13 +211,22 @@ export interface ApproveRevisionArgs {
   draftId: string;
   /** Exactly one entry for every current stop that has approved assignments. */
   stopMapping: StopMappingEntry[];
+  /**
+   * Every assignment the plan showed (`stops[].students[].assignmentId`). The
+   * server refuses when the enrolled children changed since, so no child is
+   * moved or removed without review.
+   */
+  reviewedAssignmentIds: string[];
   /** Required when any entry removes children; stored on each removed assignment. */
   removalReason?: string;
 }
 
 export const MIGRATION_REFUSAL_CODES = [
   ...REVIEW_REFUSAL_CODES,
-  /** A stop with children has no valid mapping, or a mapping names a stop or sequence that does not exist. */
+  /**
+   * A stop with children has no valid mapping, a mapping names a stop or
+   * sequence that does not exist, or the enrolled children changed since review.
+   */
   "assignment_mapping_required",
   /** A trip is running on the current version. It keeps that version; approve after it ends. */
   "route_trip_active",

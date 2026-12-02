@@ -138,9 +138,10 @@ export const approveRevision = mutation({
   args: {
     draftId: v.string(),
     stopMapping: v.array(v.object({ stopId: v.string(), toSequence: v.union(v.number(), v.null()) })),
+    reviewedAssignmentIds: v.array(v.string()),
     removalReason: v.optional(v.string()),
   },
-  handler: async (ctx, { draftId, stopMapping, removalReason }): Promise<ApproveRevisionResult> => {
+  handler: async (ctx, { draftId, stopMapping, reviewedAssignmentIds, removalReason }): Promise<ApproveRevisionResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) {
       await audit(ctx, caller.user, "route.approveRevision", "routeDraft", draftId, "denied");
@@ -169,6 +170,12 @@ export const approveRevision = mutation({
       return refuse("route_trip_active", "A trip is running on the current version and keeps it. Approve after that trip ends.");
     }
 
+    // Only the children staff reviewed: one enrolled or removed since the plan
+    // was read would otherwise be moved or removed unseen.
+    const reviewed = new Set(reviewedAssignmentIds);
+    if (reviewed.size !== state.approved.length || state.approved.some((a) => !reviewed.has(a._id))) {
+      return refuse("assignment_mapping_required", "The children enrolled on this route changed since you reviewed it. Reload the review and choose again.");
+    }
     // Exactly one valid decision for every current stop that has children.
     const needed = new Set(state.approved.map((a) => a.stopId as string));
     const decisions = new Map<string, number | null>();

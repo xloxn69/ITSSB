@@ -46,7 +46,7 @@ const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][
   ["mutation", "routes:approveDraft", { draftId: "missing" }],
   ["mutation", "routes:rejectDraft", { draftId: "missing", reason: "Gap" }],
   ["query", "routeMigrations:plan", { draftId: "missing" }],
-  ["mutation", "routeMigrations:approveRevision", { draftId: "missing", stopMapping: [] }],
+  ["mutation", "routeMigrations:approveRevision", { draftId: "missing", stopMapping: [], reviewedAssignmentIds: [] }],
   ["mutation", "routes:removeAssignment", { requestId: "retry", assignmentId: "missing", reason: "Moved" }],
   ["mutation", "fleet:setBusLabel", { deviceId: "missing", busLabel: "Bus 4" }],
   ["mutation", "fleet:revokeDevice", { deviceId: "missing" }],

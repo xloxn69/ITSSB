@@ -101,7 +101,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
       await approve(page).click();
       await page.waitForFunction(() => window.migrationTest.calls.length === 1);
       expect(await page.evaluate(() => window.migrationTest.calls)).toEqual([{ name: "routeMigrations:approveRevision",
-        args: { draftId: "draft_rev", stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: null }], removalReason: "Elm Court stop closed" } }]);
+        args: { draftId: "draft_rev", stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: null }],
+          reviewedAssignmentIds: ["a1", "a2", "a3"], removalReason: "Elm Court stop closed" } }]);
       expect(await page.evaluate(() => window.migrationTest.confirms)).toEqual([
         "Approve \"Fictional Route 17\" as version 2? 1 child moves to the chosen stops and 2 are removed from this route. New trips use this version. Drivers need new shifts for it.",
       ]);
@@ -116,7 +117,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
       await approve(page).click();
       await page.waitForFunction(() => window.migrationTest.calls.length === 1);
       expect(await page.evaluate(() => window.migrationTest.calls[0]?.args)).toEqual({ draftId: "draft_rev",
-        stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: 1 }] });
+        reviewedAssignmentIds: ["a1", "a2", "a3"], stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: 1 }] });
     } finally { await page.close(); }
   });
 

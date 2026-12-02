@@ -49,7 +49,9 @@ function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; 
       + `${plan.shiftsNamingCurrentVersion ? " Drivers need new shifts for it." : ""}`;
     if (!window.confirm(message)) return;
     const stopMapping = plan.stops.map((stop) => ({ stopId: stop.stopId, toSequence: choices[stop.stopId] === "remove" ? null : Number(choices[stop.stopId]) }));
-    void run("routeMigrations:approveRevision", { draftId: draft.draftId, stopMapping, ...(removing ? { removalReason: reason.trim() } : {}) },
+    // The children shown here: the server refuses if anyone enrolled or left since.
+    const reviewedAssignmentIds = plan.stops.flatMap((stop) => stop.students.map((s) => s.assignmentId));
+    void run("routeMigrations:approveRevision", { draftId: draft.draftId, stopMapping, reviewedAssignmentIds, ...(removing ? { removalReason: reason.trim() } : {}) },
       "Approved. Enrolled children now use the new version; their history and alert choices continue.");
   };
   return <div className="stack">

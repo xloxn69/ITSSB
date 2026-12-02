@@ -330,9 +330,8 @@ async function decide(
     return ok("accepted", null);
   }
 
-  if (assignment.status !== "approved") return reject(a, "assignment_not_authorized", "That student isn't on this route now.", nowMs);
-
   if (a.type === "setSeatNote") {
+    if (assignment.status !== "approved") return reject(a, "assignment_not_authorized", "That student isn't on this route now.", nowMs);
     if ((assignment.seatNoteCapturedAtMs ?? 0) > a.capturedAtMs) return ok("superseded", null);
     await ctx.db.patch(assignment._id, {
       seatLabel: a.seatLabel?.trim() || undefined,
@@ -358,6 +357,13 @@ async function decide(
     (run.state !== "active" && run.state !== "completed")
   ) {
     return reject(a, "run_not_authorized", "That action doesn't match a trip this bus ran.", nowMs);
+  }
+  // A child removed since (by staff, the driver or a route revision) was still
+  // on this trip if the roster frozen at its start lists them: that record stands.
+  if (assignment.status !== "approved") {
+    const onTrip = await ctx.db.query("runRoster").withIndex("by_run", (q) => q.eq("runId", run._id))
+      .filter((q) => q.eq(q.field("assignmentId"), assignment._id)).first();
+    if (!onTrip) return reject(a, "assignment_not_authorized", "That student isn't on this route now.", nowMs);
   }
 
   if (a.type === "recordAttendance") {
