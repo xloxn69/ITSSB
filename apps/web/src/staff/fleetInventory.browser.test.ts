@@ -232,6 +232,34 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged staff devices, dr
     } finally { await emptyFleet.close(); }
   });
 
+  it("says when bus and route choices could not be refreshed, and keeps the forms that use them", async () => {
+    const page = await open("page=devices");
+    try {
+      await status(page, "Page 1 · 25 devices on this page");
+      await page.locator(".maintenance summary").click();
+      await page.evaluate(() => window.fleetTest.fail("fleet:listDevices"));
+      await page.getByText("Couldn't refresh device choices for maintenance and replacement. They may be out of date.", { exact: true }).waitFor();
+      expect(await page.locator(".maintenance").getByRole("combobox").count()).toBe(1);
+      await capture(page, "devices-choices-failed");
+      await page.evaluate(() => window.fleetTest.recover("fleet:listDevices"));
+      await page.getByRole("button", { name: "Retry device choices", exact: true }).click();
+      await page.getByRole("button", { name: "Retry device choices", exact: true }).waitFor({ state: "detached" });
+    } finally { await page.close(); }
+    const drivers = await open("page=drivers");
+    try {
+      await drivers.getByText("No current grant. Approve a shift on the bus before this driver departs.", { exact: true }).waitFor();
+      await drivers.evaluate(() => { window.fleetTest.fail("fleet:listDevices"); window.fleetTest.fail("driverGrants:routeChoices"); });
+      await panel(drivers).getByText("Couldn't refresh bus choices. The buses below may be out of date.", { exact: true }).waitFor();
+      await panel(drivers).getByText("Couldn't refresh route choices. The routes below may be out of date.", { exact: true }).waitFor();
+      expect(await panel(drivers).locator(".shift-approval").count()).toBe(1);
+      await capture(drivers, "drivers-choices-failed");
+      await drivers.evaluate(() => { window.fleetTest.recover("fleet:listDevices"); window.fleetTest.recover("driverGrants:routeChoices"); });
+      await panel(drivers).getByRole("button", { name: "Retry route choices", exact: true }).click();
+      await panel(drivers).getByRole("button", { name: "Retry bus choices", exact: true }).click();
+      await panel(drivers).getByText(/^Couldn't refresh/).first().waitFor({ state: "detached" });
+    } finally { await drivers.close(); }
+  });
+
   it("says a driver has no current grant only from that driver's own lookup, and says when it is unavailable", async () => {
     const page = await open("page=drivers");
     try {

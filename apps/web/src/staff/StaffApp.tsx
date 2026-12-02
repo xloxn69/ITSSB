@@ -438,6 +438,16 @@ function DevicesPage({ source }: { source: StaffSource }) {
       <h1>Buses &amp; devices</h1>
       <p className="muted small">A device that stops reporting is shown as not reporting, never as a moving bus.</p>
       {shown && <AddDevice source={source} />}
+      {shown && choices.state.kind === "failed" && (
+        <div className="row">
+          <p className="error-text small flush">
+            {snapshot.length > 0
+              ? "Couldn't refresh device choices for maintenance and replacement. They may be out of date."
+              : "Couldn't load device choices for maintenance and replacement beyond the page shown."}
+          </p>
+          <button type="button" className="btn" onClick={choices.retry}>Retry device choices</button>
+        </div>
+      )}
       {maintenance && <MaintenanceSection source={source} devices={choiceDevices} limited={choicesLimited} />}
       <PagedInventory label="Devices" noun={{ one: "device", many: "devices" }} order="device-name order" inventory={inventory}
         fields={DEVICE_SEARCH_FIELDS} emptyText="No devices are enrolled yet." filters={[
@@ -678,7 +688,11 @@ function DriverRow({ source, driver, visible, choices }: {
       <Outcome outcome={revoke.outcome} />
       {choices.devicesFailed && (
         <div className="row">
-          <p className="error-text small flush">Couldn&apos;t load bus choices for the forms below.</p>
+          <p className="error-text small flush">
+            {choices.devices.length > 0
+              ? "Couldn't refresh bus choices. The buses below may be out of date."
+              : "Couldn't load bus choices for the forms below."}
+          </p>
           <button type="button" className="btn" onClick={choices.retryDevices}>Retry bus choices</button>
         </div>
       )}
