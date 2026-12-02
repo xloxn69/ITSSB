@@ -2,7 +2,7 @@ import XCTest
 
 /// Installed-page acceptance with fictional reads and drafts, without real sign-in or mutations.
 @MainActor
-final class TabLifecycleUITests: XCTestCase {
+final class TabLifecycleUITests: ITSSBUITestCase {
     func testReturningToFailedAlertsRecoversWithoutResettingOtherTabs() {
         let app = launch(["-ITSSBScenario", "inboxLoadFailure", "-ITSSBTab", "alerts"])
         XCTAssertTrue(app.staticTexts["Couldn't load alerts"].waitForExistence(timeout: 10))
@@ -55,7 +55,7 @@ final class TabLifecycleUITests: XCTestCase {
     }
 
     func testAlertDetailNavigationSurvivesTabSwitchAndRevalidation() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         continueAfterFailure = false
         addTeardownBlock { app.terminate() }
         let namespace = UUID().uuidString
@@ -172,7 +172,7 @@ final class TabLifecycleUITests: XCTestCase {
 
     private func launch(_ arguments: [String]) -> XCUIApplication {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = arguments
         app.launch()

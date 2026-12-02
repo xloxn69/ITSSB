@@ -1,9 +1,9 @@
 import type { AssignmentSummary, CheckInRecord } from "@itssb/contracts";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dateTime } from "../staff/format";
 import { directionTitle } from "../tracking/assignmentChoices";
 import type { FamilyArgs, FamilyQueryName, FamilySource } from "./familySource";
-import { FamilyTrackingVisibility } from "./FamilyTrackingVisibility";
+import { useFamilyTrackingForeground } from "./FamilyTrackingVisibility";
 import { currentReceiptState, historyReceiptState, receiptTitle, type ReceiptState } from "./familyReceipts";
 
 type ReadSource = Pick<FamilySource, "watch">;
@@ -27,14 +27,7 @@ function useReceiptQuery<T>(source: ReadSource, name: FamilyQueryName, args: Fam
 }
 
 export function FamilyTripRecords(props: { source: ReadSource; assignment: AssignmentSummary; expectedRunId: string | null; connectionLost: boolean }) {
-  const trackVisible = useContext(FamilyTrackingVisibility);
-  const [foreground, setForeground] = useState(document.visibilityState !== "hidden");
-  useEffect(() => {
-    const changed = () => setForeground(document.visibilityState !== "hidden");
-    document.addEventListener("visibilitychange", changed);
-    return () => document.removeEventListener("visibilitychange", changed);
-  }, []);
-  return trackVisible && foreground ? <VisibleRecords key={props.assignment.assignmentId} {...props} /> : null;
+  return useFamilyTrackingForeground() ? <VisibleRecords key={props.assignment.assignmentId} {...props} /> : null;
 }
 
 function RecordFacts({ record }: { record: CheckInRecord }) {
