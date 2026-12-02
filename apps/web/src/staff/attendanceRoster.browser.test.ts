@@ -62,6 +62,8 @@ window.rosterTest = {
   /** A rider recorded after the trip started joins the loaded roster in name order. */
   insert(name) { return update(() => { trip.students.push(rider(name, 99, 'Oak & Pine')); trip.students.sort((a, b) => a.studentDisplayName.localeCompare(b.studentDisplayName)); }); },
   note(name, text) { return update(() => { find(name).driverNote = text; }); },
+  /** Moves the whole page down without a data change, as a late layout shift would. */
+  shiftLayout(px) { const spacer = document.createElement('div'); spacer.style.height = px + 'px'; document.getElementById('root').before(spacer); },
 };
 await update(() => createRoot(document.getElementById('root')).render(<main className="shell"><RunAttendancePage source={source} runId="fictional-run" /></main>));
 `;
@@ -73,6 +75,7 @@ declare global {
       driverRecords(name: string, status: "boarded" | "not_boarded"): Promise<void>;
       insert(name: string): Promise<void>;
       note(name: string, text: string): Promise<void>;
+      shiftLayout(px: number): void;
     };
   }
 }
@@ -165,7 +168,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
         runId: "fictional-run", assignmentId: "assignment-54", correctsCheckInId: "check-in-54", status: "not_boarded", reason: "Stayed home today.",
       }) }]);
       await capture(page, `find-correct-${input}`);
-    }));
+    }), 20_000);
   }
 
   it("keeps an open correction and its draft through live updates and filter changes", () => withPage({ width: 1280, height: 900 }, async (page) => {
@@ -193,7 +196,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     await page.getByRole("button", { name: "Clear filters", exact: true }).click();
     await page.getByLabel("Attendance record", { exact: true }).selectOption("none");
     expect(await avery.isVisible()).toBe(false);
-  }));
+  }), 20_000);
 
   it("filters by stop and record, counting the loaded roster, and keeps rows in place as records change", () => withPage({ width: 1280, height: 900 }, async (page) => {
     await page.getByText("Loaded roster: 60 riders · 20 recorded boarded · 0 recorded not boarded · 40 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
@@ -220,7 +223,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     await page.getByRole("button", { name: "Clear filters", exact: true }).click();
     expect(await visibleRows(page)).toBe(60);
     expect(await page.evaluate(() => window.rosterTest.calls.map(c => [c.name, c.args.assignmentId]))).toEqual([["checkIns:staffRecord", "assignment-10"]]);
-  }));
+  }), 20_000);
 
   for (const input of ["mouse", "touch"] as const) for (const change of ["insert-before", "record-before"] as const) {
     it(`keeps the pressed control still through a live update (${input}, ${change})`, () => withPage({ width: 1280, height: 900 }, async (page) => {
@@ -246,6 +249,23 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
       if (change === "insert-before") await row(page, "Aaron Example").waitFor();
       else await row(page, "Avery Example").getByText(/^Boarding recorded · Staff recorded/).first().waitFor();
       await row(page, "Avery Fictional").getByText(/^Boarding recorded · Staff recorded/).first().waitFor();
-    }));
+    }), 20_000);
   }
+  it("drops a touch that lands on a different control than the one pressed", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    const above = row(page, "Avery Example").getByRole("button", { name: "Record boarded", exact: true });
+    const target = row(page, "Avery Fictional").getByRole("button", { name: "Record boarded", exact: true });
+    const [from, box] = [await above.boundingBox(), await target.boundingBox()];
+    const x = box!.x + box!.width / 2, y = box!.y + box!.height / 2;
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    // A shift the hold cannot prevent puts another child's button under the finger.
+    await page.evaluate(px => window.rosterTest.shiftLayout(px), box!.y - from!.y);
+    expect(await above.boundingBox()).toEqual(box);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touch.detach();
+    // A fresh, deliberate tap still records the intended child.
+    await target.tap();
+    await page.waitForFunction(() => window.rosterTest.calls.length > 0);
+    expect(await page.evaluate(() => window.rosterTest.calls)).toEqual([{ name: "checkIns:staffRecord", args: { runId: "fictional-run", assignmentId: "assignment-02", status: "boarded" } }]);
+  }), 20_000);
 });

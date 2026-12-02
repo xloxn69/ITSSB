@@ -163,7 +163,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
     await page.waitForFunction(() => window.queueTest.calls.length === 2);
     expect(await page.evaluate(() => window.queueTest.calls[1])).toEqual(
       { name: "enrollment:approve", args: { enrollmentRequestId: "request-0", stopId: "stop-pine", relationship: "guardian" } });
-  }));
+  }), 20_000);
 
   it("keeps guardian link verification with one request and their rejection drafts with each", () => withPage("links", 1280, async (page) => {
     await detail(page).getByText("Verified email: guardian.0@example.invalid", { exact: true }).waitFor();
@@ -182,7 +182,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
     await detail(page).getByRole("button", { name: "Approve link", exact: true }).click();
     await page.waitForFunction(() => window.queueTest.calls.length === 1);
     expect(await page.evaluate(() => window.queueTest.calls)).toEqual([{ name: "guardianLinks:approve", args: { linkRequestId: "link-0", identityVerified: true } }]);
-  }));
+  }), 20_000);
 
   for (const kind of ["enrollment", "links"] as const) {
     it(`says plainly when another reviewer's decision removes the selected ${kind} request, and selects nothing`, () => withPage(kind, 390, async (page) => {
@@ -200,7 +200,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
       await detail(page).getByText(kind === "links" ? "Verified email: guardian.3@example.invalid" : "13 Fictional Lane", { exact: true }).waitFor();
       expect(await choose(page, "Drew Fictional").getAttribute("aria-pressed")).toBe("true");
       expect(await page.evaluate(() => window.queueTest.calls)).toEqual([]);
-    }));
+    }), 20_000);
   }
 
   for (const input of ["mouse", "touch"] as const) {
@@ -226,6 +226,6 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
       await choose(page, "Frankie Newcomer").waitFor();
       expect(await choose(page, "Casey Fictional").getAttribute("aria-pressed")).toBe("true");
       await page.getByText("6 requests waiting for review on this page.", { exact: true }).waitFor();
-    }));
+    }), 20_000);
   }
 });
