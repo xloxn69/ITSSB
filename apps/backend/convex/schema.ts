@@ -476,6 +476,17 @@ export default defineSchema({
     .index("by_assignment", ["assignmentId", "atMs"])
     .index("by_new_version", ["newRouteVersionId"]),
 
+  /** An office stop change retains the assignment identity and both stops. */
+  assignmentStopChanges: defineTable({
+    assignmentId: v.id("assignments"),
+    routeVersionId: v.id("routeVersions"),
+    fromStopId: v.id("stops"),
+    fromStopLabel: v.string(),
+    toStopId: v.id("stops"),
+    byUserId: v.id("users"),
+    atMs: v.number(),
+  }).index("by_assignment", ["assignmentId", "atMs"]),
+
   /** A school-approved guardian → student link. Never created by a name search. */
   guardianLinks: defineTable({
     guardianUserId: v.id("users"),
@@ -647,6 +658,7 @@ export default defineSchema({
     userId: v.id("users"),
     assignmentId: v.id("assignments"),
     approachingEnabled: v.boolean(),
+    tripUpdatesEnabled: v.optional(v.boolean()),
     approachingMinutes: v.number(),
     updatedAtMs: v.number(),
     lastRequestId: v.string(),
@@ -698,6 +710,18 @@ export default defineSchema({
     .index("by_logical_key", ["logicalKey"])
     .index("by_user_created", ["userId", "createdAtMs"]),
 
+  /** Historical operational facts, separate from estimate-only alerts for older clients. */
+  tripAlerts: defineTable({
+    logicalKey: v.string(),
+    type: v.union(v.literal("trip_cancelled"), v.literal("replacement_started")),
+    userId: v.id("users"),
+    assignmentId: v.id("assignments"),
+    runId: v.id("runs"),
+    createdAtMs: v.number(),
+  })
+    .index("by_logical_key", ["logicalKey"])
+    .index("by_user_created", ["userId", "createdAtMs"]),
+
   /**
    * The delivery outbox (docs/10 §9): one job per alert and push token,
    * written in the same transaction as the alert, before any send. A worker
@@ -705,7 +729,7 @@ export default defineSchema({
    * preference, and token.
    */
   notificationJobs: defineTable({
-    alertId: v.id("alerts"),
+    alertId: v.union(v.id("alerts"), v.id("tripAlerts")),
     userId: v.id("users"),
     runId: v.id("runs"),
     pushTokenId: v.id("pushTokens"),

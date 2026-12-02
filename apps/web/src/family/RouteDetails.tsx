@@ -1,3 +1,4 @@
+import { dateTime } from "../staff/format";
 import type { TrackContext } from "../tracking/store";
 import { RouteMap } from "./RouteMap";
 import { walkingDirectionsUrl } from "./routeLinks";
@@ -30,6 +31,10 @@ export function RouteDetails({ context }: { context: TrackContext }) {
           <dd>{stop.label}</dd>
         </div>
       </dl>
+      {route.stopChange && <p className="small">
+        School changed this stop from {route.stopChange.previousStopLabel} to {stop.label} on {dateTime(route.stopChange.effectiveAtMs)}.
+        Earlier trip records keep their original stop.
+      </p>}
       <p className="muted small">The line is the route your school approved, not driving directions.</p>
       <p>
         <a className="btn" href={walkingDirectionsUrl(stop)} target="_blank" rel="noopener noreferrer">

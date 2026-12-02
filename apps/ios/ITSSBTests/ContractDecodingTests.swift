@@ -213,6 +213,7 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(route.path, PreviewFixtures.route.path)
         XCTAssertEqual(route.assignedStop.coordinate, PreviewFixtures.stop.coordinate)
         XCTAssertEqual(route.assignedStop.stopId, "demo_stop_003")
+        XCTAssertEqual(route.stopChange, PreviewFixtures.route.stopChange)
     }
 
     func testAssignments() throws {

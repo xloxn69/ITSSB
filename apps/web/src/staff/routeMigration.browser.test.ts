@@ -36,6 +36,8 @@ const source = { serverTime: async () => 1000,
   async mutate(name, args) {
     calls.push({ name, args });
     if (params.has('lost') && calls.length === 1) await new Promise((_, reject) => { loseReply = reject; });
+    if (params.has('stale-membership')) return { schemaVersion:1, status:'refused', serverNowMs:2000,
+      code:'assignment_mapping_required', message:'The reviewed children at each stop could not be confirmed. Reload the review and choose again.' };
     return { schemaVersion:1, status:'approved', serverNowMs:2000, routeId:'route_17', routeVersionId:'version_2', versionNumber:2, moved:1, removed:2 }; },
   async act() { throw Error('Unexpected action'); } };
 window.migrationTest = { calls, confirms, loseReply() { loseReply(Error("Lost answer")); }, async enroll() {
@@ -92,6 +94,9 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
   }
   const approve = (page: Page) => page.getByRole("button", { name: "Approve with these stop changes", exact: true });
   const choice = (page: Page, stop: string) => page.getByLabel(`Where children at ${stop} go`, { exact: true });
+  const reviewedAssignmentStops = [
+    { assignmentId: "a1", stopId: "oak" }, { assignmentId: "a2", stopId: "elm" }, { assignmentId: "a3", stopId: "elm" },
+  ];
 
   it("requires a warning explanation in addition to enrolled stop decisions", async () => {
     const page = await open("warning");
@@ -99,10 +104,10 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
       await choice(page, "Elm Court").selectOption("1");
       expect(await approve(page).isDisabled()).toBe(true);
       await page.getByLabel("Reason for approving (required for warnings)").fill("Checked the gap against the school route");
-      await approve(page).click();
+      await approve(page).press("Enter");
       await page.waitForFunction(() => window.migrationTest.calls.length === 1);
       expect((await page.evaluate(() => window.migrationTest.calls))[0]?.args).toMatchObject({
-        reviewReason: "Checked the gap against the school route", reviewedAssignmentIds: ["a1", "a2", "a3"],
+        reviewReason: "Checked the gap against the school route", reviewedAssignmentIds: ["a1", "a2", "a3"], reviewedAssignmentStops,
         stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: 1 }],
       });
     } finally { await page.close(); }
@@ -118,7 +123,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
       await choice(page, "Elm Court").selectOption("remove");
       await removalReason.fill("Elm Court stop closed");
       await approvalReason.fill("Checked the GPS gap");
-      await approve(page).click();
+      await approve(page).press("Enter");
       await page.waitForFunction(() => window.migrationTest.calls.length === 1);
       expect(await reject.isDisabled()).toBe(true);
       expect(await removalReason.isDisabled()).toBe(true);
@@ -134,12 +139,12 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
       // The live plan changed after send: the server, not a re-created client
       // payload, must decide whether the original reviewed set is still valid.
       await page.evaluate(() => window.migrationTest.enroll());
-      await retry.click();
+      await retry.press("Enter");
       await page.waitForFunction(() => window.migrationTest.calls.length === 2);
       const [original, retryCall] = await page.evaluate(() => window.migrationTest.calls);
       expect(retryCall).toEqual(original);
       expect(original?.args).toMatchObject({
-        reviewedAssignmentIds: ["a1", "a2", "a3"], reviewReason: "Checked the GPS gap",
+        reviewedAssignmentIds: ["a1", "a2", "a3"], reviewedAssignmentStops, reviewReason: "Checked the GPS gap",
         removalReason: "Elm Court stop closed",
       });
       expect(await page.evaluate(() => window.migrationTest.confirms.length)).toBe(1);
@@ -162,11 +167,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
       await page.getByLabel("Reason for removing children (kept on their records)").fill("Elm Court stop closed");
       await page.getByText("1 child moves · 2 removed from the route", { exact: true }).waitFor();
       await capture(page, "remove");
-      await approve(page).click();
+      await approve(page).press("Enter");
       await page.waitForFunction(() => window.migrationTest.calls.length === 1);
       expect(await page.evaluate(() => window.migrationTest.calls)).toEqual([{ name: "routeMigrations:approveRevision",
         args: { draftId: "draft_rev", stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: null }],
-          reviewedAssignmentIds: ["a1", "a2", "a3"], removalReason: "Elm Court stop closed" } }]);
+          reviewedAssignmentIds: ["a1", "a2", "a3"], reviewedAssignmentStops, removalReason: "Elm Court stop closed" } }]);
       expect(await page.evaluate(() => window.migrationTest.confirms)).toEqual([
         "Approve \"Fictional Route 17\" as version 2? 1 child moves to the chosen stops and 2 are removed from this route. New trips use this version. Drivers need new shifts for it.",
       ]);
@@ -174,14 +179,27 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
     } finally { await page.close(); }
   });
 
+  it("shows when the server requires a fresh stop review", async () => {
+    const page = await open("stale-membership");
+    try {
+      await choice(page, "Elm Court").selectOption("1");
+      await approve(page).press("Enter");
+      const refusal = page.getByText(/The reviewed children at each stop could not be confirmed/);
+      await refusal.waitFor();
+      expect(await refusal.isVisible()).toBe(true);
+      expect(await page.getByText(/^Approved\. Enrolled children/).count()).toBe(0);
+      await capture(page, "stale-membership");
+    } finally { await page.close(); }
+  });
+
   it("moving every stop sends no removal reason", async () => {
     const page = await open("ordinary");
     try {
       await choice(page, "Elm Court").selectOption("1");
-      await approve(page).click();
+      await approve(page).press("Enter");
       await page.waitForFunction(() => window.migrationTest.calls.length === 1);
       expect(await page.evaluate(() => window.migrationTest.calls[0]?.args)).toEqual({ draftId: "draft_rev",
-        reviewedAssignmentIds: ["a1", "a2", "a3"], stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: 1 }] });
+        reviewedAssignmentIds: ["a1", "a2", "a3"], reviewedAssignmentStops, stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: 1 }] });
     } finally { await page.close(); }
   });
 
@@ -220,9 +238,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
       expect(await choice(page, "Oak & Pine").inputValue()).toBe("0"); // its children did not change
       await capture(page, "children-changed");
       await choice(page, "Elm Court").selectOption("remove");
-      await approve(page).click();
+      await approve(page).press("Enter");
       await page.waitForFunction(() => window.migrationTest.calls.length === 1);
       expect(await page.evaluate(() => window.migrationTest.calls[0]?.args.reviewedAssignmentIds)).toEqual(["a1", "a2", "a3", "a4"]);
+      expect(await page.evaluate(() => window.migrationTest.calls[0]?.args.reviewedAssignmentStops))
+        .toEqual([...reviewedAssignmentStops, { assignmentId: "a4", stopId: "elm" }]);
     } finally { await page.close(); }
   });
 });

@@ -27,10 +27,11 @@ const HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 10, 2, 12, 0, 0); // a fictional school morning
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   vi.setSystemTime(T0);
 });
 afterEach(() => {
+  vi.clearAllTimers();
   vi.useRealTimers();
 });
 
@@ -149,6 +150,8 @@ async function cancelAndReplace() {
     lastRunSequence: null,
   });
   expect(ended).toMatchObject({ status: "accepted", state: "completed" });
+  // Run asynchronous alert fanout after the explicitly timed history actions.
+  await s.t.finishAllScheduledFunctions(vi.runAllTimers);
   return { ...s, original, replacement };
 }
 

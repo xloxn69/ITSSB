@@ -1,6 +1,6 @@
 import type { StaffArgs, StaffSource } from "./source";
 
-type Submission = { name: "students:createAndAssign" | "students:assign"; args: StaffArgs; summary: string };
+type Submission = { name: "students:createAndAssign" | "students:assign" | "students:changeStop"; args: StaffArgs; summary: string };
 type Snapshot = { submission: Submission | null; busy: boolean; answer: unknown; resolved: boolean };
 
 /** Retained for the signed-in session, so navigation or a failed access read cannot discard an unanswered command. */
