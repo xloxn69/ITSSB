@@ -2,7 +2,7 @@ import XCTest
 
 /// Fictional subscriptions exercise first-use navigation through the real signed-in shell.
 @MainActor
-final class FamilyAccessUITests: XCTestCase {
+final class FamilyAccessUITests: ITSSBUITestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
         let (app, joinRoute) = launch(variant: "empty")
         joinRoute.tap()
@@ -52,25 +52,33 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testUnprovisionedAccountCanViewItsRequestsWithoutTrackingAccess() {
         let app = launch(variant: "normal").app
-        let title = app.staticTexts["Tracking not available"]
+        let sheet = app.scrollViews["track-state-message"].firstMatch
+        let title = sheet.staticTexts["Tracking not available"].firstMatch
         XCTAssertTrue(title.exists)
-        let explanation = app.staticTexts["This account can't access the requested trip. "
-                                          + "Your school can review or restore access."]
+        let explanation = sheet.staticTexts["This account can't access the requested trip. "
+                                            + "Your school can review or restore access."].firstMatch
         XCTAssertTrue(explanation.exists)
+        let requests = sheet.buttons["View my requests"].firstMatch
+        let explanationFrame = explanation.frame
+        let titleFrame = title.frame
+        let appFrame = app.frame
+        let requestsFrame = requests.frame
         // The explanation must wrap rather than being compressed into the one-line ellipsis seen before.
-        XCTAssertGreaterThan(explanation.frame.height, title.frame.height)
-        XCTAssertGreaterThanOrEqual(explanation.frame.minX, app.frame.minX)
-        XCTAssertLessThanOrEqual(explanation.frame.maxX, app.frame.maxX)
-        XCTAssertLessThanOrEqual(explanation.frame.maxY, app.buttons["View my requests"].frame.minY)
+        XCTAssertGreaterThan(explanationFrame.height, titleFrame.height)
+        XCTAssertGreaterThanOrEqual(explanationFrame.minX, appFrame.minX)
+        XCTAssertLessThanOrEqual(explanationFrame.maxX, appFrame.maxX)
+        XCTAssertLessThanOrEqual(explanationFrame.maxY, requestsFrame.minY)
         XCTAssertFalse(app.buttons["Check in"].exists)
-        app.buttons["View my requests"].tap()
-        XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))
+        XCTAssertTrue(requests.isHittable)
+        capture("first-use-denied-before-requests", app: app)
+        requests.tap()
+        XCTAssertTrue(app.navigationBars["My requests"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
     }
 
     func testUnprovisionedAccountCanReachInvitationsAtLargestText() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "accessDenied", "-ITSSBEnrollmentVariant", "empty",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -90,11 +98,12 @@ final class FamilyAccessUITests: XCTestCase {
     private func launch(variant: String, scenario: String = "accessDenied")
         -> (app: XCUIApplication, joinRoute: XCUIElement) {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", scenario, "-ITSSBEnrollmentVariant", variant]
         app.launch()
-        let sheet = app.scrollViews["persistent-map-sheet"].firstMatch
+        let root = scenario == "accessDenied" ? "track-state-message" : "family-access-setup"
+        let sheet = app.scrollViews[root].firstMatch
         let joinRoute = sheet.buttons["Join a route"].firstMatch
         XCTAssertTrue(joinRoute.waitForExistence(timeout: 15))
         XCTAssertTrue(joinRoute.isHittable)

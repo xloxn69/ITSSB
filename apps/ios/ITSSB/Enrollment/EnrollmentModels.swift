@@ -147,7 +147,7 @@ struct RequestsSnapshot: Sendable, Equatable {
 }
 
 /// One of the signed-in student's own approved assignments.
-struct OwnAssignment: Sendable, Equatable, Identifiable {
+struct OwnAssignment: Sendable, Hashable, Identifiable {
     let id: String
     let routeLabel: String
 }

@@ -93,6 +93,10 @@ struct SignedInTabs: View {
     let session: SessionStore
     @State private var tab: AppTab
     @State private var showsAccount = false
+    @State private var tabRefresh = 0
+    @State private var trackActivity: TabPageActivity
+    @State private var routeActivity: TabPageActivity
+    @State private var alertsActivity: TabPageActivity
     @State private var track: TrackViewModel
     /// I10: a guardian with two or more students starts on the dashboard.
     @State private var showsDashboard = true
@@ -120,6 +124,9 @@ struct SignedInTabs: View {
         self.session = session
         _tab = State(initialValue: initialTab == .account ? .track : initialTab)
         _showsAccount = State(initialValue: initialTab == .account)
+        _trackActivity = State(initialValue: TabPageActivity(isActive: initialTab == .track))
+        _routeActivity = State(initialValue: TabPageActivity(isActive: initialTab == .route))
+        _alertsActivity = State(initialValue: TabPageActivity(isActive: initialTab == .alerts))
         _track = State(initialValue: TrackViewModel(source: source))
         // Track opens halfway so the trip's details show; other tabs open full height.
         var stop: SheetStop = initialTab == .track ? .medium : .large
@@ -148,7 +155,6 @@ struct SignedInTabs: View {
         }
         .sheet(isPresented: .constant(true)) {
             tabs
-                .accessibilityIdentifier("persistent-map-sheet")
                 // At full height the map toolbar is covered, so keep the same action reachable here.
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if stop == .large {
@@ -182,12 +188,15 @@ struct SignedInTabs: View {
                     if abs(detent - collapsedHeight) > AppStroke.hairline { collapsedHeight = detent }
                 }
         }
+        .onChange(of: [pageIsActive(.track), pageIsActive(.route), pageIsActive(.alerts)], initial: true) { _, active in
+            trackActivity.isActive = active[0]
+            routeActivity.isActive = active[1]
+            alertsActivity.isActive = active[2]
+        }
         .onChange(of: textSize, initial: true) { _, size in
             if size.isAccessibilitySize, stop == .medium { stop = .large }
         }
-        .onChange(of: tab) { _, selected in
-            if selected != .track { stop = .large }
-        }
+        .onChange(of: tab) { _, selected in if selected != .track { stop = .large } }
         .onChange(of: track.state) { _, state in
             if state == .noApprovedTrips || state == .accessUnavailable { stop = .large }
         }
@@ -234,45 +243,51 @@ struct SignedInTabs: View {
     private var tabs: some View {
         VStack(spacing: 0) {
             ZStack {
-                TrackView(model: track, source: source, showsDashboard: $showsDashboard,
-                          showsTripChoices: $showsTripChoices,
-                          enrollment: enrollment, onSignIn: onSignIn, onSetup: { screen in
-                              routeDestination = screen
-                              tab = .route
-                              stop = .large
-                          })
-                    .environment(\.sheetNavigationHeight, navigationHeight)
-                    .opacity(tab == .track ? 1 : 0)
-                    .allowsHitTesting(tab == .track)
-                    .accessibilityHidden(tab != .track)
-                Group {
-                    if let enrollment {
-                        FamilyActionsView(source: enrollment, session: session,
-                                          tracking: source, initialScreen: enrollmentScreen,
-                                          selectedAssignmentId: track.selectedAssignmentId,
-                                          onSelectAssignment: { track.select(assignmentId: $0) },
-                                          onViewTrips: showApprovedTrips, requestedScreen: $routeDestination)
-                    } else {
-                        ComingSoon(title: "My Route")
-                    }
+                RetainedTabPage(isSelected: tab == .track, isActive: pageIsActive(.track)) {
+                    TrackView(model: track, source: source, showsDashboard: $showsDashboard,
+                              showsTripChoices: $showsTripChoices,
+                              enrollment: enrollment, onSignIn: onSignIn, onSetup: { screen in
+                                  routeDestination = screen
+                                  tab = .route
+                                  stop = .large
+                              })
+                        .environment(\.sheetNavigationHeight, navigationHeight)
+                        .environment(\.tabPageActivity, trackActivity)
                 }
-                .opacity(tab == .route ? 1 : 0)
-                .allowsHitTesting(tab == .route)
-                .accessibilityHidden(tab != .route)
-                AlertsView(tracking: source, notifications: notifications, registrar: registrar)
-                    .opacity(tab == .alerts ? 1 : 0)
-                    .allowsHitTesting(tab == .alerts)
-                    .accessibilityHidden(tab != .alerts)
+                RetainedTabPage(isSelected: tab == .route, isActive: pageIsActive(.route)) {
+                    Group {
+                        if let enrollment {
+                            FamilyActionsView(source: enrollment, session: session,
+                                              tracking: source, initialScreen: enrollmentScreen,
+                                              selectedAssignmentId: track.selectedAssignmentId,
+                                              onSelectAssignment: { track.select(assignmentId: $0) },
+                                              onViewTrips: showApprovedTrips, requestedScreen: $routeDestination)
+                        } else {
+                            ComingSoon(title: "My Route")
+                        }
+                    }
+                    .environment(\.tabPageActivity, routeActivity)
+                }
+                RetainedTabPage(isSelected: tab == .alerts, isActive: pageIsActive(.alerts)) {
+                    AlertsView(tracking: source, notifications: notifications, registrar: registrar)
+                        .environment(\.tabPageActivity, alertsActivity)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A sibling reserves real space even for nested navigation scroll views.
-            SheetTabBar(selection: $tab)
+            SheetTabBar(selection: Binding(get: { tab }, set: { selected in
+                if selected == tab { tabRefresh += 1 } else { WindowInput.resign() }
+                tab = selected
+            }))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { navigationHeight = $0 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // brandText, not brand: the selected tab and every link stay readable (6.65:1).
         .tint(AppColors.brandText)
+        .environment(\.tabRefresh, tabRefresh)
     }
+
+    private func pageIsActive(_ page: AppTab) -> Bool { tab == page && scenePhase != .background && !showsAccount }
 
     @ViewBuilder private var selectedRouteControl: some View {
         if let selected = track.assignments.first(where: { $0.assignmentId == track.selectedAssignmentId }) {
@@ -301,7 +316,10 @@ struct SignedInTabs: View {
     }
 
     private var accountButton: some View {
-        Button { showsAccount = true } label: {
+        Button {
+            WindowInput.resign()
+            showsAccount = true
+        } label: {
             Label("Account", systemImage: AppSymbols.accountTab)
                 .labelStyle(.iconOnly)
         }

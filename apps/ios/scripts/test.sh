@@ -33,6 +33,7 @@ fi
 echo "Testing on: $DESTINATION"
 RESULTS="${ITSSB_TEST_RESULTS:-build/TestResults-$(date +%s).xcresult}"
 mkdir -p "$(dirname "$RESULTS")"
+TEST_LOG="${RESULTS%.xcresult}.log"
 
 xcodebuild test \
   -project ITSSB.xcodeproj \
@@ -46,4 +47,4 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO \
   CONVEX_URL='http://127.0.0.1:1' \
   CLERK_PUBLISHABLE_KEY='' \
-  -quiet
+  2>&1 | tee "$TEST_LOG"

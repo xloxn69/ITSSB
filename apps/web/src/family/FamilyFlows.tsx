@@ -18,9 +18,10 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DIRECTION_LABEL, dateTime } from "../staff/format";
 import { type CommandView, checkInLine, clearsOnEdit, commandView, enrollmentRequestArgs, tokenProblemText } from "./enrollmentModel";
-import type { FamilyArgs, FamilyQueryName, FamilySource } from "./familySource";
+import type { FamilyArgs, FamilySource } from "./familySource";
 import { currentCheckInRecord } from "./checkInModel";
 import { useEnrollmentCommand } from "./useEnrollmentCommand";
+import { useFamilyQuery } from "./useFamilyQuery";
 
 /**
  * Family enrollment, guardian linking and trip check-in on the web
@@ -28,33 +29,6 @@ import { useEnrollmentCommand } from "./useEnrollmentCommand";
  * a pending request grants nothing, and nothing is shown as sent until the
  * server says so.
  */
-
-type Loadable<T> = { kind: "loading" } | { kind: "ready"; value: T } | { kind: "failed" };
-
-/**
- * A read with an explicit Retry: it subscribes again with the same input.
- * Only the current subscription's answers count, so a late answer for an
- * earlier code or attempt never replaces the current one. Retrying a read
- * never resends a command.
- */
-function useFamilyQuery<T>(source: FamilySource, name: FamilyQueryName, args: FamilyArgs | null): Loadable<T> & { retry: () => void } {
-  const key = args ? JSON.stringify(args) : null;
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Loadable<T>>({ kind: "loading" });
-  useEffect(() => {
-    setState({ kind: "loading" });
-    if (key === null) return;
-    let current = true;
-    const stop = source.watch(
-      name,
-      JSON.parse(key) as FamilyArgs,
-      (raw) => { if (current) setState({ kind: "ready", value: raw as T }); },
-      () => { if (current) setState({ kind: "failed" }); },
-    );
-    return () => { current = false; stop(); };
-  }, [source, name, key, attempt]);
-  return { ...state, retry: () => setAttempt((n) => n + 1) };
-}
 
 function useCommand(source: FamilySource) {
   const [busy, setBusy] = useState(false);
