@@ -44,6 +44,10 @@ A driver-recorded route arrives as a draft. Staff should inspect the geometry an
 
 Approval creates or activates a version with an effective date. Keep the current run pinned to the version it started with. For an active detour, use an explicit run amendment/report and appropriate family message rather than silently changing the reusable route behind every client.
 
+The staff review opens with a labelled schematic. Load street map opts into the external OpenStreetMap tile service; only the viewed tile area is requested, with no student rows, draft IDs or stop names. Keyboard-accessible stop and recording-gap controls focus their actual coordinates and expose the same endpoints and instructions in text. Missing GPS is dashed, never a measured road trace. Tile failure stays explicit until a deliberate retry; the schematic, ordered stops and decision remain available. The optional current-approved overlay is dotted and labelled as a planned approved path, not evidence of travel. Legacy stop order remains unknown where not recorded. The current route comparison is not necessarily the version of any active run.
+
+Reviewers can save a reason for approval or rejection. Warning approvals in the updated UI require a note explaining the road/stop decision; a note never fills missing GPS. An unanswered decision locks both reason fields and offers an identical retry until the outcome is reconciled. Deploy the updated staff comparison query and optional approval-reason argument before releasing this staff client. Server authorization and immutable earlier decisions remain in force. When a revision affects enrolled students, ordinary approval gives way to a reviewed stop mapping. Staff confirm the affected assignments and each move or removal. Staff can approve once the current trip ends and the approved revision takes effect immediately; scheduling a future effective date is still unsupported.
+
 A draft save, submission, approval, rejection, and retirement are distinct actions. Preserve who performed each action and its time. Avoid a generic Save button that unexpectedly publishes a route to families.
 
 ## 5. Student assignment and address review
