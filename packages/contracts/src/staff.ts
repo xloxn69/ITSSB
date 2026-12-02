@@ -118,9 +118,9 @@ export const REVIEW_REFUSAL_CODES = [
   /** A blocking check failed; see `routes:getDraft`. */
   "blocking_checks",
   /**
-   * Approved assignments still point at the route's current version, and
-   * assignment migration does not exist yet. Approving would leave those
-   * families without a visible trip, so it is refused.
+   * Approved assignments still point at the route's current version. Plain
+   * approval would leave those families without a visible trip, so it is
+   * refused; `routeMigrations:approveRevision` moves or removes them with it.
    */
   "route_has_assignments",
   /** A revision's direction differs from its route's; record it as a new route instead. */
@@ -154,6 +154,101 @@ export type ApproveDraftResult =
 export type RejectDraftResult =
   | { schemaVersion: typeof SCHEMA_VERSION; status: "rejected"; serverNowMs: number }
   | ReviewRefused
+  | AccessUnavailable;
+
+// MARK: routeMigrations:plan, routeMigrations:approveRevision
+
+/**
+ * Revising a route that already has enrolled children (docs/08 §11). The new
+ * version is immutable like every other. Each approved assignment on the
+ * current version moves onto it at a stop staff chose, keeping its assignment
+ * ID, so family history, alert choices and app selections continue; or it is
+ * removed from the route with a reason. Every change is kept in an immutable
+ * migration log. Staff web and backend only; the Pi and iOS never call these.
+ */
+export interface MigrationStopPlan {
+  /** A current-version stop that has approved assignments. */
+  stopId: string;
+  label: string;
+  sequence: number;
+  students: { assignmentId: string; studentDisplayName: string }[];
+  /** A revision stop with the same name, else the nearest within 75 m. Staff still confirm it. */
+  suggestedSequence: number | null;
+}
+
+export type RouteMigrationPlanResult =
+  | Ready<{
+      draftId: string;
+      routeId: string;
+      routeLabel: string;
+      currentVersionId: string;
+      currentVersionNumber: number | null;
+      /** Current stops with approved assignments, in travel order. */
+      stops: MigrationStopPlan[];
+      /** The revision's stops; a mapping names them by `sequence`. */
+      newStops: { sequence: number; label: string }[];
+      /** A trip running on the current version; approval waits until it ends. */
+      activeRunId: string | null;
+      /**
+       * Current driver shifts (unexpired, unrevoked) that name the current
+       * version. They cannot start the new version: the office approves new
+       * shifts for it. Nothing is extended automatically.
+       */
+      shiftsNamingCurrentVersion: number;
+    }>
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "not_applicable"; serverNowMs: number;
+      reason: "not_found" | "already_decided" | "not_a_revision" | "no_assignments" }
+  | AccessUnavailable;
+
+export interface StopMappingEntry {
+  /** A current-version stop with approved assignments. */
+  stopId: string;
+  /** The revision stop (`sequence`) its children move to, or `null` to remove them from the route. */
+  toSequence: number | null;
+}
+
+export interface ApproveRevisionArgs {
+  draftId: string;
+  /** Exactly one entry for every current stop that has approved assignments. */
+  stopMapping: StopMappingEntry[];
+  /**
+   * Every assignment the plan showed (`stops[].students[].assignmentId`). The
+   * server refuses when the enrolled children changed since, so no child is
+   * moved or removed without review.
+   */
+  reviewedAssignmentIds: string[];
+  /** Required when any entry removes children; stored on each removed assignment. */
+  removalReason?: string;
+}
+
+export const MIGRATION_REFUSAL_CODES = [
+  ...REVIEW_REFUSAL_CODES,
+  /**
+   * A stop with children has no valid mapping, a mapping names a stop or
+   * sequence that does not exist, or the enrolled children changed since review.
+   */
+  "assignment_mapping_required",
+  /** A trip is running on the current version. It keeps that version; approve after it ends. */
+  "route_trip_active",
+  /** The draft is not a revision of a route with enrolled children; use `routes:approveDraft`. */
+  "not_a_revision",
+] as const;
+export type MigrationRefusalCode = (typeof MIGRATION_REFUSAL_CODES)[number];
+
+export type ApproveRevisionResult =
+  | {
+      schemaVersion: typeof SCHEMA_VERSION;
+      /** Also returned for an already approved draft: approval is idempotent. */
+      status: "approved";
+      serverNowMs: number;
+      routeId: string;
+      routeVersionId: string;
+      versionNumber: number;
+      /** Assignments moved onto the new version, and removed from the route, by this approval. */
+      moved: number;
+      removed: number;
+    }
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "refused"; serverNowMs: number; code: MigrationRefusalCode; message: string }
   | AccessUnavailable;
 
 // MARK: fleet:listDevices, fleet:setBusLabel, fleet:revokeDevice, fleet:listDrivers

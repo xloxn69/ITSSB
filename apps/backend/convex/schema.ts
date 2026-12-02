@@ -421,6 +421,28 @@ export default defineSchema({
     .index("by_student", ["studentId"])
     .index("by_route_version", ["routeVersionId"]),
 
+  /**
+   * Immutable log of assignments moved onto, or removed by, an approved route
+   * revision (docs/08 §11). A moved assignment keeps its ID; this row keeps
+   * where it was, so history and queued trip actions stay attributable.
+   */
+  assignmentMigrations: defineTable({
+    assignmentId: v.id("assignments"),
+    studentId: v.id("students"),
+    /** The revision whose approval made this change. */
+    newRouteVersionId: v.id("routeVersions"),
+    fromRouteVersionId: v.id("routeVersions"),
+    fromStopId: v.id("stops"),
+    /** Absent when the assignment was removed from the route instead of moved. */
+    toStopId: v.optional(v.id("stops")),
+    action: v.union(v.literal("moved"), v.literal("removed")),
+    reason: v.optional(v.string()),
+    byUserId: v.id("users"),
+    atMs: v.number(),
+  })
+    .index("by_assignment", ["assignmentId", "atMs"])
+    .index("by_new_version", ["newRouteVersionId"]),
+
   /** A school-approved guardian → student link. Never created by a name search. */
   guardianLinks: defineTable({
     guardianUserId: v.id("users"),

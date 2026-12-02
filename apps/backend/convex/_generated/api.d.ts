@@ -45,6 +45,7 @@ import type * as notificationJobs from "../notificationJobs.js";
 import type * as notifications from "../notifications.js";
 import type * as pushDelivery from "../pushDelivery.js";
 import type * as retention from "../retention.js";
+import type * as routeMigrations from "../routeMigrations.js";
 import type * as routes from "../routes.js";
 import type * as runOps from "../runOps.js";
 import type * as runReports from "../runReports.js";
@@ -102,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   pushDelivery: typeof pushDelivery;
   retention: typeof retention;
+  routeMigrations: typeof routeMigrations;
   routes: typeof routes;
   runOps: typeof runOps;
   runReports: typeof runReports;

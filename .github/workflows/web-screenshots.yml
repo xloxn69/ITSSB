@@ -100,6 +100,9 @@ jobs:
       - name: Staff access confirmation transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/staffAccess.browser.test.ts
+      - name: Route revision with enrolled children
+        working-directory: apps/web
+        run: MIGRATION_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/routeMigration.browser.test.ts
       - name: Staff shift approval and installation receipts
         working-directory: apps/web
         run: SHIFT_STAFF_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/driverShifts.browser.test.ts
