@@ -141,6 +141,27 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       } finally { await page.close(); }
     });
   }
+  it("moves focus to a chosen diagnostic device before the next key press can act", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 844 } }); page.setDefaultTimeout(3000);
+    try {
+      await page.clock.install();
+      await page.goto(`${url}staff-inventory-test?mode=ready#/staff/diagnostics`);
+      await options(page).nth(2).waitFor();
+      // No further animation frame: anything waiting for one cannot help the keys that follow.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+      const chosen = options(page).nth(1);
+      const name = (await chosen.locator("strong").innerText()).trim();
+      await chosen.focus();
+      await page.keyboard.press("Enter");
+      // Quick keys after choosing act on the chosen device's detail: its first control returns to the list.
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      expect(await chosen.getAttribute("aria-pressed")).toBe("true");
+      expect(await options(page).nth(2).getAttribute("aria-pressed")).toBe("false");
+      expect(await detail(page).getAttribute("aria-label")).toBe(`Selected: ${name}`);
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Diagnostic devices list");
+    } finally { await page.close(); }
+  });
   it("filters stale active devices without losing their run or selected draft", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
     try {

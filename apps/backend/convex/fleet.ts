@@ -21,13 +21,10 @@ import {
   type DriverInventoryRow,
   type DriverPageResult,
   inventorySearchRunnable,
-  type InventorySearchRefused,
-  MAX_INVENTORY_SEARCH_TERMS,
   type ListDevicesResult,
   type ListDriversResult,
   MAX_BUS_LABEL_LENGTH,
   MAX_DEVICE_LABEL_LENGTH,
-  MAX_INVENTORY_SEARCH_LENGTH,
   MAX_PERSON_NAME_LENGTH,
   SCHEMA_VERSION,
   STAFF_INVENTORY_PAGE_SIZE,
@@ -48,7 +45,7 @@ import {
 } from "./driverGrants";
 import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
 import { accessUnavailable, audit, denied, staffCaller } from "./lib/staff";
-import { boundedText, okResult, refusedResult, staffActionResult } from "./lib/staffResults";
+import { boundedText, okResult, refusedResult, searchRefused, searchRefusedValidator, staffActionResult } from "./lib/staffResults";
 import { jobAgeSummary } from "./notificationJobs";
 import { RAW_GPS_RETENTION_DAYS } from "./retention";
 import { reportsForRun, staffReports } from "./runReports";
@@ -153,28 +150,6 @@ export const listDevices = query({
     devices.sort((a, b) => a.label.localeCompare(b.label));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), devices };
   },
-});
-
-/**
- * A search the server cannot run (over 80 characters or 16 terms, or no
- * letters or digits) is answered with a refusal, never thrown, so the page
- * can say what to change. Checked after the staff check, so a non-staff
- * caller is denied before anything about the request is judged.
- */
-const searchRefused = (): InventorySearchRefused => ({
-  schemaVersion: SCHEMA_VERSION,
-  status: "refused",
-  serverNowMs: Date.now(),
-  code: "invalid_search",
-  message: `Use at most ${MAX_INVENTORY_SEARCH_TERMS} words and ${MAX_INVENTORY_SEARCH_LENGTH} characters, with letters or numbers.`,
-});
-
-const searchRefusedValidator = v.object({
-  schemaVersion: v.literal(SCHEMA_VERSION),
-  status: v.literal("refused"),
-  serverNowMs: v.number(),
-  code: v.literal("invalid_search"),
-  message: v.string(),
 });
 
 const inventoryPage = { numItems: STAFF_INVENTORY_PAGE_SIZE };

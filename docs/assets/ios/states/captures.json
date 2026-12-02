@@ -1,0 +1,2212 @@
+[
+  {
+    "state": "accessDenied",
+    "theme": "dark",
+    "file": "accessDenied-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "a9bdf4ae53745147d126e45bcad09fca37e2edecfb38449fc67894ec7029e17c",
+    "webp_sha256": "5ca322a8480fe6ccc4fe1377cca43b93eb6c2bf3ac1f48f1269fff49a69d71ec"
+  },
+  {
+    "state": "accessDenied",
+    "theme": "light",
+    "file": "accessDenied-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "3d1e66b1503b524ee6d1cc3cbb5e187925defb48c171ab43964ebef6482efafe",
+    "webp_sha256": "f9dc182945648a1c1f49ba6e363c8f33d599489b386041953f8730ced6c54c53"
+  },
+  {
+    "state": "accessUnavailable",
+    "theme": "dark",
+    "file": "accessUnavailable-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "878c123d50174ea99fae734714fef169b60def920917c93ab7dd63e3dbb451c6",
+    "webp_sha256": "58d03af43e974ae033d916aa8cf43bf071c353a7d0aa6d6243b1663ee09e920c"
+  },
+  {
+    "state": "accessUnavailable",
+    "theme": "light",
+    "file": "accessUnavailable-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ded31f4336be64da636463434314acb9eec082d37e80302fc900f2fe7dc6304f",
+    "webp_sha256": "cb264f067942047cb8dfda2c18a39d7831d5f97360be450fd83897282badc7a1"
+  },
+  {
+    "state": "aging",
+    "theme": "dark",
+    "file": "aging-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "99e892113003c26be4af0f763887c3f66d75fd968c68b13a7aebc9611f1f5eb8",
+    "webp_sha256": "ecbae9dd305543e664edf2b558cc1dd17df69b478ea89afddf22c8a213ab1d0e"
+  },
+  {
+    "state": "aging",
+    "theme": "light",
+    "file": "aging-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "d1aabe4eb4a699e87e74edd107b43502e50a19ac253a3dce3f3aa1be90e94db3",
+    "webp_sha256": "ba243e428ec9dd173a5f7cee297c90764d6d144ab3dc3678214ce964b9085d17"
+  },
+  {
+    "state": "aging-collapsed",
+    "theme": "dark",
+    "file": "aging-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "652b09a2ccab1776a57e6f96b3a0de1c2b16619ba23c23f0bbd2bb9a501e9eb3",
+    "webp_sha256": "69eaa35ef880e3fc0e069bbc21bb28813185f0e1c704e94a86d336bae97d276a"
+  },
+  {
+    "state": "aging-collapsed",
+    "theme": "light",
+    "file": "aging-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e60fec1adf3fd6565a6c689245ae61899cd9aeb24908be18149972b1c8a16dd4",
+    "webp_sha256": "7447defc16127eb2d7b9dcdf03ed3fa309c8c7aae9b9b3adaa3628b061db0764"
+  },
+  {
+    "state": "alertDetail",
+    "theme": "dark",
+    "file": "alertDetail-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "830664a09cba989feaa711b3b11a51f774ebb6037736969c7b3dbae43fab8979",
+    "webp_sha256": "653dc0d62426b272b0e5342deca068b302e975ca1327660f8b1996094196b038"
+  },
+  {
+    "state": "alertDetail",
+    "theme": "light",
+    "file": "alertDetail-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "1830c3e97fd8064974962d06a1d1a4a67d7bab52efd7d69cfdcf0aecf959f5ff",
+    "webp_sha256": "2d04d130e5a326c723737f4963b8fc820e09b4ab668981299945971dd283c72e"
+  },
+  {
+    "state": "alertsTab",
+    "theme": "dark",
+    "file": "alertsTab-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e2388642ce98d490b000a69dd0dab677e0c49f891f475bfca5c3c0250242eb60",
+    "webp_sha256": "c5eb11d06fba276f3447791ea1d9b17142ef2f34acb3b314974b7b6cb4eced7f"
+  },
+  {
+    "state": "alertsTab",
+    "theme": "light",
+    "file": "alertsTab-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "0adf432de453b1e1302afa64ee2590612195b981d99f5043c7104bd008e0c129",
+    "webp_sha256": "3a2858773b751525f01dc96de5543efcb1507e440d7bc431107a4be04ee64cae"
+  },
+  {
+    "state": "alertsTabEmpty",
+    "theme": "dark",
+    "file": "alertsTabEmpty-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "76feda6cba46600a4fbcda8e230d8062d14ae4894a7d84b147f0077bb13ec0b2",
+    "webp_sha256": "d0918cd30bbf80af07f9640445ed4d26f6d4e8e0f8493d55ae18721242f4729c"
+  },
+  {
+    "state": "alertsTabEmpty",
+    "theme": "light",
+    "file": "alertsTabEmpty-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "96c8f220b321ba0d84b692573356458129fd99e7ab5d5db693df3360a2981bcd",
+    "webp_sha256": "66322b9331348d1b8ca28d9314f9da19310c91320bb045048efdea3ed6503728"
+  },
+  {
+    "state": "atStop",
+    "theme": "dark",
+    "file": "atStop-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "c7785e7f9317bb2f1fcef9ba1bbd80495d2b5a712f2338d51777843d1b4662b2",
+    "webp_sha256": "4e9caef03cffd57f2aa38a2451e60f774d9550675876d370dbb12e0831125e9f"
+  },
+  {
+    "state": "atStop",
+    "theme": "light",
+    "file": "atStop-light.webp",
+    "fixture": true,
+    "revision": "5cabd8c08d657bab47e1c23f3a39d2b4b66ddd66",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46813841997",
+    "source_sha256": "97469c1aed5d7bc9ab4b782cd9d4d8a23d0ae9d01c8c5b7f6cab897bcc2ad471",
+    "webp_sha256": "ee475824516b370ad505c4e64ba1f3d23c6f9a0a770f7c86da68abcc2237a0f5"
+  },
+  {
+    "state": "atStopNoFix",
+    "theme": "dark",
+    "file": "atStopNoFix-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "f50fe85ca1ce0e17aca246e9973d55bf470677bcc6b2403f446164bf4d976dae",
+    "webp_sha256": "e13508859f8a69b248373e963c07ea8caa77e93058e8afa3259e86f172200a60"
+  },
+  {
+    "state": "atStopNoFix",
+    "theme": "light",
+    "file": "atStopNoFix-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "9ffc42ff75044cbd64eba0085707f768b4b3c29890f4e2a21329eb54173175af",
+    "webp_sha256": "8fe4d9806e4fd14f07679334807bda38245be07397049ef22249ec8e45dbe2c5"
+  },
+  {
+    "state": "atStopOffline",
+    "theme": "dark",
+    "file": "atStopOffline-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "20992d821cdf036a9d10f7603d8d3640677b55a5ddaf32206b2e79a5b2d22021",
+    "webp_sha256": "ab5d4199495558e4242667a276549f371c56afa9de68a3d2a8343509c3a3e489"
+  },
+  {
+    "state": "atStopOffline",
+    "theme": "light",
+    "file": "atStopOffline-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "985843c406c3846ca00bd32520a3b648b1190211f3d2e8ae9b9286d65e0eda32",
+    "webp_sha256": "abe2b5d299043537b6fc7af7a816119361654bb6ecbd26af80da2d3e13f19511"
+  },
+  {
+    "state": "atStopStale",
+    "theme": "dark",
+    "file": "atStopStale-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "c126a81f47e5400cabdd675824b2940254c86cc9b8754ebaac131da8b306a968",
+    "webp_sha256": "df62d24a92c4daa3bff28b4fcc495a8937de74c519a3b0dd27a371a6a7cd505e"
+  },
+  {
+    "state": "atStopStale",
+    "theme": "light",
+    "file": "atStopStale-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "1bdf4d706c9a0d4fb5b57fb8c1506bd5da88cd030774637ee38bf031131962d7",
+    "webp_sha256": "2be8d4ce49690b0c674c41b1631f17c46dbe69ec4788e5cd487f9c6b8e54bec7"
+  },
+  {
+    "state": "auth-account",
+    "theme": "dark",
+    "file": "auth-account-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "ec212c21cd0caf1dde085dd0b16defe4f6497e3982a65edaeeabc3aa03b7802f",
+    "webp_sha256": "b5db03c374dde0d33539716173bac65baac481d7f2de4ea9676cc15899c682cf"
+  },
+  {
+    "state": "auth-account",
+    "theme": "light",
+    "file": "auth-account-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "d620436d64db5c104bcf76f55b8a37de3d3557829b9d2919760d5c717b73bf8c",
+    "webp_sha256": "1cbb39354a1558363fdfdd756294cf81744e42f9e34a1ebc4314dd39ef8f0992"
+  },
+  {
+    "state": "auth-code",
+    "theme": "dark",
+    "file": "auth-code-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "70bce4e3ef773fd75e1165057ddab9a97ede16cc337b869f87bc7fc8a10656d6",
+    "webp_sha256": "1f9b249feabd054d1c2be6c0e93219a93f87c7386fce63bcc6351cd51eb38962"
+  },
+  {
+    "state": "auth-code",
+    "theme": "light",
+    "file": "auth-code-light.webp",
+    "fixture": true,
+    "revision": "9232a1d08a1e4a8c98e5e5a6a7a4eba51ee54181",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46824458860",
+    "source_sha256": "d5d6a39bafdbb6885583295850fd865e2bc86870401485edc38cc6f7e687af48",
+    "webp_sha256": "8e40f66c6c1fd20ffcda07953107b807003a6dadba0f7d8c4fde615ac6ae7acf"
+  },
+  {
+    "state": "auth-code-largeText",
+    "theme": "dark",
+    "file": "auth-code-largeText-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "ebad5bd14933aa9014cf520254a9a76a375904cc1bb53fafee644ed936c8d93f",
+    "webp_sha256": "4dde38a82e9d0767d4733fb33b0a44ea747550ba7223af8111abffbc9508e760"
+  },
+  {
+    "state": "auth-code-largeText",
+    "theme": "light",
+    "file": "auth-code-largeText-light.webp",
+    "fixture": true,
+    "revision": "9232a1d08a1e4a8c98e5e5a6a7a4eba51ee54181",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46824458860",
+    "source_sha256": "f754ac05a6b66970ff995105db0ecbb97e9d26ec4e105ef8951958d26f198eff",
+    "webp_sha256": "b9e0b89a3db00e4dfa9147e3d3c2718ecf1035bbfe72cbc62f5b9af9e4dfb0f0"
+  },
+  {
+    "state": "auth-codeWrong",
+    "theme": "dark",
+    "file": "auth-codeWrong-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "12030185788b5a6a643a9f28967830c963db3e52cf215590b0486d7e1981fcea",
+    "webp_sha256": "1d3e42bba767058cf4bb0cb699ad56277b57801fad34e173983660f83cc3db9d"
+  },
+  {
+    "state": "auth-codeWrong",
+    "theme": "light",
+    "file": "auth-codeWrong-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "348ff9952b0e01040fc8a00d57a2b9b4fa886059fae1b34239a3f24a40db14b2",
+    "webp_sha256": "797e032c35aa4af66f93c1bad5ff7080e50f2b09ea73d3666bcfb4be985b1b1f"
+  },
+  {
+    "state": "auth-email",
+    "theme": "dark",
+    "file": "auth-email-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "06fabf121a37be8a45bb4f0095fa3a3bf5d10d46e26dfa2d090056e913d1a07d",
+    "webp_sha256": "36056b77a68e6d6bdf43db460def3c78d66a106b0b9d42f431d75f043bf05ead"
+  },
+  {
+    "state": "auth-email",
+    "theme": "light",
+    "file": "auth-email-light.webp",
+    "fixture": true,
+    "revision": "9232a1d08a1e4a8c98e5e5a6a7a4eba51ee54181",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46824458860",
+    "source_sha256": "043af12a4da8bc4503645d70676e2ccca9dbe0bf7ebca39ea233de4a86c75279",
+    "webp_sha256": "b59a6ceba59f2c073a20b617d52ed6f0200bca32c478b67ca6c0536d476cfd43"
+  },
+  {
+    "state": "auth-email-largeText",
+    "theme": "dark",
+    "file": "auth-email-largeText-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "0c2b5cd2f472ad209993e19a4376f53a7e299121d18f6953e97e3a73a66d0069",
+    "webp_sha256": "19417a6b77138050de476c47939399ac6428eaf49ff5fbf41f1fc38fbc1c2ee6"
+  },
+  {
+    "state": "auth-email-largeText",
+    "theme": "light",
+    "file": "auth-email-largeText-light.webp",
+    "fixture": true,
+    "revision": "9232a1d08a1e4a8c98e5e5a6a7a4eba51ee54181",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46824458860",
+    "source_sha256": "a5e9e31c775a96aab9c0a304f466924b0754340a4a53185a0d1c61e1ba3bcc2f",
+    "webp_sha256": "cf3332a621e0e85e446d784c163c8d2240403757bd50a75f46ef4856d918e03f"
+  },
+  {
+    "state": "auth-emailInvalid",
+    "theme": "dark",
+    "file": "auth-emailInvalid-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "19fd8ef69bdad1e081579fade6ec1223babbac1dab27a443d49150c7d86db7b2",
+    "webp_sha256": "a15f5986d03bb225f8532f6e09db6e5023396cd3360aeaf3329d1cf3666677ae"
+  },
+  {
+    "state": "auth-emailInvalid",
+    "theme": "light",
+    "file": "auth-emailInvalid-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "9fd57d935fb6f2cb1f399837f194c2c3a16681b0bc171984c59d5621acd412f3",
+    "webp_sha256": "62b5ce79496063d95b0cbfe2483e107dbe8769a91b3290f8f9f30e834f461c8d"
+  },
+  {
+    "state": "auth-notConfigured",
+    "theme": "dark",
+    "file": "auth-notConfigured-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "56ad4eaec701e5db230b8e2e9fea3d16020a1f9376290cf769df1a45a1c5fa62",
+    "webp_sha256": "4fb5e2f16beba6be7e3025db05b2a48c4bac9f3834259a405d883479909b8499"
+  },
+  {
+    "state": "auth-notConfigured",
+    "theme": "light",
+    "file": "auth-notConfigured-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "3ad4b606a34c12a5e0cc66edea6b004463b506d2f4c558d694cbdc4371d92678",
+    "webp_sha256": "3bf085ad31eeb60e701a1224eabe7539fdaa5a49c4bb1ee2dc2ea98e96722cbb"
+  },
+  {
+    "state": "auth-restoreFailed",
+    "theme": "dark",
+    "file": "auth-restoreFailed-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "e4e0eef487c07adcfa824c38bf94b6d4c9acf0df33ffdf9cbe9380c00575e4c8",
+    "webp_sha256": "ee96d97924e8a0c28a9ced010d7947b139ae96677fa7a294c7e6b70fc7cda9b2"
+  },
+  {
+    "state": "auth-restoreFailed",
+    "theme": "light",
+    "file": "auth-restoreFailed-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "9784e3c2472f5b674669c541c1894b93c4f2984df77140003248d260cf00de74",
+    "webp_sha256": "ff50de1a02eafaa2f369654b9316a312b84805f14b1dd4d01eef57b195f38691"
+  },
+  {
+    "state": "auth-restoring",
+    "theme": "light",
+    "file": "auth-restoring-light.webp",
+    "fixture": true,
+    "revision": "5cabd8c08d657bab47e1c23f3a39d2b4b66ddd66",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46813841997",
+    "source_sha256": "29e618715a361b3b5fd90b681c0361060047ada2cb01f04906771988a301ea19",
+    "webp_sha256": "4ef65e5b0072fadfbc690efe7d34f8d254187ec24723b9e57308e47e89a0f4dc"
+  },
+  {
+    "state": "auth-sending",
+    "theme": "dark",
+    "file": "auth-sending-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "3573d32005d590c5c656ba6cd880f46eb3fb23f263f070eeb3e3ccd8977c2413",
+    "webp_sha256": "a49c15ec3980050cc582f6a9f76f35c59b277b28ffb4a5211db449f1edf753ae"
+  },
+  {
+    "state": "auth-sending",
+    "theme": "light",
+    "file": "auth-sending-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "b1dfa5b7a1723af2a09e7465fb082064e3579c7a4ed904da81cbd7b4a2b124a2",
+    "webp_sha256": "1bcbae0bfe271aad2cabfb3320ba5ed5e6eeff49f069ca21a3d9abb1dd3f2e77"
+  },
+  {
+    "state": "auth-trackingRejected",
+    "theme": "dark",
+    "file": "auth-trackingRejected-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "9134e35e93f1ac7b13f38aed71e1b8959f0ccf90205c039f76bbef88361e796d",
+    "webp_sha256": "07f927ba5eec6769902c96f9beadfb6ab5f10efb3ff222f90d4267000090e989"
+  },
+  {
+    "state": "auth-trackingRejected",
+    "theme": "light",
+    "file": "auth-trackingRejected-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "27f2ef9439937268474c9c96c0184ff16add7105f0d20332b1fa3e279dcfb84e",
+    "webp_sha256": "05419607e882b95fb80ea5505d55e7dd1101bbc27c737c27ea4e8d2c53707ef5"
+  },
+  {
+    "state": "auth-welcome",
+    "theme": "dark",
+    "file": "auth-welcome-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "78e2c4d84870af4314477246b6fb11c77143f1a16e5baeabd4cc81a427d40c1e",
+    "webp_sha256": "c745d9d0d8563a555f7d4418e0ae60819ad7ef25b2638cca9716b4c05ac89862"
+  },
+  {
+    "state": "auth-welcome",
+    "theme": "light",
+    "file": "auth-welcome-light.webp",
+    "fixture": true,
+    "revision": "9232a1d08a1e4a8c98e5e5a6a7a4eba51ee54181",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46824458860",
+    "source_sha256": "b85dc9f524a5eacf64c29b53d5419ee095855de85d24e42f3425f2ada3765552",
+    "webp_sha256": "c40c6c1366dc75ab3b4d0a7bda5bb4847d84e3ca30e2734eda5ee2f57ae975b4"
+  },
+  {
+    "state": "auth-welcome-largeText",
+    "theme": "dark",
+    "file": "auth-welcome-largeText-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "0dddda4ed348f409e92b293541c51ee4f9ceb1456847958c9a42378e89de18e6",
+    "webp_sha256": "4dc10d738955de5667ba94921c13ffe817397f65ca65c7dad4776e8aa706f3d7"
+  },
+  {
+    "state": "auth-welcome-largeText",
+    "theme": "light",
+    "file": "auth-welcome-largeText-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "e1f32c6e96614506963f5200e0d62c93220be40edbf8a5028073cc9d2b806281",
+    "webp_sha256": "2d5cb1b28b5329db5f3f5c1f092a45736acfc5fc55db9093e67b502ed16ff370"
+  },
+  {
+    "state": "awaitingPosition",
+    "theme": "dark",
+    "file": "awaitingPosition-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "c53b53dc69a3d213b1cdf6215a6739b7015ad78e90d998749856d7f544f46dd1",
+    "webp_sha256": "79ff4bbefd94651bef5171f6504d498887cf88cb7e05c8a7f4c47da42d515093"
+  },
+  {
+    "state": "awaitingPosition",
+    "theme": "light",
+    "file": "awaitingPosition-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "6fa5c7330c7ed718bc4dfbe65f92f29c0927bad9eef8afdde1d45c9ac265c5d0",
+    "webp_sha256": "459365cb83ef42c60f1ae30afd0d1ddf5b1b8e789b5c3bcd74b4855ab3c7b462"
+  },
+  {
+    "state": "cancelled",
+    "theme": "dark",
+    "file": "cancelled-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "758913540b142685e0326bb0f90d673a76438888ced84406b576a979839a9913",
+    "webp_sha256": "af8fa381d16351decbc1afd6d943fa27e21ff40bf6dca34cdc1a29a20851d3cb"
+  },
+  {
+    "state": "cancelled",
+    "theme": "light",
+    "file": "cancelled-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "bfc3975809d0b3fa5262a8cd0b5f86be50f64f137249ce06aabca70a3f15e96f",
+    "webp_sha256": "be1f12b0f73d08a4915e152cac1cc62375e1b191b631ce4bda189c5d79d5a862"
+  },
+  {
+    "state": "completed",
+    "theme": "dark",
+    "file": "completed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "01fb4abd4512f6ec30b1d832e185eeb6458195a165fecd4e14b9b0b7c41d5bf6",
+    "webp_sha256": "c69637521ea99158550a4ff1d960bc82606072ede7e5f654f3a38018039f6407"
+  },
+  {
+    "state": "completed",
+    "theme": "light",
+    "file": "completed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "3df0e6065eebab63755fa472146942c6dcc28d3cc936762b317b7208770efca4",
+    "webp_sha256": "0dffce748e14f23100e6c7503a2e041b1281c3aa3f39290474abb1afb4a92af0"
+  },
+  {
+    "state": "display",
+    "theme": "dark",
+    "file": "display-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "8b655f0f83187494f40b23759960cf5e25a06b7687c3fdce5f32f2a2faf864f0",
+    "webp_sha256": "ec315afa36a02546f6cea890afbe6d1def94a78e0df58523f520ffa71f9d48e8"
+  },
+  {
+    "state": "display",
+    "theme": "light",
+    "file": "display-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "6f36e127dbddf51a983acf37b5816b07057bcd888853e7edd7a960fb6c923ea4",
+    "webp_sha256": "6374b74b45a30dae36d1c949b6ae38e8ac8170fa58f8918b497fd7b87fcd20c0"
+  },
+  {
+    "state": "enroll-checkIn",
+    "theme": "dark",
+    "file": "enroll-checkIn-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "25cfc4369630f8aac81250a05c3bd433df2c4cfecac33bce30f8c57868beeed4",
+    "webp_sha256": "bc30f53c5f4219d66448c9d202ab0aa60a74aa24d0109ade3c37ad717dc74e19"
+  },
+  {
+    "state": "enroll-checkIn",
+    "theme": "light",
+    "file": "enroll-checkIn-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "32c3333ce16f5e1c98d01a3c4ec9fe98a54240335354a935eeb156a271b8629a",
+    "webp_sha256": "5e933aee32b47dce1b909b00422248750ef99c93f49271fef2704db4a9840594"
+  },
+  {
+    "state": "enroll-checkInAccepted",
+    "theme": "dark",
+    "file": "enroll-checkInAccepted-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "06a296932dcc6ac1b79ad343346f72a4f1757f3ce59ac4d3fe50fdf0df7dbefa",
+    "webp_sha256": "1156645f7694f52003c1df251c6ce9b5214e4451ec0ed365408e970412e225ee"
+  },
+  {
+    "state": "enroll-checkInAccepted",
+    "theme": "light",
+    "file": "enroll-checkInAccepted-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "fb34411d85aa52029be4b7896bd0089c54eb6d1bf0fe0743077405f130df0553",
+    "webp_sha256": "dc2e83166e4e0ba32f34fd936f8f026db592d5473ae6e3e2c80c67934f3727ce"
+  },
+  {
+    "state": "enroll-checkInCameraDenied",
+    "theme": "dark",
+    "file": "enroll-checkInCameraDenied-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "30ea7dcd3bcda708b4e274554f04214a3425718cba2602980a2d428261103706",
+    "webp_sha256": "b967bb4d248d643942f1a2d8fe31f54ed40dfb1aa4049543f3ab1a976b7e67eb"
+  },
+  {
+    "state": "enroll-checkInCameraDenied",
+    "theme": "light",
+    "file": "enroll-checkInCameraDenied-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "a792fe711609a9ce497798876964e93ad2415766454a51cde29cb39922847c49",
+    "webp_sha256": "1de310b588a783863c455b9efb527cfe9e6666ed352fbdf13de2d1b626088cf0"
+  },
+  {
+    "state": "enroll-checkInDone",
+    "theme": "dark",
+    "file": "enroll-checkInDone-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "9c01dab6e146c7094b7d48735b9af222490ee190fcab138723b4e12230dc5e74",
+    "webp_sha256": "80b834b4336a065a57fcd587e0fc45a0225c1a518ec84acffdff80141bcc8dd7"
+  },
+  {
+    "state": "enroll-checkInDone",
+    "theme": "light",
+    "file": "enroll-checkInDone-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "fdfc9130c48630a0afdfbb05fc1bd09da8f615ffe6439452f62e78aca3f6124c",
+    "webp_sha256": "1955a454f1ad5b409920b1e6a53530b0105eebe4226324c66a9bee93aa50fa51"
+  },
+  {
+    "state": "enroll-checkInGuardian",
+    "theme": "dark",
+    "file": "enroll-checkInGuardian-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "3b49163e2ecf5b42c68bbb71ffd7d0394684706874fb8430f6dae047f25547d9",
+    "webp_sha256": "d498f3598b344eda3ae2d48cedf578349b985b02e0242869c70ceec390c4eacb"
+  },
+  {
+    "state": "enroll-checkInGuardian",
+    "theme": "light",
+    "file": "enroll-checkInGuardian-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "8b4744a8df25056366e1f09f9019a6f429c7ba9d7c0dff6ea9c63bbf3023bdcd",
+    "webp_sha256": "259b94333380d039c67119a600c5ed606f9f5d26b709d105b9ae1704b126abf1"
+  },
+  {
+    "state": "enroll-checkInNoTrip",
+    "theme": "dark",
+    "file": "enroll-checkInNoTrip-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "aaf29633d885e31e83d9784036aa0a4bc53779e76d4cd21ccf3f80ba77d71384",
+    "webp_sha256": "755af8450d840ba283df693c802b43935d037c217e30c65b93523557f04c0076"
+  },
+  {
+    "state": "enroll-checkInNoTrip",
+    "theme": "light",
+    "file": "enroll-checkInNoTrip-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "3192337ae7809af7b277db2e5c82d1f0b0281a11821fd9f728712a95850c1b49",
+    "webp_sha256": "90af8e68258ab0406d96c44da135659500dcad0e6d7919220a31469feba4f9c5"
+  },
+  {
+    "state": "enroll-checkInRoute",
+    "theme": "dark",
+    "file": "enroll-checkInRoute-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "b7a22537ddf6af815219a5cc3a164c53f0b7a1c5716a51d511f0adfc9c61506c",
+    "webp_sha256": "7ba1021a4701e598292f7cfdd2b5cd0bafadc134a29b644182903cf9b6dcba39"
+  },
+  {
+    "state": "enroll-checkInRoute",
+    "theme": "light",
+    "file": "enroll-checkInRoute-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "443e71aa4500e2ef1ffba6fef07a3f32a0356b5456381650f5286638e9624eef",
+    "webp_sha256": "3cb0c0e9a2b3e9b6630bc7396155c2c24a876fff29c74a27ba4313e20ad71df8"
+  },
+  {
+    "state": "enroll-home",
+    "theme": "dark",
+    "file": "enroll-home-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "062840fdb29d3f97326a355c872f39a3b4f714638831d156d0bfd25dc24bfc83",
+    "webp_sha256": "c329a34ef3e4cbbfa7f3ae2e63c53ad447f6ddce4dc5fabfc0e1b3e167ff2156"
+  },
+  {
+    "state": "enroll-home",
+    "theme": "light",
+    "file": "enroll-home-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "4c7537affc4afd5ee9423d51ae9b492049c0021ce091592ca004471f83f7f676",
+    "webp_sha256": "89e139fef9635b0857770a11ebe43da7ae88fb655416e6cb0e240db156ee77ec"
+  },
+  {
+    "state": "enroll-join",
+    "theme": "dark",
+    "file": "enroll-join-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "d3a6e35c66070dfa5aabf6f1ebccdf39f8d8601094aa17a05f8cb21ba15fcf13",
+    "webp_sha256": "3871de69708d60b0ced213e51134f30849257efd56fd990a6025165bbec8662e"
+  },
+  {
+    "state": "enroll-join",
+    "theme": "light",
+    "file": "enroll-join-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "8615bf3978bbef681efacf9903d7c26d46621067c0bfa57b15529d3d241a38dd",
+    "webp_sha256": "e802b5f25c58ecdb83c14bd996afdb14624cd925cafe6674067716f89ba95d89"
+  },
+  {
+    "state": "enroll-joinExpired",
+    "theme": "dark",
+    "file": "enroll-joinExpired-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "43bdb9e7efbf9ac18146b84a57bca8ca0752f224fdb3afed8bb3eed88f439b5b",
+    "webp_sha256": "a42e634e45e980a0877a0588afc35babee96dfdaca3f05a04a9eb7c85db4f989"
+  },
+  {
+    "state": "enroll-joinExpired",
+    "theme": "light",
+    "file": "enroll-joinExpired-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "13c3061232d883bf43eda1a4a5132fd1145603bd30fbb30b428842a545184e53",
+    "webp_sha256": "7a74edf79c7316cc82ee90a332265277b01f0367adfc4e240ea5be8f59a6e5cc"
+  },
+  {
+    "state": "enroll-joinForm",
+    "theme": "dark",
+    "file": "enroll-joinForm-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "1b1ba2ab096848604646232a04a60d65784d64f9de49aeebfd714795e634d93a",
+    "webp_sha256": "eb3bba6a6a6238f73f8d69304ab5574f013a2eaf18603c7de22cc3aa6608ebb6"
+  },
+  {
+    "state": "enroll-joinForm",
+    "theme": "light",
+    "file": "enroll-joinForm-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "7b948f6cc90df2488a2e930fc046b6f40f7559301193bc90754514a8a70c4a85",
+    "webp_sha256": "d8cba25e5880f4f8d037e36e2456bb7119eacb6224c0cc10f8e0474b5abbf2ac"
+  },
+  {
+    "state": "enroll-joinRefused",
+    "theme": "dark",
+    "file": "enroll-joinRefused-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "529d589b28a261abef1d38b223de5fb6a841216e58161d41db70576d6bf48662",
+    "webp_sha256": "f10e393ef855be373c2f805377d23c390d464245c36876461bc61aac5e02a4b1"
+  },
+  {
+    "state": "enroll-joinRefused",
+    "theme": "light",
+    "file": "enroll-joinRefused-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "5d1958b911bcbc862605e032b789c2dcce6d790dda2aaa8c3495eb0af7ddd218",
+    "webp_sha256": "b2a220cdc8548245c1237554a3435d52f9c2113f22e17e0bab548e5f0ca26f69"
+  },
+  {
+    "state": "enroll-joinScan-camera",
+    "theme": "dark",
+    "file": "enroll-joinScan-camera-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "37729751ea2fcd0c6d39716655ca0997057d35b7341be1559941704cbaf05d70",
+    "webp_sha256": "d6734a77899e8f8dce89a6da7fd4ad545b23051d01a65c4fbb094df23253b5c5"
+  },
+  {
+    "state": "enroll-joinScan-camera",
+    "theme": "light",
+    "file": "enroll-joinScan-camera-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ba035f8ab1a41c7d18b688e9690370a4e7a06700ac0d77ba44ac09b2c775c08b",
+    "webp_sha256": "b5c1515ae8833189851d11b9852276cbb18507dd504ebdd3959c0ed7be26cde9"
+  },
+  {
+    "state": "enroll-joinScan-cameraDenied",
+    "theme": "dark",
+    "file": "enroll-joinScan-cameraDenied-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "7cfa8a42e939e8645d4f4f193d202ab8d342698651a8a7e7e8f4fb138e49d2e3",
+    "webp_sha256": "934de5e1e8a3f62f97fdef9e418cd5c9849b128f90e00f8a595ba71f04b53fae"
+  },
+  {
+    "state": "enroll-joinScan-cameraDenied",
+    "theme": "light",
+    "file": "enroll-joinScan-cameraDenied-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e0b4d805d20f6759dc8d79e8a8eb22504228ce28e71d8a706d4ce45b310552ba",
+    "webp_sha256": "ecb232327f201bbf4581a9fda331ba141c5b3ece363aa1a267f4b4bcd1099a5c"
+  },
+  {
+    "state": "enroll-joinScan-cameraUnavailable",
+    "theme": "dark",
+    "file": "enroll-joinScan-cameraUnavailable-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "bdce060c294c3096fd9d6de25022836e4625965268df93f67a8ea6caa12d394f",
+    "webp_sha256": "864ffd907c13445b8fc2d3a2f3dcbff5aa1ae26970a5a7a0d46e6e2cabd4934b"
+  },
+  {
+    "state": "enroll-joinScan-cameraUnavailable",
+    "theme": "light",
+    "file": "enroll-joinScan-cameraUnavailable-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "6e5839f13f498faaed98e14c27915f1499facf4c568d96b0b745aaa1760a38d6",
+    "webp_sha256": "afee69ed59bf068fd3834d0cbef3c4e4416f009a3b39bae5de7d840383a93c52"
+  },
+  {
+    "state": "enroll-joinSent",
+    "theme": "dark",
+    "file": "enroll-joinSent-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "513a0b0fa17aa176b255f1460599b6b03d013564dd4a07c390b9493d6223daf7",
+    "webp_sha256": "5044f044f48d9649a776fae149da492f0e4d012b59c55465e00c8b0131d0f506"
+  },
+  {
+    "state": "enroll-joinSent",
+    "theme": "light",
+    "file": "enroll-joinSent-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "cd9107f5f162840025574cfc10e15a50efb4ae35b5868f210c76a0cc51f0018f",
+    "webp_sha256": "4e4080f042dd1a4762d879396da0ec6cf8682e4c5c38d4d6d37d4fb2f109ef90"
+  },
+  {
+    "state": "enroll-joinUnconfirmed",
+    "theme": "dark",
+    "file": "enroll-joinUnconfirmed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "445fabe9edbb623eacacb79ac96e10d8b7df3d84fa3bd6f7a891193b407f4fa3",
+    "webp_sha256": "d0616182d2994b07c67157e394041e7b1f297c598f012bebe7914e58a39f2a86"
+  },
+  {
+    "state": "enroll-joinUnconfirmed",
+    "theme": "light",
+    "file": "enroll-joinUnconfirmed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "d396cb4fe6ca4f0ef47451dfa15b0f060a31e27db920de7dafb6c563efeec88f",
+    "webp_sha256": "88b3ac021e207d068d525297e3d00e80455d96a3e13038ecb27b0bdd93d93dd7"
+  },
+  {
+    "state": "enroll-link",
+    "theme": "dark",
+    "file": "enroll-link-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "2a24a453c8b8ec64ddaa7ec0f2242f87f25782950f3c0e923bf275c5c834adc3",
+    "webp_sha256": "22e083d6bc66d807bd1a5b58cf678185f7a9106082a827984dd3e89ac22be94e"
+  },
+  {
+    "state": "enroll-link",
+    "theme": "light",
+    "file": "enroll-link-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "d63f990bd87f0a847e08c711dcac04e36f8a2689b1bf4cca69868ebfca9ec907",
+    "webp_sha256": "93b562483c87aa4aae360eff1e70042b3d6a0ecd7246ae7a08dc1816ceb95de2"
+  },
+  {
+    "state": "enroll-linkScan-camera",
+    "theme": "dark",
+    "file": "enroll-linkScan-camera-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ccd7920967fbca4241a93891f0d1b97edddb735ff432dae39c646cc34bde6497",
+    "webp_sha256": "7e1d9d2241fb172c46aa46e6311ba995d62ab330d6ab5cba56ff294e7b475d68"
+  },
+  {
+    "state": "enroll-linkScan-camera",
+    "theme": "light",
+    "file": "enroll-linkScan-camera-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "dece2a1759e839a76332f309ccd9e25cd911470fa3a9362f06088911dd705f30",
+    "webp_sha256": "53471ae3ef3ac0215e777551ead372817ff0de43cfb2fd7547b44f003536d442"
+  },
+  {
+    "state": "enroll-linkScan-cameraDenied",
+    "theme": "dark",
+    "file": "enroll-linkScan-cameraDenied-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "bf1cbcf713460de94fd55448bbe64a1ff7d5368dd470ca0177ab998b446f0048",
+    "webp_sha256": "e33d69b10afb711efdc1d33c4827de891dce1864712975a3b8d973e34f98a855"
+  },
+  {
+    "state": "enroll-linkScan-cameraDenied",
+    "theme": "light",
+    "file": "enroll-linkScan-cameraDenied-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "2b1baa428a400c3a78818fdb5f72c056cc406ae95a4cb0836e6db81413a1f8cc",
+    "webp_sha256": "f82ea583db19b1015b07e4a41dfa8620cbaadba3d66273a51cdc58e8ae42d71f"
+  },
+  {
+    "state": "enroll-linkScan-cameraUnavailable",
+    "theme": "dark",
+    "file": "enroll-linkScan-cameraUnavailable-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "1a20f633da0d86f598e0f28b303033296b00e9e941b84a8842d8b34dee007b4b",
+    "webp_sha256": "131729f9f2898bbc654bba42580d84c7dc8d0dd7cdb12a38944a368243487ca8"
+  },
+  {
+    "state": "enroll-linkScan-cameraUnavailable",
+    "theme": "light",
+    "file": "enroll-linkScan-cameraUnavailable-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "d961000fc75842c3096b768e7ace120afcbd2ffd60ad304ef434d1c354659ca3",
+    "webp_sha256": "ba8bc54bea7f586d3bca2bafad2823a7e9ad8020bb66781f8f572745c49ec0c3"
+  },
+  {
+    "state": "enroll-linkSent",
+    "theme": "dark",
+    "file": "enroll-linkSent-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "16e4eada8797da364dcc2f29d1acdba9f7078236761b67c5d8cea03bb47cd67c",
+    "webp_sha256": "c6306088d848c3ec545ac2b84c7cc07a1e6b68f339334603381b386e5c24dd82"
+  },
+  {
+    "state": "enroll-linkSent",
+    "theme": "light",
+    "file": "enroll-linkSent-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "2b9bee1d891cf5efe81b58c732e691594c09869e825abf9dbf6aa37dc24eeb94",
+    "webp_sha256": "1dcd58051898326f5be1a8549d582d276aaa07606fa4d8fe64bcbeb1f9928120"
+  },
+  {
+    "state": "enroll-requests",
+    "theme": "dark",
+    "file": "enroll-requests-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "1ccd6387061468b0a96781dbca7f3b448ecdd6996709a0b1f889cbca5e4acd73",
+    "webp_sha256": "a02fb883454a3d4613d740b3a288132d54c9ed702cd6891b3a95679ba39fc639"
+  },
+  {
+    "state": "enroll-requests",
+    "theme": "light",
+    "file": "enroll-requests-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "0d61919ebd643e2d7ded9f39d38f61068b990e39ab264e3279ba3fc07870775d",
+    "webp_sha256": "d77fff6adb341466d8522c0ff36afc7c7b57b3c2a714e783134243590c13a9a7"
+  },
+  {
+    "state": "enroll-requestsEmpty",
+    "theme": "dark",
+    "file": "enroll-requestsEmpty-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e7b95cee437d1d204c054d630ee28028657977dda784da2f064de297d90897a0",
+    "webp_sha256": "0946d193335fcb0f6a1bff2d84364f17d10c5c4a8b484b66ed2ed0865fb74fa0"
+  },
+  {
+    "state": "enroll-requestsEmpty",
+    "theme": "light",
+    "file": "enroll-requestsEmpty-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "fa43479b024958d05d269d6100acc47022421daae70969b4057e7ae6b81eccf2",
+    "webp_sha256": "402d039560de9e511639adfb114f41c3f3986cb4f1488f6e17087fdf8b1d39a0"
+  },
+  {
+    "state": "eta",
+    "theme": "dark",
+    "file": "eta-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "de54013eaa9a5e1c76199077473f85c2fa08e0023778210acf7255efcbe61a9f",
+    "webp_sha256": "1b3cd04e5161164a282cf178bf2ec3847e31aea33689521ae93bfc0915d54e07"
+  },
+  {
+    "state": "eta",
+    "theme": "light",
+    "file": "eta-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "5a985fb63fc50a9eb24f62bc9d51816ee3514cc843b1595a7b6cbd681b264ada",
+    "webp_sha256": "777c4fb969efce2f0314351dde0184368c54d5c3c6e06aa3c257395919198b18"
+  },
+  {
+    "state": "failed",
+    "theme": "dark",
+    "file": "failed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "6aea4559725aa45b7ba644cbb64d07c2b8ca700c7d050616dd41b5a6a23ad79c",
+    "webp_sha256": "e4e601357da2bf0a50f27a19c6aa4024fd14dab9c4f128b103afb044b41d6379"
+  },
+  {
+    "state": "failed",
+    "theme": "light",
+    "file": "failed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "c53ed4f9a1499562319303e523804b8cd49ffcac47de1edd7bb2d71f5b98bcfa",
+    "webp_sha256": "9bf2ce8cd0f06031103abd60102790cd3b45ea52d02de13e08d3ae056871464d"
+  },
+  {
+    "state": "firstUseDeniedLargeText",
+    "theme": "dark",
+    "file": "firstUseDeniedLargeText-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "f37b70c965a174124f5105e33e1a24335b73d24f332364f3aa5543e349f35050",
+    "webp_sha256": "eb5eb6b20fc56a4e38fefc151479feacb31ce4a3f2d1b32a8df0f3c0e3d7dc7a"
+  },
+  {
+    "state": "firstUseDeniedLargeText",
+    "theme": "light",
+    "file": "firstUseDeniedLargeText-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "425561095fd94d5d87f71ca4fe9f240abfab019e144f31e3bc60c42c770289a8",
+    "webp_sha256": "6e3f49056ad81b75aa7443454c7718d629f35ed5145f9a830769127e97445734"
+  },
+  {
+    "state": "firstUseLargeText",
+    "theme": "dark",
+    "file": "firstUseLargeText-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "4e60003e22fb058d53c7b31f3784f6b33e17a5daa92875564326fd6915c9bcf2",
+    "webp_sha256": "4f01401ffaa70ce09d3e7903f68f77b4b421ccac0f78e0920e9d5fdac2d1dfae"
+  },
+  {
+    "state": "firstUseLargeText",
+    "theme": "light",
+    "file": "firstUseLargeText-light.webp",
+    "fixture": true,
+    "revision": "9232a1d08a1e4a8c98e5e5a6a7a4eba51ee54181",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46824458860",
+    "source_sha256": "162ddcfbfa943c9ef74a96215149d5c6bfde4a76283b0a5a074acaef465ce538",
+    "webp_sha256": "1f5a938caebc1e7fa650ce1b6bba474b8ac167c7d87355b4d29853d310284a71"
+  },
+  {
+    "state": "firstUseOffline",
+    "theme": "dark",
+    "file": "firstUseOffline-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "ecd2ee73545a08b077c6d831b3c7a4db7d3ceb6f1c648598b29f0c5fe31ac028",
+    "webp_sha256": "4b99e3a72e1f2e172598645891d343535cdc7fa3c9901f4e07bc52049b9b4e0b"
+  },
+  {
+    "state": "firstUseOffline",
+    "theme": "light",
+    "file": "firstUseOffline-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "05eb347e9968b9104a6e55066d6c035b8e12345a6268fa19c01b739674aa670f",
+    "webp_sha256": "5c05d131bb54313a30399ae09c62383300c3a4fc1ee7208ad1e2a451bfe902d9"
+  },
+  {
+    "state": "firstUsePending",
+    "theme": "dark",
+    "file": "firstUsePending-dark.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "f733f6bfdfbe52c33dc48378df2ef982677ea7699f383e58d17399c6a241cdca",
+    "webp_sha256": "12d9828053856b648a75e37157ccb899e359b4b6b877720719f97eb8654b8a34"
+  },
+  {
+    "state": "firstUsePending",
+    "theme": "light",
+    "file": "firstUsePending-light.webp",
+    "fixture": true,
+    "revision": "e7fb5573eee2f2b23283da3f3a9b63237f5990b6",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46814137748",
+    "source_sha256": "26484b74e1a4e6087c14504496c722a24b49b134949a5f2353f0324d5ad42f31",
+    "webp_sha256": "4eb50e29a38aad9df8c0c1b3a8b05e5d48c266f040f73d69f64151e3aff2ae59"
+  },
+  {
+    "state": "gpsUnavailable",
+    "theme": "dark",
+    "file": "gpsUnavailable-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "6e96cf202e016d91797c860d900db4370d8c5ce102e4a0946967b07f261bfc5a",
+    "webp_sha256": "c8ac7d3a6dad82bea424541943a6b45017ddf7920833cc7c337aa211c774bda7"
+  },
+  {
+    "state": "gpsUnavailable",
+    "theme": "light",
+    "file": "gpsUnavailable-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "3f3fc12a2a42ef191cbd285914adb61f6dca8b6ae05de2e6b114da2ac8201fc5",
+    "webp_sha256": "dab5281295bd58e21697b70eb82fda0a85e368befc3814881f607e4d71e21e24"
+  },
+  {
+    "state": "gpsUnavailable-collapsed",
+    "theme": "dark",
+    "file": "gpsUnavailable-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "1d263898741645c9ee1aa7f51afc92c353670cc6d206b3ba39cae35ce90e028f",
+    "webp_sha256": "f734d87ae77e56b26f1db4854d1fc061ccabda0cbc4ddd96ba6765103ebcffa5"
+  },
+  {
+    "state": "gpsUnavailable-collapsed",
+    "theme": "light",
+    "file": "gpsUnavailable-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "0a711d059114b300b4cc617fb7517ab36b61dbf05788243618c3d640da5ec0ec",
+    "webp_sha256": "ff5e7a7b5c21a85ed6c780c38f94083aee7e4d5b72f2b85f6c2a160363d33814"
+  },
+  {
+    "state": "guardians",
+    "theme": "dark",
+    "file": "guardians-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e0313cfe383bbc8549b88c17bc5a870b3641e1bf36932114c75a8dfb1b8783ac",
+    "webp_sha256": "c2073d4e63236db81b22961a438d5157f71dbff32c28081161b00b4098f5a9a1"
+  },
+  {
+    "state": "guardians",
+    "theme": "light",
+    "file": "guardians-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "dc49472775b4e92c3f25020ffc89250ebec372043648309480c6f012053c1d73",
+    "webp_sha256": "edc8ba0d2e27df6c9bb05d86265dac710471d57858af8f9db413ac7401a479de"
+  },
+  {
+    "state": "guardians-collapsed",
+    "theme": "dark",
+    "file": "guardians-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "039e70e3004776050071d0f6e9eebd6f623b5e0a522c84d564a3e1555953d6d9",
+    "webp_sha256": "cd9466e74c246a6c69ec6238d4eb58be50e16ba2e6848f8e5eeee033aa5ea865"
+  },
+  {
+    "state": "guardians-collapsed",
+    "theme": "light",
+    "file": "guardians-collapsed-light.webp",
+    "fixture": true,
+    "revision": "e4838e13dc80828cb1c945e2ebae9d75d8f89de3",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46828449375",
+    "source_sha256": "819370f72f597b2ea7a9713e15f4940adb8b25d8226cfa6eb4cca39a29e67918",
+    "webp_sha256": "969919e696cf1d0e3d6ab99314255c0d010519985feff05cecbdef30d8e02e58"
+  },
+  {
+    "state": "guardians-large",
+    "theme": "dark",
+    "file": "guardians-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "528fb5fb5721d6045ca2c7546ac3520186fa871c4d311f658049f562dd836e4b",
+    "webp_sha256": "672be0f42af6f3ac214f05400068f55c52425b7937ac0b8b9a051ab04b0d8038"
+  },
+  {
+    "state": "guardians-large",
+    "theme": "light",
+    "file": "guardians-large-light.webp",
+    "fixture": true,
+    "revision": "e4838e13dc80828cb1c945e2ebae9d75d8f89de3",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46828449375",
+    "source_sha256": "ad35dc292f68df19128f5e2189d114d115abaf78178486f988b0078f7651e010",
+    "webp_sha256": "1fb25d65a1d89979481db2c63a967909e450506d457df03424c6831f1df29410"
+  },
+  {
+    "state": "guardians-largeText-collapsed",
+    "theme": "dark",
+    "file": "guardians-largeText-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "bd8666de04a079cbcbed1741389edc96c941b665d0e2cccf36529f5005a83c8d",
+    "webp_sha256": "f8a5a892d0756faad16ac48e1c424cc842cc67737a03d507edd8b1484e3a1551"
+  },
+  {
+    "state": "guardians-largeText-collapsed",
+    "theme": "light",
+    "file": "guardians-largeText-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "bb1cb4de349ed0f7f5b72df8a2250e0eafa02a61bf3a2788e0f03e74ab705381",
+    "webp_sha256": "9d718088d914658a83a9349c9287e969f8e40f3c738fef6d14ef4d5b8d00e110"
+  },
+  {
+    "state": "guardians-largeText-large",
+    "theme": "dark",
+    "file": "guardians-largeText-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "7f073b467f4ec5cc5f2a683db0e4f1f123024442e8009a48230681bdbe43422e",
+    "webp_sha256": "2201d8453e05427ba3179b3c41a2a945571e4c6ce9ab6ab513190b6b383547b5"
+  },
+  {
+    "state": "guardians-largeText-large",
+    "theme": "light",
+    "file": "guardians-largeText-large-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "a336906f1b315a2571ff47a5b8568b7d511083d03cb2fe3791cbaec547fc4fb4",
+    "webp_sha256": "c2e093b4d08d584866f2b054b67f86b325a011c713821e795e90d186c74e59ba"
+  },
+  {
+    "state": "guardiansCancelled",
+    "theme": "dark",
+    "file": "guardiansCancelled-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "51884a92b15d286f8c3e59a475db912c71b75a503e6ed518f9eb924059331117",
+    "webp_sha256": "b7c067031b346c03f25d3ff6e61d88bb4d26fd239db860a6ef2d192323c14a19"
+  },
+  {
+    "state": "guardiansCancelled",
+    "theme": "light",
+    "file": "guardiansCancelled-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "20d9f6102f3c8a4c48afbfea4955ab1d90e483be2d6fe6356b2576fea1cf42ac",
+    "webp_sha256": "70f207f2a17be7d458de5bf7e0849452ffd0f914d27d0c1320dda185915b2117"
+  },
+  {
+    "state": "guardiansCompleted",
+    "theme": "dark",
+    "file": "guardiansCompleted-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "a2962999dd1581964980537c0bbe11c94a448a8db1fc2f521b694f2ac3306171",
+    "webp_sha256": "ab487301c7979dfa48c96e0b673e2ebb71ad29ef890b808380d7f7ff8e776e9e"
+  },
+  {
+    "state": "guardiansCompleted",
+    "theme": "light",
+    "file": "guardiansCompleted-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "81fe185b6e26193ce797264545967cb229552490213eac0353555360e57ea7f5",
+    "webp_sha256": "e0bfe0798ddffd68d00f65a9399832031d70e01caec555a59db472fa2c39af1e"
+  },
+  {
+    "state": "guardiansEta",
+    "theme": "dark",
+    "file": "guardiansEta-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "11d31269872499fc4d346284fdc6e3573c3b61669997e1aa1c77839c058b5a27",
+    "webp_sha256": "abee6dac1edd546875211b1f04e3f1987c0a37d9ec0cd41e1458addcd7003e38"
+  },
+  {
+    "state": "guardiansEta",
+    "theme": "light",
+    "file": "guardiansEta-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "44efbe1563e2a3f7b72faa4727ab7831f5f2ed681ebb5cb9240a88960ff4fc72",
+    "webp_sha256": "48e43c11cd463bc37fdeddf97a62bc585637757c07b224933ec109022dbaaf52"
+  },
+  {
+    "state": "guardiansExpiring",
+    "theme": "dark",
+    "file": "guardiansExpiring-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "33489164d9111e9b6564bff45a83a2d180ff00a0dd8299746aef7da0d31b3394",
+    "webp_sha256": "020daebdb56a417a41845e4d89ed028976d62029457afdc5e21d23414e1cc2ad"
+  },
+  {
+    "state": "guardiansExpiring",
+    "theme": "light",
+    "file": "guardiansExpiring-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "b6486bf67582abf216a406c80523a81ef6a817da46c31be497af3ac575193508",
+    "webp_sha256": "5b4c9be030d4561aa47244bf80917f99b3ad8ef12a8b914f4f071d1197529a6d"
+  },
+  {
+    "state": "guardiansLateStart",
+    "theme": "dark",
+    "file": "guardiansLateStart-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "7ff75a7e11d803a55a53f8d3d4f3bb948a6fe779362fe623f4d3ccf79ade6d07",
+    "webp_sha256": "5c75b1dce0d307d228bb0afa3523e861f6f3af05e2f96c1f21cea7c196492854"
+  },
+  {
+    "state": "guardiansLateStart",
+    "theme": "light",
+    "file": "guardiansLateStart-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "0d2b7eb63b292b3667edef6bda8db12bd340699f6376406e5403d25a03fd7a54",
+    "webp_sha256": "cae6ad4db47290a1323d9cc68da1793dcd2494eacf63c89e052dd34900ff9a98"
+  },
+  {
+    "state": "guardiansNoFix",
+    "theme": "dark",
+    "file": "guardiansNoFix-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "cedeef034bf224cdf9168df26b05275d37a4075fa9b0d9dae41cc0ea8b7d9144",
+    "webp_sha256": "0d3bdeb14eaa8269c6fa5d8a60a950c6bfd19bb22b33642567296a3d95b63d41"
+  },
+  {
+    "state": "guardiansNoFix",
+    "theme": "light",
+    "file": "guardiansNoFix-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "05df7886354b4a1fc8370399d41d15d18898b5f5ed5072d30d55d7aa351f7c33",
+    "webp_sha256": "90efcf727e22d606c33007d68d1e46de20b7a80ac4b9b5e2b62f03ed04794b6a"
+  },
+  {
+    "state": "guardiansNoService",
+    "theme": "dark",
+    "file": "guardiansNoService-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ba0d600cfda7894f47b73cccdeb1e436ae11158a55c1001f2e95247e0879561c",
+    "webp_sha256": "115407311551b535ac61c37c5b075780084091ca3ae68ba84977611c2f0720a6"
+  },
+  {
+    "state": "guardiansNoService",
+    "theme": "light",
+    "file": "guardiansNoService-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "199d8b638c2197856512217d1583f6d8d634622564a6bf88813b1fe7e179f146",
+    "webp_sha256": "e24c0f831e91541e2f6503ca8d398f00d5d27c28dfdaaf51470f3d6f6bde556e"
+  },
+  {
+    "state": "guardiansOffline",
+    "theme": "dark",
+    "file": "guardiansOffline-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e75d5f9653219b786d8c2cf2588aa1b0a2e51501691311549c3323ac082f03b8",
+    "webp_sha256": "f56f08c52521f082604a49ec3f5de756aa1fbaa3d7acef59a4d9b8e9cb4dca81"
+  },
+  {
+    "state": "guardiansOffline",
+    "theme": "light",
+    "file": "guardiansOffline-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "8a2f36077a3b953b7a3e464ed52f68013497b81a8275422917530e71612b1cda",
+    "webp_sha256": "3e9a7bc719fe3b2dd4174682fae6e60c475ffa05d1678573245af160f226a776"
+  },
+  {
+    "state": "guardiansReplacementPending",
+    "theme": "dark",
+    "file": "guardiansReplacementPending-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "782ae75640c2b309c27b1ee45c6f592ffd8912807841e9de00f6ac1694ecbdab",
+    "webp_sha256": "e8c6802fc2a022668189047a0f7e8524dd5bf90f3dd84bee24d9df9af8692c9c"
+  },
+  {
+    "state": "guardiansReplacementPending",
+    "theme": "light",
+    "file": "guardiansReplacementPending-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "0d0431f0817d94cab0cd77c81995b52f0eff93db8be3f0e39c16a614b97af99e",
+    "webp_sha256": "20fa9b8ada090ae4164e6a24ee38332bcab593b27bf21a384b4cdfb07386443c"
+  },
+  {
+    "state": "inboxContext",
+    "theme": "dark",
+    "file": "inboxContext-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "3f4034c71c0abf9b34c2dd22806fb54b8a2eb171a8bbc9427d606b4bf9096171",
+    "webp_sha256": "c1fff9c439f5b5cccb2b831b14e88ce52dbf69ad94edbf9849c46d69a3be197d"
+  },
+  {
+    "state": "inboxContext",
+    "theme": "light",
+    "file": "inboxContext-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ecc1ee2bebd1b3bfc17a4593ca5e4b9a9fb651ca5c56580e9cc173f40849df59",
+    "webp_sha256": "fc2e12539098baf0756dfbbd5e5dae7c2206753dc84ba744cafd83dfac63ed72"
+  },
+  {
+    "state": "inboxContextDetail",
+    "theme": "dark",
+    "file": "inboxContextDetail-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "1ba7d2262b8e113868b5ca13a8be06d6ad76facfb202e516b318a865ba303fcd",
+    "webp_sha256": "989cae8a098c01bb7c7a5bc2468a26de790a61ef278e9ab6eddb91922a7f903e"
+  },
+  {
+    "state": "inboxContextDetail",
+    "theme": "light",
+    "file": "inboxContextDetail-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ac9ab4d23c231bbc7ea54f595236e4dde71603de36b5080f98ebefe8d2b849d0",
+    "webp_sha256": "7d6d9aa4ac581d49acd39028d8121c279974f682c6dd049d17df706cf7bda7c5"
+  },
+  {
+    "state": "inboxMissingDetail",
+    "theme": "dark",
+    "file": "inboxMissingDetail-dark.webp",
+    "fixture": true,
+    "revision": "4159564315cd644edc7e4ccb0cd1d85f3e19e8db",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46829730878",
+    "source_sha256": "a05df6112dbcbc80e1996ea76c205a98390b8d6b1ce0378277750681768718e7",
+    "webp_sha256": "68b4fa53991207422249cd310d021eac914a491991df4f55f969921fed4c9ae5"
+  },
+  {
+    "state": "inboxMissingDetail",
+    "theme": "light",
+    "file": "inboxMissingDetail-light.webp",
+    "fixture": true,
+    "revision": "e4838e13dc80828cb1c945e2ebae9d75d8f89de3",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46828449375",
+    "source_sha256": "9749a45f7aa0df723b71c07d3ed0ffa202524eeaace430e342ebf96885b5805d",
+    "webp_sha256": "f701cc35b351c2f36e0771badc5c7be11b5b5fd38bd8bcac093f1f686c407639"
+  },
+  {
+    "state": "lateStart",
+    "theme": "dark",
+    "file": "lateStart-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "c5af50ab97cc44f0e773b61a9ba150f4bcb94a0ac55b0112040612de40f1ff79",
+    "webp_sha256": "56a35ee9d9270799e346564697b9e878e69502db08c8b0b36ef1195e07fc0740"
+  },
+  {
+    "state": "lateStart",
+    "theme": "light",
+    "file": "lateStart-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "10893f9fbd9cab9bb5dbcfd8ccb012048997bf0d15da7cf3171fcef0f390bd15",
+    "webp_sha256": "b0c91f20098a98b4b802718760c77e636939a5ad90ee1a0d663e9776e9c22a9e"
+  },
+  {
+    "state": "live",
+    "theme": "dark",
+    "file": "live-dark.webp",
+    "fixture": true,
+    "revision": "4159564315cd644edc7e4ccb0cd1d85f3e19e8db",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46829730878",
+    "source_sha256": "1ba4e0388fe6b6038ecb2500c6d0e6dc2c4f61b0e6cfdd28be8c8a61d8335c82",
+    "webp_sha256": "ae1084047d31b5f098de20a385eb70c72984cd39d09d98f20c864f066f3bc054"
+  },
+  {
+    "state": "live",
+    "theme": "light",
+    "file": "live-light.webp",
+    "fixture": true,
+    "revision": "e4838e13dc80828cb1c945e2ebae9d75d8f89de3",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46828449375",
+    "source_sha256": "f0b34a84a43eb847fcb454b41b1e15be363191377944d7672e0083f816a982a5",
+    "webp_sha256": "423ae95b18401538f64e7c34db7e6cfbf2861bbf60beb0b7b998595126cd13a9"
+  },
+  {
+    "state": "live-collapsed",
+    "theme": "dark",
+    "file": "live-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "79f42847717f707ad2e04f4fa3eb9ec8b4169acba95ee158c935b6c92833dcd0",
+    "webp_sha256": "f431dfb1fa6c54628449c6196272b4b0173b7bb3c232ade3af14511bc6cdd6df"
+  },
+  {
+    "state": "live-collapsed",
+    "theme": "light",
+    "file": "live-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e5a6fced05dea928c9abdf082ef22c088da3c8d2a65bdaab8d5434b838dd1f98",
+    "webp_sha256": "1cd9fb8bf7c50425b718c1e9f1ff17fa32ad616a982c35c13faefbe78f997af7"
+  },
+  {
+    "state": "live-large",
+    "theme": "dark",
+    "file": "live-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "d63c07678dc3902c5bea42c35a289aa98c97e70de8575860dd6a2a162e486db4",
+    "webp_sha256": "a7c1fe23229b67955392ef6a1bddfd593f43d54e67b8e6f85666453a398be1b8"
+  },
+  {
+    "state": "live-large",
+    "theme": "light",
+    "file": "live-large-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ebc7e0e773a7a41feb5e8bbd1cb4cc34a2ae456eb6d92e718235a2fb97e6426c",
+    "webp_sha256": "686f408decfdeb4eb31d15951a19412935f7e2b7734f0154cb9c9cd0f3b719ee"
+  },
+  {
+    "state": "loading",
+    "theme": "dark",
+    "file": "loading-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "464b1d73fd913d5384a107fcdc048e3bda8dde51b507b009e26ba0085aaec659",
+    "webp_sha256": "112682a1f71e1e5ed09cac52720c245bc60b34d88dbd8c88be84058cc746b515"
+  },
+  {
+    "state": "loading",
+    "theme": "light",
+    "file": "loading-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "21c0d40d1a24b825ff528a04022a683c7436f07af7a5e84d73abdaeb9fb29e45",
+    "webp_sha256": "054b0e5393be95b4ab4e002527e92af786969070fbfca06d349c3bf38a22f4f7"
+  },
+  {
+    "state": "myRoute",
+    "theme": "dark",
+    "file": "myRoute-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "d96960027434c44bf6c242957be11a3710d68a2c991a5e16f29612cfa812bece",
+    "webp_sha256": "c41d07dfe9cdaec06ec13a57c2a93c342bc4d5592b9a648b37192add336c30e2"
+  },
+  {
+    "state": "myRoute",
+    "theme": "light",
+    "file": "myRoute-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "faab96da8816dcc78dfbb3925c83c64cc8b50ed248fbdccd1f7780337dbe2005",
+    "webp_sha256": "29fd1f936bfacabb540f3ce284e9dd862dcdb39fc51988800bfb0a1b357134c2"
+  },
+  {
+    "state": "noActiveRun",
+    "theme": "dark",
+    "file": "noActiveRun-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "bf5d201e7675c20f8662e4c44d9242c69a0e0c0cc8574dfffc33a4459077899a",
+    "webp_sha256": "05f9d8a9c2f800e2f683cf09537638035f835974b3a35fa9431d3793563c55a1"
+  },
+  {
+    "state": "noActiveRun",
+    "theme": "light",
+    "file": "noActiveRun-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "c5ac4c4d3ee8fc9efb32ba4fff3f537d189c657380f785c30ebe42401525b7bb",
+    "webp_sha256": "53337ed16b038ee374fb22a4b8f2b16814bd203d57bbd23e501bfb7773984679"
+  },
+  {
+    "state": "noActiveRun-collapsed",
+    "theme": "dark",
+    "file": "noActiveRun-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "80270e57a149683cd6f7277667fa583edfe9e379634ea7937fd307a60731c32b",
+    "webp_sha256": "f118182d98a1e97dea8f7c06f54cfde0d2e09c154cd8db174941fd023e753518"
+  },
+  {
+    "state": "noActiveRun-collapsed",
+    "theme": "light",
+    "file": "noActiveRun-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "8ed24f7a65facc4a2485412e97fc99ef85ada612da6fc119388d68e0fd51f4eb",
+    "webp_sha256": "613cb7f1c1e22b0ff3ab2c562e5e0817c068a7ff989c18ed1b003d338aacf303"
+  },
+  {
+    "state": "noService",
+    "theme": "dark",
+    "file": "noService-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "6e05ddacb3d08a3370133cc168538fd7b6625b8d944ad011aa7a3c1e4bd1a1c1",
+    "webp_sha256": "fbda4bb4548144ea3ec19f2f14dba63384bf1e1c7f9439af9e645832dfe656a1"
+  },
+  {
+    "state": "noService",
+    "theme": "light",
+    "file": "noService-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "a6dec01754ede4b94c82bd0458921d5e27b52accbbfdc3f08273745ec537ea42",
+    "webp_sha256": "992f556fd58b2d4546f72347e85d4af783a6b7aa91bbb180f356fb3995744ec8"
+  },
+  {
+    "state": "passed",
+    "theme": "dark",
+    "file": "passed-dark.webp",
+    "fixture": true,
+    "revision": "5cabd8c08d657bab47e1c23f3a39d2b4b66ddd66",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46813841997",
+    "source_sha256": "02145e371aef7e1c71ff495230f4ef6bd3c20bf633a5c7ccc78504b60b7fcc27",
+    "webp_sha256": "c0101e32b09286c627a8e505b789d8589d86cbad7ba2f955c0cbf7b68c32b9fe"
+  },
+  {
+    "state": "passed",
+    "theme": "light",
+    "file": "passed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "3d4a6a1da22770c1d24ef4f8545b5769886cba412c5af435c28f3ed0b2145319",
+    "webp_sha256": "22a3256bae4ef72b950ef819865fd8f88afe724bd3e46a8b5f9badb5d385c264"
+  },
+  {
+    "state": "profile",
+    "theme": "dark",
+    "file": "profile-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "1f99f082402474ee9d5af00c86daae470307237daccc2b2afcc57f25ede58726",
+    "webp_sha256": "a312a6fcb398b6673a270ca2a718fdd119a00df91a2e5a5dbbec91aadfd917c4"
+  },
+  {
+    "state": "profile",
+    "theme": "light",
+    "file": "profile-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "9206af40816c3b64344321d247d168b3dd01f2796bff49bf083d8631dd936cfe",
+    "webp_sha256": "8213404bd3153c90a4bffcd2b680c5ef62deec65b517ed0db1cf5bce43afbd35"
+  },
+  {
+    "state": "replacementPending",
+    "theme": "dark",
+    "file": "replacementPending-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "c6259c48a02ad19934d589e9e846b20ba84b5e7a1d36189207164dca92249015",
+    "webp_sha256": "1eceef6754d6a43907c942f71af0ed834ddf4534f7b7e9f23812d9c46a9ee8bf"
+  },
+  {
+    "state": "replacementPending",
+    "theme": "light",
+    "file": "replacementPending-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "cd78bcd33cbaed552bd10e9dbd109d310712010254256691ac9b13c067aad4a3",
+    "webp_sha256": "c63fcdfb677270050b40d93b80ce0caaa4e8aece5ff9425c9e95757acfa28223"
+  },
+  {
+    "state": "sessionExpired",
+    "theme": "dark",
+    "file": "sessionExpired-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "6e0d3fcb63c2f21dd7e27c0ffd6f839bd80e9c7d0abb76a2b580bf53beeff14c",
+    "webp_sha256": "efc33c4adf6bd6a754e9e5de4afcaaf833a714724cf9985986901456351d0b16"
+  },
+  {
+    "state": "sessionExpired",
+    "theme": "light",
+    "file": "sessionExpired-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "46b21ae8c124fac13a622b29d7991bfd7c84f6006b5f8c6736cff1f205d446b4",
+    "webp_sha256": "e3759f42424843130972b5d0e894bbfe90ba43180b65e7196461ebecb8045844"
+  },
+  {
+    "state": "signInUnavailable",
+    "theme": "dark",
+    "file": "signInUnavailable-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "56ad4eaec701e5db230b8e2e9fea3d16020a1f9376290cf769df1a45a1c5fa62",
+    "webp_sha256": "4fb5e2f16beba6be7e3025db05b2a48c4bac9f3834259a405d883479909b8499"
+  },
+  {
+    "state": "signInUnavailable",
+    "theme": "light",
+    "file": "signInUnavailable-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "3ad4b606a34c12a5e0cc66edea6b004463b506d2f4c558d694cbdc4371d92678",
+    "webp_sha256": "3bf085ad31eeb60e701a1224eabe7539fdaa5a49c4bb1ee2dc2ea98e96722cbb"
+  },
+  {
+    "state": "stale",
+    "theme": "dark",
+    "file": "stale-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "9e22df686e2934b5ebdb8cbbef325cffab613dc4d3bf08600ca4a7798e2341e6",
+    "webp_sha256": "8e0d6e31ee6ef1c1632d135341ccaacedb0d43491280406030a1d0ac372b3ea6"
+  },
+  {
+    "state": "stale",
+    "theme": "light",
+    "file": "stale-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e0bdd9cc4e976fd65e9e022bc73f36db00b0d88dee112b2969c742c479dc05cf",
+    "webp_sha256": "8aff094f55d7422e53c264b46b7063515da4a54dc25b7cbf16d7b56c35c155ce"
+  },
+  {
+    "state": "stale-collapsed",
+    "theme": "dark",
+    "file": "stale-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "27fc21b1cf333e39793da2135fb92f61b15d0fab2cf28946038612b1b6450964",
+    "webp_sha256": "4225f601fdd789cf21335bd83623e53deaa9d940a6dc5d0182e49b7d7faa8612"
+  },
+  {
+    "state": "stale-collapsed",
+    "theme": "light",
+    "file": "stale-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "efbc3aebdc2136632df294bf34810b9988c1d424be51f17f65ce43fef1b4f2b2",
+    "webp_sha256": "161cad6f322999e431f8811633a5f7d91d6c7712b662b92f7b1620719646c92f"
+  },
+  {
+    "state": "stopDetails",
+    "theme": "dark",
+    "file": "stopDetails-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "61e52bc2ac762ec7ffbcd3d0a69a8bb684a53077ba6ae55b5b04dd4a8729f48b",
+    "webp_sha256": "a5d862075fe527becec738efc75b89320998d5e0d81e6ab479a2ab1b5bf8d887"
+  },
+  {
+    "state": "stopDetails",
+    "theme": "light",
+    "file": "stopDetails-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "9a50e619e17089404f52c008d2d9f1d58e6013cbe0fce9284bc77a4514c03e52",
+    "webp_sha256": "58262a68752bde8adc75c668e39997e7e10ff276cf8a5456ecc6cee8f94fd814"
+  },
+  {
+    "state": "trackFit-eta-collapsed",
+    "theme": "dark",
+    "file": "trackFit-eta-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "50bf2e1dc0450bb5a41d8bb856fa54c16e4366f160805cb74a48511d4621b536",
+    "webp_sha256": "3fc2d3bb4b9b89921f885a6151ad95241e67d71dc14c73d671f01b666e247f5a"
+  },
+  {
+    "state": "trackFit-eta-collapsed",
+    "theme": "light",
+    "file": "trackFit-eta-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "87d4ead07ec96074ce44d3072b68bb1b9949f52dfa27c5b03fe1a5c775738d22",
+    "webp_sha256": "5910ca710a3a01537def65edf6fe372efc93fd7ef7b7af415a31f1248c2c94b2"
+  },
+  {
+    "state": "trackFit-eta-large",
+    "theme": "dark",
+    "file": "trackFit-eta-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "2b77dda1c2aeb2711f9d8ab09305ae74288fd278a69374a333cb447badfcee4c",
+    "webp_sha256": "a0c4540b7c7642a6b8382b81e4c73ce720993450715d2d9b0d1bea23beb8adb4"
+  },
+  {
+    "state": "trackFit-eta-large",
+    "theme": "light",
+    "file": "trackFit-eta-large-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "535192a4aa0ff0edf629a47be36c326271d249a6ab813dcdd8dd4e6cabc64b93",
+    "webp_sha256": "fa4a65aaaeb34b7aa6adb2b2d5da6e8b134732eca4e38fb84356e25818983a6d"
+  },
+  {
+    "state": "trackFit-eta-medium",
+    "theme": "dark",
+    "file": "trackFit-eta-medium-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "833b86d596ff6870dceb8ba93a07880e5dd88a18141890862c591c44781d61d3",
+    "webp_sha256": "625b60fc17deb84d4291fc7181412cd621df00aefd4d514323f5361f078d5d8e"
+  },
+  {
+    "state": "trackFit-eta-medium",
+    "theme": "light",
+    "file": "trackFit-eta-medium-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "0b655dfdef570fe3abee63dc1b7881926c2faff49ba8eeee8b2d80eca2dbfcf1",
+    "webp_sha256": "c3474803303e041e7f0f0ccfdfd074761ccde71b8f966dd6a1a34b04e39286b2"
+  },
+  {
+    "state": "trackFit-gpsUnavailable-collapsed",
+    "theme": "dark",
+    "file": "trackFit-gpsUnavailable-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "09fcd0f2f2bc0592775fecf32215f143540d3ce19777f84c5e8b6f5d97f6a9bb",
+    "webp_sha256": "dcfc0ecab7e56a4e0a4eda73a47ed5792d39ecf00a988decc5cb271baa663915"
+  },
+  {
+    "state": "trackFit-gpsUnavailable-collapsed",
+    "theme": "light",
+    "file": "trackFit-gpsUnavailable-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "b84aeb79b7a6708cfaf92b67b649484b4a40b8c254a3dae9ed8175f35aa0b96f",
+    "webp_sha256": "7b7a491b659adb3ceb6ada2cb1ffb2742c04817b24bde8c05a0a948b47ecc732"
+  },
+  {
+    "state": "trackFit-gpsUnavailable-large",
+    "theme": "dark",
+    "file": "trackFit-gpsUnavailable-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ec4de57aba5dcb1847251a39fd6ddf522a59dcdb0c2a20a4fe07bda25ae73ba7",
+    "webp_sha256": "f1382e95473a2bc2273903a369a79af5ce93a2818bc52e7f85b923e309b240c8"
+  },
+  {
+    "state": "trackFit-gpsUnavailable-large",
+    "theme": "light",
+    "file": "trackFit-gpsUnavailable-large-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "d49e91dea27428a1a670b1c623894c3f8ad6a560aa7c19f1bf8e4c3ad2c98dd5",
+    "webp_sha256": "2318ad2bde99d221e12d6406ae34e2620569ecbd9b682b5bd017e0d280122c26"
+  },
+  {
+    "state": "trackFit-gpsUnavailable-medium",
+    "theme": "dark",
+    "file": "trackFit-gpsUnavailable-medium-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "4be9859322a21932f844086e250c30d42682af81459ee5407fb810c367d3b9dd",
+    "webp_sha256": "11f3f33f9e03b69d102078e39aeea0ccd2e6d067816c073ef7d6de9cabf49ae6"
+  },
+  {
+    "state": "trackFit-gpsUnavailable-medium",
+    "theme": "light",
+    "file": "trackFit-gpsUnavailable-medium-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "519597edfb3c87d217273aaf1233cbed4bebc65f6ee3c836c9d17b4e26f229a6",
+    "webp_sha256": "95de2a2285683c77e643a5eea0169b545dd9d4abca78795d150479c22de91b0d"
+  },
+  {
+    "state": "trackFit-largeText-collapsed",
+    "theme": "dark",
+    "file": "trackFit-largeText-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "7786c06afe9b895ac1bc9826105963d7a51504eedd2e17d9f9e0ac6eca28965e",
+    "webp_sha256": "5a74a8075639c9eb47292404f36bb37761a8446428dc59d8f784fcccfadeec13"
+  },
+  {
+    "state": "trackFit-largeText-collapsed",
+    "theme": "light",
+    "file": "trackFit-largeText-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "b08be42e64e7bf42020d66d06a6017c2d9013738bf4bd2dcf70dfa208bbf25d7",
+    "webp_sha256": "c8367df8b61a9fca1430c3378b83f490990b4df8770e9430d8243bf008218270"
+  },
+  {
+    "state": "trackFit-largeText-large",
+    "theme": "dark",
+    "file": "trackFit-largeText-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "4f385dcc29847519d83c7fa822e0e29ed3ab61959e6c91b710cbbb44005eb4ea",
+    "webp_sha256": "7f73d7eeece642426b64807965e53207776e126e9970cc2b5ea5116ea7827a50"
+  },
+  {
+    "state": "trackFit-largeText-large",
+    "theme": "light",
+    "file": "trackFit-largeText-large-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "215e3b37dbcd52145e17da1a7b3621263e7632f4ca7aed87aa4b96541f3f8be4",
+    "webp_sha256": "cf98c6efb2f4507350f42b92221662ce2c4ef4e0d989b8a399f590fb91882740"
+  },
+  {
+    "state": "trackFit-largeText-medium",
+    "theme": "dark",
+    "file": "trackFit-largeText-medium-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "4f385dcc29847519d83c7fa822e0e29ed3ab61959e6c91b710cbbb44005eb4ea",
+    "webp_sha256": "7f73d7eeece642426b64807965e53207776e126e9970cc2b5ea5116ea7827a50"
+  },
+  {
+    "state": "trackFit-largeText-medium",
+    "theme": "light",
+    "file": "trackFit-largeText-medium-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ec500ef0e623005b8232ed738e6f060bdb51922eb38316dcde3e2544d635c089",
+    "webp_sha256": "280478fa6057208c5261797da27f9443983188ca9ae51a029a00f350fe77bcee"
+  },
+  {
+    "state": "trackFit-noActiveRun-collapsed",
+    "theme": "dark",
+    "file": "trackFit-noActiveRun-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "459dec7bc3d31619a7f4d31a082e2fb13b9792f89df43a3d73d7b5b7a39e758d",
+    "webp_sha256": "413701b34da3aff9b74298fbd08a6c17af49c2c38aea964d2876bd7b020e07d5"
+  },
+  {
+    "state": "trackFit-noActiveRun-collapsed",
+    "theme": "light",
+    "file": "trackFit-noActiveRun-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "f478054d2d85b6999635103493c39f02ee47fe901f62b213905f414f1ccb6d76",
+    "webp_sha256": "0b08d41409028aabe92a1a960533ee1a28dac8a9e7806dc0c9e0133c4d2a468e"
+  },
+  {
+    "state": "trackFit-noActiveRun-large",
+    "theme": "dark",
+    "file": "trackFit-noActiveRun-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "a12caf3769e891b1e3ea3edd6d399133af88b6a734dfea8f8031ac1fe1bf5923",
+    "webp_sha256": "3643fad2d7551cc8d41e9cc8324c815ed2f85b16b2ace70d0923efe2ce98642a"
+  },
+  {
+    "state": "trackFit-noActiveRun-large",
+    "theme": "light",
+    "file": "trackFit-noActiveRun-large-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "f81d302fd05f3b8c6412dc367a801d5119eb1ca8f916441afb9ded072c1c8779",
+    "webp_sha256": "efec17c4d8b010ff9a08e788576ccc625b69e62b6bde528f27449f94efb420cd"
+  },
+  {
+    "state": "trackFit-noActiveRun-medium",
+    "theme": "dark",
+    "file": "trackFit-noActiveRun-medium-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "ffe0e7b81dc50c17ac0d519d8001a974021969da8149cbabd4845f19250011e7",
+    "webp_sha256": "1621ff4c77e4a25165ab65fcfc0578aae2ef98fc6746b9f906a0f76a9915ebdd"
+  },
+  {
+    "state": "trackFit-noActiveRun-medium",
+    "theme": "light",
+    "file": "trackFit-noActiveRun-medium-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "772a71d86ebcaf2fbdba9cabc74aeb0ec97207ff996951baf28659af9a6bfe02",
+    "webp_sha256": "33a641e28a69f72d74235196a8a1519639b6e89445e5d8d712f6f751675f2978"
+  },
+  {
+    "state": "trackFit-offRoute-large",
+    "theme": "dark",
+    "file": "trackFit-offRoute-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "be3a151410fcf9ef91dab3bdeb3c4bb7920667b26fc385f699dfb3cf6364b1b9",
+    "webp_sha256": "ff03d8986cc4e46532ddaf10a81f2d931678b1a277abe947c828534aa172a625"
+  },
+  {
+    "state": "trackFit-offRoute-large",
+    "theme": "light",
+    "file": "trackFit-offRoute-large-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "efe04bf588303aba231043afee0ee2de95a32dec874508eddf2d4e08ab529f74",
+    "webp_sha256": "a795a1607fd36eb66cca9b8c806319b5f2fb538eede63061de88c42032c45b3a"
+  },
+  {
+    "state": "trackFit-stale-collapsed",
+    "theme": "dark",
+    "file": "trackFit-stale-collapsed-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "a6ef6e30db66723fc6aa14264a86818df33c9652d3340f12b019af70707260a1",
+    "webp_sha256": "5b91917d9e4286fee0f345997739c340639f9604e689b6f02681a254c4c866b9"
+  },
+  {
+    "state": "trackFit-stale-collapsed",
+    "theme": "light",
+    "file": "trackFit-stale-collapsed-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "5e144e1550d845a92b581d687935a7ae8a453665887e2765e55f116329822bea",
+    "webp_sha256": "d46e687b3ac1a036c0d663269eeabe06f7e86d1448533efaef59fa244668e28b"
+  },
+  {
+    "state": "trackFit-stale-large",
+    "theme": "dark",
+    "file": "trackFit-stale-large-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "5692bea2dd1a679cc9fff46e51948beea338fdeedfec9c7afffd39b3b31a3f29",
+    "webp_sha256": "b45df8566c65e217abae8a5abf54fb8862dd2ed100dd15102f12754e842dbd9a"
+  },
+  {
+    "state": "trackFit-stale-large",
+    "theme": "light",
+    "file": "trackFit-stale-large-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "b0eee71d906b3a1cab243447950bb40e5be97702e8f3c79606bf9eda3b3f2ee9",
+    "webp_sha256": "b5a7214270f96bb6a7cfffc74cedbd41bf9dd2c8d7af54e11a63c342d939c340"
+  },
+  {
+    "state": "trackFit-stale-medium",
+    "theme": "dark",
+    "file": "trackFit-stale-medium-dark.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "e382d73626e2d5387e3e0740b15d54ed2f45af286f927c42fb7e6a28c3f8ba83",
+    "webp_sha256": "26b9fd9dfb9e845c711f9f5fd34ae5ae09b5b97ce4d5d447244162fe5484c554"
+  },
+  {
+    "state": "trackFit-stale-medium",
+    "theme": "light",
+    "file": "trackFit-stale-medium-light.webp",
+    "fixture": true,
+    "revision": "b7cf54d3342680de4fad108754382b040158ff79",
+    "run": "https://github.com/xloxn69/ITSSB/actions/runs/46780314798",
+    "source_sha256": "a53369458a920635543553ad948cf13504a8c46937b9d9a755364dd6c526f838",
+    "webp_sha256": "8a19f4b41173d2da6134c25897d720b3845c28d17e6a7694d70542ef38a0376b"
+  }
+]

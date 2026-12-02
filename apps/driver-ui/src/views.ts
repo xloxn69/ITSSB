@@ -135,7 +135,7 @@ const HOME_TASKS: Record<HomeTask, { name: string; detail: string; icon: IconNam
   continueRecording: { name: "Continue recording", detail: "Finish the route recording before the next trip.", icon: "pin" },
   reviewLastTrip: { name: "Resolve last-trip issue", detail: "The school refused the last trip's end. See what to tell the office.", icon: "messages" },
   startRoute: { name: "Start Route", detail: "Prepare the route, then start the trip.", icon: "play" },
-  atStop: { name: "At this stop", detail: "The stop you are at, with its students.", icon: "pin" },
+  atStop: { name: "At this stop", detail: "Check for a nearby stop and see its students.", icon: "pin" },
 };
 
 /**

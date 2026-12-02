@@ -145,6 +145,12 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
         routes: [{ routeVersionId: "route_morning", label: ROUTE }], lockoutRemainingS: 0 };
       if (path === "/api/status") body = status(state);
       if (path === "/api/map") body = routeMap(state);
+      if (path === "/api/stop") {
+        const now = Date.now();
+        body = { runId: RUN, routeVersionId: "route_morning", students: [], actions: [],
+          stops: [{ stopId: "stop_2", label: STOP, sequence: 1 }], position: "unknown", nearStop: null,
+          nearestStop: null, nearRadiusM: 75, serverNowMs: now, fetchedAtMs: now, ageMs: 0, stale: false };
+      }
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     });
     // Each stage is its own finding, so one regression does not hide the others.
@@ -229,6 +235,17 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
         await card.getByText(`Last known next stop: ${STOP}`, { exact: true }).waitFor();
         assert.match(await card.locator(".muted").innerText(), /^Last updated \d+ s ago · ETA unavailable$/);
       });
+      await stage("parked-stop-unknown", false, async () => {
+        const action = page.getByRole("button", { name: "At this stop", exact: true });
+        assert.match(await action.innerText(), /Check for a nearby stop/,
+          "Parking permits a stop check without establishing that the bus is at one");
+        await action.click();
+        const stop = page.locator("[data-screen=D14]");
+        await stop.getByRole("heading", { name: "Parked · position unknown" }).waitFor();
+        assert.equal(await stop.getByRole("heading", { name: /^Expected at |^Stopped near / }).count(), 0);
+      });
+      const stopBack = page.locator("[data-screen=D14]").getByRole("button", { name: "Dashboard", exact: true });
+      if (await stopBack.count()) await stopBack.click();
       await stage("moving-trip", true, async () => {
         state.stale = false; state.moving = true;
         await page.locator("[data-screen=D13]").waitFor();
