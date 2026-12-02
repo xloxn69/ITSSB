@@ -6,7 +6,7 @@ import type { Ready } from "./ui";
 type TripPage = Ready<StaffTripPageResult>;
 
 export type TripFilterKind = "route" | "bus";
-export type TripFilterChoice = { id: string; label: string };
+export type TripFilterChoice = { id: string; label: string; byRecordedName?: boolean };
 export type TripFilterScope = Partial<Record<TripFilterKind, TripFilterChoice>>;
 
 /** Each answer belongs to its source, filter and cursor, even after unsubscribe. */
@@ -23,7 +23,9 @@ export function useTripHistory(source: StaffSource) {
     ...(dates.through ? { throughServiceDate: dates.through } : {}),
     ...(order === "service" ? { order } : {}),
     ...(scope.route ? { routeVersionId: scope.route.id } : {}),
-    ...(scope.bus ? { deviceId: scope.bus.id } : {}),
+    ...(scope.bus ? scope.bus.byRecordedName
+      ? { busLabelAtAcceptance: scope.bus.id }
+      : { deviceId: scope.bus.id } : {}),
   });
   const [answer, setAnswer] = useState<{ source: StaffSource; key: string; state: QueryState<TripPage> } | null>(null);
   useEffect(() => {

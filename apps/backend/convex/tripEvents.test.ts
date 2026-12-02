@@ -114,6 +114,29 @@ const sendTelemetry = (t: T, secret: string, events: TelemetryEvent[]) =>
 const runCount = (t: T) => t.run(async (ctx) => (await ctx.db.query("runs").collect()).length);
 
 describe("startRun", () => {
+  it("retains the accepted bus name when staff reassign the device and the bus retries", async () => {
+    const { t, routeA, deviceA } = await setup();
+    await t.run(async ctx => {
+      await ctx.db.insert("users", { tokenIdentifier: "test|history-office", role: "staff", displayName: "Riley Office" });
+      await ctx.db.patch(deviceA, { busLabel: "Bus 12" });
+    });
+    const office = t.withIdentity({ tokenIdentifier: "test|history-office" });
+    const request = startBody(routeA);
+    const result = await post(t, "/device/v1/trip-events", SECRET_A, request);
+    expect(result.status).toBe(200);
+    expect(await office.mutation(api.fleet.setBusLabel, { deviceId: deviceA, busLabel: "Bus 99" })).toMatchObject({ status: "ok" });
+    const replay = await post(t, "/device/v1/trip-events", SECRET_A, request);
+    expect(replay.body.runId).toEqual(result.body.runId);
+    const names = await office.query(api.checkIns.tripBusChoices, { text: "12" });
+    expect(names).toMatchObject({ status: "ready", names: [{ label: "Bus 12" }], nextCursor: null });
+    const page = await office.query(api.checkIns.tripPage, { busLabelAtAcceptance: "Bus 12", routeVersionId: routeA,
+      fromServiceDate: request.serviceDate, order: "service" });
+    expect(page).toMatchObject({ status: "ready", runs: [
+      { runId: result.body.runId, busLabelAtAcceptance: "Bus 12", busLabel: "Bus 99" },
+    ] });
+    expect(await office.query(api.checkIns.tripPage, { busLabelAtAcceptance: "Bus 99" }))
+      .toMatchObject({ status: "ready", runs: [] });
+  });
   it("starts one active run and returns the server-issued runId", async () => {
     const { t, routeA } = await setup();
     const r = await post(t, "/device/v1/trip-events", SECRET_A, startBody(routeA));

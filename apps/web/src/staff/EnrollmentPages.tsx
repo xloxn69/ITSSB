@@ -709,7 +709,10 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                       <div>
                         <a href={`#/staff/attendance/${encodeURIComponent(r.runId)}`}>{r.routeLabel}</a>
                         {r.direction && <div className="muted small">{DIRECTION_LABEL[r.direction]}</div>}
-                        {r.busLabel && <div className="muted small">{r.busLabel}</div>}
+                        <div className="muted small">
+                          {r.busLabelAtAcceptance === undefined ? "Bus at acceptance unrecorded" : r.busLabelAtAcceptance ?? "Bus unnamed at acceptance"}
+                          {r.busLabelAtAcceptance === undefined && r.busLabel && ` · Current device bus: ${r.busLabel}`}
+                        </div>
                       </div>
                     </td>
                     <td data-label="State">

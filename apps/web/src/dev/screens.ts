@@ -258,7 +258,7 @@ export const FIXTURE_SCREENS: {
     click: ['button:has-text("Choose route version")'], after: 'section[aria-label="Find a route version"] li button' },
   { name: "staff-attendance-trip-filters", path: "?fixture=staff#/staff/attendance", ready: "table",
     click: ['button:has-text("Choose route version")', 'button:has-text("Route 17 Morning · To school")',
-      'button:has-text("Choose bus")', 'button:has-text("Bus 12 · Bench Pi")'],
+      'button:has-text("Choose bus")', 'section[aria-label="Find a bus"] button:text-is("Bus 12")'],
     after: 'table a[href="#/staff/attendance/demo_run_001"]' },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
   { name: "staff-run-attendance", path: "?fixture=staff#/staff/attendance/demo_run_001", ready: "article" },

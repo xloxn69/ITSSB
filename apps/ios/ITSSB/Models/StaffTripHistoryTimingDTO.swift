@@ -3,6 +3,7 @@ struct StaffTripHistoryTimingDTO: Decodable {
     let serviceDate: String?
     let startCapturedAtMs: Double?
     let receivedAtMs: Double?
+    let busLabelAtAcceptance: String?
     let routeVersionId: String?
     let deviceId: String?
     let direction: String?
@@ -12,6 +13,11 @@ struct StaffTripHistoryTimingDTO: Decodable {
 struct StaffTripRouteChoiceDTO: Decodable {
     let routeVersionId: String
     let label: String
+    let terminalStopLabel: String?
     let direction: String?
     let versionNumber: Int?
+}
+
+struct StaffTripBusChoiceDTO: Decodable {
+    let label: String
 }

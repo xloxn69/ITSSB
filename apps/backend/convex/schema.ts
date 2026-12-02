@@ -94,6 +94,7 @@ export default defineSchema({
     serviceDate: v.optional(v.string()),
     serviceTimezone: v.optional(v.string()),
     startCapturedAtMs: v.optional(v.number()),
+    busLabelAtAcceptance: v.optional(v.union(v.string(), v.null())),
     endRequestId: v.optional(v.string()),
     endCapturedAtMs: v.optional(v.number()),
     endedByDriverUserId: v.optional(v.id("users")),
@@ -117,6 +118,8 @@ export default defineSchema({
     .index("by_state", ["state"])
     .index("by_service_date", ["serviceDate"])
     .index("by_route_version_receipt", ["routeVersionId"])
+    .index("by_accepted_bus_receipt", ["busLabelAtAcceptance"])
+    .index("by_accepted_bus_service_date", ["busLabelAtAcceptance", "serviceDate"])
     .index("by_device_receipt", ["deviceId"])
     .index("by_route_version_service_date", ["routeVersionId", "serviceDate"])
     .index("by_device_service_date", ["deviceId", "serviceDate"])
@@ -125,6 +128,11 @@ export default defineSchema({
     .index("by_device_start_request", ["deviceId", "startRequestId"])
     .index("by_device_end_request", ["deviceId", "endRequestId"])
     .index("by_replacement_device", ["replacementDeviceId"]),
+
+  /** Exact labels observed at accepted trip starts, searchable after device renames. */
+  tripBusNames: defineTable({ label: v.string() })
+    .index("by_label", ["label"])
+    .searchIndex("search_label", { searchField: "label" }),
 
   /** Expected riders at accepted start; never rebuilt from current assignments. */
   runRoster: defineTable({
@@ -346,7 +354,8 @@ export default defineSchema({
     /** Travel order within the version, from 0. */
     sequence: v.optional(v.number()),
     instructions: v.optional(v.string()),
-  }).index("by_route_version", ["routeVersionId"]),
+  }).index("by_route_version", ["routeVersionId"])
+    .index("by_route_version_sequence", ["routeVersionId", "sequence"]),
 
   /**
    * A stable route (docs/07 `routes`). Its approved versions are immutable;

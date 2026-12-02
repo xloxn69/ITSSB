@@ -21,6 +21,7 @@ class StaffTripHistoryTiming(TypedDict, total=False):
     serviceDate: str
     startCapturedAtMs: int
     receivedAtMs: float
+    busLabelAtAcceptance: str | None
     routeVersionId: str
     deviceId: str
     direction: Literal["to_school", "from_school"]
@@ -31,8 +32,13 @@ class StaffTripRouteChoice(TypedDict):
 
     routeVersionId: str
     label: str
+    terminalStopLabel: NotRequired[str]
     direction: NotRequired[Literal["to_school", "from_school"]]
     versionNumber: NotRequired[int]
+
+
+class StaffTripBusChoice(TypedDict):
+    label: str
 
 
 @dataclass(frozen=True, slots=True)

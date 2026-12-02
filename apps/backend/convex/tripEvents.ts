@@ -197,7 +197,13 @@ async function startRun(
     serviceDate: r.serviceDate,
     serviceTimezone: r.serviceTimezone,
     startCapturedAtMs: r.capturedAtMs,
+    busLabelAtAcceptance: device.busLabel ?? null,
   });
+  if (device.busLabel) {
+    const capturedLabel = device.busLabel;
+    const known = await ctx.db.query("tripBusNames").withIndex("by_label", q => q.eq("label", capturedLabel)).first();
+    if (!known) await ctx.db.insert("tripBusNames", { label: capturedLabel });
+  }
   await captureRunRoster(ctx, runId, routeVersionId, nowMs);
   await ctx.db.insert("auditLog", {
     actor: { kind: "device", deviceId: device._id },

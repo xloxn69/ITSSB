@@ -13,6 +13,8 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(page.runs.first?.receivedAtMs, 1_795_608_000_200)
         XCTAssertEqual(page.runs.first?.routeVersionId, "demo_route_version_001")
         XCTAssertEqual(page.runs.first?.deviceId, "demo_device_001")
+        XCTAssertEqual(page.runs.first?.busLabelAtAcceptance, "Bus 12")
+        XCTAssertNil(page.runs.last?.busLabelAtAcceptance)
         XCTAssertEqual(page.runs.first?.direction, "to_school")
         XCTAssertNil(page.runs.last?.serviceDate)
         XCTAssertNil(page.runs.last?.routeVersionId)
@@ -27,8 +29,18 @@ final class ContractDecodingTests: XCTestCase {
         let page = try ContractFixture.decode(ChoicePage.self, "checkIns.tripRouteChoices.ready")
         XCTAssertEqual(page.versions.first?.versionNumber, 2)
         XCTAssertEqual(page.versions.first?.direction, "to_school")
+        XCTAssertEqual(page.versions.first?.terminalStopLabel, "Fictional School")
+        XCTAssertNil(page.versions.last?.terminalStopLabel)
         XCTAssertNil(page.versions.last?.versionNumber)
         XCTAssertNil(page.versions.last?.direction)
+    }
+
+    func testStaffTripBusChoicesDecodeRecordedNames() throws {
+        struct BusPage: Decodable {
+            let names: [StaffTripBusChoiceDTO]
+        }
+        let page = try ContractFixture.decode(BusPage.self, "checkIns.tripBusChoices.ready")
+        XCTAssertEqual(page.names.map(\.label), ["Bus 12"])
     }
 
     func testDevicePreparationAndAdditiveStartRosterDecode() throws {

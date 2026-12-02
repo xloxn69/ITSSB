@@ -181,6 +181,7 @@ export function enrollmentFixtureState(empty: boolean) {
       runId: "demo_run_001",
       routeVersionId: "demo_route_version_003",
       deviceId: "demo_device_001",
+      busLabelAtAcceptance: "Bus 12",
       direction: "to_school",
       routeLabel: "Route 17 Morning",
       busLabel: "Bus 12",
@@ -379,11 +380,20 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
       return env({ status: "ready", invitations: state.invitations });
     case "students:list":
       return env({ status: "ready", students: state.students });
+    case "checkIns:tripBusChoices": {
+      const names = [...new Set(state.runs.flatMap(run => run.busLabelAtAcceptance ? [run.busLabelAtAcceptance] : []))]
+        .filter(label => !args.text || label.toLowerCase().includes(args.text.toLowerCase()))
+        .sort().map(label => ({ label }));
+      const offset = Number(args.cursor ?? 0);
+      return env({ status: "ready", names: names.slice(offset, offset + 10),
+        nextCursor: offset + 10 < names.length ? String(offset + 10) : null });
+    }
     case "checkIns:tripPage": {
       const dated = args.order === "service" || args.fromServiceDate || args.throughServiceDate;
       const matches = state.runs.filter(run => (!args.state || run.state === args.state)
         && (!args.routeVersionId || run.routeVersionId === args.routeVersionId)
         && (!args.deviceId || run.deviceId === args.deviceId)
+        && (!args.busLabelAtAcceptance || run.busLabelAtAcceptance === args.busLabelAtAcceptance)
         && (!dated || (run.serviceDate && run.serviceDate >= (args.fromServiceDate ?? "0001-01-01")
           && run.serviceDate <= (args.throughServiceDate ?? "9999-12-31"))));
       if (args.order === "service") matches.sort((a, b) => b.serviceDate!.localeCompare(a.serviceDate!));

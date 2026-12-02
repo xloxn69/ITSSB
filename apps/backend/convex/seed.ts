@@ -83,6 +83,7 @@ const SEED_GUARDED_TABLES = [
   "staffAccessRequests",
   "devices",
   "runs",
+  "tripBusNames",
   "runRoster",
   "driverGrants",
   "telemetryEvents",

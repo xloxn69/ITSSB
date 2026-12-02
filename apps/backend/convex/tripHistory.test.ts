@@ -40,6 +40,16 @@ describe("bounded staff trip history", () => {
     } while (cursor);
     expect(seen).toEqual(new Set(runs)); expect(pages).toBe(8);
   });
+  it("continues an open receipt page using its original cursor", async () => {
+    const { t, office } = await setup();
+    const first = await t.run(ctx => ctx.db.query("runs").withIndex("by_state", q => q.eq("state", "cancelled"))
+      .order("desc").paginate({ cursor: null, numItems: 10, maximumRowsRead: 256 }));
+    const next = await office.query(api.checkIns.tripPage, { state: "cancelled", cursor: first.continueCursor });
+    if (next.status !== "ready") throw Error("Staff fixture denied");
+    expect(next.runs).toHaveLength(10);
+    const seen = new Set<string>(first.page.map(run => run._id));
+    expect(next.runs.every(run => run.state === "cancelled" && !seen.has(run.runId))).toBe(true);
+  });
   it("filters through all indexed state pages, with legacy-unknown rosters and empty results", async () => {
     const { office } = await setup();
     let cursor: string | undefined; const seen = new Set<string>();
@@ -141,6 +151,25 @@ describe("bounded staff trip history", () => {
     expect(await t.query(api.checkIns.tripRouteChoices, { cursor: "malformed" })).toMatchObject({ status: "access_unavailable" });
     await t.run(ctx => ctx.db.patch(staff, { staffAccessActive: false }));
     expect(await office.query(api.checkIns.tripRouteChoices, { text: "riverside" })).toMatchObject({ status: "access_unavailable" });
+  });
+  it("distinguishes same-named versions using the last sequenced stop", async () => {
+    const { t, office } = await setup();
+    const expected = await t.run(async ctx => {
+      const choices = [];
+      for (const terminalStopLabel of ["Fictional Elm School", "Fictional Pine School"]) {
+        const routeId = await ctx.db.insert("routes", { label: "Riverside", direction: "to_school", createdAtMs: 1 });
+        const routeVersionId = await ctx.db.insert("routeVersions", { routeId, label: "Riverside", versionNumber: 1, path: [] });
+        for (const [label, sequence] of [[terminalStopLabel, 2], ["First stop", 0], ["Unsequenced", undefined]] as const) {
+          await ctx.db.insert("stops", { routeVersionId, label, sequence, latitude: 34.1, longitude: -84.1 });
+        }
+        choices.push({ routeVersionId, label: "Riverside", direction: "to_school", versionNumber: 1, terminalStopLabel });
+      }
+      return choices;
+    });
+    const page = await office.query(api.checkIns.tripRouteChoices, { text: "riverside" });
+    if (page.status !== "ready") throw Error("Staff fixture denied");
+    expect(page.versions).toHaveLength(2);
+    expect(page.versions).toEqual(expect.arrayContaining(expected));
   });
   it("keeps captured membership and the latest correction after assignment removal", async () => {
     const { t, office, runs, staff, route } = await setup(); const runId = runs[70]!;

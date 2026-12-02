@@ -238,7 +238,7 @@ export const staffTripHistoryPage = {
   ...mixedRecentRuns,
   runs: [
     { ...mixedRecentRuns.runs[0]!, routeVersionId: "demo_route_version_001", deviceId: "demo_device_001",
-      direction: "to_school", serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200 },
+      direction: "to_school", busLabelAtAcceptance: "Bus 12", serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200 },
     { ...mixedRecentRuns.runs[1]!, receivedAtMs: 1795521600300 },
   ],
   nextCursor: null,
@@ -247,11 +247,17 @@ export const staffTripHistoryPage = {
 export const staffTripRouteChoices = {
   schemaVersion: 1, status: "ready", serverNowMs: 1795608900000,
   versions: [
-    { routeVersionId: "demo_route_version_001", label: "Route 17 Morning", direction: "to_school", versionNumber: 2 },
+    { routeVersionId: "demo_route_version_001", label: "Route 17 Morning", direction: "to_school", versionNumber: 2, terminalStopLabel: "Fictional School" },
     { routeVersionId: "demo_route_version_legacy", label: "Route 4 Afternoon" },
   ],
   nextCursor: null,
 } satisfies import("./checkIns.js").StaffTripRouteChoicesResult;
+
+export const staffTripBusChoices = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795608900000,
+  names: [{ label: "Bus 12" }],
+  nextCursor: null,
+} satisfies import("./checkIns.js").StaffTripBusChoicesResult;
 
 export const staffCorrectionCommand = {
   requestId: "fictional-office-command-0001", runId: "demo_run_001", assignmentId: "demo_assignment_001",
@@ -285,6 +291,7 @@ export const checkInFixtureFiles = {
   "rosterAction.guardedCorrection.request": guardedDriverCorrection,
   "checkIns.tripPage.ready": staffTripHistoryPage,
   "checkIns.tripRouteChoices.ready": staffTripRouteChoices,
+  "checkIns.tripBusChoices.ready": staffTripBusChoices,
   "checkIns.staffCorrect.request": staffCorrectionCommand,
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,
   "checkIns.runAttendance.legacy": legacyRunAttendance,

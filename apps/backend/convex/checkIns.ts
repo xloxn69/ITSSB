@@ -2,6 +2,7 @@ import {
   type AssignmentCheckInResult,
   type FamilyTripReceipt,
   type FamilyTripReceiptsResult,
+  MAX_BUS_LABEL_LENGTH,
   MAX_DRIVER_NOTE_LENGTH,
   MAX_INVENTORY_SEARCH_LENGTH,
   MAX_INVENTORY_SEARCH_TERMS,
@@ -14,6 +15,7 @@ import {
   type RecentRun,
   type RecentRunsResult,
   type StaffTripPageResult,
+  type StaffTripBusChoicesResult,
   type StaffTripRouteChoicesResult,
   type RecordCheckInResult,
   type RunAttendanceResult,
@@ -391,10 +393,14 @@ export const tripPage = query({
     v.literal("scheduled"), v.literal("active"), v.literal("completed"), v.literal("cancelled"),
   )), fromServiceDate: v.optional(v.string()), throughServiceDate: v.optional(v.string()),
   order: v.optional(v.union(v.literal("service"), v.literal("receipt"))),
-  routeVersionId: v.optional(v.string()), deviceId: v.optional(v.id("devices")) },
-  handler: async (ctx, { cursor, state, fromServiceDate, throughServiceDate, order, routeVersionId, deviceId }): Promise<StaffTripPageResult> => {
+  routeVersionId: v.optional(v.string()), deviceId: v.optional(v.id("devices")),
+  busLabelAtAcceptance: v.optional(v.string()) },
+  handler: async (ctx, { cursor, state, fromServiceDate, throughServiceDate, order, routeVersionId, deviceId, busLabelAtAcceptance }): Promise<StaffTripPageResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
+    if (busLabelAtAcceptance !== undefined && (!busLabelAtAcceptance || busLabelAtAcceptance.length > MAX_BUS_LABEL_LENGTH)) {
+      throw new Error("Invalid recorded bus name");
+    }
     if ((fromServiceDate !== undefined && !isCalendarDate(fromServiceDate))
       || (throughServiceDate !== undefined && !isCalendarDate(throughServiceDate))
       || (fromServiceDate && throughServiceDate && fromServiceDate > throughServiceDate)) {
@@ -404,30 +410,53 @@ export const tripPage = query({
     const last = throughServiceDate ?? "9999-12-31";
     const dated = fromServiceDate !== undefined || throughServiceDate !== undefined;
     const runs = ctx.db.query("runs");
-    // Anchor on the recorded route version or device before applying any remaining
-    // predicates. Old trips use the same saved IDs and need no index backfill.
     const service = order === "service";
-    const scoped = service
-      ? routeVersionId !== undefined
-        ? runs.withIndex("by_route_version_service_date", q => q.eq("routeVersionId", routeVersionId)
-          .gte("serviceDate", first).lte("serviceDate", last))
-        : deviceId !== undefined
-          ? runs.withIndex("by_device_service_date", q => q.eq("deviceId", deviceId)
-            .gte("serviceDate", first).lte("serviceDate", last))
-          : runs.withIndex("by_service_date", q => q.gte("serviceDate", first).lte("serviceDate", last))
-      : routeVersionId !== undefined
-        ? runs.withIndex("by_route_version_receipt", q => q.eq("routeVersionId", routeVersionId))
-        : deviceId !== undefined
-          ? runs.withIndex("by_device_receipt", q => q.eq("deviceId", deviceId))
-          : state ? runs.withIndex("by_state", q => q.eq("state", state)) : runs;
-    const result = await scoped.filter(q => q.and(
-      state ? q.eq(q.field("state"), state) : true,
-      deviceId !== undefined ? q.eq(q.field("deviceId"), deviceId) : true,
-      !service && dated ? q.and(q.gte(q.field("serviceDate"), first), q.lte(q.field("serviceDate"), last)) : true,
-    )).order("desc").paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256 });
+    function trips() {
+      if (routeVersionId === undefined && deviceId === undefined && busLabelAtAcceptance === undefined) {
+        // Keep pre-filter cursors valid by preserving the original operations.
+        const receipt = state ? runs.withIndex("by_state", q => q.eq("state", state)) : runs;
+        return service
+          ? runs.withIndex("by_service_date", q => q.gte("serviceDate", first).lte("serviceDate", last))
+            .filter(q => state ? q.eq(q.field("state"), state) : true)
+          : dated ? receipt.filter(q => q.and(q.gte(q.field("serviceDate"), first), q.lte(q.field("serviceDate"), last)))
+            : receipt;
+      }
+
+      // Bus name takes precedence because it can be reused across devices.
+      function indexed() {
+        if (busLabelAtAcceptance !== undefined) {
+          return service
+            ? runs.withIndex("by_accepted_bus_service_date", q => q.eq("busLabelAtAcceptance", busLabelAtAcceptance)
+              .gte("serviceDate", first).lte("serviceDate", last))
+            : runs.withIndex("by_accepted_bus_receipt", q => q.eq("busLabelAtAcceptance", busLabelAtAcceptance));
+        }
+        if (routeVersionId !== undefined) {
+          return service
+            ? runs.withIndex("by_route_version_service_date", q => q.eq("routeVersionId", routeVersionId)
+              .gte("serviceDate", first).lte("serviceDate", last))
+            : runs.withIndex("by_route_version_receipt", q => q.eq("routeVersionId", routeVersionId));
+        }
+        if (deviceId !== undefined) {
+          return service
+            ? runs.withIndex("by_device_service_date", q => q.eq("deviceId", deviceId)
+              .gte("serviceDate", first).lte("serviceDate", last))
+            : runs.withIndex("by_device_receipt", q => q.eq("deviceId", deviceId));
+        }
+        throw new Error("Trip context is missing");
+      }
+      return indexed().filter(q => q.and(
+        routeVersionId !== undefined && busLabelAtAcceptance !== undefined
+          ? q.eq(q.field("routeVersionId"), routeVersionId) : true,
+        state ? q.eq(q.field("state"), state) : true,
+        deviceId !== undefined ? q.eq(q.field("deviceId"), deviceId) : true,
+        !service && dated ? q.and(q.gte(q.field("serviceDate"), first), q.lte(q.field("serviceDate"), last)) : true,
+      ));
+    }
+    const result = await trips().order("desc").paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256 });
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
       runs: await Promise.all(result.page.map(async run => ({
         ...await summarizeRun(ctx, run, true),
+        ...(run.busLabelAtAcceptance === undefined ? {} : { busLabelAtAcceptance: run.busLabelAtAcceptance }),
         ...(run.serviceDate ? { serviceDate: run.serviceDate } : {}),
         ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
         receivedAtMs: run._creationTime,
@@ -452,12 +481,36 @@ export const tripRouteChoices = query({
     const result = await listing.paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256, maximumBytesRead: 4_000_000 });
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
       versions: await Promise.all(result.page.map(async version => {
-        const route = version.routeId ? await ctx.db.get(version.routeId) : null;
+        const [route, terminal] = await Promise.all([
+          version.routeId ? ctx.db.get(version.routeId) : null,
+          ctx.db.query("stops").withIndex("by_route_version_sequence",
+            q => q.eq("routeVersionId", version._id).gte("sequence", 0)).order("desc").first(),
+        ]);
         return { routeVersionId: version._id, label: version.label,
+          ...(terminal ? { terminalStopLabel: terminal.label } : {}),
           ...(version.versionNumber === undefined ? {} : { versionNumber: version.versionNumber }),
           ...(route ? { direction: route.direction } : {}) };
       })),
       nextCursor: result.isDone ? null : result.continueCursor };
+  },
+});
+
+/** Historical names come from accepted runs rather than mutable device inventory. */
+export const tripBusChoices = query({
+  args: { cursor: v.optional(v.string()), text: v.optional(v.string()) },
+  handler: async (ctx, { cursor, text }): Promise<StaffTripBusChoicesResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) {
+      return { schemaVersion: SCHEMA_VERSION, status: "refused", serverNowMs: now(), code: "invalid_search",
+        message: `Use at most ${MAX_INVENTORY_SEARCH_TERMS} words and ${MAX_INVENTORY_SEARCH_LENGTH} characters, with letters or numbers.` };
+    }
+    const names = ctx.db.query("tripBusNames");
+    const listing = term ? names.withSearchIndex("search_label", q => q.search("label", term)) : names.withIndex("by_label");
+    const result = await listing.paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256 });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      names: result.page.map(({ label }) => ({ label })), nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
 

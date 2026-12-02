@@ -1,4 +1,4 @@
-import { inventorySearchRunnable, MAX_INVENTORY_SEARCH_LENGTH, type DevicePageResult, type StaffTripRouteChoicesResult } from "@itssb/contracts";
+import { inventorySearchRunnable, MAX_INVENTORY_SEARCH_LENGTH, type DevicePageResult, type StaffTripBusChoicesResult, type StaffTripRouteChoicesResult } from "@itssb/contracts";
 import { useId, useRef, useState } from "react";
 import { DIRECTION_LABEL } from "./format";
 import type { StaffSource } from "./source";
@@ -31,7 +31,7 @@ export function TripContextFilters({ source, scope, onChoose }: {
               trigger.current = e.currentTarget;
               setPicker(picker === kind ? null : kind);
             }}>
-            {scope[kind] ? `${filterLabels[kind]}: ${scope[kind].label}` : `Choose ${filterLabels[kind].toLowerCase()}`}
+            {scope[kind] ? `${kind === "bus" && !scope[kind].byRecordedName ? "Device" : filterLabels[kind]}: ${scope[kind].label}` : `Choose ${filterLabels[kind].toLowerCase()}`}
           </button>
           {scope[kind] && <button className="btn" type="button" onClick={e => {
             const pickerButton = e.currentTarget.previousElementSibling;
@@ -46,7 +46,7 @@ export function TripContextFilters({ source, scope, onChoose }: {
   </div>;
 }
 
-type ChoicePage = Ready<StaffTripRouteChoicesResult | DevicePageResult>;
+type ChoicePage = Ready<StaffTripRouteChoicesResult | StaffTripBusChoicesResult | DevicePageResult>;
 
 function TripContextPicker({ id, source, kind, onChoose, onClose }: {
   id: string;
@@ -57,15 +57,20 @@ function TripContextPicker({ id, source, kind, onChoose, onClose }: {
 }) {
   const route = kind === "route";
   const [problem, setProblem] = useState(false);
-  const pages = useInventoryPages<ChoicePage>(source, route ? "checkIns:tripRouteChoices" : "fleet:pageDevices",
-    route ? "versions" : "devices");
+  const [busMode, setBusMode] = useState<"recorded" | "device">("recorded");
+  const recorded = !route && busMode === "recorded";
+  const pages = useInventoryPages<ChoicePage>(source, route ? "checkIns:tripRouteChoices" : recorded ? "checkIns:tripBusChoices" : "fleet:pageDevices",
+    route ? "versions" : recorded ? "names" : "devices");
 
-  function choices(page: ChoicePage): TripFilterChoice[] {
+  function choices(page: ChoicePage): (TripFilterChoice & { reference?: string })[] {
     if ("versions" in page) return page.versions.map(version => ({
       id: version.routeVersionId,
       label: [version.label, version.direction ? DIRECTION_LABEL[version.direction] : "Direction unrecorded",
-        version.versionNumber == null ? "Unnumbered version" : `Version ${version.versionNumber}`].join(" · "),
+        version.versionNumber == null ? "Unnumbered version" : `Version ${version.versionNumber}`,
+        version.terminalStopLabel ? `Ends at ${version.terminalStopLabel}` : null].filter(Boolean).join(" · "),
+      reference: version.routeVersionId,
     }));
+    if ("names" in page) return page.names.map(({ label }) => ({ id: label, label, byRecordedName: true }));
     return page.devices.map(device => ({
       id: device.deviceId,
       label: [device.busLabel, device.label, device.revoked ? "Retired" : null].filter(Boolean).join(" · "),
@@ -78,20 +83,27 @@ function TripContextPicker({ id, source, kind, onChoose, onClose }: {
       <h2>{route ? "Find a route version" : "Find a bus"}</h2>
       <button className="btn" type="button" onClick={onClose}>Close search</button>
     </div>
+    {!route && <label>Search by
+      <select value={busMode} onChange={event => {
+        setBusMode(event.target.value === "device" ? "device" : "recorded");
+        setProblem(false);
+        pages.find({});
+      }}>
+        <option value="recorded">Bus name when start was accepted</option>
+        <option value="device">Device name, including retired devices</option>
+      </select>
+    </label>}
     <form className="row" onSubmit={event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       const text = String(form.get("text") ?? "");
       const valid = inventorySearchRunnable(text);
       setProblem(!valid);
-      if (valid) pages.find({ text, ...(route ? {} : { field: String(form.get("field") ?? "busLabel") }) });
+      if (valid) pages.find({ text });
     }}>
-      <label>{route ? "Route name" : "Bus or device name"}
-        <input type="search" name="text" maxLength={MAX_INVENTORY_SEARCH_LENGTH} onChange={() => setProblem(false)} />
+      <label>{route ? "Route name" : recorded ? "Recorded bus name" : "Device name"}
+        <input key={busMode} type="search" name="text" maxLength={MAX_INVENTORY_SEARCH_LENGTH} onChange={() => setProblem(false)} />
       </label>
-      {!route && <label>Search by
-        <select name="field"><option value="busLabel">Bus name</option><option value="label">Device name</option></select>
-      </label>}
       <button className="btn" type="submit">Search {route ? "routes" : "buses"}</button>
     </form>
     {problem && <p role="alert">Enter a name with letters or numbers and at most sixteen words.</p>}
@@ -105,7 +117,12 @@ function TripContextPicker({ id, source, kind, onChoose, onClose }: {
         return <>
           {pages.search.text && <p className="muted small">Results for {pages.search.text}</p>}
           {options.length ? <ul className="staff-overview-list">{options.map(choice => (
-            <li key={choice.id}><button className="btn" type="button" onClick={() => onChoose(choice)}>{choice.label}</button></li>
+            <li key={choice.id}>
+              <button className="btn" type="button" onClick={() => onChoose(choice)}>
+                {choice.label}
+                {choice.reference && <small className="muted"> · Ref {choice.reference}</small>}
+              </button>
+            </li>
           ))}</ul> : <Empty text={page.nextCursor ? "This page has no choices. More results are available." : "No matching choices."} />}
           <div className="row" aria-label="Choice pages">
             <button className="btn" type="button" disabled={pages.page === 1} onClick={pages.previous}>Previous choices</button>

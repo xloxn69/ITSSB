@@ -435,6 +435,8 @@ export type RunAttendanceResult =
 
 /** Optional context of a staff-only history result, based on the saved trip IDs. */
 export interface StaffTripContext {
+  /** Undefined for older runs. Null means the device had no bus name when the start was accepted. */
+  busLabelAtAcceptance?: string | null;
   routeVersionId?: string;
   deviceId?: string;
   direction?: RouteDirection;
@@ -472,12 +474,18 @@ export type StaffTripPageResult =
 export interface StaffTripRouteChoice {
   routeVersionId: string;
   label: string;
+  terminalStopLabel?: string;
   direction?: RouteDirection;
   versionNumber?: number;
 }
 
 export type StaffTripRouteChoicesResult =
   | (Envelope & { status: "ready"; versions: StaffTripRouteChoice[]; nextCursor: string | null })
+  | InventorySearchRefused
+  | AccessUnavailable;
+
+export type StaffTripBusChoicesResult =
+  | (Envelope & { status: "ready"; names: { label: string }[]; nextCursor: string | null })
   | InventorySearchRefused
   | AccessUnavailable;
 
