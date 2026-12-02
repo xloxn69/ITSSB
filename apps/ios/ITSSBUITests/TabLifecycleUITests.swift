@@ -149,6 +149,9 @@ final class TabLifecycleUITests: ITSSBUITestCase {
         field.tap()
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
+        // The keyboard lifts the sheet over the map toolbar; Return lowers it so Account shows again.
+        field.typeText("\n")
+        assertKeyboardHidden(app)
         tapMapAccount(app)
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
         app.buttons["Done"].tap()
