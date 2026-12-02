@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cloudIndicator, environmentLabel, gpsIndicator, networkIndicator, queueIndicator, serviceIndicator, storageIndicator } from "./indicators.js";
+import { cloudIndicator, environmentLabel, gpsIndicator, networkIndicator, promotedFailures, queueIndicator, serviceIndicator, storageIndicator } from "./indicators.js";
 import { startBlockers } from "./flows.js";
 import type { StorageLevel, StoragePart } from "./snapshot.js";
 import { observed, snapshot } from "./testing.js";
@@ -241,5 +241,31 @@ describe("location queue scope", () => {
       expect(q.detail).not.toContain("Nothing on this device");
       expect(q.detail).toContain("locations");
     }
+  });
+});
+
+describe("failures promoted while driving (audit A2-DRV-05)", () => {
+  const healthy = snapshot({
+    gps: { status: "valid", gpsd: "connected", receivers: 1, lastValidFixAgeMs: 800, lastValidFixMode: 3 },
+    network: { status: "online", lastCheckedAtMs: 1_795_607_999_000, lastOnlineAtMs: 1_795_607_999_000 },
+    backend: { status: "ok", httpStatus: 200, lastOkAtMs: 1_795_607_999_000 },
+    run: { runId: "demo_run_001", state: "active" },
+  });
+  const keys = (s: typeof healthy, elapsedMs = 0, pollFailed = false) => promotedFailures(observed(s, elapsedMs, pollFailed)).map((i) => `${i.key}: ${i.value}`);
+
+  it("normal health is not promoted: it stays in the status bar", () => {
+    expect(keys(healthy)).toEqual([]);
+  });
+
+  it("promotes a bus that is not saving positions and a server that refuses this device", () => {
+    expect(keys({ ...healthy, recorder: { fault: "disk full" } })).toEqual(["storage: Not saving"]);
+    expect(keys({ ...healthy, backend: { status: "credential_rejected", httpStatus: 401, lastOkAtMs: null } })).toEqual(["cloud: Not authorized"]);
+    expect(keys({ ...healthy, backend: { status: "forbidden", httpStatus: 403, lastOkAtMs: null } })).toEqual(["cloud: Not authorized"]);
+  });
+
+  it("offline or unreachable is retried by the bus and is not promoted, nor is an old answer", () => {
+    expect(keys({ ...healthy, network: { status: "offline", lastCheckedAtMs: 1_795_607_999_000, lastOnlineAtMs: null } })).toEqual([]);
+    expect(keys({ ...healthy, backend: { status: "unreachable", httpStatus: null, lastOkAtMs: 1_795_607_000_000 } })).toEqual([]);
+    expect(keys({ ...healthy, recorder: { fault: "disk full" } }, 0, true)).toEqual([]);
   });
 });

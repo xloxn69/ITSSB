@@ -5,7 +5,18 @@ const CHOICES_TOGETHER = 2;
 /** Whether a list of `count` choices is paged, so the selected one can be off the visible page. */
 export function choicesPaged(count: number): boolean { return count > CHOICES_TOGETHER; }
 const anchors = new Map<string, string>();
-export function clearPages(): void { pages.clear(); anchors.clear(); }
+export function clearPages(scope?: string): void {
+  if (scope === undefined) {
+    pages.clear();
+    anchors.clear();
+    return;
+  }
+  for (const key of pages.keys()) {
+    if (!key.startsWith(`${scope}:`)) continue;
+    pages.delete(key);
+    anchors.delete(key);
+  }
+}
 
 export function paginateLists(root: HTMLElement, scope: string, refresh: () => void): void {
   const lists = root.querySelectorAll<HTMLElement>(".list, .roster, .diagnostics-page .checks, .diagnostics-page dl.kv");

@@ -147,5 +147,5 @@ function SignedInTrack({ client, onSignIn }: { client: ConvexReactClient; onSign
   // subscription and drops protected data.
   const store = useMemo(() => new TrackStore(convexSource(client)), [client]);
   const family = useMemo(() => convexFamilySource(client), [client]);
-  return <FamilyApp source={family} track={<TrackPage store={store} familySource={family} onSignIn={onSignIn} />} />;
+  return <FamilyApp source={family} store={store} track={<TrackPage store={store} familySource={family} onSignIn={onSignIn} />} />;
 }
