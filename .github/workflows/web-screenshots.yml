@@ -42,6 +42,9 @@ jobs:
       - name: Replacement planning and trip context
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/replacement.browser.test.ts
+      - name: Staff inventory search and retained commands
+        working-directory: apps/web
+        run: STAFF_INVENTORY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/inventory.browser.test.ts
       - name: Staff root entry, task navigation and workspace access
         working-directory: apps/web
         run: STAFF_NAV_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts src/staff/navigation.browser.test.ts
@@ -69,9 +72,12 @@ jobs:
       - name: Family read-only trip records and paging
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/receipts.browser.test.ts
+      - name: Family trip priority and dedicated alert settings
+        working-directory: apps/web
+        run: TRACK_PRIORITY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/trackPriority.browser.test.ts
       - name: Alert preference retries and subscription recovery
         working-directory: apps/web
-        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertPreferences.browser.test.ts
+        run: TRACK_PRIORITY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertPreferences.browser.test.ts
       - name: Alert inbox dates
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertInbox.browser.test.ts
