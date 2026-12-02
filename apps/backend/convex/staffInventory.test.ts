@@ -174,6 +174,38 @@ const grantRow = (g: { deviceId: Id<"devices">; driverUserId: Id<"users">; route
   ...g, tokenHash: `fictional-grant-${i}`, issuedAtMs: expiresAtMs - 4 * HOUR, expiresAtMs, revoked,
 });
 
+/** Route names a grant accounts for: listed, plus those counted but not read. */
+const namedRoutes = (g: { routeVersions: unknown[]; moreRouteVersions?: number }) => g.routeVersions.length + (g.moreRouteVersions ?? 0);
+
+/**
+ * Convex's real read limits, 60 long route versions and 25 drivers whose grants
+ * each name 20 of them. Each version carries its recorded path, so a label costs
+ * the whole document: about 39 KB here, so reading every label would take about
+ * 56 MiB for one page of drivers and 19 MiB for driver 000's 25 grants.
+ */
+async function longRoutesFixture() {
+  const t = convexTest({ schema, modules, transactionLimits: true });
+  const nowMs = Date.now();
+  const drivers = await t.run(async (ctx) => {
+    await ctx.db.insert("users", { tokenIdentifier: STAFF, role: "staff", displayName: "Riley Staff" });
+    const path = Array.from({ length: 1000 }, (_, i) => ({ latitude: 34 + i / 10_000, longitude: -84 + i / 10_000 }));
+    const versions: Id<"routeVersions">[] = [];
+    for (let i = 0; i < 60; i++) versions.push(await ctx.db.insert("routeVersions", { label: `Example route ${pad(i)}`, path }));
+    const bench = await ctx.db.insert("devices", { label: "Bench Pi", credentialHash: "fictional-bench", revoked: false });
+    const ids: Id<"users">[] = [];
+    for (let d = 0; d < 25; d++) {
+      const driver = await ctx.db.insert("users", { tokenIdentifier: `unlinked:fictional-${d}`, role: "driver", displayName: `Driver Example ${pad(d)}` });
+      ids.push(driver);
+      for (let g = 0; g < (d === 0 ? 25 : 3); g++) {
+        const routeVersionIds = Array.from({ length: 20 }, (_, k) => versions[(d * 7 + g * 3 + k) % 60]!);
+        await ctx.db.insert("driverGrants", grantRow({ deviceId: bench, driverUserId: driver, routeVersionIds }, d * 100 + g, nowMs + (g + 1) * HOUR));
+      }
+    }
+    return ids;
+  });
+  return { staff: t.withIdentity({ tokenIdentifier: STAFF }), drivers };
+}
+
 describe("one driver's current grants", () => {
   it("shows a driver's grant that 500 earlier-expiring grants push out of the fleet-wide list, and its revocation", async () => {
     const { t, staff } = await setup();
@@ -320,6 +352,39 @@ describe("one driver's current grants", () => {
       status: "ready", grants: [], nextCursor: null, finishingComplete: false,
     });
   });
+
+  it("says the finishing check is incomplete on every page of a driver's grants", async () => {
+    const { t, staff } = await setup();
+    const f = await grantFixture(t);
+    const nowMs = Date.now();
+    await t.run(async (ctx) => {
+      const base = { deviceId: f.bench, driverUserId: f.dana, routeVersionIds: [f.route] };
+      for (let i = 0; i < 30; i++) await ctx.db.insert("driverGrants", grantRow(base, i, nowMs + (i + 1) * HOUR));
+      for (let i = 0; i <= FINISHING_CHECK_LIMIT + 5; i++) await ctx.db.insert("driverGrants", grantRow(base, 100 + i, nowMs - 5 * HOUR + i));
+    });
+    const first = await staff.query(api.driverGrants.forDriver, { driverUserId: f.dana });
+    if (first.status !== "ready" || !first.nextCursor) throw Error("expected a first page with more");
+    expect(first.finishingComplete).toBe(false);
+    const second = await staff.query(api.driverGrants.forDriver, { driverUserId: f.dana, cursor: first.nextCursor });
+    expect(second).toMatchObject({ status: "ready", nextCursor: null, finishingComplete: false });
+  });
+
+  it("bounds the route documents a drivers page reads, however long the routes", async () => {
+    const { staff } = await longRoutesFixture();
+    const rows = await staff.query(api.fleet.pageDrivers, {});
+    if (rows.status !== "ready") throw Error("drivers failed");
+    expect(rows.drivers).toHaveLength(25);
+    for (const row of rows.drivers) for (const g of row.currentGrants.grants) expect(namedRoutes(g)).toBe(20);
+  }, 30_000);
+
+  it("bounds the route documents a driver's own view reads, however long the routes", async () => {
+    const { staff, drivers } = await longRoutesFixture();
+    const own = await staff.query(api.driverGrants.forDriver, { driverUserId: drivers[0]! });
+    if (own.status !== "ready") throw Error("lookup failed");
+    expect(own.grants).toHaveLength(25);
+    for (const g of own.grants) expect(namedRoutes(g)).toBe(20);
+    expect(own.grants[0]!.routeVersions[0]).toMatchObject({ label: expect.stringMatching(/^Example route \d{3}$/) });
+  }, 30_000);
 
   it("answers not_found for an ID that is not a driver, and denies a non-staff caller first", async () => {
     const { t, staff, family, staffId } = await setup();

@@ -37,7 +37,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
-import { driverGrantSummaryValidator, driverRowGrants, END_AFTER_GRANT_EXPIRY_MS, grantUsable } from "./driverGrants";
+import { driverGrantSummaryValidator, driverRowGrants, END_AFTER_GRANT_EXPIRY_MS, grantUsable, routeLabelReader } from "./driverGrants";
 import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
 import { accessUnavailable, audit, denied, staffCaller } from "./lib/staff";
 import { boundedText, okResult, refusedResult, staffActionResult } from "./lib/staffResults";
@@ -325,9 +325,11 @@ export const pageDrivers = query({
           .withIndex("by_role_display_name", (q) => q.eq("role", "driver"))
           .paginate(options);
     const nowMs = Date.now();
+    // One budget of route names for the whole page.
+    const labels = routeLabelReader(ctx);
     const drivers: DriverInventoryRow[] = [];
     for (const user of result.page) {
-      drivers.push({ userId: user._id, displayName: user.displayName, currentGrants: await driverRowGrants(ctx, user._id, nowMs) });
+      drivers.push({ userId: user._id, displayName: user.displayName, currentGrants: await driverRowGrants(ctx, user._id, nowMs, labels) });
     }
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: nowMs, drivers,
       nextCursor: result.isDone ? null : result.continueCursor };

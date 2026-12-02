@@ -68,6 +68,16 @@ export type DeviceSearchField = (typeof DEVICE_SEARCH_FIELDS)[number];
 export type DevicePageResult = Ready<{ devices: DeviceSummary[]; nextCursor: string | null }> | InventorySearchRefused | AccessUnavailable;
 
 /**
+ * A grant in a paged staff read. Route names are read within a bound (each
+ * route version document carries its recorded path), so `moreRouteVersions`
+ * counts the route versions the grant names beyond those in `routeVersions`;
+ * absent when all are listed.
+ */
+export interface InventoryGrantSummary extends DriverGrantSummary {
+  moreRouteVersions?: number;
+}
+
+/**
  * One driver's current grants from a lookup scoped to that driver: not
  * revoked and not expired, plus any expired grant that can still end the trip
  * it started (narrow completion, docs/08 §6), soonest expiry first. `complete`
@@ -76,7 +86,7 @@ export type DevicePageResult = Ready<{ devices: DeviceSummary[]; nextCursor: str
  * nothing.
  */
 export interface DriverCurrentGrants {
-  grants: DriverGrantSummary[];
+  grants: InventoryGrantSummary[];
   complete: boolean;
 }
 
@@ -91,17 +101,16 @@ export interface DriverInventoryRow extends DriverSummary {
 export type DriverPageResult = Ready<{ drivers: DriverInventoryRow[]; nextCursor: string | null }> | InventorySearchRefused | AccessUnavailable;
 
 /**
- * `driverGrants:forDriver`: one driver's current grants, latest expiry first,
- * a page at a time. The first page (no cursor) also lists expired grants that
- * can still end their trip; `finishingComplete` is false there when the
- * driver has more recently expired grants than one check covers, so one that
- * can still end its trip may be missing (later pages report true). The driver
- * has no current grant exactly when the first page is empty, `nextCursor` is
- * null and `finishingComplete` is true. `not_found` when the ID is not a
- * driver.
+ * `driverGrants:forDriver`: one driver's unexpired grants, latest expiry
+ * first, a page at a time. The first page (no cursor) also lists expired
+ * grants that can still end their trip. `finishingComplete`, on every page,
+ * is false when the driver has more recently expired grants than one check
+ * covers, so one that can still end its trip may be missing. The driver has
+ * no current grant exactly when the first page is empty, `nextCursor` is null
+ * and `finishingComplete` is true. `not_found` when the ID is not a driver.
  */
 export type DriverGrantsResult =
-  | Ready<{ driver: DriverSummary; grants: DriverGrantSummary[]; nextCursor: string | null; finishingComplete: boolean }>
+  | Ready<{ driver: DriverSummary; grants: InventoryGrantSummary[]; nextCursor: string | null; finishingComplete: boolean }>
   | { schemaVersion: typeof SCHEMA_VERSION; status: "not_found"; serverNowMs: number }
   | AccessUnavailable;
 
