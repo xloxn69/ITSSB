@@ -3,6 +3,16 @@ import XCTest
 
 /// Decodes the shared contract fixtures (docs/08 §10) and maps them into domain types.
 final class ContractDecodingTests: XCTestCase {
+    func testStaffTripHistoryKeepsSchoolDateSeparateFromReceipt() throws {
+        struct HistoryPage: Decodable {
+            let runs: [StaffTripHistoryTimingDTO]
+        }
+        let page = try ContractFixture.decode(HistoryPage.self, "checkIns.tripPage.ready")
+        XCTAssertEqual(page.runs.first?.serviceDate, "2026-11-25")
+        XCTAssertEqual(page.runs.first?.receivedAtMs, 1_795_608_000_200)
+        XCTAssertNil(page.runs.last?.serviceDate)
+    }
+
     func testDevicePreparationAndAdditiveStartRosterDecode() throws {
         let preparation = try ContractFixture.decode(DeviceRouteRosterDTO.self, "routeRoster.response")
         XCTAssertEqual(preparation.direction, "to_school")

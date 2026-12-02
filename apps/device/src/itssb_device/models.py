@@ -15,6 +15,13 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class StaffTripHistoryTiming(TypedDict, total=False):
+    """Additive staff history timing fields; the Pi does not make this read."""
+
+    serviceDate: str
+    receivedAtMs: float
+
+
 @dataclass(frozen=True, slots=True)
 class Fix:
     """A usable GPS fix, not yet tied to a run."""

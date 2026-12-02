@@ -3,6 +3,7 @@ import {
   type FamilyTripReceipt,
   type FamilyTripReceiptsResult,
   MAX_DRIVER_NOTE_LENGTH,
+  isCalendarDate,
   STAFF_CORRECTION_REFUSALS,
   type StaffAttendanceCorrectionResult,
   type StaffCorrectionRefusal,
@@ -384,16 +385,36 @@ export const recentRuns = query({
 export const tripPage = query({
   args: { cursor: v.optional(v.string()), state: v.optional(v.union(
     v.literal("scheduled"), v.literal("active"), v.literal("completed"), v.literal("cancelled"),
-  )) },
-  handler: async (ctx, { cursor, state }): Promise<StaffTripPageResult> => {
+  )), fromServiceDate: v.optional(v.string()), throughServiceDate: v.optional(v.string()),
+  order: v.optional(v.union(v.literal("service"), v.literal("receipt"))) },
+  handler: async (ctx, { cursor, state, fromServiceDate, throughServiceDate, order }): Promise<StaffTripPageResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
-    const trips = state
+    if ((fromServiceDate !== undefined && !isCalendarDate(fromServiceDate))
+      || (throughServiceDate !== undefined && !isCalendarDate(throughServiceDate))
+      || (fromServiceDate && throughServiceDate && fromServiceDate > throughServiceDate)) {
+      throw new Error("Invalid school service date range");
+    }
+    const first = fromServiceDate ?? "0001-01-01";
+    const last = throughServiceDate ?? "9999-12-31";
+    const dated = fromServiceDate !== undefined || throughServiceDate !== undefined;
+    const receipt = state
       ? ctx.db.query("runs").withIndex("by_state", q => q.eq("state", state))
       : ctx.db.query("runs");
-    const result = await trips.order("desc").paginate({ cursor: cursor ?? null, numItems: 10 });
+    const trips = order === "service"
+      ? ctx.db.query("runs").withIndex("by_service_date", q => q.gte("serviceDate", first).lte("serviceDate", last))
+          .filter(q => state ? q.eq(q.field("state"), state) : true)
+      : dated ? receipt.filter(q => q.and(q.gte(q.field("serviceDate"), first), q.lte(q.field("serviceDate"), last)))
+        : receipt;
+    const result = await trips.order("desc").paginate({
+      cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256,
+    });
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
-      runs: await Promise.all(result.page.map(run => summarizeRun(ctx, run))),
+      runs: await Promise.all(result.page.map(async run => ({
+        ...await summarizeRun(ctx, run),
+        ...(run.serviceDate ? { serviceDate: run.serviceDate } : {}),
+        receivedAtMs: run._creationTime,
+      }))),
       nextCursor: result.isDone ? null : result.continueCursor };
   },
 });

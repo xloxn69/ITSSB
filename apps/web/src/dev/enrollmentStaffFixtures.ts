@@ -371,7 +371,11 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
     case "students:list":
       return env({ status: "ready", students: state.students });
     case "checkIns:tripPage": {
-      const matches = state.runs.filter(run => !args.state || run.state === args.state);
+      const dated = args.order === "service" || args.fromServiceDate || args.throughServiceDate;
+      const matches = state.runs.filter(run => (!args.state || run.state === args.state)
+        && (!dated || (run.serviceDate && run.serviceDate >= (args.fromServiceDate ?? "0001-01-01")
+          && run.serviceDate <= (args.throughServiceDate ?? "9999-12-31"))));
+      if (args.order === "service") matches.sort((a, b) => b.serviceDate!.localeCompare(a.serviceDate!));
       const offset = Number(args.cursor ?? 0);
       return env({ status: "ready", runs: matches.slice(offset, offset + 10),
         nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });

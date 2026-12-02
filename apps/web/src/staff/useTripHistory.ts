@@ -8,9 +8,16 @@ type TripPage = Ready<StaffTripPageResult>;
 /** Each answer belongs to its source, filter and cursor, even after unsubscribe. */
 export function useTripHistory(source: StaffSource) {
   const [filter, setFilter] = useState<RecentRun["state"] | "">("");
+  const [dates, setDates] = useState({ from: "", through: "" });
+  const [order, setOrder] = useState<"receipt" | "service">("receipt");
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
-  const key = JSON.stringify({ ...(cursor ? { cursor } : {}), ...(filter ? { state: filter } : {}) });
+  const key = JSON.stringify({
+    ...(cursor ? { cursor } : {}), ...(filter ? { state: filter } : {}),
+    ...(dates.from ? { fromServiceDate: dates.from } : {}),
+    ...(dates.through ? { throughServiceDate: dates.through } : {}),
+    ...(order === "service" ? { order } : {}),
+  });
   const [answer, setAnswer] = useState<{ source: StaffSource; key: string; state: QueryState<TripPage> } | null>(null);
   useEffect(() => {
     let active = true;
@@ -27,7 +34,11 @@ export function useTripHistory(source: StaffSource) {
   let state: QueryState<TripPage> = answer?.source === source && answer.key === key ? answer.state : { kind: "loading" };
   if (state.kind === "ready" && state.value.nextCursor && cursors.includes(state.value.nextCursor)) state = { kind: "failed" };
   return {
-    state, filter, page: cursors.length + 1,
+    state, filter, dates, order, page: cursors.length + 1,
+    changeDates(from: string, through: string) {
+      setDates({ from, through }); setOrder(from || through ? "service" : "receipt"); setCursors([]);
+    },
+    changeOrder(value: "receipt" | "service") { setOrder(value); setCursors([]); },
     setFilter(value: RecentRun["state"] | "") { setFilter(value); setCursors([]); },
     first() { setCursors([]); },
     previous() { setCursors(previous => previous.slice(0, -1)); },

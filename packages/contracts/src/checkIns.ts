@@ -438,6 +438,10 @@ export interface RecentRun {
   state: "scheduled" | "active" | "completed" | "cancelled";
   startedAtMs: number | null;
   endedAtMs: number | null;
+  /** Original school day, absent on legacy runs with no recorded day. */
+  serviceDate?: string;
+  /** Server creation time, independent of the trip start and service date. */
+  receivedAtMs?: number;
   /** Captured expected roster size only when expectedRosterAvailable is true.
    * With false, 0 is a compatibility placeholder, not a known empty roster. */
   assignedCount: number;
