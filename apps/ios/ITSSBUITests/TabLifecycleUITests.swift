@@ -109,7 +109,8 @@ final class TabLifecycleUITests: XCTestCase {
             XCTAssertTrue(route.waitForExistence(timeout: 10))
             // Drag from the lower list, below the route map preview, which keeps its own gestures.
             let start = route.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-            start.press(forDuration: 0.05, thenDragTo: route.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            let end = route.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+            start.press(forDuration: 0.05, thenDragTo: end)
             XCTAssertTrue(checkIn.waitForExistence(timeout: 10))
             XCTAssertTrue(checkIn.isHittable)
             checkIn.tap()
