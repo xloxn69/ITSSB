@@ -9,6 +9,17 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(reply.contact?.email, "transport@example.invalid")
     }
 
+    func testStaffTripHistoryKeepsSchoolDateSeparateFromReceipt() throws {
+        struct HistoryPage: Decodable {
+            let runs: [StaffTripHistoryTimingDTO]
+        }
+        let page = try ContractFixture.decode(HistoryPage.self, "checkIns.tripPage.ready")
+        XCTAssertEqual(page.runs.first?.serviceDate, "2026-11-25")
+        XCTAssertEqual(page.runs.first?.startCapturedAtMs, 1_795_607_999_000)
+        XCTAssertEqual(page.runs.first?.receivedAtMs, 1_795_608_000_200)
+        XCTAssertNil(page.runs.last?.serviceDate)
+    }
+
     func testDevicePreparationAndAdditiveStartRosterDecode() throws {
         let preparation = try ContractFixture.decode(DeviceRouteRosterDTO.self, "routeRoster.response")
         XCTAssertEqual(preparation.direction, "to_school")
@@ -43,8 +54,13 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(receipts[0].state, "completed")
         XCTAssertEqual(receipts[0].checkIn?.source, "staff_correction")
         XCTAssertEqual(receipts[0].checkIn?.status, "not_boarded")
-        XCTAssertLessThan(try XCTUnwrap(receipts[0].checkIn).recordedAtMs,
-                          try XCTUnwrap(receipts[0].checkIn).receivedAtMs)
+        let amendment = try XCTUnwrap(receipts[0].checkIn)
+        XCTAssertLessThan(try XCTUnwrap(amendment.originalRecordedAtMs), amendment.recordedAtMs)
+        XCTAssertLessThan(amendment.recordedAtMs, amendment.receivedAtMs)
+        let record = try XCTUnwrap(EnrollmentMapping.record(amendment))
+        let familyLine = record.familyLine(time: "07:30")
+        XCTAssertTrue(familyLine.contains("Historical amendment by staff"))
+        XCTAssertTrue(familyLine.contains("Original record"))
         XCTAssertEqual(receipts[1].state, "cancelled")
         XCTAssertNil(receipts[1].checkIn)
         XCTAssertNil(page.nextCursor)

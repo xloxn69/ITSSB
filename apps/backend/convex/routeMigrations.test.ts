@@ -93,7 +93,7 @@ describe("revising a route with enrolled children", () => {
     const removeElm = [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: null }];
     expect(await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: removeElm }))
       .toMatchObject({ status: "refused", code: "reason_required" });
-    const approved = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: removeElm, removalReason: "Elm Court stop discontinued" });
+    const approved = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: removeElm, removalReason: "Elm Court stop discontinued", reviewReason: " Reviewed the GPS gap " });
     if (approved.status !== "approved") throw Error(`Approve failed: ${JSON.stringify(approved)}`);
     expect(approved).toMatchObject({ routeId, versionNumber: 2, moved: 1, removed: 1 });
     const state = await t.run(async (ctx) => ({
@@ -106,6 +106,7 @@ describe("revising a route with enrolled children", () => {
     }));
     const newOak = state.newStops.find((s) => s.sequence === 0)!;
     expect(state.route?.currentVersionId).toBe(approved.routeVersionId);
+    expect(await t.run((ctx) => ctx.db.get(draftId))).toMatchObject({ decisionReason: "Reviewed the GPS gap" });
     // Same assignment, new version and stop; its seat and note stay.
     expect(state.sam).toMatchObject({ _id: samAssignment, status: "approved", routeVersionId: approved.routeVersionId, stopId: newOak._id, seatLabel: "4A" });
     expect(state.alex).toMatchObject({ status: "revoked", revokeReason: "Elm Court stop discontinued", routeVersionId: v1 });
@@ -116,9 +117,43 @@ describe("revising a route with enrolled children", () => {
     // The old version is immutable: its stops are untouched.
     expect(state.oldStops.map((s) => s.label).toSorted()).toEqual(["Elm Court", "Oak & Pine"]);
     // An exact retry is the same approval, not a second version.
-    const retry = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: removeElm, removalReason: "Elm Court stop discontinued" });
+    const retry = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: removeElm, removalReason: "Elm Court stop discontinued", reviewReason: " Reviewed the GPS gap " });
     expect(retry).toMatchObject({ status: "approved", routeVersionId: approved.routeVersionId, moved: 1, removed: 1 });
     expect(await t.run((ctx) => ctx.db.query("routeVersions").collect())).toHaveLength(2);
+  });
+
+  it("replays the saved migration but refuses a different decision for the same draft", async () => {
+    const { t, office, draftId, oak, elm, samAssignment, alexAssignment } = await setup();
+    const command = {
+      draftId,
+      reviewedAssignmentIds: reviewed,
+      stopMapping: [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: null }],
+      removalReason: "Elm Court stop discontinued",
+      reviewReason: "Reviewed the GPS gap",
+    };
+    const approved = await office.mutation(api.routeMigrations.approveRevision, command);
+    expect(approved).toMatchObject({ status: "approved", moved: 1, removed: 1 });
+    await t.run(ctx => ctx.db.insert("users", { tokenIdentifier: "test|other-office", role: "staff", displayName: "Casey Example" }));
+    const other = t.withIdentity({ tokenIdentifier: "test|other-office" });
+    for (const different of [
+      { ...command, stopMapping: [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: 1 }] },
+      { ...command, removalReason: "Different removal explanation" },
+      { ...command, reviewReason: "Different approval explanation" },
+      { ...command, reviewedAssignmentIds: [samAssignment] },
+      { ...command, stopMapping: [...command.stopMapping, command.stopMapping[0]!] },
+    ]) {
+      expect(await other.mutation(api.routeMigrations.approveRevision, different))
+        .toMatchObject({ status: "refused", code: "already_decided" });
+    }
+    expect(await other.mutation(api.routes.approveDraft, { draftId, reason: command.reviewReason }))
+      .toMatchObject({ status: "refused", code: "already_decided" });
+    const retry = await office.mutation(api.routeMigrations.approveRevision, {
+      ...command, reviewedAssignmentIds: command.reviewedAssignmentIds.toReversed(),
+      stopMapping: command.stopMapping.toReversed(), removalReason: " Elm Court stop discontinued ",
+    });
+    expect(retry).toEqual({ ...approved, serverNowMs: retry.serverNowMs });
+    expect(await t.run(ctx => ctx.db.get(alexAssignment))).toMatchObject({ status: "revoked", revokeReason: command.removalReason });
+    expect(await t.run(ctx => ctx.db.query("routeVersions").collect())).toHaveLength(2);
   });
 
   it("refuses until every enrolled stop has one valid decision, and changes nothing meanwhile", async () => {

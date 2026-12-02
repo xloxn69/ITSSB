@@ -115,6 +115,7 @@ export default defineSchema({
     replacesRunId: v.optional(v.id("runs")),
   })
     .index("by_state", ["state"])
+    .index("by_service_date", ["serviceDate"])
     .index("by_device_state", ["deviceId", "state"])
     .index("by_route_version_state", ["routeVersionId", "state"])
     .index("by_device_start_request", ["deviceId", "startRequestId"])
@@ -536,6 +537,7 @@ export default defineSchema({
     viaDeviceId: v.optional(v.id("devices")),
     challengeId: v.optional(v.id("scopedTokens")),
     correctsCheckInId: v.optional(v.id("checkIns")),
+    originalRecordedAtMs: v.optional(v.number()),
     reason: v.optional(v.string()),
     /** When it happened (device capture time for a queued action). */
     recordedAtMs: v.number(),

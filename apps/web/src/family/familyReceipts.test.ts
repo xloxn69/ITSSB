@@ -11,7 +11,8 @@ describe("family receipt validation", () => {
     expect(mapped).toEqual({ kind: "ready", value: ready });
     expect(ready.receipts[0]?.checkIn?.source).toBe("staff_correction");
     expect(ready.receipts[1]?.checkIn).toBeNull();
-    expect(receiptTitle(row.checkIn!)).toBe("Corrected to not boarded by staff");
+    expect(receiptTitle(row.checkIn!)).toBe("Recorded as not boarded · Historical amendment by staff");
+    expect(row.checkIn!.originalRecordedAtMs).toBeLessThan(row.checkIn!.recordedAtMs);
     expect(currentReceiptState(current, "a")).toEqual({ kind: "ready", value: current });
   });
   it.each(["unauthenticated", "not_permitted"])("denial %s never becomes empty success", reason => {

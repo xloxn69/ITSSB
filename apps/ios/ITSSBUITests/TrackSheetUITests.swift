@@ -8,6 +8,25 @@ final class TrackSheetUITests: ITSSBUITestCase {
     func testMediumSummaryAndStopFit() { assertFit(at: "medium") }
     func testFullSummaryAndStopFit() { assertFit(at: "large") }
 
+    func testNearbyBusLeadsTheTripSummary() {
+        continueAfterFailure = false
+        let app = XCUIApplication.itssb()
+        addTeardownBlock { app.terminate() }
+        app.launchArguments = ["-ITSSBScenario", "atStop", "-ITSSBSheet", "medium"]
+        app.launch()
+        let summary = trackingSummary(in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 15))
+        let progress = summary.staticTexts["Bus reported near your stop."].firstMatch
+        XCTAssertTrue(progress.exists)
+        let locationAge = summary.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated "))
+            .firstMatch
+        XCTAssertTrue(locationAge.exists)
+        XCTAssertLessThan(progress.frame.minY, locationAge.frame.minY)
+        XCTAssertFalse(app.staticTexts["Arrival estimate unavailable"].exists)
+        XCTAssertTrue(app.buttons["Scan bus code"].exists)
+        capture("track-near-stop-summary", app: app)
+    }
+
     private func assertFit(at height: String) {
         continueAfterFailure = false
         let app = XCUIApplication.itssb()
@@ -45,9 +64,9 @@ final class TrackSheetUITests: ITSSBUITestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        let stop = app.staticTexts["track-stop-detail"].firstMatch
+        let stop = sheet.staticTexts["track-stop-detail"].firstMatch
         let initialStopY = stop.frame.minY
-        let scroll = app.scrollViews.firstMatch
+        let scroll = sheet
         scroll.swipeUp()
         XCTAssertLessThan(stop.frame.minY, initialStopY, "The test must scroll real content before collapsing.")
         capture("track-fit-content-scrolled", app: app)

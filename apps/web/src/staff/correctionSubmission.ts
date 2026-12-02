@@ -17,6 +17,7 @@ export class AttendanceCorrectionSubmission {
       const row = result.checkIn;
       if (result.requestId !== this.command.requestId || !row || typeof row.checkInId !== "string" ||
         row.status !== this.command.status || row.source !== "staff_correction" ||
+        (this.command.historicalAmendment ? !Number.isFinite(row.originalRecordedAtMs) : row.originalRecordedAtMs !== undefined) ||
         !Number.isFinite(row.recordedAtMs) || !Number.isFinite(row.receivedAtMs)) throw new Error("Unreadable correction receipt");
       return result;
     }

@@ -135,17 +135,25 @@ struct CheckInRecord: Sendable, Equatable {
     func familyLine(time: String) -> String {
         let what = !boarded ? "Recorded as not boarded"
             : source == .studentQrClaim ? "Checked in" : "Boarding recorded"
+        if let originalRecordedAt {
+            let amended = recordedAt.formatted(date: .abbreviated, time: .shortened)
+            let original = originalRecordedAt.formatted(date: .abbreviated, time: .shortened)
+            return "\(what) · Historical amendment by staff \(amended). Original record \(original)."
+        }
         return "\(what) at \(time), \(source.familyText)"
     }
     /// Server acceptance time orders corrections, including actions captured offline.
     let receivedAt: Date?
+    let originalRecordedAt: Date?
 
-    init(id: String, boarded: Bool, source: CheckInSource, recordedAt: Date, receivedAt: Date? = nil) {
+    init(id: String, boarded: Bool, source: CheckInSource, recordedAt: Date,
+         receivedAt: Date? = nil, originalRecordedAt: Date? = nil) {
         self.id = id
         self.boarded = boarded
         self.source = source
         self.recordedAt = recordedAt
         self.receivedAt = receivedAt
+        self.originalRecordedAt = originalRecordedAt
     }
 }
 

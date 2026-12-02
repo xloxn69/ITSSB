@@ -55,7 +55,12 @@ function RecordFacts({ record }: { record: CheckInRecord }) {
 }
 function RecordTimes({ record }: { record: CheckInRecord }) {
   return <>
-    <p className="small">Recorded {dateTime(record.recordedAtMs)}</p>
+    {record.originalRecordedAtMs === undefined
+      ? <p className="small">Recorded {dateTime(record.recordedAtMs)}</p>
+      : <>
+        <p className="small">Amended {dateTime(record.recordedAtMs)}</p>
+        <p className="small">Original record {dateTime(record.originalRecordedAtMs)}</p>
+      </>}
     <p className="small muted">Received by school {dateTime(record.receivedAtMs)}</p>
   </>;
 }
