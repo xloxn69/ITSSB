@@ -1,0 +1,292 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createServer, type ViteDevServer } from "vite";
+
+// The real Invitations and Staff pages over a fictional server: 160 route, 123 guardian and 121 staff
+// invitations, the server's newest-first order and name search, and controls for loading, failure,
+// denial and refusal. Every cursor names the listing it belongs to; one sent to another listing is
+// recorded as a mismatch, so a page that fails to start over on a new choice is caught.
+const harness = `
+import React from'react';import{createRoot}from'react-dom/client';
+import{InvitationsPage}from'/src/staff/EnrollmentPages.tsx';import{StaffTeamPage}from'/src/staff/StaffTeamPage.tsx';
+import{installStyles}from'/src/styles.ts';installStyles();
+const params=new URLSearchParams(location.search),now=Date.now(),DAY=86400000,PAGE=25,pad=i=>String(i).padStart(3,'0');
+const empty=params.has('empty');
+const routes=[{routeId:'fictional-route-busy',label:'Example route',direction:'to_school'},{routeId:'fictional-route-harbor',label:'Harbor Loop',direction:'from_school'},
+ ...Array.from({length:11},(_,i)=>({routeId:'fictional-route-loop-'+i,label:'Example loop '+pad(i),direction:'to_school'}))];
+const students=[{studentId:'fictional-student-sam',displayName:'Sam Example'},{studentId:'fictional-student-zuri',displayName:'Zuri Example'}];
+let seq=0;
+const row=(purpose,scopeId,label,minute)=>({invitationId:'fictional-invitation-'+pad(seq),purpose,scopeId,routeLabel:purpose==='route_enrollment'?label:null,
+ studentDisplayName:purpose==='guardian_link'?label:null,issuedAtMs:now-DAY+minute*60000,issuedByName:'Fictional issuer '+pad(seq++),expiresAtMs:now+30*DAY,revoked:false,usedAtMs:null});
+let invitations=empty?[]:[...Array.from({length:30},(_,i)=>row('route_enrollment','fictional-route-harbor','Harbor Loop',i)),
+ ...Array.from({length:130},(_,i)=>row('route_enrollment','fictional-route-busy','Example route',100+i)),
+ ...Array.from({length:3},(_,i)=>row('guardian_link','fictional-student-zuri','Zuri Example',i)),
+ ...Array.from({length:120},(_,i)=>row('guardian_link','fictional-student-sam','Sam Example',100+i))];
+let staffInvitations=empty?[]:Array.from({length:121},(_,i)=>({invitationId:'fictional-staff-invitation-'+pad(i),displayName:i===0?'Quinn Harbor':'Staff Example '+pad(i),
+ issuedAtMs:now-DAY+i*60000,issuedByName:'Riley Staff',expiresAtMs:now+3*DAY,revoked:false,usedAtMs:null}));
+const held=new Set(params.getAll('hold')),failing=new Set(),listeners=new Set(),calls=[],searched=[],mismatches=[];let denied=false,refuseSearches=false;
+const env=body=>({schemaVersion:1,status:'ready',serverNowMs:Date.now(),...body});
+const refusal={schemaVersion:1,status:'refused',code:'invalid_search',message:'Use at most 16 words and 80 characters, with letters or numbers.'};
+const matches=(text,name)=>{const terms=(text??'').trim().toLowerCase().split(/\\s+/).filter(Boolean);if(!terms.length)return true;const words=name.toLowerCase().split(/\\s+/);return terms.some(t=>words.some(w=>w.startsWith(t)));};
+const newest=list=>list.toSorted((a,b)=>b.issuedAtMs-a.issuedAtMs);
+function offsetFor(cursor,listing){if(!cursor)return 0;const at=cursor.lastIndexOf('|');if(cursor.slice(0,at)!==listing)throw Error('Cursor '+cursor+' sent to '+listing);return Number(cursor.slice(at+1));}
+function pageOf(list,cursor,listing){const offset=offsetFor(cursor,listing);return{invitations:list.slice(offset,offset+PAGE).map(({scopeId,...rest})=>rest),nextCursor:offset+PAGE<list.length?listing+'|'+(offset+PAGE):null};}
+function answer(name,args){
+ if(denied)return{schemaVersion:1,status:'access_unavailable',serverNowMs:Date.now(),reason:'not_permitted'};
+ switch(name){
+  case 'routes:list':return env({routes:routes.map(r=>({...r,currentVersion:{routeVersionId:r.routeId+'-v1',versionNumber:1,approvedAtMs:now-DAY,approvedByName:'Riley Staff',effectiveFromMs:now-DAY,stopCount:3}}))});
+  case 'staffAccess:list':return env({members:[]});
+  case 'enrollment:invitationScopes':{
+   if(refuseSearches)return{...refusal,serverNowMs:Date.now()};
+   const all=args.purpose==='route_enrollment'?routes.map(r=>({scopeId:r.routeId,label:r.label,direction:r.direction})):students.map(s=>({scopeId:s.studentId,label:s.displayName,direction:null}));
+   const found=all.filter(x=>matches(args.text,x.label));return env({scopes:found.slice(0,10),complete:found.length<=10});}
+  case 'enrollment:pageInvitations':{
+   const listing=args.purpose+'|'+(args.scopeId??'all');
+   if(args.scopeId&&!(args.purpose==='route_enrollment'?routes.some(r=>r.routeId===args.scopeId):students.some(s=>s.studentId===args.scopeId)))return{schemaVersion:1,status:'not_found',serverNowMs:Date.now()};
+   return env(pageOf(newest(invitations.filter(i=>i.purpose===args.purpose&&(!args.scopeId||i.scopeId===args.scopeId))),args.cursor,listing));}
+  case 'staffInvitations:page':{
+   if(refuseSearches&&args.text)return{...refusal,serverNowMs:Date.now()};
+   return env(pageOf(newest(staffInvitations.filter(i=>matches(args.text,i.displayName))),args.cursor,'staff|'+(args.text??'')));}
+  default:return env({});
+ }
+}
+function deliver(l){if(failing.has(l.name)){l.onError(Error('Fictional connection failure'));return;}if(held.has(l.name))return;
+ try{l.onValue(structuredClone(answer(l.name,l.args)));}catch(error){mismatches.push(String(error));l.onError(error);}}
+function emitAll(){for(const l of listeners)deliver(l);}
+const source={serverTime:async()=>Date.now(),
+ watch(name,args,onValue,onError){if(args.text)searched.push(args.text);const l={name,args,onValue,onError};listeners.add(l);setTimeout(()=>{if(listeners.has(l))deliver(l);},0);return()=>listeners.delete(l);},
+ async mutate(name,args){calls.push({name,args});
+  if(name==='enrollment:revokeInvitation'){invitations=invitations.map(i=>i.invitationId===args.invitationId?{...i,revoked:true}:i);setTimeout(emitAll,0);return{schemaVersion:1,status:'revoked',serverNowMs:Date.now()};}
+  if(name==='staffInvitations:revoke'){staffInvitations=staffInvitations.map(i=>i.invitationId===args.invitationId?{...i,revoked:true}:i);setTimeout(emitAll,0);return{schemaVersion:1,status:'ok',serverNowMs:Date.now()};}
+  throw Error('Unexpected command '+name);},
+ async act(name,args){calls.push({name,args});const t=Date.now();
+  if(name==='enrollment:createRouteInvitation'){const r=routes.find(x=>x.routeId===args.routeId);const created={...row('route_enrollment',r.routeId,r.label,0),issuedAtMs:t,expiresAtMs:t+args.ttlMs};
+   invitations=[...invitations,created];setTimeout(emitAll,0);return{schemaVersion:1,status:'created',serverNowMs:t,invitationId:created.invitationId,token:'FKST7K2M9QXR4TVW8ZPN',expiresAtMs:created.expiresAtMs};}
+  if(name==='staffInvitations:create'){const created={invitationId:'fictional-staff-invitation-new',displayName:String(args.displayName).trim(),issuedAtMs:t,issuedByName:'Riley Staff',expiresAtMs:t+args.ttlMs,revoked:false,usedAtMs:null};
+   staffInvitations=[...staffInvitations,created];setTimeout(emitAll,0);return{schemaVersion:1,status:'created',serverNowMs:t,invitationId:created.invitationId,token:'STFF7K2M9QXR4TVW8ZPN',expiresAtMs:created.expiresAtMs};}
+  throw Error('Unexpected action '+name);}};
+window.invitationTest={calls,searched,mismatches,
+ nth(purpose,n){const list=purpose==='staff'?newest(staffInvitations):newest(invitations.filter(i=>i.purpose===purpose));return list[n-1];},
+ release(name){held.delete(name);for(const l of listeners)if(l.name===name)deliver(l);},
+ fail(name){held.delete(name);failing.add(name);for(const l of listeners)if(l.name===name)deliver(l);},recover(name){failing.delete(name);},
+ deny(){denied=true;held.clear();emitAll();},refuseSearches(){refuseSearches=true;}};
+createRoot(document.getElementById('root')).render(<main className="shell">{params.get('page')==='staff'?<StaffTeamPage source={source}/>:<InvitationsPage source={source}/>}</main>);
+`;
+
+// Walking pages with captures at four sizes takes seconds; slower runners need room.
+vi.setConfig({ testTimeout: 30_000 });
+
+type Row = { invitationId: string; issuedByName: string; displayName?: string };
+declare global {
+  interface Window {
+    invitationTest: {
+      calls: { name: string; args: Record<string, unknown> }[];
+      searched: string[]; mismatches: string[];
+      nth(purpose: string, n: number): Row;
+      release(name: string): void; fail(name: string): void; recover(name: string): void; deny(): void; refuseSearches(): void;
+    };
+  }
+}
+
+const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text }).first().waitFor();
+const rowOf = (page: Page, text: string) => page.locator("tbody tr").filter({ hasText: text });
+
+/** Every changed state at phone and desktop width, light and dark, with no sideways scroll. */
+async function capture(page: Page, name: string) {
+  const out = process.env.STAFF_INVITATION_SCREENSHOTS;
+  for (const [width, size] of [[390, "phone"], [1280, "desktop"]] as const) for (const colorScheme of ["light", "dark"] as const) {
+    await page.setViewportSize({ width, height: 844 }); await page.emulateMedia({ colorScheme });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, `invitations-${name}-${size}-${colorScheme}.png`), fullPage: true });
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
+async function nextPages(page: Page, count: number) {
+  for (let i = 0; i < count; i++) {
+    await page.getByRole("button", { name: "Next page", exact: true }).click();
+    await status(page, `Page ${i + 2} ·`);
+  }
+}
+
+describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian and staff invitations", () => {
+  let server: ViteDevServer, browser: Browser, url: string;
+  beforeAll(async () => {
+    server = await createServer({ root: new URL("../../", import.meta.url).pathname, configFile: new URL("../../vite.config.ts", import.meta.url).pathname,
+      cacheDir: "node_modules/.vite-invitation-paging", server: { host: "127.0.0.1", port: 0 },
+      plugins: [{ name: "invitation-paging-test", resolveId: id => id === "/invitation-paging-test.tsx" ? id : undefined,
+        load: id => id === "/invitation-paging-test.tsx" ? harness : undefined,
+        configureServer(vite) { vite.middlewares.use(async (req, res, next) => {
+          if (!req.url?.startsWith("/invitation-paging-test?")) return next();
+          res.setHeader("Content-Type", "text/html");
+          res.end(await vite.transformIndexHtml(req.url, '<div id="root"></div><script type="module" src="/invitation-paging-test.tsx"></script>'));
+        }); } }],
+    });
+    await server.listen(); url = server.resolvedUrls!.local[0]!;
+    browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  }, 30_000);
+  afterAll(async () => { await browser?.close(); await server?.close(); });
+
+  async function open(query = ""): Promise<Page> {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(4000);
+    page.on("dialog", dialog => void dialog.accept());
+    await page.goto(`${url}invitation-paging-test?${query}`);
+    return page;
+  }
+
+  it("reaches and revokes the 101st route and guardian invitation", async () => {
+    const page = await open();
+    try {
+      await status(page, "Page 1 · 25 invitations on this page · More available. Not a total count.");
+      await capture(page, "first-page");
+      for (const purpose of ["route_enrollment", "guardian_link"] as const) {
+        if (purpose === "guardian_link") {
+          await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
+          await status(page, "Page 1 · 25 invitations on this page");
+        }
+        const target = await page.evaluate((p) => window.invitationTest.nth(p, 101), purpose);
+        await nextPages(page, 4);
+        const row = rowOf(page, target.issuedByName);
+        await row.getByRole("button", { name: "Revoke", exact: true }).click();
+        await row.getByText("Revoked", { exact: true }).waitFor();
+        expect((await page.evaluate(() => window.invitationTest.calls)).filter(c => c.name === "enrollment:revokeInvitation").at(-1))
+          .toEqual({ name: "enrollment:revokeInvitation", args: { invitationId: target.invitationId } });
+        if (purpose === "route_enrollment") await capture(page, "101st-revoked");
+      }
+      expect(await page.evaluate(() => window.invitationTest.mismatches)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it("finds one route's or student's invitations by name beyond the first page, each choice starting at its first page", async () => {
+    const page = await open();
+    try {
+      await status(page, "Page 1 · 25 invitations on this page");
+      expect(await rowOf(page, "Harbor Loop").count()).toBe(0);
+      await nextPages(page, 2);
+      await page.getByRole("searchbox", { name: "Find a route by name", exact: true }).fill("harbor");
+      await page.getByRole("searchbox", { name: "Find a route by name", exact: true }).press("Enter");
+      await page.getByRole("list", { name: "Matching routes" }).getByRole("button", { name: /Harbor Loop/ }).click();
+      await status(page, "Page 1 · 25 invitations on this page · More available.");
+      expect(await page.locator("tbody tr").count()).toBe(25);
+      expect(await page.locator("tbody tr").filter({ hasNotText: "Harbor Loop" }).count()).toBe(0);
+      await capture(page, "route-chosen");
+      await nextPages(page, 1);
+      await status(page, "Page 2 · 5 invitations on this page · End of results. Not a total count.");
+      // Another kind starts again: its own first page, never this one's cursor.
+      await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
+      await page.getByRole("searchbox", { name: "Find a student by name", exact: true }).fill("zuri");
+      await page.getByRole("button", { name: "Find student", exact: true }).click();
+      await page.getByRole("list", { name: "Matching students" }).getByRole("button", { name: /Zuri Example/ }).click();
+      await status(page, "Page 1 · 3 invitations on this page · End of results.");
+      expect(await rowOf(page, "Zuri Example").count()).toBe(3);
+      // Too many matches are named as such.
+      await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("route_enrollment");
+      await page.getByRole("searchbox", { name: "Find a route by name", exact: true }).fill("loop");
+      await page.getByRole("button", { name: "Find route", exact: true }).click();
+      await page.getByText("More routes match than are listed. Use a more specific name.", { exact: true }).waitFor();
+      expect(await page.getByRole("list", { name: "Matching routes" }).getByRole("button").count()).toBe(10);
+      await capture(page, "more-routes-match");
+      expect(await page.evaluate(() => window.invitationTest.mismatches)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it("keeps a new invitation code through paging, a failed page read and the arrival of its own row", async () => {
+    const page = await open();
+    try {
+      await status(page, "Page 1 · 25 invitations on this page");
+      await page.getByRole("combobox", { name: "Route", exact: true }).selectOption("fictional-route-busy");
+      await page.getByRole("button", { name: "Create invitation", exact: true }).click();
+      const code = page.locator(".code-display");
+      await code.waitFor();
+      const shown = await code.innerText();
+      // Its own row arrives at the top of the first page.
+      await rowOf(page, "Example route").first().getByText(/^Valid until/).waitFor();
+      await nextPages(page, 1);
+      expect(await code.innerText()).toBe(shown);
+      await page.evaluate(() => window.invitationTest.fail("enrollment:pageInvitations"));
+      await page.getByRole("heading", { name: "Something went wrong", exact: true }).waitFor();
+      expect(await code.innerText()).toBe(shown);
+      await capture(page, "code-kept-through-failure");
+      await page.evaluate(() => window.invitationTest.recover("enrollment:pageInvitations"));
+      await page.getByRole("button", { name: "Retry", exact: true }).click();
+      await status(page, "Page 2 ·");
+      expect(await code.innerText()).toBe(shown);
+      expect((await page.evaluate(() => window.invitationTest.calls)).filter(c => c.name === "enrollment:createRouteInvitation")).toHaveLength(1);
+      expect(await page.evaluate(() => window.invitationTest.mismatches)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it("shows loading, no access and an empty list without inventing invitations", async () => {
+    const loading = await open("hold=enrollment:pageInvitations");
+    try {
+      await loading.getByText("Loading invitations…", { exact: true }).waitFor();
+      expect(await loading.locator("tbody tr").count()).toBe(0);
+      await capture(loading, "loading");
+      await loading.evaluate(() => window.invitationTest.deny());
+      // Both the route choices and the issued list say so; nothing is left loading or listed.
+      await loading.getByText("Loading invitations…", { exact: true }).waitFor({ state: "detached" });
+      expect(await loading.getByRole("heading", { name: "Staff access needed", exact: true }).count()).toBe(2);
+      expect(await loading.locator("tbody tr").count()).toBe(0);
+      await capture(loading, "denied");
+    } finally { await loading.close(); }
+    const empty = await open("empty=1");
+    try {
+      await empty.getByText("No route invitations yet.", { exact: true }).waitFor();
+      await status(empty, "Page 1 · 0 invitations on this page · End of results.");
+      await capture(empty, "empty");
+    } finally { await empty.close(); }
+  });
+
+  it("stops a search the server cannot run before sending it, and shows a server refusal without Retry", async () => {
+    const page = await open();
+    try {
+      await status(page, "Page 1 · 25 invitations on this page");
+      const words = Array.from({ length: 17 }, (_, i) => `w${i}`).join(" ");
+      await page.getByRole("searchbox", { name: "Find a route by name", exact: true }).fill(words);
+      await page.getByRole("searchbox", { name: "Find a route by name", exact: true }).press("Enter");
+      await page.getByRole("alert").filter({ hasText: "Use at most 16 words in a search." }).waitFor();
+      expect(await page.evaluate(() => window.invitationTest.searched)).not.toContain(words);
+      await capture(page, "too-many-words");
+      await page.evaluate(() => window.invitationTest.refuseSearches());
+      await page.getByRole("searchbox", { name: "Find a route by name", exact: true }).fill("harbor");
+      await page.getByRole("button", { name: "Find route", exact: true }).click();
+      await page.getByRole("alert").filter({ hasText: "Use at most 16 words and 80 characters, with letters or numbers. Change the search." }).waitFor();
+      expect(await page.getByRole("button", { name: /^Retry/ }).count()).toBe(0);
+      await capture(page, "search-refused");
+    } finally { await page.close(); }
+  });
+
+  it("reaches and revokes the 101st staff invitation, finds one by name beyond the first page, and keeps a new code", async () => {
+    const page = await open("page=staff");
+    try {
+      await status(page, "Page 1 · 25 invitations on this page · More available.");
+      const target = await page.evaluate(() => window.invitationTest.nth("staff", 101));
+      await nextPages(page, 4);
+      const row = rowOf(page, target.displayName!);
+      await row.getByRole("button", { name: "Revoke invitation", exact: true }).click();
+      await row.getByText("Revoked", { exact: true }).waitFor();
+      await capture(page, "staff-101st-revoked");
+      await page.getByRole("searchbox", { name: "Search staff invitations by name", exact: true }).fill("quinn");
+      await page.getByRole("searchbox", { name: "Search staff invitations by name", exact: true }).press("Enter");
+      await status(page, "Page 1 · 1 match on this page · No more matches returned.");
+      expect(await rowOf(page, "Quinn Harbor").count()).toBe(1);
+      await capture(page, "staff-name-found");
+      // A new code stays through a search change and paging.
+      await page.getByLabel("Their name").fill("Jordan Example");
+      await page.getByRole("button", { name: "Create code", exact: true }).click();
+      const code = page.locator(".code-display");
+      await code.waitFor();
+      const shown = await code.innerText();
+      await page.getByRole("button", { name: "Show all staff invitations", exact: true }).click();
+      await nextPages(page, 1);
+      expect(await code.innerText()).toBe(shown);
+      expect(await page.evaluate(() => window.invitationTest.mismatches)).toEqual([]);
+    } finally { await page.close(); }
+  });
+});

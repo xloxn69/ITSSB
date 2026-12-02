@@ -11,7 +11,6 @@ import {
   type GetStudentResult,
   type EnrollmentRequestsPageResult,
   type GuardianLinkRequestsPageResult,
-  type ListInvitationsResult,
   type ListRoutesResult,
   MAX_STUDENT_NAME_LENGTH,
   type RecentRun,
@@ -29,7 +28,8 @@ import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
 import type { MutationOutcome, QueryState, StaffSource } from "./source";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
-import { useInvitationClock, unconfirmedExpiry, type InvitationClock } from "./useInvitationClock";
+import { useInvitationClock } from "./useInvitationClock";
+import { IssuedInvitations } from "./InvitationLists";
 
 /**
  * Staff pages for enrollment, guardian links, invitations, students,
@@ -696,7 +696,6 @@ function LinkRequestCard({ source, request: r, reason, onReason, departed, verif
 export function InvitationsPage({ source }: { source: StaffSource }) {
   const clock = useInvitationClock(source);
   const routes = useStaffQuery<Ready<ListRoutesResult>>(source, "routes:list");
-  const { state } = useStaffQuery<Ready<ListInvitationsResult>>(source, "enrollment:listInvitations");
   const { busy, outcome, last, act } = useMutation(source);
   const [routeId, setRouteId] = useState("");
   const [issuedFor, setIssuedFor] = useState("");
@@ -753,83 +752,9 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
       <section className="card stack">
         <h2>Issued invitations</h2>
         {!clock.checking && !clock.confirmed && <button type="button" className="btn" onClick={clock.refresh}>Refresh expiry</button>}
-        <Loaded state={state}>
-          {({ invitations }) =>
-            invitations.length === 0 ? (
-              <Empty text="No invitations yet." />
-            ) : (
-              <table className="responsive-table">
-                <thead>
-                  <tr>
-                    <th>For</th>
-                    <th>Kind</th>
-                    <th>State</th>
-                    <th>Issued</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {invitations.map((i) => (
-                    <InvitationRow key={i.invitationId} source={source} invitation={i} clock={clock} />
-                  ))}
-                </tbody>
-              </table>
-            )
-          }
-        </Loaded>
+        <IssuedInvitations source={source} clock={clock} />
       </section>
     </div>
-  );
-}
-
-function InvitationRow({
-  source,
-  invitation: i,
-  clock,
-}: {
-  source: StaffSource;
-  invitation: Ready<ListInvitationsResult>["invitations"][number];
-  clock: InvitationClock;
-}) {
-  const { busy, outcome, run } = useMutation(source);
-  const state = i.revoked
-    ? "Revoked"
-    : i.usedAtMs !== null
-      ? `Used ${dateTime(i.usedAtMs)}`
-      : clock.nowMs !== null && i.expiresAtMs <= clock.nowMs
-        ? "Expired"
-        : !clock.confirmed ? unconfirmedExpiry(clock) : `Valid until ${dateTime(i.expiresAtMs)}`;
-  const live = !i.revoked && i.usedAtMs === null && (clock.nowMs === null || i.expiresAtMs > clock.nowMs);
-  return (
-    <tr>
-      <td data-label="For">{i.routeLabel ?? i.studentDisplayName ?? "—"}</td>
-      <td data-label="Kind">{i.purpose === "route_enrollment" ? "Route" : "Guardian (single use)"}</td>
-      <td data-label="State"><div>
-        <span>{state}</span>
-        {(!live || !clock.confirmed) && <div className="muted small">Expires {dateTime(i.expiresAtMs)}</div>}
-      </div></td>
-      <td data-label="Issued">
-        {dateTime(i.issuedAtMs)}
-        {i.issuedByName && <div className="muted small">by {i.issuedByName}</div>}
-      </td>
-      <td data-label="">
-        {live && (
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm("Revoke this invitation? Anyone holding it can no longer use it.")) {
-                void run("enrollment:revokeInvitation", { invitationId: i.invitationId }, "Revoked.");
-              }
-            }}
-          >
-            Revoke
-          </button>
-        )}
-        <Outcome outcome={outcome} />
-      </td>
-    </tr>
   );
 }
 
