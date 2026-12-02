@@ -374,6 +374,8 @@ async function grantSummary(
   }
   const more = g.routeVersionIds.length - routeVersions.length;
   const versionId = finishing ? ctx.db.normalizeId("routeVersions", finishing.routeVersionId) : null;
+  // Callers read finishing trips' names first (readTripLabels); null here means the budget ran out.
+  const tripLabel = versionId ? await labels(versionId) : null;
   return {
     grantId: g._id,
     driverUserId: g.driverUserId,
@@ -385,9 +387,28 @@ async function grantSummary(
     expiresAtMs: g.expiresAtMs,
     issuedByName: g.issuedByUserId ? ((await ctx.db.get(g.issuedByUserId))?.displayName ?? null) : null,
     ...(finishing
-      ? { finishingTrip: { runId: finishing._id, routeLabel: versionId ? await labels(versionId) : null, endableUntilMs: g.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS } }
+      ? {
+          finishingTrip: {
+            runId: finishing._id,
+            routeLabel: tripLabel,
+            ...(versionId && tripLabel === null ? { routeLabelOmitted: true } : {}),
+            endableUntilMs: g.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS,
+          },
+        }
       : {}),
   };
+}
+
+/**
+ * Reads finishing trips' route names before any grant's route names, so a
+ * name staff need to recognise a trip the shift can still end is never the
+ * one the label budget drops.
+ */
+export async function readTripLabels(ctx: QueryCtx, labels: RouteLabels, finishing: Finishing[]): Promise<void> {
+  for (const { run } of finishing) {
+    const id = ctx.db.normalizeId("routeVersions", run.routeVersionId);
+    if (id) await labels(id);
+  }
 }
 
 /**
@@ -492,17 +513,24 @@ async function finishingForDriver(ctx: QueryCtx, driverId: Id<"users">, nowMs: n
   return { found, complete: recent.length <= FINISHING_CHECK_LIMIT };
 }
 
-/**
- * The first few current grants of one driver for a drivers page row, soonest
- * expiry first. `labels` is shared by the whole page, so its route names are
- * bounded per page, not per driver.
- */
-export async function driverRowGrants(ctx: QueryCtx, driverId: Id<"users">, nowMs: number, labels: RouteLabels): Promise<DriverCurrentGrants> {
+/** One drivers page row before its grants are summarised: the bounded finishing check and the first current grants. */
+export type DriverRowGrants = { finishing: { found: Finishing[]; complete: boolean }; current: Doc<"driverGrants">[] };
+
+export async function readDriverRowGrants(ctx: QueryCtx, driverId: Id<"users">, nowMs: number): Promise<DriverRowGrants> {
   const finishing = await finishingForDriver(ctx, driverId, nowMs);
   const current = await ctx.db
     .query("driverGrants")
     .withIndex("by_driver_revoked_expires", (q) => q.eq("driverUserId", driverId).eq("revoked", false).gt("expiresAtMs", nowMs))
     .take(DRIVER_ROW_GRANT_LIMIT + 1);
+  return { finishing, current };
+}
+
+/**
+ * A drivers page row's current grants, soonest expiry first. `labels` is
+ * shared by the whole page, so route names are bounded per page; read the
+ * page's finishing trips' names first (`readTripLabels`).
+ */
+export async function driverRowGrants(ctx: QueryCtx, { finishing, current }: DriverRowGrants, labels: RouteLabels): Promise<DriverCurrentGrants> {
   const grants: InventoryGrantSummary[] = [];
   for (const { grant, run } of finishing.found) grants.push(await grantSummary(ctx, grant, run, labels, ROW_ROUTE_LABELS));
   for (const g of current.slice(0, DRIVER_ROW_GRANT_LIMIT)) grants.push(await grantSummary(ctx, g, null, labels, ROW_ROUTE_LABELS));
@@ -522,7 +550,9 @@ export const driverGrantSummaryValidator = v.object({
   expiresAtMs: v.number(),
   moreRouteVersions: v.optional(v.number()),
   issuedByName: nullable(v.string()),
-  finishingTrip: v.optional(v.object({ runId: v.string(), routeLabel: nullable(v.string()), endableUntilMs: v.number() })),
+  finishingTrip: v.optional(
+    v.object({ runId: v.string(), routeLabel: nullable(v.string()), routeLabelOmitted: v.optional(v.boolean()), endableUntilMs: v.number() }),
+  ),
 });
 
 /**
@@ -565,6 +595,7 @@ export const forDriver = query({
     // its grants are listed on the first page only.
     const finishing = await finishingForDriver(ctx, driver._id, nowMs);
     const labels = routeLabelReader(ctx);
+    if (!cursor) await readTripLabels(ctx, labels, finishing.found);
     const grants: InventoryGrantSummary[] = [];
     for (const g of current) grants.push(await grantSummary(ctx, g, null, labels, OWN_VIEW_ROUTE_LABELS));
     if (!cursor) for (const { grant, run } of finishing.found) grants.push(await grantSummary(ctx, grant, run, labels, OWN_VIEW_ROUTE_LABELS));

@@ -386,6 +386,61 @@ describe("one driver's current grants", () => {
     expect(own.grants[0]!.routeVersions[0]).toMatchObject({ label: expect.stringMatching(/^Example route \d{3}$/) });
   }, 30_000);
 
+  it("reads a finishing trip's route name before any grant's route names, so the trip's is never the one dropped", async () => {
+    const { t, staff } = await setup();
+    const nowMs = Date.now();
+    const trip = await t.run(async (ctx) => {
+      const bench = await ctx.db.insert("devices", { label: "Bench Pi", credentialHash: "fictional-bench", revoked: false });
+      // 20 drivers ahead in name order whose grants name 40 different routes: the whole label budget.
+      for (let d = 0; d < 20; d++) {
+        const driver = await ctx.db.insert("users", { tokenIdentifier: `unlinked:fictional-${d}`, role: "driver", displayName: `Driver Example ${pad(d)}` });
+        const a = await ctx.db.insert("routeVersions", { label: `Example route ${pad(2 * d)}`, path: [] });
+        const b = await ctx.db.insert("routeVersions", { label: `Example route ${pad(2 * d + 1)}`, path: [] });
+        await ctx.db.insert("driverGrants", grantRow({ deviceId: bench, driverUserId: driver, routeVersionIds: [a, b] }, d, nowMs + HOUR));
+      }
+      // Then a driver whose expired shift can still end the trip it started on its own route.
+      const late = await ctx.db.insert("users", { tokenIdentifier: "unlinked:fictional-late", role: "driver", displayName: "Driver Example 020" });
+      const spare = await ctx.db.insert("devices", { label: "Spare Pi", credentialHash: "fictional-spare", revoked: false });
+      const tripRoute = await ctx.db.insert("routeVersions", { label: "Example trip route", path: [] });
+      const grantId = await ctx.db.insert("driverGrants", grantRow({ deviceId: spare, driverUserId: late, routeVersionIds: [tripRoute] }, 99, nowMs - HOUR));
+      await ctx.db.insert("runs", { deviceId: spare, routeVersionId: tripRoute, state: "active", startRequestId: "fictional-start", startedAtMs: nowMs - 2 * HOUR, startGrantId: grantId });
+      return { late, grantId };
+    });
+    const rows = await staff.query(api.fleet.pageDrivers, {});
+    if (rows.status !== "ready") throw Error("drivers failed");
+    const late = rows.drivers.find((d) => d.userId === trip.late)?.currentGrants.grants.find((g) => g.grantId === trip.grantId);
+    expect(late?.finishingTrip).toMatchObject({ routeLabel: "Example trip route" });
+    expect(late?.finishingTrip?.routeLabelOmitted).toBeUndefined();
+    // Every name is accounted for: listed, or counted as not read.
+    for (const row of rows.drivers) for (const g of row.currentGrants.grants) expect(namedRoutes(g)).toBe(g.grantId === trip.grantId ? 1 : 2);
+  });
+
+  it("marks a finishing trip's route name as not loaded once a page has read its budget, never blank", async () => {
+    const { t, staff } = await setup();
+    const nowMs = Date.now();
+    await t.run(async (ctx) => {
+      // Three drivers with 14 trips each that their expired shifts can still end: 42 trip routes, over the 40-name budget.
+      for (let d = 0; d < 3; d++) {
+        const driver = await ctx.db.insert("users", { tokenIdentifier: `unlinked:fictional-${d}`, role: "driver", displayName: `Driver Example ${pad(d)}` });
+        for (let k = 0; k < 14; k++) {
+          const n = d * 14 + k;
+          const device = await ctx.db.insert("devices", { label: `Example bus ${pad(n)}`, credentialHash: `fictional-${n}`, revoked: false });
+          const route = await ctx.db.insert("routeVersions", { label: `Trip route ${pad(n)}`, path: [] });
+          const grantId = await ctx.db.insert("driverGrants", grantRow({ deviceId: device, driverUserId: driver, routeVersionIds: [route] }, n, nowMs - HOUR - n * 1000));
+          await ctx.db.insert("runs", { deviceId: device, routeVersionId: route, state: "active", startRequestId: `fictional-start-${n}`, startedAtMs: nowMs - 3 * HOUR, startGrantId: grantId });
+        }
+      }
+    });
+    const rows = await staff.query(api.fleet.pageDrivers, {});
+    if (rows.status !== "ready") throw Error("drivers failed");
+    const trips = rows.drivers.flatMap((d) => d.currentGrants.grants).map((g) => g.finishingTrip!);
+    expect(trips).toHaveLength(42);
+    expect(trips.filter((x) => x.routeLabelOmitted === true)).toEqual([
+      expect.objectContaining({ routeLabel: null }), expect.objectContaining({ routeLabel: null }),
+    ]);
+    expect(trips.filter((x) => !x.routeLabelOmitted).every((x) => /^Trip route \d{3}$/.test(x.routeLabel ?? ""))).toBe(true);
+  });
+
   it("answers not_found for an ID that is not a driver, and denies a non-staff caller first", async () => {
     const { t, staff, family, staffId } = await setup();
     await grantFixture(t);

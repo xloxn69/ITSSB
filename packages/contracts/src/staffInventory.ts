@@ -71,10 +71,13 @@ export type DevicePageResult = Ready<{ devices: DeviceSummary[]; nextCursor: str
  * A grant in a paged staff read. Route names are read within a bound (each
  * route version document carries its recorded path), so `moreRouteVersions`
  * counts the route versions the grant names beyond those in `routeVersions`;
- * absent when all are listed.
+ * absent when all are listed. A finishing trip's route name is read before
+ * any grant's; if even that bound is spent, `finishingTrip.routeLabelOmitted`
+ * is true and `routeLabel` is null: the name was not read, not unknown.
  */
 export interface InventoryGrantSummary extends DriverGrantSummary {
   moreRouteVersions?: number;
+  finishingTrip?: DriverGrantSummary["finishingTrip"] & { routeLabelOmitted?: boolean };
 }
 
 /**
