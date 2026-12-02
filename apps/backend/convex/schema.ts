@@ -351,6 +351,7 @@ export default defineSchema({
     label: v.string(),
     direction: routeDirection,
     currentVersionId: v.optional(v.id("routeVersions")),
+    scheduledRevisionId: v.optional(v.id("routeRevisionSchedules")),
     createdAtMs: v.number(),
   })
     // Staff find a route's invitations by its name, and name a student's route without reading its recorded path.
@@ -459,6 +460,29 @@ export default defineSchema({
   })
     .index("by_assignment", ["assignmentId", "atMs"])
     .index("by_new_version", ["newRouteVersionId"]),
+
+  /** A staff-reviewed plan stays separate from approved versions until activation. */
+  routeRevisionSchedules: defineTable({
+    draftId: v.id("routeDrafts"),
+    routeId: v.id("routes"),
+    fromVersionId: v.id("routeVersions"),
+    requestId: v.string(),
+    reviewedByUserId: v.id("users"),
+    reviewedAtMs: v.number(),
+    effectiveServiceDate: v.string(),
+    serviceTimezone: v.string(),
+    effectiveAtMs: v.number(),
+    reviewedAssignmentStops: v.array(v.object({ assignmentId: v.string(), stopId: v.string() })),
+    stopMapping: v.array(v.object({ stopId: v.string(), toSequence: v.union(v.number(), v.null()) })),
+    removalReason: v.optional(v.string()),
+    reviewReason: v.optional(v.string()),
+    state: v.union(v.literal("scheduled"), v.literal("waiting_for_trip"), v.literal("needs_review"),
+      v.literal("applied"), v.literal("cancelled")),
+    reviewMessage: v.optional(v.string()),
+    appliedVersionId: v.optional(v.id("routeVersions")),
+  })
+    .index("by_draft", ["draftId"])
+    .index("by_draft_request", ["draftId", "requestId"]),
 
   /** A school-approved guardian → student link. Never created by a name search. */
   guardianLinks: defineTable({

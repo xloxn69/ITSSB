@@ -16,6 +16,7 @@ import { rosterForRun } from "./deviceRoster";
 import { stillAuthorized } from "./lib/deviceAuth";
 import { captureRunRoster } from "./lib/attendance";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
+import { reconcileDueRouteRevision } from "./routeMigrations";
 import { stopJobsForRun } from "./notificationJobs";
 import { linkReplacement } from "./runOps";
 import { cancelledAt } from "./telemetry";
@@ -157,10 +158,8 @@ async function startRun(
   if (grant.expiresAtMs <= nowMs) return GRANT_DENIED;
   const routeVersionId = ctx.db.normalizeId("routeVersions", r.routeVersionId);
   if (!routeVersionId || !grant.routeVersionIds.includes(routeVersionId)) return GRANT_DENIED;
-  if (!(await ctx.db.get(routeVersionId))) return GRANT_DENIED;
-  // A version superseded by a later approval can't start a new run, even if
-  // an older grant still names it (docs/08 §11).
-  if (!(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
+  const version = await ctx.db.get(routeVersionId);
+  if (!version || !(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
 
   if (r.capturedAtMs > nowMs + MAX_FUTURE_SKEW_MS || r.capturedAtMs < nowMs - MAX_START_AGE_MS) {
     return fail(400, "CLOCK_OUT_OF_RANGE", "capturedAtMs is too far from the server clock.");
@@ -168,6 +167,11 @@ async function startRun(
   const today = localDate(nowMs, r.serviceTimezone);
   if (r.serviceDate !== today && r.serviceDate !== localDate(r.capturedAtMs, r.serviceTimezone)) {
     return fail(400, "SERVICE_DATE_OUT_OF_RANGE", "serviceDate is not today in serviceTimezone.");
+  }
+
+  // A due revision and a new trip must agree on which version owns the roster.
+  if (await reconcileDueRouteRevision(ctx, version) && !(await isApprovedForNewRuns(ctx, routeVersionId))) {
+    return GRANT_DENIED;
   }
 
   const [deviceActive, routeActive] = await Promise.all([
