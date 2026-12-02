@@ -9,14 +9,23 @@ struct SignInView: View {
     @State private var email = ""
     @State private var code = ""
     @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.xl) {
-                HStack(alignment: .center, spacing: AppSpacing.md) {
-                    BrandMark()
-                    Spacer()
-                    EnvironmentBadge()
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: AppSpacing.md) {
+                        BrandMark()
+                        EnvironmentBadge()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    HStack(spacing: AppSpacing.md) {
+                        BrandMark()
+                        Spacer()
+                        EnvironmentBadge()
+                    }
                 }
                 header
                 switch session.step {
