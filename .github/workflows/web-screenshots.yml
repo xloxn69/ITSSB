@@ -23,7 +23,8 @@ jobs:
   screenshots:
     name: Capture screen states
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Passing runs take 11-13 minutes; 15 cancelled healthy runs on a slow runner.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2

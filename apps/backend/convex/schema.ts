@@ -89,6 +89,11 @@ export default defineSchema({
     endRequestId: v.optional(v.string()),
     endCapturedAtMs: v.optional(v.number()),
     endedByDriverUserId: v.optional(v.id("users")),
+    /**
+     * Set when the end arrived after the ending (= starting) grant expired and
+     * was accepted under the narrow completion rule (docs/08 §6): that grant's expiry.
+     */
+    endGrantExpiredAtMs: v.optional(v.number()),
     /** Final `runSequence` boundary from the end request; bounds late history. */
     lastRunSequence: v.optional(v.union(v.number(), v.null())),
     /** Staff cancellation (docs/12 §7): who, when, and why. `endedAtMs` is set too. */
@@ -579,7 +584,10 @@ export default defineSchema({
     requestId: v.string(),
     invitationId: v.id("scopedTokens"),
     studentId: v.id("students"),
+    /** Typed by the requester; a claim for staff to check. */
     guardianName: v.string(),
+    /** Verified sign-in claims captured at request time. Absent on older rows. */
+    applicantAccount: v.optional(v.object({ displayName: v.union(v.string(), v.null()), verifiedEmail: v.union(v.string(), v.null()) })),
     status: v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")),
     submittedAtMs: v.number(),
     reviewedByUserId: v.optional(v.id("users")),

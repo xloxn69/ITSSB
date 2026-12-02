@@ -15,6 +15,9 @@ const source={...base,watch(name,args,value,error){callbacks.set(name,{value,err
  else if(mode==='denied')value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});
  else if(mode==='many'&&name==='fleet:listDevices')value({...raw,devices:Array.from({length:500},(_,i)=>({...raw.devices[0],deviceId:'fictional-device-'+i,label:'Example device '+i}))});
  else if(mode==='empty')value({...raw,devices:[],drivers:[],grants:[]});
+ else if(mode==='finishing'&&name==='driverGrants:listForStaff'){const expiresAtMs=Date.now()-10*60000;value({...raw,grants:[{grantId:'demo_grant_finishing',driverUserId:'demo_user_022',deviceId:'demo_device_002',deviceLabel:'Pi in Bus 7',
+  routeVersions:[{routeVersionId:'demo_route_version_004',label:'Route 4 Afternoon'}],issuedAtMs:expiresAtMs-8*3600000,expiresAtMs,issuedByName:'Riley Staff',
+  finishingTrip:{runId:'demo_run_002',routeLabel:'Route 4 Afternoon',endableUntilMs:expiresAtMs+6*3600000}},...raw.grants]});}
  else if(mode!=='loading')value(raw);
 },error);},mutate(name,args){calls.push({name,args});return base.mutate(name,args);},act(name,args){calls.push({name,args});if(deferGrant)return new Promise(resolve=>{finishGrant=()=>resolve(base.act(name,args));});return base.act(name,args);}};
 window.staffInventoryTest={calls,deferGrant(){deferGrant=true;},finishGrant(){finishGrant();},deny(){for(const {value}of callbacks.values())value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});},
@@ -146,6 +149,23 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       expect(await panel(page).innerText()).toContain("Revoked");
       expect(await panel(page).getByRole("button", { name: "Replace credential", exact: true }).count()).toBe(0);
       await capture(page, "device-revoked-filter");
+    } finally { await page.close(); }
+  });
+  it("keeps an expired shift that can still end its trip listed and revocable", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
+    const confirms: string[] = [];
+    page.on("dialog", (dialog) => { confirms.push(dialog.message()); void dialog.accept(); });
+    try {
+      await page.goto(`${url}staff-inventory-test?mode=finishing#/staff/drivers`);
+      const morgan = options(page).filter({ hasText: "Morgan Driver" });
+      expect(await morgan.innerText()).toContain("Pi in Bus 7 · shift ended, can still end its trip until");
+      await morgan.click();
+      expect(await panel(page).innerText()).toContain("Can still end its active trip on Route 4 Afternoon until");
+      await capture(page, "driver-shift-finishing-trip-phone");
+      await panel(page).getByRole("button", { name: "Revoke grant", exact: true }).click();
+      await page.waitForFunction(() => window.staffInventoryTest.calls.length === 1);
+      expect(confirms).toEqual([expect.stringContaining("revoking also stops it from ending its active trip")]);
+      expect(await page.evaluate(() => window.staffInventoryTest.calls[0])).toEqual({ name: "driverGrants:revokeForStaff", args: { grantId: "demo_grant_finishing" } });
     } finally { await page.close(); }
   });
   it("retains a shift approval draft on its named driver across selection", async () => {
