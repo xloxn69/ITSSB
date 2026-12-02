@@ -9,6 +9,7 @@ import React, {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {StaffApp} from '/src/staff/StaffApp.tsx';
 import {installStyles} from '/src/styles.ts';
+import {withPagedInventory} from '/src/dev/pagedInventoryFixtures.ts';
 installStyles();
 const now=Date.now();
 const devices=[
@@ -34,7 +35,7 @@ window.replacementTest={calls,
  });}finally{globalThis.IS_REACT_ACT_ENVIRONMENT=false;}}
 };
 location.hash='#/staff/devices';
-createRoot(document.getElementById('root')).render(<main className="shell"><StaffApp source={source}/></main>);
+createRoot(document.getElementById('root')).render(<main className="shell"><StaffApp source={withPagedInventory(source)}/></main>);
 `;
 
 declare global {
