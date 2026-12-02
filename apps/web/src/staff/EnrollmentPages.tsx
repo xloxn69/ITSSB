@@ -1044,13 +1044,13 @@ function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<
           onChange={e => apply({ ...filters, name: e.target.value })} />
       </label>
       <label>Assigned stop
-        <select value={filters.stop} onChange={e => apply({ ...filters, stop: e.target.value })}>
+        <select aria-label="Assigned stop" value={filters.stop} onChange={e => apply({ ...filters, stop: e.target.value })}>
           <option value="">All stops</option>
           {stops.map(stop => <option key={stop} value={stop}>{stop}</option>)}
         </select>
       </label>
       <label>Attendance record
-        <select value={filters.record} onChange={e => apply({ ...filters, record: e.target.value as RecordFilter })}>
+        <select aria-label="Attendance record" value={filters.record} onChange={e => apply({ ...filters, record: e.target.value as RecordFilter })}>
           <option value="">All records</option>
           {known && <option value="none">Nothing recorded</option>}
           <option value="boarded">Recorded boarded</option>
