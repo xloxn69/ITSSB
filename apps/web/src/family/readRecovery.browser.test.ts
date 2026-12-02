@@ -152,7 +152,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family read recovery", 
       await p.waitForFunction(() => window.readTest.subscriptions("checkIns:forAssignment").length === 2);
       await p.evaluate(() => window.readTest.answer("checkIns:forAssignment",
         { schemaVersion: 1, status: "ready", assignmentId: "a1", runId: "runA", checkIn: null, serverNowMs: 3000 }));
-      await p.getByRole("button", { name: "Scan with camera" }).waitFor();
+      // The trip loaded: the check-in form is back (the camera button depends on the browser).
+      await p.getByLabel("Check-in code", { exact: true }).waitFor();
       expect(await p.evaluate(() => window.readTest.calls.length)).toBe(0);
     } finally { await p.close(); }
   });
