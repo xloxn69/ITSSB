@@ -42,7 +42,12 @@ final class MyRouteViewModel {
 
     /// Starts once; later appearances (returning from Stop details) keep the live subscriptions.
     func startIfNeeded() {
-        if assignmentsTask == nil { start() }
+        if assignmentsTask == nil || state == .failed { start() }
+    }
+
+    /// Pushed stop details share these reads; only the whole page's visibility pauses them.
+    func setVisible(_ active: Bool) {
+        if active { startIfNeeded() } else { stop() }
     }
 
     /// The assigned stop while access is current; nil as soon as it isn't (I14 follows this).
@@ -60,6 +65,9 @@ final class MyRouteViewModel {
                     guard let self, !Task.isCancelled else { return }
                     self.apply(snapshot)
                 }
+                guard let self, !Task.isCancelled else { return }
+                self.clearRoute()
+                self.state = .failed
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.clearRoute()
@@ -73,6 +81,7 @@ final class MyRouteViewModel {
         assignmentsTask = nil
         clearRoute()
         assignments = []
+        state = .loading
     }
 
     func select(assignmentId: String) {

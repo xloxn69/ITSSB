@@ -134,6 +134,10 @@ class HttpTransport:
         self._conn: http.client.HTTPConnection | None = None
 
     def _connect(self) -> http.client.HTTPConnection:
+        if self._conn is not None and self._conn.sock is None:
+            # The last response ended the connection (`will_close`). Reconnect
+            # here rather than silently inside request(), after callers' checks.
+            self.close()
         if self._conn is None:
             if self._ssl is not None:
                 conn: http.client.HTTPConnection = http.client.HTTPSConnection(
@@ -146,12 +150,25 @@ class HttpTransport:
             except (OSError, http.client.HTTPException) as exc:
                 conn.close()
                 raise TransportError(exc, connected=False) from exc
+            # Never connect again inside request(): only here, before checks.
+            conn.auto_open = 0
             self._conn = conn
         return self._conn
 
-    def post(self, path: str, body: bytes, headers: dict[str, str]) -> HttpResponse:
-        reused = self._conn is not None
+    def post(
+        self,
+        path: str,
+        body: bytes,
+        headers: dict[str, str],
+        ready: Callable[[], None] | None = None,
+    ) -> HttpResponse:
+        """`ready` runs once the connection (TLS included) is up, immediately
+        before the request bytes are written, on every attempt; it raises to
+        send nothing."""
+        reused = self._conn is not None and self._conn.sock is not None
         conn = self._connect()
+        if ready is not None:
+            ready()
         try:
             conn.request("POST", path, body=body, headers=headers)
             resp = conn.getresponse()
@@ -161,7 +178,8 @@ class HttpTransport:
             if reused and isinstance(exc, http.client.RemoteDisconnected | BrokenPipeError):
                 # A kept-alive connection the server had already closed; one
                 # fresh attempt is safe because the payload is idempotent.
-                return self.post(path, body, headers)
+                again = None if ready is None else _unknown_if_refused(ready, exc)
+                return self.post(path, body, headers, again)
             raise TransportError(exc, connected=True) from exc
         if resp.getheader("Connection", "").lower() == "close":
             self.close()
@@ -179,6 +197,20 @@ class HttpTransport:
         if self._conn is not None:
             self._conn.close()
             self._conn = None
+
+
+def _unknown_if_refused(ready: Callable[[], None], first: BaseException) -> Callable[[], None]:
+    """The one resend after a dead kept-alive connection: the first copy may
+    already have arrived, so a refusal then is an unknown outcome, not "sent
+    nothing"."""
+
+    def check() -> None:
+        try:
+            ready()
+        except Exception as refused:
+            raise TransportError(first, connected=True) from refused
+
+    return check
 
 
 def _retry_after_ms(resp: HttpResponse) -> int | None:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapEta, mapRouteAge, mapProgressStale, mapPositionCurrent, type MapObservation } from "./mapState.js";
+import { mapEta, mapPlaceholder, mapRouteAge, mapProgressStale, mapPositionCurrent, type MapObservation } from "./mapState.js";
 import { observed, snapshot } from "./testing.js";
 
 function data(): MapObservation {
@@ -51,4 +51,42 @@ it("successful roster refreshes do not rejuvenate old telemetry progress", () =>
   expect(mapProgressStale(refreshed, 100)).toBe(true);
   delete refreshed.data!.routeMap!.progressCapturedAtMs;
   expect(mapRouteAge(refreshed, 100)).toBeNull();
+});
+
+describe("map placeholder truth (audit A2-DRV-06)", () => {
+  const gps = { status: "valid" as const, gpsd: "connected" as const };
+  const noFix = { status: "no_fix" as const, gpsd: "connected" as const };
+  const trip = { runId: "demo_run", state: "active" as const };
+  const unlocked = { unlocked: true, driverName: "Dana Example" };
+  const loading: MapObservation = { data: null, receivedAt: 0, error: null };
+  const empty: MapObservation = { receivedAt: 100, error: null, data: { ...data().data!, position: null, routeMap: null } };
+  const at = (over: Parameters<typeof snapshot>[0]) => observed(snapshot({ session: unlocked, ...over }));
+
+  it("never says waiting for GPS with a valid fix and no trip", () => {
+    for (const live of [loading, empty]) {
+      const shown = mapPlaceholder(at({ gps, run: null }), live);
+      expect(shown.title).toBe("No active trip");
+      expect(shown.detail).not.toMatch(/GPS/);
+      expect(shown.detail).toMatch(/Start Route begins a trip/);
+    }
+  });
+
+  it("takes trip identity from the run and GPS wording from the GPS observation", () => {
+    const noTripNoFix = mapPlaceholder(at({ gps: noFix, run: null }), loading);
+    expect(noTripNoFix.title).toBe("No active trip");
+    expect(noTripNoFix.detail).toMatch(/GPS has no current fix/);
+    expect(mapPlaceholder(at({ gps: noFix, run: trip }), loading).title).toBe("Waiting for GPS");
+    expect(mapPlaceholder(at({ gps, run: trip }), loading).title).toBe("Loading the trip map");
+    expect(mapPlaceholder(at({ gps, run: trip }), empty).title).toBe("Approved route unavailable");
+  });
+
+  it("separates locked, ended and refused driver access from a failed map", () => {
+    expect(mapPlaceholder(observed(snapshot({ gps, run: trip, session: { unlocked: false } })), loading).title).toBe("Unlock to see the map");
+    const ended = observed(snapshot({ gps, run: trip, session: { unlocked: false },
+      capabilities: { endAfterShift: { available: true, runId: "demo_run" } } }));
+    expect(mapPlaceholder(ended, loading).title).toBe("Driver access ended");
+    const denied = { data: null, receivedAt: 0, error: "Driver access is unavailable. Unlock again.", denied: true };
+    expect(mapPlaceholder(at({ gps, run: trip }), denied)).toEqual({ title: "Driver access unavailable", detail: "This bus refused the map for this driver. Unlock again with your driver PIN." });
+    expect(mapPlaceholder(at({ gps, run: trip }), { data: null, receivedAt: 0, error: "The device could not load this map." }).title).toBe("Map unavailable");
+  });
 });

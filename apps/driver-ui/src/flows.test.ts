@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  afterShiftAnswered,
+  afterShiftCounts,
+  afterShiftOutcome,
   cancelledBanner,
   draftFrozen,
   positionsText,
   positionSummary,
   preflightChecks,
+  shiftDuration,
+  shiftEndingLine,
+  shiftLeft,
+  SHIFT_ENDING_MS,
+  SHIFT_SHORT_MS,
   startBlockers,
   SENT_STATES,
   submissionLabel,
@@ -206,5 +214,90 @@ describe("truthful readiness and location scope", () => {
     expect(startBlockers(o, "old_route")).toContain("Finish the route recording first.");
     expect(startBlockers(observed(snapshot({ capabilities: { startRoute: { available: true } } })), "old_route", { csrfToken: "fictional", driver: null, drivers: [], routes: [], lockoutRemainingS: 0 })).toContain("Choose one of your assigned approved routes.");
     expect(startBlockers(observed(snapshot({ capabilities: { startRoute: { available: false, reason: "No operating grant." } } })), "route")).toContain("No operating grant.");
+  });
+});
+
+describe("shift time before and during a trip (docs/08 §6)", () => {
+  const driverSession = { csrfToken: "x", driver: { driverId: "d", displayName: "Dana Example" }, drivers: [], routes: [], lockoutRemainingS: 0 };
+  const withShift = (remainingMs: number) => observed(snapshot({
+    session: { unlocked: true, driverName: "Dana Example", shiftEndsAtMs: Date.UTC(2026, 11, 1, 15, 30), shiftRemainingMs: remainingMs } }));
+
+  it("names spans of shift time in words, never as a clock", () => {
+    expect(shiftDuration(25 * 60_000)).toBe("25 min");
+    expect(shiftDuration(2 * 3600_000 + 10 * 60_000)).toBe("2 h 10 min");
+    expect(shiftDuration(3600_000)).toBe("1 h");
+    expect(shiftDuration(-5)).toBe("0 min");
+  });
+
+  it("warns on the start screen when the shift is short, without blocking the start", () => {
+    const short = preflightChecks(withShift(SHIFT_SHORT_MS - 60_000), driverSession).find(([label]) => label === "Driver");
+    expect(short?.[1]).toBe("warn");
+    expect(short?.[2]).toMatch(/shift ends at .* \(59 min left\)\. Renew with the office now if the trip may run longer\./);
+    const long = preflightChecks(withShift(3 * 3600_000), driverSession).find(([label]) => label === "Driver");
+    expect(long?.[1]).toBe("ok");
+    expect(startBlockers(withShift(60_000), "route")).not.toContain(expect.stringMatching(/shift/i));
+  });
+
+  it("counts down from the monotonic remaining time, not the wall clock", () => {
+    const o = { ...withShift(10 * 60_000), elapsedMs: 4 * 60_000 };
+    expect(shiftLeft(o)?.leftMs).toBe(6 * 60_000);
+    expect(shiftLeft(observed(snapshot({ session: { unlocked: false } })))).toBeNull();
+  });
+
+  const during = (remainingMs: number, motion: "moving" | "stopped") => observed(snapshot({ run: { runId: "r", state: "active" }, motion: { state: motion, parked: false },
+    session: { unlocked: true, driverName: "Dana Example", shiftEndsAtMs: Date.UTC(2026, 11, 1, 15, 30), shiftRemainingMs: remainingMs } }));
+
+  it("gives the in-trip notice from the last half hour, wherever the bus is", () => {
+    expect(shiftEndingLine(during(SHIFT_ENDING_MS + 60_000, "moving"))).toBeNull();
+    expect(shiftEndingLine(during(20 * 60_000, "moving"))?.text).toMatch(/^Your shift ends at .* \(20 min left\)\. You can still end this trip afterward with your shift PIN/);
+    expect(shiftEndingLine({ ...during(20 * 60_000, "moving"), snapshot: { ...during(20 * 60_000, "moving").snapshot!, run: null } })).toBeNull();
+  });
+});
+
+describe("end after the shift: the school's answer comes from the polled trip state (docs/08 §6)", () => {
+  const RUN = "fictional_run";
+  type End = { status: "pending" | "rejected"; message?: string; sent?: boolean; attempts?: number };
+  const active = (end?: End, notSent?: { count: number; latest: boolean; message?: string }) => observed(snapshot({ run: { runId: RUN, state: "active" },
+    capabilities: { endAfterShift: { available: true, runId: RUN, ...(end ? { end } : {}), ...(notSent ? { notSent } : {}) } } }));
+  const blocked = "Not sent: the bus moved or GPS went stale before this attempt could leave. Stop safely and end again.";
+
+  it("shows nothing until an end was sent, then follows the latest answer for that trip", () => {
+    expect(afterShiftOutcome(active(), RUN)).toBeNull();
+    expect(afterShiftOutcome(active({ status: "pending", message: "No answer from the school." }), RUN)).toEqual({ kind: "pending", text: "No answer from the school." });
+    expect(afterShiftOutcome(active({ status: "rejected", message: "Ask the office." }), RUN)).toEqual({ kind: "problem", text: "Ask the office." });
+    expect(afterShiftOutcome(active({ status: "pending" }), "another_run")).toBeNull();
+    // Saved but never sent (the bus moved, or a restart): never "no answer from the school".
+    expect(afterShiftOutcome(active({ status: "pending", sent: false }), RUN)?.text).toMatch(/saved on this bus but has not reached the school/);
+  });
+
+  it("lets a later answer for the same trip replace a timeout on this screen", () => {
+    // The screen sent its end when the trip had 1 send and got no answer from the device.
+    const since = { attempts: 1, notSent: 0 };
+    expect(afterShiftAnswered(active({ status: "pending", attempts: 1 }), RUN, since)).toBe(false);
+    expect(afterShiftAnswered(active(), RUN, { attempts: 0, notSent: 0 })).toBe(false);
+    expect(afterShiftAnswered(active({ status: "rejected", attempts: 2 }), RUN, since)).toBe(true);
+    expect(afterShiftAnswered(observed(snapshot({ run: null })), RUN, since)).toBe(true); // the trip is over
+    expect(afterShiftAnswered(observed(null), RUN, since)).toBe(false); // nothing polled yet
+  });
+
+  it("lets a refusal before sending replace a timeout, without reading as sent or answered", () => {
+    const since = afterShiftCounts(active({ status: "pending", sent: false, attempts: 0 }, { count: 1, latest: true, message: blocked }), RUN);
+    expect(since).toEqual({ attempts: 0, notSent: 1 });
+    // The bus refused this attempt too (it moved during a slow reconnect): no send was counted.
+    const now = active({ status: "pending", sent: false, attempts: 0 }, { count: 2, latest: true, message: blocked });
+    expect(afterShiftAnswered(now, RUN, since)).toBe(true);
+    expect(afterShiftOutcome(now, RUN)).toEqual({ kind: "problem", text: blocked });
+    // Sent since: the school's answer, not the old refusal, is the latest outcome.
+    const sentSince = active({ status: "rejected", sent: true, attempts: 1, message: "Ask the office." }, { count: 2, latest: false, message: blocked });
+    expect(afterShiftOutcome(sentSince, RUN)).toEqual({ kind: "problem", text: "Ask the office." });
+  });
+
+  it("keeps a receipt once the trip ended, from that trip's own summary only", () => {
+    const ended = (over: Partial<import("./snapshot.js").EndedRun>) => observed(snapshot({ run: null,
+      lastEndedRun: { runId: RUN, endedBy: "driver", endedAtMs: 0, endSync: "accepted", endError: null, endAttempts: 1, positionsRecorded: 3, positionsWaiting: 0, ...over } }));
+    expect(afterShiftOutcome(ended({}), RUN)).toEqual({ kind: "ok", text: "Trip ended and confirmed by the school. Ask the office to approve your next shift." });
+    expect(afterShiftOutcome(ended({ endedBy: "school", endSync: "not_needed" }), RUN)?.text).toMatch(/school cancelled this trip/);
+    expect(afterShiftOutcome(ended({ runId: "a_later_trip" }), RUN)).toBeNull();
+    expect(afterShiftOutcome(ended({}), null)).toBeNull();
   });
 });

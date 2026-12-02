@@ -5,7 +5,10 @@ import SwiftUI
 /// I17 entry: the student's own approved routes. Guardians see why they can't check in.
 struct CheckInListView: View {
     let source: any EnrollmentSource
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @State private var state: LoadState = .loading
+    @State private var selectedAssignment: OwnAssignment?
 
     enum LoadState: Equatable {
         case loading, failed, ready([OwnAssignment])
@@ -30,19 +33,27 @@ struct CheckInListView: View {
                 }
             case .ready(let own):
                 List(own) { assignment in
-                    NavigationLink(assignment.routeLabel) {
-                        CheckInView(model: CheckInViewModel(source: source, assignment: assignment))
-                    }
+                    Button(assignment.routeLabel) { selectedAssignment = assignment }
                 }
                 .crosswalkList()
             }
         }
         .navigationTitle("Check in")
-        .task {
+        .navigationDestination(item: $selectedAssignment) { assignment in
+            CheckInView(model: CheckInViewModel(source: source, assignment: assignment))
+                .environment(\.tabPageActivity, tabPageActivity)
+                .tabPageVisibility()
+        }
+        .task(id: tabIsActive) {
+            guard tabIsActive else { return }
+            state = .loading
             do {
-                for try await own in source.ownAssignments() { state = .ready(own) }
+                for try await own in source.ownAssignments() {
+                    guard !Task.isCancelled else { return }
+                    state = .ready(own)
+                }
             } catch {
-                state = .failed
+                if !Task.isCancelled { state = .failed }
             }
         }
     }
@@ -55,6 +66,8 @@ struct CheckInView: View {
     private let scannerDriver: () -> any ScannerDriver
     @State private var wantsManualEntry = false
     @FocusState private var manualEntryFocused: Bool
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.scenePhase) private var scenePhase
 
     /// Own this model for one navigation destination; callers create a destination per assignment.
@@ -94,23 +107,35 @@ struct CheckInView: View {
         }
         .crosswalkList()
         .navigationTitle(model.assignment.routeLabel)
+        .tabPageVisibility()
         .navigationBarTitleDisplayMode(.inline)
+        // Keep the run identity current until this destination is popped, including while hidden.
         .task { await model.watch() }
-        .onAppear { cameraEntry.appear() }
-        .onDisappear { cameraEntry.disappear() }
+        .onChange(of: tabIsActive, initial: true) { _, active in
+            if active { cameraEntry.appear() } else {
+                manualEntryFocused = false
+                wantsManualEntry = false
+                cameraEntry.disappear()
+            }
+        }
+        .onDisappear {
+            manualEntryFocused = false
+            cameraEntry.disappear()
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             // Leaving the app stops the camera (docs/06 §10).
             case .background: cameraEntry.cancel()
             // Back from Settings: the camera choice may have changed.
-            case .active: cameraEntry.refresh()
+            case .active: if tabIsActive { cameraEntry.refresh() }
             default: break
             }
         }
         .onChange(of: model.requestId) { cameraEntry.cancel() }
         .onChange(of: model.canStartSubmission) { _, allowed in if !allowed { cameraEntry.cancel() } }
         .sheet(isPresented: $cameraEntry.isPresented, onDismiss: {
-            if wantsManualEntry { manualEntryFocused = true; wantsManualEntry = false }
+            if wantsManualEntry, tabIsActive { manualEntryFocused = true }
+            wantsManualEntry = false
         }) {
             QRScannerView(driver: scannerDriver(), onCancel: { cameraEntry.cancel() }, onManual: {
                 wantsManualEntry = true
@@ -174,11 +199,13 @@ struct CheckInView: View {
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
                 .focused($manualEntryFocused)
+                .tabInputVisibility()
                 .disabled(!model.canStartSubmission)
             Button(model.sending ? "Checking in…" : "Check in") {
                 Task { await model.submit(scanned: model.codeText) }
             }
             .disabled(!model.canStartSubmission || model.codeText.trimmed.isEmpty)
+            .accessibilityIdentifier("submit-trip-check-in")
         } footer: {
             Text("No phone or no connection? The driver can record you.")
         }

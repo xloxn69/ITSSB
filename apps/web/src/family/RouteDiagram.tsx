@@ -2,9 +2,8 @@ import type { Coordinate, LivePosition, RouteGeometry } from "../tracking/model"
 
 /**
  * The school's approved path, the assigned stop, and the bus's last
- * position, drawn as a simple diagram without a map provider (docs/12 §9:
- * keys and spend for a tile provider are the owner's decision). Text beside
- * it carries the same information for people who cannot see it.
+ * position, kept as a fallback if the interactive street map cannot start.
+ * Text beside it carries the same information for people who cannot see it.
  */
 export function RouteDiagram({
   route,

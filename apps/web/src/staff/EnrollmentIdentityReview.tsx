@@ -1,4 +1,4 @@
-import { MAX_STUDENT_NAME_LENGTH, type EnrollmentRelationship, type EnrollmentRequestForReview, type SearchStudentsResult, type StudentSummary } from "@itssb/contracts";
+import { MAX_STUDENT_NAME_LENGTH, type EnrollmentApplicantAccount, type EnrollmentRelationship, type EnrollmentRequestForReview, type SearchStudentsResult, type StudentSummary } from "@itssb/contracts";
 import { useState } from "react";
 import type { StaffSource } from "./source";
 import { Loaded, type Ready, useStaffQuery } from "./ui";
@@ -13,9 +13,7 @@ export function EnrollmentIdentityReview({ source, request, relationship, record
 }) {
   return <fieldset disabled={disabled} className="stack flush" style={{ minWidth: 0 }}>
     <legend>Verify account and child</legend>
-    <p>Sign-in name: {request.applicantAccount?.displayName ?? "Unavailable"}</p>
-    <p>Verified email: {request.applicantAccount?.verifiedEmail ?? "Unavailable — verify the sign-in through school records"}</p>
-    {request.applicantName && <p>Guardian's stated name: {request.applicantName}</p>}
+    <SignInIdentity account={request.applicantAccount} statedName={request.applicantName} />
     {request.relationship ? <p>Requested: {request.relationship === "guardian" ? "Guardian access to this child" : "Student's own account"}</p> :
       <label>Verified relationship
         <select aria-label="Verified relationship" value={relationship} onChange={(e) => onRelationship(e.target.value as EnrollmentRelationship)}>
@@ -40,6 +38,25 @@ export function EnrollmentIdentityReview({ source, request, relationship, record
     </label>
     <p className="muted small">Guardian approval keeps the account separate from the child's own sign-in. Existing assignments and guardian links are preserved.</p>
   </fieldset>;
+}
+
+/**
+ * The signed-in account that receives access, beside what the person typed.
+ * Route enrollment and guardian links share these words so staff review both
+ * the same way. Never a raw identity token.
+ */
+export function SignInIdentity({ account, statedName }: { account: EnrollmentApplicantAccount | undefined; statedName: string | undefined }) {
+  return <>
+    <p>Sign-in name: {account?.displayName ?? "Unavailable"}</p>
+    <p>Verified email: {account?.verifiedEmail ?? "Unavailable — verify the sign-in through school records"}</p>
+    {statedName && <p>Guardian's stated name: {statedName}</p>}
+  </>;
+}
+
+/** How a confirmation names the account that receives access. */
+export function accountLabel(account: EnrollmentApplicantAccount | undefined): string {
+  if (account?.verifiedEmail) return account.displayName ? `${account.displayName} (${account.verifiedEmail})` : account.verifiedEmail;
+  return account?.displayName ? `${account.displayName} (no verified email)` : "this sign-in (no verified details)";
 }
 
 function ExistingChild({ source, selected, onSelect }: { source: StaffSource; selected: StudentSummary | null; onSelect: (value: StudentSummary | null) => void }) {

@@ -89,6 +89,8 @@ export const FIXTURE_SCREENS: {
     steps: { open: ['input[name="relationship"][value="guardian"]'], fill: [["form input >> nth=0", "Jordan Guardian"], ["form input >> nth=1", "Alex Fictional"], ["form input >> nth=2", "12 Fictional Lane"]], check: ["input[value=demo_stop_001]"], click: "button[type=submit]" },
     after: "text=Not confirmed yet",
   },
+  { name: "family-first-use-empty", path: "?fixture=family-first-use&v=empty", ready: '[aria-labelledby="family-setup"][aria-busy="false"]' },
+  { name: "family-first-use-pending", path: "?fixture=family-first-use", ready: '[aria-labelledby="family-setup"][aria-busy="false"] a.btn-primary' },
   { name: "family-requests", path: "?fixture=family-flows#/requests", ready: "main section .badge" },
   { name: "family-requests-empty", path: "?fixture=family-flows&v=empty#/requests", ready: "main section h2" },
   { name: "family-link", path: "link?token=MMMM-NNNN-PPPP-QQQQ-RRRR&fixture=family-flows", ready: "main input" },
@@ -134,7 +136,7 @@ export const FIXTURE_SCREENS: {
     path: "checkin?token=EXPA-BBBB-CCCC-DDDD-EEEE&fixture=family-flows",
     ready: "main section input",
     steps: { click: "text=Check in >> nth=-1" },
-    after: "text=This code has expired",
+    after: "text=This check-in code has expired",
   },
   { name: "family-checkin-done", path: "?fixture=family-flows&v=done#/checkin", ready: "text=your scan" },
   { name: "family-checkin-no-trip", path: "?fixture=family-flows&v=no-trip#/checkin", ready: "text=isn't running" },
@@ -177,6 +179,12 @@ export const FIXTURE_SCREENS: {
   { name: "staff-diagnostics", path: "?fixture=staff#/staff/diagnostics", ready: "article" },
   { name: "staff-empty-diagnostics", path: "?fixture=staff-empty#/staff/diagnostics", ready: "main section p" },
   { name: "staff-calendar", path: "?fixture=staff#/staff/calendar", ready: "article" },
+  // A city typed into the school zone picker resolves to its zone and previews the school's time.
+  { name: "staff-calendar-zone-picker", path: "?fixture=staff#/staff/calendar", ready: "article",
+    steps: { open: ["details > summary"], fill: [['input[list="school-time-zones"]', "Chicago"]] }, after: "text=At the school (America/Chicago)" },
+  // A date that has passed at the school is labelled before anything is sent.
+  { name: "staff-calendar-past-date", path: "?fixture=staff#/staff/calendar", ready: "article",
+    steps: { fill: [['input[type="date"]', "2020-01-06"]] }, after: "text=has already passed at the school" },
   { name: "staff-empty-calendar", path: "?fixture=staff-empty#/staff/calendar", ready: "main section p" },
   {
     name: "staff-run-actions",
