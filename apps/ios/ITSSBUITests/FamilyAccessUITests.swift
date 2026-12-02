@@ -85,10 +85,11 @@ final class FamilyAccessUITests: ITSSBUITestCase {
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Tracking not available"].waitForExistence(timeout: 15))
-        let scroll = app.scrollViews.firstMatch
-        let link = app.buttons["Link a student"]
-        for _ in 0..<4 where !link.isHittable { scroll.swipeUp() }
+        let scroll = app.scrollViews["track-state-message"].firstMatch
+        let link = scroll.buttons["family-invitation-link"].firstMatch
+        for _ in 0..<4 where !link.isHittable || !scroll.frame.contains(link.frame) { scroll.swipeUp() }
         XCTAssertTrue(link.isHittable)
+        XCTAssertTrue(scroll.frame.contains(link.frame), "The full invitation action should fit inside the scroll view")
         capture("first-use-denied-largest-text-actions", app: app)
         link.tap()
         XCTAssertTrue(app.navigationBars["Link a student"].waitForExistence(timeout: 5))
