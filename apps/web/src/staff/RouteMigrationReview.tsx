@@ -1,7 +1,7 @@
 import { MAX_REASON_LENGTH, type DraftDetail, type MigrationStopPlan, type RouteMigrationPlanResult } from "@itssb/contracts";
 import { type ReactNode, useState } from "react";
-import type { StaffSource } from "./source";
-import { Notice, Outcome, useMutation, useStaffQuery } from "./ui";
+import type { StaffArgs, StaffSource } from "./source";
+import { Notice, useStaffQuery } from "./ui";
 
 type Plan = Extract<RouteMigrationPlanResult, { status: "ready" }>;
 type PlanAnswer = Plan | Extract<RouteMigrationPlanResult, { status: "not_applicable" }>;
@@ -17,8 +17,9 @@ const members = (stop: MigrationStopPlan) => stop.students.map((s) => s.assignme
  * children, staff decide where each enrolled stop's children go before the
  * new version takes effect. Otherwise this is the ordinary approval (`plain`).
  */
-export function RevisionApproval({ source, draft, blocker, plain }: {
+export function RevisionApproval({ source, draft, blocker, plain, locked, onApprove }: {
   source: StaffSource; draft: DraftDetail; blocker: string | null; plain: ReactNode;
+  locked: boolean; onApprove: MigrationApproval;
 }) {
   const { state } = useStaffQuery<PlanAnswer>(source, "routeMigrations:plan", { draftId: draft.draftId });
   if (state.kind === "loading") return <p className="muted small" aria-busy>Checking enrolled children…</p>;
@@ -27,14 +28,19 @@ export function RevisionApproval({ source, draft, blocker, plain }: {
     return <Notice title="Enrolled children can't be checked" detail="Approval waits until the server answers. Nothing is assumed; reload to try again." />;
   }
   if (state.value.status !== "ready") return <>{plain}</>;
-  return <MigrationForm source={source} draft={draft} plan={state.value} blocker={blocker} />;
+  return <MigrationForm draft={draft} plan={state.value} blocker={blocker} locked={locked} onApprove={onApprove} />;
 }
 
-function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; draft: DraftDetail; plan: Plan; blocker: string | null }) {
-  const { busy, outcome, run } = useMutation(source);
+export type MigrationApproval = (args: StaffArgs, message: string) => void;
+
+function MigrationForm({ draft, plan, blocker, locked, onApprove }: {
+  draft: DraftDetail; plan: Plan; blocker: string | null; locked: boolean; onApprove: MigrationApproval;
+}) {
   const [picked, setPicked] = useState<Record<string, { choice: Choice; members: string }>>(() =>
     Object.fromEntries(plan.stops.map((stop) => [stop.stopId, { choice: stop.suggestedSequence === null ? "" : `${stop.suggestedSequence}`, members: members(stop) }])));
   const [reason, setReason] = useState("");
+  const [reviewReason, setReviewReason] = useState("");
+  const needsReviewReason = draft.checks.some(check => check.severity === "warning");
   // A choice holds only for the children it was made for: when an enrollment
   // or removal changes a stop's children, staff choose again.
   const changed = (stop: MigrationStopPlan) => {
@@ -53,10 +59,11 @@ function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; 
   const unchosen = plan.stops.filter((stop) => choiceOf(stop) === "");
   const nextVersion = (plan.currentVersionNumber ?? 1) + 1;
   const why = plan.activeRunId ? "A trip is running on this route now. It keeps the current version; approve after it ends."
-    : blocker ?? (unchosen.length > 0 ? `Choose where the children at ${unchosen.map((s) => s.label).join(", ")} go.`
+    : blocker ?? (needsReviewReason && !reviewReason.trim() ? "Explain why the route warning is acceptable."
+      : unchosen.length > 0 ? `Choose where the children at ${unchosen.map((s) => s.label).join(", ")} go.`
       : removing > 0 && !reason.trim() ? "Give a reason for removing children from this route." : null);
   const approve = () => {
-    if (why) return;
+    if (locked || why) return;
     const message = `Approve "${draft.label}" as version ${nextVersion}? ${moving} ${moving === 1 ? "child moves" : "children move"} to the chosen stops`
       + `${removing ? ` and ${removing} ${removing === 1 ? "is" : "are"} removed from this route` : ""}. New trips use this version.`
       + `${plan.shiftsNamingCurrentVersion ? " Drivers need new shifts for it." : ""}`;
@@ -64,7 +71,8 @@ function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; 
     const stopMapping = plan.stops.map((stop) => ({ stopId: stop.stopId, toSequence: choiceOf(stop) === "remove" ? null : Number(choiceOf(stop)) }));
     // The children shown here: the server refuses if anyone enrolled or left since.
     const reviewedAssignmentIds = plan.stops.flatMap((stop) => stop.students.map((s) => s.assignmentId));
-    void run("routeMigrations:approveRevision", { draftId: draft.draftId, stopMapping, reviewedAssignmentIds, ...(removing ? { removalReason: reason.trim() } : {}) },
+    onApprove({ draftId: draft.draftId, stopMapping, reviewedAssignmentIds, ...(removing ? { removalReason: reason.trim() } : {}),
+      ...(reviewReason.trim() ? { reviewReason: reviewReason.trim() } : {}) },
       "Approved. Enrolled children now use the new version; their history and alert choices continue.");
   };
   return <div className="stack">
@@ -74,21 +82,26 @@ function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; 
         Version {plan.currentVersionNumber ?? 1} of {plan.routeLabel} has enrolled children. Choose where each stop's children go in this
         revision. Nothing changes until you approve; each child keeps their record, history and alert choices.
       </p>
-      {plan.stops.map((stop) => <StopChoice key={stop.stopId} stop={stop} plan={plan} value={choiceOf(stop)} changed={changed(stop)} disabled={busy}
+      {plan.stops.map((stop) => <StopChoice key={stop.stopId} stop={stop} plan={plan} value={choiceOf(stop)} changed={changed(stop)} disabled={locked}
         onChange={(value) => setPicked((previous) => ({ ...previous, [stop.stopId]: { choice: value, members: members(stop) } }))} />)}
     </div>
+    <label>
+      Reason for approving{needsReviewReason ? " (required for warnings)" : " (optional)"}
+      <textarea rows={3} value={reviewReason} maxLength={MAX_REASON_LENGTH} disabled={locked}
+        onChange={e => setReviewReason(e.target.value)} />
+    </label>
+    {needsReviewReason && <p className="muted small">Locate the warning and explain why the proposed road or stop is acceptable. A missing GPS stretch remains unknown after approval.</p>}
     {removing > 0 && <label>
       Reason for removing children (kept on their records)
-      <textarea rows={2} value={reason} maxLength={MAX_REASON_LENGTH} disabled={busy} onChange={(e) => setReason(e.target.value)} />
+      <textarea rows={2} value={reason} maxLength={MAX_REASON_LENGTH} disabled={locked} onChange={(e) => setReason(e.target.value)} />
     </label>}
     {plan.shiftsNamingCurrentVersion > 0 && <p className="muted small">
       {plan.shiftsNamingCurrentVersion} current driver {plan.shiftsNamingCurrentVersion === 1 ? "shift names" : "shifts name"} version {plan.currentVersionNumber ?? 1}.
       After approval, approve new shifts so drivers can start version {nextVersion}. Nothing is extended automatically.
     </p>}
     <p className="small" aria-live="polite">{moving} {moving === 1 ? "child moves" : "children move"} · {removing} removed from the route</p>
-    <button type="button" className="btn btn-primary" disabled={busy || why !== null} onClick={approve}>Approve with these stop changes</button>
+    <button type="button" className="btn btn-primary" disabled={locked || why !== null} onClick={approve}>Approve with these stop changes</button>
     {why && <p className="muted small">{why}</p>}
-    <Outcome outcome={outcome} />
   </div>;
 }
 
