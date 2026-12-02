@@ -4,9 +4,10 @@ import { CheckInPage, FamilyActions, JoinPage, LinkPage, RequestsPage, StaffInvi
 import type { FamilySource } from "./familySource";
 import { FamilyTrackingVisibility } from "./FamilyTrackingVisibility";
 import { FamilyTrackDestination } from "./FamilyTrackDestination";
+import { SchoolHelpPage } from "./SchoolHelp";
 import type { TrackStore } from "../tracking/store";
 
-const PAGES = ["join", "link", "checkin", "requests", "join-staff", "alert-settings", "trip-records"] as const;
+const PAGES = ["join", "link", "checkin", "requests", "join-staff", "alert-settings", "trip-records", "help"] as const;
 type Page = (typeof PAGES)[number];
 
 /**
@@ -76,6 +77,7 @@ export function FamilyApp({ source, track, store }: { source: FamilySource; trac
       </div>}
       {page === "checkin" && <CheckInPage source={source} initialCode={code} />}
       {page === "requests" && <RequestsPage source={source} />}
+      {page === "help" && <SchoolHelpPage source={source} />}
       {page === "join-staff" && <StaffInvitePage source={source} initialCode={code} />}
     </div>
   );

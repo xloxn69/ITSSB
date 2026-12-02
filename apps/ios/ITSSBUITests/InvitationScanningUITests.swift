@@ -58,10 +58,10 @@ final class InvitationScanningUITests: ITSSBUITestCase {
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
-        app.buttons[title].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
-                                                           "That isn't a supported")).firstMatch
-            .waitForExistence(timeout: 5))
+        app.buttons[title].firstMatch.tap()
+        let rejection = app.staticTexts["invitation.scan.rejection"].firstMatch
+        XCTAssertTrue(rejection.waitForExistence(timeout: 5))
+        XCTAssertTrue(rejection.label.hasPrefix("That isn't a supported"))
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
         capture("invitation-rejected-\(screen)-\(variant)", app: app)
@@ -92,6 +92,10 @@ final class InvitationScanningUITests: ITSSBUITestCase {
         XCTAssertTrue(manual.isHittable)
         capture("invitation-scanner-large-text", app: app)
         manual.tap()
+        capture("invitation-scanner-after-manual-escape", app: app)
+        let scanner = app.navigationBars["Scan guardian invitation"].firstMatch
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: scanner)
+        waitForExpectations(timeout: 5)
         XCTAssertTrue(app.textFields["invitation.manual.guardian"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }

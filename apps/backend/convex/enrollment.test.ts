@@ -815,6 +815,8 @@ type Ids = Omit<Awaited<ReturnType<typeof setup>>, "t">;
 const STAFF_CALLS: [string, (t: T, ids: Ids) => Promise<unknown>][] = [
   ["enrollment.createRouteInvitation", (t, { routeId }) => t.action(api.enrollment.createRouteInvitation, { routeId, ttlMs: 24 * HOUR })],
   ["enrollment.listInvitations", (t) => t.query(api.enrollment.listInvitations, {})],
+  ["enrollment.pageInvitations", (t, { routeId }) => t.query(api.enrollment.pageInvitations, { purpose: "route_enrollment", scopeId: routeId })],
+  ["enrollment.invitationScopes", (t) => t.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "Sam" })],
   ["enrollment.listRequests", (t) => t.query(api.enrollment.listRequests, {})],
   ["guardianLinks.createInvitation", (t, { studentId }) => t.action(api.guardianLinks.createInvitation, { studentId, ttlMs: 24 * HOUR })],
   ["guardianLinks.listRequests", (t) => t.query(api.guardianLinks.listRequests, {})],

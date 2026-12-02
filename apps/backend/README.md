@@ -18,7 +18,7 @@ Shared database, authorization, and device ingestion. Spec:
 | `convex/tracking.ts` | Family queries `myAssignments`, `myRun`, `myRoute` (docs/08 §8), checked against the shared fixtures |
 | `convex/routes.ts` | Staff route library and draft review: `list`, `listDrafts`, `getDraft`, `approveDraft`, `rejectDraft`; internal `recordDraft` for tests and tools (docs/08 §11) |
 | `convex/fleet.ts` | Staff device and driver pages: paged and searchable `pageDevices` and `pageDrivers`, the older 500-record `listDevices` and `listDrivers`, `setBusLabel`, `revokeDevice`, `addDriver` |
-| `convex/staffInvitations.ts` | Staff invitations: staff create, list and revoke single-use codes; a new person redeems one to join as staff |
+| `convex/staffInvitations.ts` | Staff invitations: staff create, list (paged and searchable by name with `page`; the older `list` stops at 100) and revoke single-use codes; a new person redeems one to join as staff |
 | `convex/lib/staff.ts` | `staffCaller`: the staff-role check every staff function runs first |
 | `convex/lib/routeVersions.ts` | `approvedVersionForNewRun`: the approved version a new run pins |
 | `convex/lib/authz.ts` | `getUser` / `requireUser` / `canViewRun`, the one place access rules live |
