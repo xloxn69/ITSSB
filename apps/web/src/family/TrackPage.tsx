@@ -27,6 +27,8 @@ import { childTrips, directionTitle, tripTitle } from "../tracking/assignmentCho
 import type { FamilySource } from "./familySource";
 import { FamilyTripRecords } from "./FamilyTripRecords";
 import { FamilyTrackDestination } from "./FamilyTrackDestination";
+import { FamilyTrackingVisibility } from "./FamilyTrackingVisibility";
+import { FamilyFirstUse } from "./FamilyFirstUse";
 
 function useStore(store: TrackStore) {
   // The store replaces `state` on every change, so its identity is the snapshot.
@@ -41,6 +43,7 @@ export function TrackPage({ store, onSignIn, familySource }: {
   store: TrackStore; onSignIn: () => void; familySource?: FamilySource;
 }) {
   const state = useStore(store);
+  const visible = useContext(FamilyTrackingVisibility);
   const settings = useContext(FamilyTrackDestination) === "alert-settings";
   const alerts = useMemo(() => new AlertsStore(store.source), [store]);
   useEffect(() => () => alerts.stop(), [alerts]);
@@ -117,6 +120,10 @@ export function TrackPage({ store, onSignIn, familySource }: {
           case "no_active_run":
             return <NoTrip childLabel={selectedChild?.label ?? state.context.assignment.studentDisplayName} context={state.context} clock={state.clock} connectionLost={store.connectionLost} />;
           case "access_unavailable":
+            if (familySource && !settings && store.assignmentsConfirmed && store.assignments.length === 0
+                && !store.requestedTripUnavailable) {
+              return visible ? <FamilyFirstUse source={familySource} /> : null;
+            }
             return (
               <Message
                 title={store.requestedTripUnavailable ? "Trip no longer available" : "Tracking not available"}
