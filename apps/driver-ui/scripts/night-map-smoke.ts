@@ -26,6 +26,7 @@ try {
     page.setDefaultTimeout(8000);
     let stale = false;
     let locked = false;
+    let routeOnly = false;
     const runId = "fictional_run";
     await page.route("**/api/**", async route => {
       const now = Date.now();
@@ -47,7 +48,7 @@ try {
       });
       if (path === "/api/map") body = {
         runId, generatedAtMs: now, serverNowMs: now,
-        position: { latitude: 34.1, longitude: -83.98, capturedAtMs, ageMs, current: !stale },
+        position: routeOnly ? null : { latitude: 34.1, longitude: -83.98, capturedAtMs, ageMs, current: !stale },
         routeMap: { busLabel: "Demo bus", routeLabel: "Example route", progressCapturedAtMs: capturedAtMs,
           path: [{ latitude: 34.098, longitude: -83.986 }, { latitude: 34.1, longitude: -83.98 },
             { latitude: 34.102, longitude: -83.974 }], nextStopId: "demo_stop", eta: null },
@@ -60,8 +61,10 @@ try {
     const tiles = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><path fill="#f3efe3" d="M0 0h256v256H0z"/><path fill="#c5dfb6" d="M5 5h106v106H5z"/><path fill="none" stroke="#fff" stroke-width="10" d="M0 216L230 0 M0 46L256 180"/></svg>';
     const pending = Promise.withResolvers<void>();
     let requests = 0;
+    let failAll = false;
     await page.route("https://tile.openstreetmap.org/**", async route => {
       if (++requests === 1) { await route.abort(); return; }
+      if (failAll) { await route.fulfill({ status: 503, body: "" }); return; }
       await pending.promise;
       await route.fulfill({ contentType: "image/svg+xml", body: tiles });
     });
@@ -72,12 +75,12 @@ try {
     try {
       await page.goto(address);
       await current.waitFor();
-      await notice.waitFor({ state: "visible" });
+      await notice.filter({ hasText: /^Street tiles unavailable · route and GPS still shown$/ }).waitFor();
     } finally {
       pending.resolve();
     }
     await tileLoaded.waitFor();
-    assert.ok(await notice.isVisible(), "A successful tile hid a missing neighbor");
+    await notice.filter({ hasText: /^Street tiles incomplete$/ }).waitFor();
     const lightFilter = await streetPane.evaluate(el => getComputedStyle(el).filter);
     await capture("light-partial");
 
@@ -102,13 +105,31 @@ try {
     assert.equal(await page.locator(".map-bus").count(), 0);
     assert.equal(await notice.count(), 0);
 
+    failAll = true;
     locked = false;
     stale = false;
+    await page.reload();
+    await current.waitFor();
+    await notice.filter({ hasText: /^Street tiles unavailable · route and GPS still shown$/ }).waitFor();
+    assert.equal(await page.locator(".leaflet-tile-loaded").count(), 0);
+    await page.locator(".leaflet-overlay-pane path").first().waitFor();
+    await capture("dark-unavailable");
+
+    routeOnly = true;
+    await notice.filter({ hasText: /^Street tiles unavailable · route still shown$/ }).waitFor();
+    assert.equal(await page.locator(".map-bus").count(), 0);
+    await capture("dark-unavailable-route-only");
+
+    locked = true;
+    await page.getByRole("heading", { name: "Unlock to see the map" }).waitFor();
+    failAll = false;
+    routeOnly = false;
+    locked = false;
     await current.waitFor();
     await tileLoaded.waitFor();
     assert.equal(await notice.isVisible(), false, "Reopened map retained the old tile failure");
     await capture("dark-recovered");
-    console.log("Night map, partial tile recovery, stale GPS age and lock clearing passed");
+    console.log("Night map, total and partial tile failures, stale GPS age and lock clearing passed");
   } finally {
     await browser.close();
   }

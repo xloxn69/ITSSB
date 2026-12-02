@@ -41,7 +41,9 @@ export function convexFamilySource(client: LiveClient): FamilySource {
         }
       };
       const stop = watcher.onUpdate(emit);
-      emit();
+      // The SDK can retain a result after the last subscriber leaves.
+      // Attendance waits for the server to recheck access on each subscription.
+      if (name !== "checkIns:forAssignment" && name !== "checkIns:receiptsForAssignment") emit();
       return () => {
         active = false;
         stop();
