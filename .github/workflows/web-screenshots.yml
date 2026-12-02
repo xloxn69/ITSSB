@@ -46,6 +46,9 @@ jobs:
       - name: Staff inventory search and retained commands
         working-directory: apps/web
         run: STAFF_INVENTORY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/inventory.browser.test.ts
+      - name: Paged staff devices, drivers and each driver's grants
+        working-directory: apps/web
+        run: STAFF_FLEET_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/fleetInventory.browser.test.ts
       - name: Staff root entry, task navigation and workspace access
         working-directory: apps/web
         run: STAFF_NAV_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts src/staff/navigation.browser.test.ts
@@ -103,6 +106,9 @@ jobs:
       - name: Office correction trip and approval transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/attendance.browser.test.ts
+      - name: Compact review queues, busy roster filters and steady press targets
+        working-directory: apps/web
+        run: STAFF_QUEUE_CAPTURES=build/screenshots STAFF_ROSTER_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/reviewQueues.browser.test.ts src/staff/attendanceRoster.browser.test.ts
       - name: Staff access confirmation transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/staffAccess.browser.test.ts
@@ -134,6 +140,12 @@ jobs:
       - name: Driver screen-fit check and screenshots
         working-directory: apps/driver-ui
         run: bun run screenshots build/screenshots
+      - name: Night map, tile recovery and stale GPS
+        working-directory: apps/driver-ui
+        run: ITSSB_MAP_CAPTURES=build/screenshots bun scripts/night-map-smoke.ts
+      - name: Night map and parked controls with wider fallback fonts
+        working-directory: apps/driver-ui
+        run: SCREENSHOT_FONT='Menlo, monospace' ITSSB_MAP_CAPTURES=build/screenshots-wide bun scripts/night-map-smoke.ts
       - name: GPS loss and read-only office handoff
         working-directory: apps/driver-ui
         run: GPS_RECOVERY_SCREENSHOTS=build/screenshots bun scripts/gps-recovery-smoke.ts

@@ -120,6 +120,16 @@ class RunReportDesk:
         self.wake = wake
 
     @staticmethod
+    def trip_delivery_counts(db: Database, run_id: str) -> dict[str, int]:
+        row = db.conn.execute(
+            "SELECT COALESCE(SUM(sync='pending'), 0) AS waiting, "
+            "COALESCE(SUM(sync='rejected'), 0) AS refused "
+            "FROM run_reports WHERE run_id=?",
+            (run_id,),
+        ).fetchone()
+        return {"waiting": row["waiting"], "refused": row["refused"]}
+
+    @staticmethod
     def recent(db: Database, now: int, route_ids: set[str]) -> list[dict[str, Any]]:
         """Recent reports on runs of the unlocked driver's routes, newest first:
         a refusal that arrives after the run ended is still seen."""

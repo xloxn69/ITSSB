@@ -275,10 +275,23 @@ export function needsAttention(row: RosterRow): boolean {
 }
 
 /** Filters keep assignment identity and stop order; a missing record never means absent. */
+export function rosterSearch(search: string): (value: string) => boolean {
+  const words = search.trim().normalize("NFKC").toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return value => {
+    const normalized = value.normalize("NFKC").toLocaleLowerCase();
+    return words.every(word => normalized.includes(word));
+  };
+}
+
+export function assignedStops<T extends { stopId: string; stopSequence: number }>(students: T[]): T[] {
+  return [...new Map(students.toSorted((a, b) => a.stopSequence - b.stopSequence)
+    .map(student => [student.stopId, student])).values()];
+}
+
 export function filteredRoster(rows: RosterRow[], query: RosterQuery): RosterRow[] {
-  const words = query.search.trim().normalize("NFKC").toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const matches = rosterSearch(query.search);
   return rows.filter(row => (query.stopId === null || row.stopId === query.stopId)
-    && words.every(word => row.name.normalize("NFKC").toLocaleLowerCase().includes(word))
+    && matches(row.name)
     && (query.filter === "all" || (query.filter === "needs_attention" ? needsAttention(row)
       : row.onRoster && row.checkIn === null && !row.attendancePending && row.removal !== "Removal pending sync")));
 }

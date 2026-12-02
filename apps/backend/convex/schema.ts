@@ -37,7 +37,10 @@ export default defineSchema({
     staffAccessActive: v.optional(v.boolean()),
   })
     .index("by_token", ["tokenIdentifier"])
-    .index("by_role", ["role"]),
+    .index("by_role", ["role"])
+    // Staff driver directory: name order, and name search within one role.
+    .index("by_role_display_name", ["role", "displayName"])
+    .searchIndex("search_display_name", { searchField: "displayName", filterFields: ["role"] }),
 
   /** Immutable access commands and their original answers, scoped to the actor. */
   staffAccessRequests: defineTable({
@@ -61,7 +64,12 @@ export default defineSchema({
     revoked: v.boolean(),
     /** Family-facing name of the bus this Pi is installed in ("Bus 12"). */
     busLabel: v.optional(v.string()),
-  }).index("by_credential_hash", ["credentialHash"]),
+  })
+    .index("by_credential_hash", ["credentialHash"])
+    // Staff device inventory: device-name order, and search by either name.
+    .index("by_label", ["label"])
+    .searchIndex("search_label", { searchField: "label" })
+    .searchIndex("search_bus_label", { searchField: "busLabel" }),
 
   /**
    * One execution of an approved route version. Started and ended only by
@@ -171,7 +179,9 @@ export default defineSchema({
     issuedByUserId: v.optional(v.id("users")),
   })
     .index("by_token_hash", ["tokenHash"])
-    .index("by_expires", ["expiresAtMs"]),
+    .index("by_expires", ["expiresAtMs"])
+    // One driver's unrevoked grants by expiry: the scoped "current grants" lookup.
+    .index("by_driver_revoked_expires", ["driverUserId", "revoked", "expiresAtMs"]),
 
   /** Bus-created request material contains hashes only; approval still requires staff. */
   driverSessions: defineTable({
