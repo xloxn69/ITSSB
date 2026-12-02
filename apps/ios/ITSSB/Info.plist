@@ -32,6 +32,8 @@
 	<string>$(ITSSB_INVITATION_LINK_HOSTS)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>ITSSB uses the camera to scan school invitations and the check-in code shown on your bus.</string>
+	<key>PrivacyPolicyURL</key>
+	<string>$(ITSSB_PRIVACY_POLICY_URL)</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

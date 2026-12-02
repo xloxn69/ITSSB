@@ -31,10 +31,12 @@ Convex supports development and production deployments, with options for preview
 | Pi `/etc/itssb/device.env` | Device secret and any approved session-related environment inputs. |
 | Pi `/var/lib/itssb/` | Durable local database and permitted caches. |
 | Backend environment | Identity-provider configuration (`CLERK_JWT_ISSUER_DOMAIN`, per deployment), permitted link domain, APNs settings, delivery credentials, optional prediction-service access. |
-| iOS build configuration | Backend URL, bundle identifier, associated domain, build environment, supported protocol version. |
+| iOS build configuration | Backend URL, bundle identifier, associated domain, privacy policy URL, build environment, supported protocol version. |
 | Web configuration | Backend URL, permitted origin, map authorization configuration, environment label. |
 
 For native invitation scanning, set `ITSSB_INVITATION_LINK_HOSTS` in the private iOS build configuration to the exact school website host(s), separated by commas, without schemes or paths. Test a school-issued route and guardian QR against that installed build. This allowlist does not enable Universal Links: website/app association and signed-out/signed-in external-link acceptance remain a separate domain rollout. With no school host configured, families can still type the school code after signing in.
+
+Before distributing the iOS build, set `ITSSB_PRIVACY_POLICY_URL` in `apps/ios/Config/Secrets.xcconfig` to the school's published public HTTPS policy. The build embeds only the address. On the installed build, verify **Account → Privacy and data → Open privacy policy** reaches the policy without signing into the website. Confirm the policy and retention decisions with the school before distribution.
 
 In the initial device arrangement, an authorized administrator installs `device.env` as a root-owned `0600` file. The system service manager reads it and supplies the required environment to the non-root `itssb` process. The application does not receive sudo access or rewrite `/etc` in order to provision itself. An eventual pairing flow needs a separately reviewed privileged installation mechanism; the concept screen does not implement that mechanism.
 
