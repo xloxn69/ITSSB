@@ -42,7 +42,8 @@ export type StaffQueryName =
   | "staffInvitations:list"
   | "staffInvitations:page"
   | "staffAccess:list"
-  | "routeMigrations:plan";
+  | "routeMigrations:plan"
+  | "routeMigrations:scheduledRevision";
 
 export type StaffMutationName =
   | "students:createAndAssign"
@@ -76,7 +77,9 @@ export type StaffMutationName =
   | "driverSessions:approve"
   | "staffInvitations:revoke"
   | "staffAccess:set"
-  | "routeMigrations:approveRevision";
+  | "routeMigrations:approveRevision"
+  | "routeMigrations:scheduleRevision"
+  | "routeMigrations:cancelScheduledRevision";
 
 /** One row of a structured argument, such as a route revision's stop mapping. */
 export type StaffArgRecord = Record<string, string | number | null>;

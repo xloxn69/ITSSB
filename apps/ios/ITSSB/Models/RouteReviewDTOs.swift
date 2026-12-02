@@ -27,3 +27,44 @@ struct ApproveDraftArgsDTO: Decodable {
     let draftId: String
     let reason: String?
 }
+
+struct ScheduleRouteRevisionArgsDTO: Decodable {
+    struct ReviewedStop: Decodable {
+        let assignmentId: String
+        let stopId: String
+    }
+
+    struct StopMapping: Decodable {
+        let stopId: String
+        @OptionalConvexFloat var toSequence: Double?
+    }
+
+    let draftId: String
+    let requestId: String
+    let currentVersionId: String
+    let effectiveServiceDate: String
+    let serviceTimezone: String
+    let reviewedAssignmentStops: [ReviewedStop]
+    let stopMapping: [StopMapping]
+    let removalReason: String?
+    let reviewReason: String?
+}
+
+struct RouteRevisionScheduleDTO: Decodable {
+    enum State: String, Decodable {
+        case scheduled
+        case waitingForTrip = "waiting_for_trip"
+        case needsReview = "needs_review"
+        case applied
+        case cancelled
+    }
+
+    let scheduleId: String
+    let draftId: String
+    let effectiveServiceDate: String
+    let serviceTimezone: String
+    @ConvexFloat var effectiveAtMs: Double
+    let state: State
+    let reviewMessage: String?
+    let appliedVersionId: String?
+}
