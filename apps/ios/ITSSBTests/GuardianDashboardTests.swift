@@ -152,4 +152,17 @@ final class GuardianDashboardTests: XCTestCase {
         XCTAssertEqual(model.receivedAt["a"], receipt, "changed trip facts get their own receipt")
         model.stop()
     }
+
+    /// A2-IOS-12: only the trip the map shows may say it is on the map.
+    func testOnlyTheMapsTripSaysItIsShownOnTheMap() {
+        let now = Date()
+        let fresh = RunSnapshot.ready(assignmentId: "a", routeVersionId: "rv", run: PreviewFixtures.run(
+            position: PreviewFixtures.position(capturedSecondsAgo: 5, now: now)), clock: .deviceOnly, notices: .none)
+        let shown = DashboardRow.make(snapshot: fresh, failed: false, now: now, onMap: true)
+        let other = DashboardRow.make(snapshot: fresh, failed: false, now: now, onMap: false)
+        XCTAssertTrue(shown.detail?.contains("Shown on the map") == true, shown.detail ?? "")
+        XCTAssertFalse(other.detail?.contains("Shown on the map") == true, other.detail ?? "")
+        XCTAssertTrue(other.detail?.contains("Choose this trip to see it on the map") == true, other.detail ?? "")
+        XCTAssertEqual(shown.status, other.status)
+    }
 }
