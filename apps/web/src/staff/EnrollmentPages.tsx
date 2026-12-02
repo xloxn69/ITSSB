@@ -177,10 +177,13 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(() => (entries.find(e => e.pending) ?? entries[0])?.id ?? null);
   const [verifiedId, setVerifiedId] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
   const lastSeen = useRef<{ entry: QueueEntry<R>; index: number } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
   const id = useId();
+  // Choosing a request moves focus to its detail as soon as it shows, before any later key press.
+  useEffect(() => { if (focusRequest > 0) detail.current?.focus(); }, [focusRequest]);
   const index = entries.findIndex(e => e.id === selectedId);
   if (index >= 0) lastSeen.current = { entry: entries[index]!, index };
   const departed = index < 0 && selectedId !== null && lastSeen.current?.entry.id === selectedId ? lastSeen.current : null;
@@ -191,7 +194,7 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
   const select = (entryId: string) => {
     setSelectedId(entryId);
     setVerifiedId(null);
-    requestAnimationFrame(() => detail.current?.focus());
+    setFocusRequest(n => n + 1);
   };
   const panels = departed ? [...entries, departed.entry] : entries;
   return (
