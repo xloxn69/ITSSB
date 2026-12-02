@@ -109,6 +109,7 @@ export function enrollmentFixtureState(empty: boolean) {
     {
       linkRequestId: "demo_link_request_001",
       guardianName: "Jordan Guardian",
+      applicantAccount: { displayName: "Jordan Guardian", verifiedEmail: "jordan.guardian@example.invalid" },
       studentId: "demo_student_001",
       studentDisplayName: "Sam Example",
       status: "pending",
@@ -443,6 +444,7 @@ export function enrollmentMutate(state: State, name: string, args: Record<string
       const r = state.links.find((x) => x.linkRequestId === args.linkRequestId);
       if (!r) return refuse("not_found", "That request doesn't exist.");
       const approved = name === "guardianLinks:approve";
+      if (approved && args.identityVerified !== "true") return refuse("verification_required", "Confirm you checked this sign-in, the child's school record and the relationship against school records.");
       Object.assign(r, { status: approved ? "approved" : "rejected", decidedAtMs: Date.now(), reviewerName: "Riley Staff", decisionReason: args.reason ?? null });
       return env(approved ? { status: "approved", assignmentId: null, guardianLinkId: "demo_link_new" } : { status: "rejected" });
     }

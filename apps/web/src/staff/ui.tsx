@@ -20,6 +20,13 @@ export interface Received<T> {
   receivedAtWallMs: number;
 }
 
+/** Whether live updates are flowing; a source that cannot tell counts as connected. */
+export function useStaffConnected(source: StaffSource): boolean {
+  const [connected, setConnected] = useState(true);
+  useEffect(() => source.connection?.(setConnected), [source]);
+  return connected;
+}
+
 export function useStaffQuery<T>(source: StaffSource, name: StaffQueryName, args: Record<string, string> = {}): Received<T> {
   const key = JSON.stringify(args);
   const [received, setReceived] = useState<Received<T>>({ state: { kind: "loading" }, receivedAtWallMs: 0 });

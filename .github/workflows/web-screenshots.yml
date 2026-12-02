@@ -23,7 +23,8 @@ jobs:
   screenshots:
     name: Capture screen states
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Passing runs take 11-13 minutes; 15 cancelled healthy runs on a slow runner.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
@@ -42,6 +43,9 @@ jobs:
       - name: Replacement planning and trip context
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/replacement.browser.test.ts
+      - name: Staff inventory search and retained commands
+        working-directory: apps/web
+        run: STAFF_INVENTORY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/inventory.browser.test.ts
       - name: Staff root entry, task navigation and workspace access
         working-directory: apps/web
         run: STAFF_NAV_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts src/staff/navigation.browser.test.ts
@@ -63,12 +67,18 @@ jobs:
       - name: Check-in retries, corrections and camera cleanup
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/checkin.browser.test.ts
+      - name: Family code checks and trip reads recover with Retry
+        working-directory: apps/web
+        run: READ_RECOVERY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/readRecovery.browser.test.ts
       - name: Family read-only trip records and paging
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/receipts.browser.test.ts
+      - name: Family trip priority and dedicated alert settings
+        working-directory: apps/web
+        run: TRACK_PRIORITY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/trackPriority.browser.test.ts
       - name: Alert preference retries and subscription recovery
         working-directory: apps/web
-        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertPreferences.browser.test.ts
+        run: TRACK_PRIORITY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertPreferences.browser.test.ts
       - name: Alert inbox dates
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertInbox.browser.test.ts
@@ -93,6 +103,9 @@ jobs:
       - name: Staff access confirmation transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/staffAccess.browser.test.ts
+      - name: Route revision with enrolled children
+        working-directory: apps/web
+        run: MIGRATION_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/routeMigration.browser.test.ts
       - name: Staff shift approval and installation receipts
         working-directory: apps/web
         run: SHIFT_STAFF_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/driverShifts.browser.test.ts

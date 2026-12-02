@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, type TokenProblem } from "@itssb/contracts";
+import { type EnrollmentApplicantAccount, SCHEMA_VERSION, type TokenProblem } from "@itssb/contracts";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
@@ -13,6 +13,19 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 export async function callerIdentity(ctx: QueryCtx | MutationCtx): Promise<string | null> {
   const identity = await ctx.auth.getUserIdentity();
   return identity?.tokenIdentifier ?? null;
+}
+
+/**
+ * What staff can check about the caller's sign-in: the identity provider's
+ * name and an email only when the provider says it is verified. Read from
+ * the verified token, never from anything the client typed.
+ */
+export async function signedInAccount(ctx: QueryCtx | MutationCtx): Promise<EnrollmentApplicantAccount> {
+  const identity = await ctx.auth.getUserIdentity();
+  return {
+    displayName: typeof identity?.name === "string" ? identity.name : null,
+    verifiedEmail: identity?.emailVerified === true && typeof identity.email === "string" ? identity.email : null,
+  };
 }
 
 export function tokenProblem(problem: TokenProblem) {
