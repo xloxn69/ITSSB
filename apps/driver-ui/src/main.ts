@@ -14,8 +14,8 @@ import {
   reviewView,
   parkedControl,
   SENT_STATES,
-  SHIFT_ENDING_MS,
-  shiftLeft,
+  shiftEndingLine,
+  shiftEndingNotice,
   preflightView,
   summaryView,
   type UiState,
@@ -75,6 +75,7 @@ const ui: UiState = {
   message: null,
   busy: false,
   routeVersionId: null,
+  endingRunId: null,
 };
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
@@ -219,6 +220,7 @@ const ctl: Controller & Nav = {
     ui.message = null;
     ui.renameStopId = null;
     ui.confirmRemoveStopId = null;
+    if (screen !== "D04") ui.endingRunId = null;
     if (screen === "D26") void shiftFlow.refresh();
     if (screen === "D04") {
       ui.pin = "";
@@ -430,17 +432,18 @@ const ctl: Controller & Nav = {
     if (lockout.remainingS > 0 || lockout.checking) { render(); return; }
     // One requestId per trip until the device answers, so a retry never ends twice.
     const key = `endAfterShift:${after.runId}`;
-    let outcome: UiState["message"] = null;
+    ui.endingRunId = after.runId;
+    let schoolAnswered = false;
     void run(key, async () => {
       const r = await api.endAfterShift(after.runId, ids.for(key), pin);
-      outcome = r.endSync === "accepted"
-        ? { kind: "ok", text: "Trip ended and confirmed by the school. Ask the office to approve your next shift." }
-        : r.endSync === "rejected"
-          ? { kind: "problem", text: r.message ?? "The school did not accept this end. Ask the office to end the trip at school." }
-          : { kind: "pending", text: "Trip ended on this bus. School confirmation is pending and is sent automatically." };
+      schoolAnswered = true;
+      // No answer from the school: keep this requestId; the device resends the same end.
+      if (r.endSync === "unknown") throw new ApiError(503, "SCHOOL_NO_ANSWER", r.message ?? "No answer from the school.");
     }).then(async () => {
       await fetchSession().catch(() => null); // a wrong PIN may have started the lockout
-      if (outcome) ui.message = outcome;
+      // The school's answer is read from the polled state for this trip, so it
+      // follows later changes instead of freezing this reply on screen.
+      if (schoolAnswered) ui.message = null;
       render();
     });
   },
@@ -783,13 +786,6 @@ const sctl: StudentController = {
   },
 };
 
-/** During a trip, a notice once the driver's shift is close to ending (never a block). */
-function shiftEndingLine(o: Observed): { level: "warn"; text: string } | null {
-  const shift = shiftLeft(o);
-  if (shift === null || o.snapshot?.run?.state !== "active" || shift.leftMs > SHIFT_ENDING_MS) return null;
-  return { level: "warn", text: `Your shift ends${shift.at}. You can still end this trip afterward with your shift PIN; ask the office for your next shift while parked.` };
-}
-
 function dashboardControls(o: Observed): (HTMLElement | null)[] {
   const s = o.snapshot?.session;
   if (!s) return [];
@@ -891,7 +887,7 @@ function render(): void {
       case "D25":
         return preparationView(currentSession(), ui.routeVersionId, preparation, preparationCtl, performance.now());
       case "D13":
-        return drivingView(o, ctl, [parkedControl(o, ctl, ui)], live);
+        return drivingView(o, ctl, [parkedControl(o, ctl, ui), shiftEndingNotice(o)], live);
       case "D15":
       case "D16":
         return qrView(o, sui, sctl, performance.now(), routeLabel(sui.qr?.routeVersionId ?? null));

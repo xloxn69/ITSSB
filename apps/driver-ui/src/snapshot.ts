@@ -132,7 +132,15 @@ export interface CapabilitiesPart {
    * `available`: the driver can end only that trip with the shift PIN while
    * stopped; otherwise `reason` says who must act.
    */
-  endAfterShift?: { available: boolean; reason?: string | null; runId: string; driverName?: string | null; shiftEndedAtMs?: number | null };
+  endAfterShift?: {
+    available: boolean; reason?: string | null; runId: string; driverName?: string | null; shiftEndedAtMs?: number | null;
+    /**
+     * The latest end sent to the school for this still-active trip; absent until one is sent.
+     * `pending`: no answer yet (the same end is sent again); `rejected`: refused (`message`
+     * says what to do). An accepted end completes the trip, so it is never shown here.
+     */
+    end?: { status: "pending" | "rejected"; code?: string | null; message?: string };
+  };
 }
 
 /**

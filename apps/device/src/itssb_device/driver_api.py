@@ -61,7 +61,14 @@ from .run_reports import RunReportDesk
 from .shifts import ShiftDesk
 from .status import StatusBoard
 from .students import StudentDesk
-from .trips import HttpRunStarter, HttpTripEvents, StartRunRequest, end_run, start_run_online
+from .trips import (
+    HttpRunStarter,
+    HttpTripEvents,
+    StartRunRequest,
+    end_run,
+    send_shift_end,
+    start_run_online,
+)
 
 log = logging.getLogger(__name__)
 
@@ -95,6 +102,38 @@ SERVER_WORDS = {
     "RUN_NOT_AUTHORIZED": "The school server does not recognize this run for this device.",
     "RUN_NOT_ACTIVE": "The school server says this run was already ended.",
 }
+
+AFTER_SHIFT_UNAVAILABLE = "This trip can't be ended on the bus. Ask the office to end it."
+AFTER_SHIFT_UNANSWERED = (
+    "No answer from the school. The trip is still active on this bus and keeps reporting. "
+    "Stop safely and try again."
+)
+
+
+def after_shift_refusal(code: str | None) -> str:
+    """The school refused an end after the shift: the trip is still active here."""
+    if code == "GRANT_NOT_AUTHORIZED":
+        return (
+            "The school no longer accepts an end from this shift. The trip is still active "
+            "on this bus; ask the office to end it."
+        )
+    if code == "INVALID_REQUEST":
+        # The bus kept recording while the end waited, so the school holds
+        # positions after its final sequence: a fresh end covers them.
+        return (
+            "The school asked for an updated end because the bus kept reporting. "
+            "The trip is still active; stop safely and end again."
+        )
+    words = SERVER_WORDS.get(code or "", f"The school server refused the end ({code}).")
+    return f"{words} The trip is still active on this bus; ask the office to end it."
+
+
+def after_shift_end_words(end: dict[str, Any]) -> str:
+    """The latest end sent for a trip that is still active on this bus."""
+    if end["status"] == "rejected":
+        return after_shift_refusal(end.get("code"))
+    return AFTER_SHIFT_UNANSWERED
+
 
 NOT_YET = {
     "showQr": "QR codes come from the school server, and this device has none set up.",
@@ -339,6 +378,8 @@ class DriverApi:
         unlocked = session.driver is not None
         # A trip that outlived the shift that started it (docs/08 §6).
         after = self.shifts.trip_after_expiry() if self.shifts is not None else None
+        if after is not None and "end" in after:
+            after["end"]["message"] = after_shift_end_words(after["end"])
         with self._db() as db:
             local_recording = Drafts(db).recording()
             recording = local_recording if unlocked else None
@@ -946,28 +987,32 @@ class DriverApi:
     def _end_after_shift(self, run_id: str, data: dict[str, Any]) -> Response:
         """Ends the one trip an expired managed shift started (docs/08 §6).
 
-        Needs that shift's PIN and a fresh fix showing the bus stopped. It
-        unlocks nothing: the expired shift can do nothing else on this bus,
-        and a withdrawn shift cannot do even this.
+        Server first: the end is saved, then sent, and the trip completes on
+        this bus only once the school accepts that exact command. Until then it
+        stays active and keeps recording, so families never see a trip whose
+        position stopped because the bus gave up on its own. Once the school
+        accepts, the trip completes here even if the bus has moved since: the
+        school already ended it. Needs that shift's PIN and a fresh fix showing
+        the bus stopped, checked again right before every send. It unlocks
+        nothing: the expired shift can do nothing else on this bus, and a
+        withdrawn shift cannot do even this.
         """
         assert self.shifts is not None  # noqa: S101 - routed only with a shift desk
         try:
             rid = str(uuid.UUID(str(data.get("requestId"))))
         except ValueError:
             return _error(HTTPStatus.BAD_REQUEST, "BAD_REQUEST_ID", "requestId must be a UUID.")
-        with self._db() as db:
-            saved = db.conn.execute(
-                "SELECT payload FROM run_end_requests WHERE run_id=?", (run_id,)
-            ).fetchone()
-            if saved is not None and json.loads(saved["payload"])["requestId"] == rid:
-                # A retry of this same end after a lost answer: its saved outcome.
-                return _json(HTTPStatus.OK, self._end_body(db, run_id, None))
+        saved = self._shift_end_receipt(run_id, rid)
+        if saved is not None:
+            return saved
         allowed = self.shifts.trip_after_expiry_grant(run_id)
         if allowed is None:
+            return _error(HTTPStatus.FORBIDDEN, "END_UNAVAILABLE", AFTER_SHIFT_UNAVAILABLE)
+        if self.trip_events is None:
             return _error(
-                HTTPStatus.FORBIDDEN,
-                "END_UNAVAILABLE",
-                "This trip can't be ended on the bus. Ask the office to end it.",
+                HTTPStatus.CONFLICT,
+                "NO_SERVER",
+                "This bus has no school server set up, so the school cannot confirm the end.",
             )
         if not self.judge.confirm_parked(self.now_ms()):
             return _error(
@@ -990,54 +1035,134 @@ class DriverApi:
         if checked != UnlockResult.OK:
             return _error(HTTPStatus.FORBIDDEN, "WRONG_PIN", "That PIN is not right.")
         with self._start_lock:
-            # Nothing may have changed during the PIN check: same shift, same
-            # run, still stopped.
+            # An overlapping retry of this same end may have finished it while
+            # this request checked the PIN: answer with its saved outcome.
+            saved = self._shift_end_receipt(run_id, rid)
+            if saved is not None:
+                return saved
+            # Nothing may have changed during the PIN check: same shift, same run.
             if self.shifts.trip_after_expiry_grant(run_id) != allowed:
-                return _error(
-                    HTTPStatus.FORBIDDEN,
-                    "END_UNAVAILABLE",
-                    "This trip can't be ended on the bus. Ask the office to end it.",
-                )
-            self._require_parked()
-            with self._db() as db:
+                return _error(HTTPStatus.FORBIDDEN, "END_UNAVAILABLE", AFTER_SHIFT_UNAVAILABLE)
+            return self._send_end_after_shift(run_id, rid, allowed[1])
+
+    def _require_stopped_for_end(self) -> None:
+        """Parked with a fresh fix. Runs after every wait: once the SQLite write
+        lock is held, and again right before the request leaves."""
+        if not self.judge.parked():
+            raise GuardRefused(
+                "NOT_STOPPED",
+                "The bus moved or GPS went stale. Stop safely and end again; "
+                "nothing was sent to the school.",
+            )
+
+    def _send_end_after_shift(self, run_id: str, rid: str, grant: str) -> Response:
+        """Caller holds the operation lock. At most one unanswered end per run: it
+        is resent byte for byte, whatever requestId this tap carries, so the
+        school can never receive two different ends for one trip."""
+        assert self.trip_events is not None  # noqa: S101 - checked by the caller
+        with self._db() as db:
+            pending = db.pending_shift_end(run_id)
+            if pending is None:
+                # Saved before sending, so a crash cannot lose or change it.
+                db.write_guard = self._require_stopped_for_end
                 try:
-                    _, result = end_run(
-                        db, self.trip_events, run_id, rid, allowed[1], self.now_ms()
-                    )
+                    payload = db.save_shift_end(run_id, rid, grant, self.now_ms())
                 except RunNotActive:
                     return _error(
                         HTTPStatus.CONFLICT,
                         "RUN_NOT_ACTIVE",
                         "That run is not active on this device.",
                     )
-                body = self._end_body(db, run_id, result)
-            if result is not None and result.code == "GRANT_NOT_AUTHORIZED":
-                body["message"] = (
-                    "The school did not accept this end: the shift was withdrawn or ended too "
-                    "long ago. The trip ended on this bus; ask the office to end it at school."
+                finally:
+                    db.write_guard = None
+                request_id = rid
+            else:
+                payload, request_id = pending["payload"], pending["requestId"]
+            # Stopped, with a fresh fix, right before the request leaves: after
+            # every wait for the operation lock, SQLite and the connection.
+            result = send_shift_end(
+                db,
+                self.trip_events,
+                request_id,
+                payload,
+                self.now_ms(),
+                ready=self._require_stopped_for_end,
+            )
+            if result.status == "unknown":
+                return _json(
+                    HTTPStatus.ACCEPTED,
+                    {
+                        "completedLocally": False,
+                        "runId": run_id,
+                        "endSync": "unknown",
+                        "message": AFTER_SHIFT_UNANSWERED,
+                    },
                 )
-            return _json(HTTPStatus.OK, body)
+            if result.status == "rejected":
+                body: dict[str, Any] = {
+                    "completedLocally": False,
+                    "runId": run_id,
+                    "endSync": "rejected",
+                    "code": result.code,
+                    "message": after_shift_refusal(result.code),
+                }
+                if result.run_state == "cancelled":
+                    body.update(
+                        runState="cancelled", message="The school had already cancelled this run."
+                    )
+                return _json(HTTPStatus.OK, body)
+            # Accepted: completed here in the same step, with exactly that command.
+            completed = db.conn.execute(
+                "SELECT 1 FROM run_end_requests WHERE request_id=?", (request_id,)
+            ).fetchone()
+            if completed is None:  # the run had already stopped here, for example cancelled
+                return _error(
+                    HTTPStatus.CONFLICT, "RUN_NOT_ACTIVE", "That run is not active on this device."
+                )
+            return _json(HTTPStatus.OK, self._shift_end_done(db, run_id))
+
+    def _shift_end_receipt(self, run_id: str, rid: str) -> Response | None:
+        """The saved outcome when this end was already decided, read from this
+        run's own records, never from whichever trip ended last."""
+        with self._db() as db:
+            mine = db.shift_end(rid)
+            if mine is not None and mine["runId"] != run_id:
+                return _error(
+                    HTTPStatus.CONFLICT,
+                    "REQUEST_ID_CONFLICT",
+                    "This request already names another trip.",
+                )
+            done = db.conn.execute(
+                "SELECT 1 FROM run_end_requests e JOIN run_shift_ends s "
+                "ON s.request_id=e.request_id WHERE e.run_id=? AND s.status='accepted'",
+                (run_id,),
+            ).fetchone()
+            if done is not None:
+                return _json(HTTPStatus.OK, self._shift_end_done(db, run_id))
+            if mine is not None and mine["status"] == "rejected":
+                body: dict[str, Any] = {
+                    "completedLocally": False,
+                    "runId": run_id,
+                    "endSync": "rejected",
+                    "code": mine["code"],
+                    "message": after_shift_refusal(mine["code"]),
+                }
+                summary = db.ended_run(run_id)
+                if summary is not None and summary["endedBy"] == "school":
+                    body.update(
+                        runState="cancelled", message="The school had already cancelled this run."
+                    )
+                return _json(HTTPStatus.OK, body)
+        return None
 
     @staticmethod
-    def _end_body(db: Database, run_id: str, result: Any) -> dict[str, Any]:
-        summary = db.last_ended_run()
-        if result is None:
-            sync = (summary or {}).get("endSync") or "pending"
-        else:
-            sync = "pending" if result.status == "unknown" else result.status
-        body: dict[str, Any] = {
+    def _shift_end_done(db: Database, run_id: str) -> dict[str, Any]:
+        return {
             "completedLocally": True,
             "runId": run_id,
-            "endSync": sync,
-            "summary": summary,
+            "endSync": "accepted",
+            "summary": db.ended_run(run_id),
         }
-        if result is not None and result.run_state == "cancelled":
-            body["message"] = "The school had already cancelled this run."
-        elif result is not None and result.status == "rejected":
-            body["message"] = SERVER_WORDS.get(
-                result.code or "", f"The school server refused the end ({result.code})."
-            )
-        return body
 
     def _db(self) -> _DbContext:
         return _DbContext(self.database_path)

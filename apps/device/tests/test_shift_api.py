@@ -343,6 +343,7 @@ class SchoolTrips:
     def __init__(self):
         self.bodies = []
         self.end = "accepted"
+        self.on_end = None
 
     def post(self, path, body, headers):
         from itssb_device.uploader import HttpResponse
@@ -352,12 +353,20 @@ class SchoolTrips:
         if data["type"] == "startRun":
             answer = {"status": "accepted", "runId": "fictional_run_1", "state": "active"}
             return HttpResponse(200, {}, json.dumps(answer).encode())
+        if self.on_end is not None:
+            self.on_end(data)
         if self.end == "lost":
             return HttpResponse(503, {}, b"{}")
         if self.end == "refused":
             return HttpResponse(403, {}, b'{"error":{"code":"GRANT_NOT_AUTHORIZED"}}')
+        if self.end == "stale":
+            # The school already holds positions after this end's final sequence.
+            return HttpResponse(400, {}, b'{"error":{"code":"INVALID_REQUEST"}}')
         answer = {"status": "accepted", "runId": data["runId"], "state": "completed"}
         return HttpResponse(200, {}, json.dumps(answer).encode())
+
+    def ends(self):
+        return [b for b in self.bodies if b["type"] == "endRun"]
 
 
 def started_then_expired(env):
@@ -390,6 +399,30 @@ def started_then_expired(env):
 END = "/api/runs/fictional_run_1/end-after-shift"
 
 
+def ended_here(env):
+    """(run state, saved end payload or None) for the trip on this bus."""
+    with closing(Database(env.db_path)) as db:
+        state = db.conn.execute(
+            "SELECT state FROM local_runs WHERE run_id='fictional_run_1'"
+        ).fetchone()[0]
+        end = db.conn.execute(
+            "SELECT payload, status FROM run_end_requests WHERE run_id='fictional_run_1'"
+        ).fetchone()
+    return state, (json.loads(end["payload"]), end["status"]) if end else None
+
+
+def record_position(env):
+    """The recorder saving one more position for the active trip."""
+    from itssb_device.models import Fix
+
+    with closing(Database(env.db_path)) as db:
+        count = db.conn.execute("SELECT COUNT(*) FROM telemetry_events").fetchone()[0]
+        fix = Fix(T0 + 60_000 + count * 1000, 34.1, -83.98, 0.0, 0.0, 6.0, 3)
+        return db.record_observation(
+            "fictional_run_1", fix, "3cd44c56-c96b-4b83-a970-5414990bc25a", count
+        )
+
+
 def test_an_expired_shift_ends_only_its_own_trip_with_its_pin_and_unlocks_nothing(env):
     _desk, _school, kiosk, trips, candidate = started_then_expired(env)
     env.gps(0.0)
@@ -405,13 +438,15 @@ def test_an_expired_shift_ends_only_its_own_trip_with_its_pin_and_unlocks_nothin
     env.gps(0.0)
     other = "/api/runs/another_run/end-after-shift"
     assert kiosk.post(other, command, expect=403)["error"] == "END_UNAVAILABLE"
-    with closing(Database(env.db_path)) as db:
-        assert db.active_run_id() == "fictional_run_1"
+    assert ended_here(env) == ("active", None)
     ended = kiosk.post(END, command)
     assert ended["completedLocally"] is True and ended["endSync"] == "accepted"
+    assert ended["summary"]["runId"] == "fictional_run_1"
     sent = trips.bodies[-1]
     assert sent["type"] == "endRun" and sent["runId"] == "fictional_run_1"
     assert sent["driverOperatingGrant"] == candidate == trips.bodies[0]["driverOperatingGrant"]
+    # Completed here with exactly the command the school accepted.
+    assert ended_here(env) == ("completed", (sent, "accepted"))
     # A retry after a lost answer gets the saved outcome, not a second end.
     assert kiosk.post(END, command)["runId"] == "fictional_run_1"
     assert [b["type"] for b in trips.bodies] == ["startRun", "endRun"]
@@ -444,15 +479,268 @@ def rid_():
     return str(uuid.uuid4())
 
 
-def test_a_lost_end_answer_keeps_the_trip_ended_locally_and_pending(env):
+def test_no_school_answer_keeps_the_trip_active_and_recording_and_resends_the_same_end(env):
+    """Review finding: the Pi stopped recording on its own while the school had
+    not accepted the end, so families saw an active trip that stopped moving."""
+    _desk, school, kiosk, trips, _candidate = started_then_expired(env)
+    trips.end = "lost"
+    env.gps(0.0)
+    command = {"requestId": "00000000-0000-4000-8000-000000000152", "pin": PIN}
+    lost = kiosk.post(END, command, expect=202)
+    assert lost["completedLocally"] is False and lost["endSync"] == "unknown"
+    assert "still active" in lost["message"]
+    first = trips.ends()[0]
+    assert ended_here(env) == ("active", None)
+    record_position(env)  # the bus keeps reporting while the school has not answered
+    with closing(Database(env.db_path)) as db:
+        assert db.pending_end_payloads() == []  # nothing ended here for the end retry to send
+    offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert offered["available"] is True and offered["end"]["status"] == "pending"
+    assert "still active" in offered["end"]["message"]
+    # A restart keeps the saved end; a retry, even with a new requestId after a
+    # reload, resends exactly those bytes, so the school never gets two ends.
+    restarted = ShiftDesk(
+        env.db_path, env.api.sessions, school, lambda: True, now_ms=lambda: T0, monotonic=env.clock
+    )
+    env.api.shifts, env.api._start_lock = restarted, restarted.operation_lock
+    env.gps(0.0)
+    kiosk.post(END, {**command, "requestId": rid_()}, expect=202)
+    assert trips.ends() == [first, first]
+    trips.end = "accepted"
+    env.gps(0.0)
+    done = kiosk.post(END, command)
+    assert done["completedLocally"] is True and done["endSync"] == "accepted"
+    assert trips.ends() == [first, first, first]
+    assert ended_here(env) == ("completed", (first, "accepted"))
+
+
+def test_a_school_refusal_of_the_late_end_keeps_the_trip_active_and_sends_the_driver_to_the_office(
+    env,
+):
+    _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
+    trips.end = "refused"  # withdrawn after expiry, or past the school's window
+    env.gps(0.0)
+    command = {"requestId": "00000000-0000-4000-8000-000000000156", "pin": PIN}
+    refused = kiosk.post(END, command)
+    assert refused["completedLocally"] is False and refused["endSync"] == "rejected"
+    assert "ask the office" in refused["message"]
+    assert ended_here(env) == ("active", None)
+    offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert offered["available"] is False and "office" in offered["reason"]
+    # The refusal is kept: the same request answers from it, a new one is refused here.
+    assert kiosk.post(END, command)["endSync"] == "rejected"
+    env.gps(0.0)
+    kiosk.post(END, {**command, "requestId": rid_()}, expect=403)
+    assert len(trips.ends()) == 1
+    assert ended_here(env) == ("active", None)
+
+
+def test_a_stale_end_is_refused_and_a_fresh_end_covers_the_newer_positions(env):
     _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
     trips.end = "lost"
     env.gps(0.0)
-    ended = kiosk.post(END, {"requestId": "00000000-0000-4000-8000-000000000152", "pin": PIN})
-    assert ended["completedLocally"] is True and ended["endSync"] == "pending"
-    with closing(Database(env.db_path)) as db:
-        assert db.active_run_id() is None
-        assert len(db.pending_end_payloads()) == 1
+    kiosk.post(END, {"requestId": rid_(), "pin": PIN}, expect=202)
+    stale = trips.ends()[0]
+    newest = record_position(env)  # recorded and accepted while the end got no answer
+    trips.end = "stale"
+    env.gps(0.0)
+    refused = kiosk.post(END, {"requestId": rid_(), "pin": PIN})
+    assert trips.ends()[-1] == stale
+    assert refused["endSync"] == "rejected" and "end again" in refused["message"]
+    assert kiosk.get("/api/status")["capabilities"]["endAfterShift"]["available"] is True
+    assert ended_here(env) == ("active", None)
+    trips.end = "accepted"
+    env.gps(0.0)
+    fresh_id = rid_()
+    assert kiosk.post(END, {"requestId": fresh_id, "pin": PIN})["completedLocally"] is True
+    fresh = trips.ends()[-1]
+    assert fresh["requestId"] == fresh_id != stale["requestId"]
+    assert fresh["lastRunSequence"] == newest.run_sequence > (stale["lastRunSequence"] or -1)
+    assert ended_here(env) == ("completed", (fresh, "accepted"))
+
+
+def test_the_bus_moving_while_the_end_waits_for_sqlite_sends_nothing(env, monkeypatch):
+    """Review finding: the parked check ran before the write transaction, so an
+    end queued behind another writer still went out after the bus moved."""
+    import sqlite3
+    import threading
+
+    from itssb_device import driver_api
+
+    _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
+    env.gps(0.0)
+    waiting = threading.Event()
+
+    def traced_database(path):
+        db = Database(path)
+        db.conn.set_trace_callback(lambda sql: waiting.set() if sql == "BEGIN IMMEDIATE" else None)
+        return db
+
+    monkeypatch.setattr(driver_api, "Database", traced_database)
+    result = {}
+
+    def end():
+        result["reply"] = env.api.handle(
+            "POST",
+            END,
+            kiosk.headers(),
+            json.dumps({"requestId": rid_(), "pin": PIN}).encode(),
+        )
+
+    with closing(sqlite3.connect(env.db_path, isolation_level=None)) as blocker:
+        blocker.execute("BEGIN IMMEDIATE")  # the recorder or another request is writing
+        worker = threading.Thread(target=end)
+        worker.start()
+        try:
+            assert waiting.wait(5), "The end did not reach the SQLite writer"
+            env.gps(6.0)  # the bus moves while the end waits
+        finally:
+            blocker.execute("COMMIT")
+            worker.join(5)
+    assert not worker.is_alive()
+    reply = result["reply"]
+    assert reply.status == 409 and json.loads(reply.body)["error"] == "NOT_STOPPED"
+    assert trips.ends() == []
+    assert ended_here(env) == ("active", None)
+
+
+def test_the_bus_moving_while_the_end_waits_for_the_connection_sends_nothing(env):
+    """The stop is checked again right before the request leaves, after waiting
+    for the connection another sender holds."""
+    import threading
+
+    _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
+    events = env.api.trip_events
+    held, waiting = events._lock, threading.Event()
+
+    class Traced:
+        def __enter__(self):
+            waiting.set()
+            held.acquire()
+
+        def __exit__(self, *exc):
+            held.release()
+
+    events._lock = Traced()
+    env.gps(0.0)
+    command = {"requestId": rid_(), "pin": PIN}
+    result = {}
+
+    def end():
+        result["reply"] = env.api.handle("POST", END, kiosk.headers(), json.dumps(command).encode())
+
+    held.acquire()  # an earlier end is still talking to the school
+    worker = threading.Thread(target=end)
+    worker.start()
+    try:
+        assert waiting.wait(5), "The end did not reach the connection"
+        env.gps(6.0)  # the bus moves while the end waits
+    finally:
+        held.release()
+        worker.join(5)
+    assert not worker.is_alive()
+    reply = result["reply"]
+    assert reply.status == 409 and json.loads(reply.body)["error"] == "NOT_STOPPED"
+    assert "nothing was sent" in json.loads(reply.body)["message"]
+    assert trips.ends() == []
+    assert ended_here(env) == ("active", None)
+    # Saved but never sent: the screen shows no school answer for it, and the
+    # next stop sends those same bytes.
+    assert "end" not in kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    env.gps(0.0)
+    assert kiosk.post(END, {**command, "requestId": rid_()})["completedLocally"] is True
+    assert trips.ends()[0]["requestId"] == command["requestId"]
+
+
+def test_an_accepted_end_completes_here_even_if_the_bus_moved_since(env):
+    """Once the school ends the trip, the bus never keeps recording it."""
+    _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
+    trips.on_end = lambda body: env.gps(6.0)  # the bus moves while the school answers
+    env.gps(0.0)
+    done = kiosk.post(END, {"requestId": rid_(), "pin": PIN})
+    assert done["completedLocally"] is True and done["endSync"] == "accepted"
+    assert ended_here(env) == ("completed", (trips.ends()[0], "accepted"))
+    assert "endAfterShift" not in kiosk.get("/api/status")["capabilities"]
+
+
+@pytest.mark.parametrize("answer", ["accepted", "refused", "lost"])
+def test_a_saved_end_is_resent_with_the_same_request_when_the_service_starts(env, answer):
+    """A crash or restart after saving an end: the school may already have ended
+    the trip. The same bytes go again at start; only acceptance completes it."""
+    _desk, school, kiosk, trips, _candidate = started_then_expired(env)
+    trips.end = "lost"
+    env.gps(0.0)
+    kiosk.post(END, {"requestId": rid_(), "pin": PIN}, expect=202)
+    saved = trips.ends()[0]
+    trips.end = answer
+    restarted = ShiftDesk(
+        env.db_path, env.api.sessions, school, lambda: True, now_ms=lambda: T0, monotonic=env.clock
+    )
+    restarted.trip_events = env.api.trip_events
+    env.api.shifts, env.api._start_lock = restarted, restarted.operation_lock
+    restarted.sync_once()  # the first tick after the service starts
+    assert trips.ends() == [saved, saved]
+    restarted.sync_once()
+    assert trips.ends() == [saved, saved]  # once per start, not a background loop
+    offered = kiosk.get("/api/status")["capabilities"].get("endAfterShift")
+    if answer == "accepted":
+        assert ended_here(env) == ("completed", (saved, "accepted"))
+        assert offered is None
+    elif answer == "refused":
+        assert ended_here(env) == ("active", None)
+        assert offered["available"] is False and "office" in offered["reason"]
+        assert offered["end"]["status"] == "rejected" and "office" in offered["end"]["message"]
+    else:
+        assert ended_here(env) == ("active", None)
+        assert offered["available"] is True and offered["end"]["status"] == "pending"
+        trips.end = "accepted"  # the driver's next try sends the same bytes again
+        env.gps(0.0)
+        assert kiosk.post(END, {"requestId": rid_(), "pin": PIN})["completedLocally"] is True
+        assert trips.ends() == [saved, saved, saved]
+        assert ended_here(env) == ("completed", (saved, "accepted"))
+
+
+def test_a_retried_end_reports_its_own_trip_not_a_later_one(env):
+    """Review finding: a retry read the latest ended trip, so trip A could
+    inherit trip B's confirmation or refusal."""
+    _desk, _school, kiosk, _trips, _candidate = started_then_expired(env)
+    env.gps(0.0)
+    command = {"requestId": "00000000-0000-4000-8000-000000000171", "pin": PIN}
+    assert kiosk.post(END, command)["endSync"] == "accepted"
+    with closing(Database(env.db_path)) as db:  # a later trip ended with a refused end
+        db.save_run("fictional_run_2", "active")
+        later = "00000000-0000-4000-8000-000000000172"
+        db.end_run_locally("fictional_run_2", later, "EXAMPLE_ONLY_GRANT_" + "x" * 40, T0)
+        db.resolve_end_request(later, "rejected", "GRANT_NOT_AUTHORIZED", T0)
+        assert db.last_ended_run()["runId"] == "fictional_run_2"
+    retried = kiosk.post(END, command)
+    assert retried["runId"] == "fictional_run_1" and retried["endSync"] == "accepted"
+    assert retried["summary"]["runId"] == "fictional_run_1"
+    assert retried["summary"]["endSync"] == "accepted"
+
+
+def test_overlapping_retries_of_one_end_get_its_saved_answer(env, monkeypatch):
+    """Review finding: a retry that waited behind the first attempt was refused
+    once the first had ended the trip, instead of getting the saved answer."""
+    _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
+    env.gps(0.0)
+    command = {"requestId": "00000000-0000-4000-8000-000000000173", "pin": PIN}
+    original = env.api.sessions.check_pin
+    first = {}
+
+    def check_pin(pin_hash, pin):
+        checked = original(pin_hash, pin)
+        if not first:
+            # The other attempt finishes while this one is past its PIN check.
+            first["reply"] = "running"
+            first["reply"] = kiosk.post(END, command)
+        return checked
+
+    monkeypatch.setattr(env.api.sessions, "check_pin", check_pin)
+    second = kiosk.post(END, command)
+    assert first["reply"]["completedLocally"] is True
+    assert second["completedLocally"] is True and second["endSync"] == "accepted"
+    assert len(trips.ends()) == 1
 
 
 def start_trip(env):
@@ -476,30 +764,68 @@ def start_trip(env):
     return desk, school, kiosk, trips
 
 
+def assert_withdrawn(env, kiosk, trips, school):
+    offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert offered["available"] is False and "office" in offered["reason"]
+    env.gps(0.0)
+    command = {"requestId": rid_(), "pin": PIN}
+    assert kiosk.post(END, command, expect=403)["error"] == "END_UNAVAILABLE"
+    # Saved before returning: a restart does not give the old PIN the end back.
+    restarted = ShiftDesk(
+        env.db_path, env.api.sessions, school, lambda: True, now_ms=lambda: T0, monotonic=env.clock
+    )
+    env.api.shifts, env.api._start_lock = restarted, restarted.operation_lock
+    assert kiosk.get("/api/status")["capabilities"]["endAfterShift"]["available"] is False
+    env.gps(0.0)
+    assert kiosk.post(END, command, expect=403)["error"] == "END_UNAVAILABLE"
+    assert trips.ends() == []
+    assert ended_here(env) == ("active", None)
+
+
 def test_a_withdrawn_shift_cannot_end_its_trip_on_the_bus(env):
     desk, school, kiosk, trips = start_trip(env)
     school.offline = False
     school.terminal = "revoked"
     desk.sync_once()  # the office withdrew the shift while the trip was active
     assert kiosk.get("/api/shift")["status"] == "revoked"
-    offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
-    assert offered["available"] is False and "office" in offered["reason"]
     env.clock.t += 3601  # and it would have expired anyway
-    env.gps(0.0)
-    command = {"requestId": "00000000-0000-4000-8000-000000000153", "pin": PIN}
-    assert kiosk.post(END, command, expect=403)["error"] == "END_UNAVAILABLE"
-    assert [b["type"] for b in trips.bodies] == ["startRun"]
-    with closing(Database(env.db_path)) as db:
-        assert db.active_run_id() == "fictional_run_1"
+    assert_withdrawn(env, kiosk, trips, school)
 
 
-def test_a_school_refusal_of_the_late_end_sends_the_driver_to_the_office(env):
-    _desk, _school, kiosk, trips, _candidate = started_then_expired(env)
-    trips.end = "refused"  # withdrawn after expiry, or past the school's window
-    env.gps(0.0)
-    ended = kiosk.post(END, {"requestId": "00000000-0000-4000-8000-000000000156", "pin": PIN})
-    assert ended["completedLocally"] is True and ended["endSync"] == "rejected"
-    assert "ask the office" in ended["message"]
+def test_a_withdrawal_answered_while_the_shift_expires_is_kept(env):
+    """Review finding: expiry during the shift check discarded the office's
+    withdrawal, so the old PIN could still end the trip on the bus."""
+    desk, school, kiosk, trips = start_trip(env)
+    school.offline = False
+    school.terminal = "revoked"
+
+    def expire_during_the_check(request):
+        env.clock.t += 3601
+
+    school.hook = expire_during_the_check
+    desk.sync_once()
+    school.hook = None
+    assert kiosk.get("/api/shift")["status"] == "revoked"
+    assert_withdrawn(env, kiosk, trips, school)
+
+
+def test_an_ended_shift_keeps_checking_for_withdrawal_while_its_trip_is_active(env):
+    """Review finding: after expiry the bus stopped asking about its shift, so a
+    later withdrawal never reached it and the old PIN could end the trip."""
+    desk, school, kiosk, trips, _candidate = started_then_expired(env)
+    school.offline = False
+    asked = len(school.requests)
+    desk.sync_once()  # still only expired: asked, and still endable
+    assert school.requests[asked:] == [
+        {"schemaVersion": 1, "requestId": "fictional_shift_1", "operation": "check"}
+    ]
+    assert kiosk.get("/api/status")["capabilities"]["endAfterShift"]["available"] is True
+    school.terminal = "revoked"  # then the office withdraws it
+    desk.sync_once()
+    assert_withdrawn(env, kiosk, trips, school)
+    asked = len(school.requests)
+    env.api.shifts.sync_once()  # withdrawal is final: nothing more to ask
+    assert len(school.requests) == asked
 
 
 def test_a_current_shift_uses_the_ordinary_unlock_not_this_path(env):

@@ -29,6 +29,8 @@ export interface UiState {
   message: { kind: "ok" | "problem" | "pending"; text: string } | null;
   busy: boolean;
   routeVersionId: string | null;
+  /** The trip the driver last tried to end after their shift, so its receipt survives the trip ending. */
+  endingRunId: string | null;
 }
 
 export interface Controller {
@@ -180,13 +182,19 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
     ),
   );
   const afterShift = o.snapshot?.run?.state === "active" ? o.snapshot.capabilities?.endAfterShift : undefined;
+  // Once that trip is no longer active, its own trip summary is the receipt.
+  const receipt = (afterShift || o.snapshot?.run?.runId === ui.endingRunId) ? null : afterShiftOutcome(o, ui.endingRunId);
   return h(
     "main",
     { class: "page" },
-    h("div", { class: "row" }, header(afterShift ? "Shift ended" : "Driver unlock", () => c.go(null)),
+    h("div", { class: "row" }, header(afterShift || receipt ? "Shift ended" : "Driver unlock", () => c.go(null)),
       o.snapshot?.capabilities?.manageShift?.available === true && !o.snapshot?.run && !recordingActive(o)
         ? button("Set up shift", () => c.go("D26")) : null),
     afterShift ? endAfterShiftCard(o, afterShift, ui, c, lockoutState, keypad)
+    : receipt ? h("div", { class: "card" },
+      h("h2", {}, receipt.kind === "ok" ? "Trip ended" : "This trip is over"),
+      h("p", { class: `check-line lv-${receipt.kind === "ok" ? "ok" : receipt.kind === "problem" ? "problem" : "warn"}` }, receipt.text),
+      h("p", { class: "muted" }, "Nothing else unlocks with the ended shift on this bus."))
     : drivers.length === 0
       ? h(
           "div",
@@ -233,8 +241,33 @@ export function unlockView(o: Observed, session: SessionInfo | null, ui: UiState
 }
 
 /**
+ * What the school has said about ending the trip the driver is ending after
+ * their shift (docs/08 §6), read from the device's polled state for that run:
+ * the latest end sent while the trip is still active, then that run's own trip
+ * summary once it ended. Never a reply this screen happened to see once, so a
+ * lost answer or a later change still reaches the driver.
+ */
+export function afterShiftOutcome(o: Observed, runId: string | null): UiState["message"] {
+  const s = o.snapshot;
+  if (!s || runId === null) return null;
+  if (s.run?.runId === runId && s.run.state === "active") {
+    const after = s.capabilities?.endAfterShift;
+    const end = after?.runId === runId ? after.end : undefined;
+    if (!end) return null;
+    if (end.status === "rejected") return { kind: "problem", text: end.message ?? "The school did not accept this end. The trip is still active on this bus." };
+    return { kind: "pending", text: end.message ?? "No answer from the school. The trip is still active on this bus and keeps reporting." };
+  }
+  const last = s.lastEndedRun;
+  if (last?.runId !== runId) return null;
+  if (last.endedBy === "school") return { kind: "problem", text: "The school cancelled this trip. Ask the office about your next shift." };
+  if (last.endSync === "accepted") return { kind: "ok", text: "Trip ended and confirmed by the school. Ask the office to approve your next shift." };
+  return { kind: "pending", text: "Trip ended on this bus. The school has not confirmed it." };
+}
+
+/**
  * The trip outlived the shift that started it (docs/08 §6): the driver may end
- * only that trip with the shift PIN while stopped. Nothing else unlocks.
+ * only that trip with the shift PIN while stopped. Nothing else unlocks. The
+ * school answers first: until it accepts, the trip stays active and reporting.
  */
 function endAfterShiftCard(o: Observed, after: NonNullable<CapabilitiesPart["endAfterShift"]>, ui: UiState, c: Controller,
   lockoutState: LockoutState, keypad: HTMLElement[]): HTMLElement {
@@ -247,6 +280,9 @@ function endAfterShiftCard(o: Observed, after: NonNullable<CapabilitiesPart["end
   }
   const lockout = lockoutState.remainingS;
   const stopped = o.snapshot?.motion?.state === "stopped";
+  // This screen's own last action first (a wrong PIN, no answer from the
+  // device), then what the device says the school answered for this trip.
+  const status = ui.message ?? afterShiftOutcome(o, after.runId);
   return h("div", { class: "split" },
     h("div", { class: "card" },
       h("h2", {}, "This trip is still active"),
@@ -255,8 +291,8 @@ function endAfterShiftCard(o: Observed, after: NonNullable<CapabilitiesPart["end
         primary: true,
         disabled: ui.busy || lockout > 0 || lockoutState.checking || ui.pin.length < 4 || !stopped,
       }),
-      h("p", { class: ui.message?.kind === "problem" ? "check-line lv-problem" : "muted" },
-        ui.message?.text ?? (stopped ? "For your next trip, ask the office to approve a new shift." : "Stop safely first. Ending needs a current GPS fix showing the bus is stopped."))),
+      h("p", { class: status ? `check-line lv-${status.kind === "problem" ? "problem" : status.kind === "pending" ? "warn" : "ok"}` : "muted" },
+        status?.text ?? (stopped ? "The school confirms the end before the trip stops reporting." : "Stop safely first. Ending needs a current GPS fix showing the bus is stopped."))),
     h("div", { class: "card" },
       h("div", { class: "pin", label: `${ui.pin.length} digits entered` }, ui.pin.length ? "•".repeat(ui.pin.length) : "Shift PIN"),
       h("div", { class: "keypad" }, ...keypad)));
@@ -646,7 +682,7 @@ function ind(i: Indicator, ok: string): [string, string] {
 
 /** Below this, the start screen warns the shift may end during the trip. It never blocks a start. */
 export const SHIFT_SHORT_MS = 60 * 60 * 1000;
-/** Near the end of the shift during a trip, the home screen adds a notice. */
+/** Near the end of the shift during a trip, home and the driving view show a notice. */
 export const SHIFT_ENDING_MS = 30 * 60 * 1000;
 
 /** "25 min" or "2 h 10 min": a span of shift time, never a clock-like m:ss. */
@@ -662,6 +698,19 @@ export function shiftLeft(o: Observed): { leftMs: number; at: string } | null {
   if (s?.unlocked !== true || s.shiftRemainingMs == null) return null;
   const at = s.shiftEndsAtMs ? ` at ${new Date(s.shiftEndsAtMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
   return { leftMs: Math.max(0, s.shiftRemainingMs - (o.elapsedMs ?? 0)), at };
+}
+
+/** During a trip, once the driver's shift is close to ending: a notice, never a block. */
+export function shiftEndingLine(o: Observed): { level: "warn"; text: string } | null {
+  const shift = shiftLeft(o);
+  if (shift === null || o.snapshot?.run?.state !== "active" || shift.leftMs > SHIFT_ENDING_MS) return null;
+  return { level: "warn", text: `Your shift ends${shift.at} (${shiftDuration(shift.leftMs)} left). You can still end this trip afterward with your shift PIN.` };
+}
+
+/** The same notice as read-only text, so it also reaches a driver on the road (D13). */
+export function shiftEndingNotice(o: Observed): HTMLElement | null {
+  const line = shiftEndingLine(o);
+  return line ? h("div", { class: `banner lv-${line.level}` }, line.text) : null;
 }
 
 /** Why Start is disabled, first reason first. */
@@ -695,7 +744,7 @@ export function preflightChecks(o: Observed, session: SessionInfo | null): [stri
   const shiftShort = shift !== null && shift.leftMs < SHIFT_SHORT_MS;
   return [
     ["Driver", !driverKnown ? "unknown" : shiftShort ? "warn" : "ok", !driverKnown ? "Driver not confirmed."
-      : shiftShort ? `${session.driver!.displayName}${shiftText}. If the trip runs longer you can still end it with your shift PIN; renew with the office now while parked.`
+      : shiftShort ? `${session.driver!.displayName}${shiftText}. Renew with the office now if the trip may run longer.`
         : `${session.driver!.displayName}${shiftText}`],
     ["Roster", "unknown", "Prepare the route to inspect its roster. An accepted start saves a fresh roster on this bus."],
     ["GPS", ...ind(gpsIndicator(o), "Current fix.")],

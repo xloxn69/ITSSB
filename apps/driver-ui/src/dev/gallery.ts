@@ -16,6 +16,7 @@ import {
   preflightView,
   recordingView,
   reviewView,
+  shiftEndingNotice,
   summaryView,
   type UiState,
   unlockView,
@@ -367,6 +368,7 @@ const draftUi = (detail: DraftDetail | null): UiState => ({
   message: null,
   busy: false,
   routeVersionId: null,
+  endingRunId: null,
 });
 const draftCtl: Controller = {
   go: () => {},
@@ -550,8 +552,21 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   // The trip outlived the shift that started it: only ending it is offered (docs/08 §6).
   "unlock-shift-ended": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: false }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
     capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000 } } }),
+  // The school's answer for this trip comes from the device's polled state.
+  "unlock-shift-ended-unanswered": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      end: { status: "pending", code: "HTTP_503", message: "No answer from the school. The trip is still active on this bus and keeps reporting. Stop safely and try again." } } } }),
+  "unlock-shift-ended-refused": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      end: { status: "rejected", code: "INVALID_REQUEST", message: "The school asked for an updated end because the bus kept reporting. The trip is still active; stop safely and end again." } } } }),
+  "unlock-shift-ended-confirmed": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: null, session: { unlocked: false },
+    capabilities: allActions, lastEndedRun: { runId: RUN, endedBy: "driver", endedAtMs: NOW - 60_000, endSync: "accepted", endError: null, endAttempts: 1,
+      positionsRecorded: 412, positionsWaiting: 0, positionsAccepted: 412, positionsRejected: 0 } }),
   "unlock-shift-withdrawn": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: false }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
     capabilities: { ...allActions, endAfterShift: { available: false, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: null, reason: "The office withdrew this shift. Ask the office to end this trip." } } }),
+  // Read-only on the road: the shift ends during this trip (D13).
+  "driving-shift-ending": () => coreSnap({ gps: fix(400), ...online, outbox: { pending: 1, acknowledged: 220, rejected: 0, oldestPendingCapturedAtMs: NOW - 1_000 }, run: { runId: RUN, state: "active" },
+    motion: { state: "moving", parked: false }, session: { ...driver, shiftEndsAtMs: NOW + 20 * 60_000, shiftRemainingMs: 20 * 60_000 }, capabilities: allActions }),
   "preflight-shift-short": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true },
     session: { ...driver, shiftEndsAtMs: NOW + 25 * 60_000, shiftRemainingMs: 25 * 60_000 }, capabilities: allActions }),
   "dashboard": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
@@ -637,8 +652,12 @@ const coreScreen = (): HTMLElement => {
     case "unlock":
       return withBar(unlockView(co, coreSession, { ...du, pinDriverId: "demo_driver_001", pin: "12" }, draftCtl));
     case "unlock-shift-ended":
+    case "unlock-shift-ended-unanswered":
+    case "unlock-shift-ended-refused":
     case "unlock-shift-withdrawn":
       return withBar(unlockView(co, { ...coreSession, drivers: [] }, { ...du, pin: "1234" }, draftCtl));
+    case "unlock-shift-ended-confirmed":
+      return withBar(unlockView(co, { ...coreSession, drivers: [] }, { ...du, endingRunId: RUN }, draftCtl));
     case "dashboard":
     case "dashboard-recording":
     case "dashboard-locked":
@@ -669,7 +688,7 @@ const coreScreen = (): HTMLElement => {
     case "offline":
       return withBar(offlineView(co, coreNav));
     default:
-      return withBar(drivingView(co, coreNav, [], galleryMap));
+      return withBar(drivingView(co, coreNav, [shiftEndingNotice(co)], galleryMap));
   }
 };
 

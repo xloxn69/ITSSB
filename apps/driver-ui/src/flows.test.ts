@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  afterShiftOutcome,
   cancelledBanner,
   draftFrozen,
   positionsText,
   positionSummary,
   preflightChecks,
   shiftDuration,
+  shiftEndingLine,
   shiftLeft,
+  SHIFT_ENDING_MS,
   SHIFT_SHORT_MS,
   startBlockers,
   SENT_STATES,
@@ -227,7 +230,7 @@ describe("shift time before and during a trip (docs/08 §6)", () => {
   it("warns on the start screen when the shift is short, without blocking the start", () => {
     const short = preflightChecks(withShift(SHIFT_SHORT_MS - 60_000), driverSession).find(([label]) => label === "Driver");
     expect(short?.[1]).toBe("warn");
-    expect(short?.[2]).toMatch(/shift ends at .* \(59 min left\)\. If the trip runs longer you can still end it with your shift PIN/);
+    expect(short?.[2]).toMatch(/shift ends at .* \(59 min left\)\. Renew with the office now if the trip may run longer\./);
     const long = preflightChecks(withShift(3 * 3600_000), driverSession).find(([label]) => label === "Driver");
     expect(long?.[1]).toBe("ok");
     expect(startBlockers(withShift(60_000), "route")).not.toContain(expect.stringMatching(/shift/i));
@@ -237,5 +240,35 @@ describe("shift time before and during a trip (docs/08 §6)", () => {
     const o = { ...withShift(10 * 60_000), elapsedMs: 4 * 60_000 };
     expect(shiftLeft(o)?.leftMs).toBe(6 * 60_000);
     expect(shiftLeft(observed(snapshot({ session: { unlocked: false } })))).toBeNull();
+  });
+
+  it("gives the in-trip notice from the last half hour, wherever the bus is", () => {
+    const during = (remainingMs: number, motion: "moving" | "stopped") => observed(snapshot({ run: { runId: "r", state: "active" }, motion: { state: motion, parked: false },
+      session: { unlocked: true, driverName: "Dana Example", shiftEndsAtMs: Date.UTC(2026, 11, 1, 15, 30), shiftRemainingMs: remainingMs } }));
+    expect(shiftEndingLine(during(SHIFT_ENDING_MS + 60_000, "moving"))).toBeNull();
+    expect(shiftEndingLine(during(20 * 60_000, "moving"))?.text).toMatch(/^Your shift ends at .* \(20 min left\)\. You can still end this trip afterward with your shift PIN/);
+    expect(shiftEndingLine({ ...during(20 * 60_000, "moving"), snapshot: { ...during(20 * 60_000, "moving").snapshot!, run: null } })).toBeNull();
+  });
+});
+
+describe("end after the shift: the school's answer comes from the polled trip state (docs/08 §6)", () => {
+  const RUN = "fictional_run";
+  const active = (end?: { status: "pending" | "rejected"; message?: string }) => observed(snapshot({ run: { runId: RUN, state: "active" },
+    capabilities: { endAfterShift: { available: true, runId: RUN, ...(end ? { end } : {}) } } }));
+
+  it("shows nothing until an end was sent, then follows the latest answer for that trip", () => {
+    expect(afterShiftOutcome(active(), RUN)).toBeNull();
+    expect(afterShiftOutcome(active({ status: "pending", message: "No answer from the school." }), RUN)).toEqual({ kind: "pending", text: "No answer from the school." });
+    expect(afterShiftOutcome(active({ status: "rejected", message: "Ask the office." }), RUN)).toEqual({ kind: "problem", text: "Ask the office." });
+    expect(afterShiftOutcome(active({ status: "pending" }), "another_run")).toBeNull();
+  });
+
+  it("keeps a receipt once the trip ended, from that trip's own summary only", () => {
+    const ended = (over: Partial<import("./snapshot.js").EndedRun>) => observed(snapshot({ run: null,
+      lastEndedRun: { runId: RUN, endedBy: "driver", endedAtMs: 0, endSync: "accepted", endError: null, endAttempts: 1, positionsRecorded: 3, positionsWaiting: 0, ...over } }));
+    expect(afterShiftOutcome(ended({}), RUN)).toEqual({ kind: "ok", text: "Trip ended and confirmed by the school. Ask the office to approve your next shift." });
+    expect(afterShiftOutcome(ended({ endedBy: "school", endSync: "not_needed" }), RUN)?.text).toMatch(/school cancelled this trip/);
+    expect(afterShiftOutcome(ended({ runId: "a_later_trip" }), RUN)).toBeNull();
+    expect(afterShiftOutcome(ended({}), null)).toBeNull();
   });
 });

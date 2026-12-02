@@ -20,12 +20,12 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from .database import Database, GuardRefused
+from .database import SHIFT_ENDS_SCHEMA, Database, GuardRefused
 from .drafts import Drafts
 from .local_auth import Driver, SessionManager, hash_pin, valid_pin_format
 from .shift_contracts import DriverSessionAnswer
 from .students import DeviceGrantClient
-from .trips import HttpTripEvents, retry_pending_start
+from .trips import HttpTripEvents, resend_pending_shift_ends, retry_pending_start
 
 log = logging.getLogger(__name__)
 
@@ -84,8 +84,10 @@ class ShiftDesk:
         self._state_deadline: float | None = None
         self._observed_mono: float | None = None
         self._restored_age_ms = 0
+        # Ends saved before a crash or restart are resent once at start (docs/08 §6).
+        self._ends_resent = False
         with closing(Database(database_path)) as db:
-            db.conn.executescript(SCHEMA)
+            db.conn.executescript(SCHEMA + SHIFT_ENDS_SCHEMA)
             columns = {
                 column["name"]
                 for column in db.conn.execute("PRAGMA table_info(driver_shift_requests)")
@@ -208,6 +210,33 @@ class ShiftDesk:
         self._state_deadline = None
         return True
 
+    @staticmethod
+    def _started_trip(db: Database, row: Any) -> str | None:
+        """The active run, if this shift's own grant started it."""
+        run_id = db.active_run_id()
+        if run_id is None:
+            return None
+        started = db.conn.execute(
+            "SELECT payload FROM run_start_requests WHERE run_id=? AND status='accepted'",
+            (run_id,),
+        ).fetchone()
+        if (
+            started is None
+            or json.loads(started["payload"]).get("driverOperatingGrant") != row["candidate"]
+        ):
+            return None
+        return run_id
+
+    def _watching(self, db: Database, row: Any) -> bool:
+        """An ended shift whose trip is still active is checked with the school
+        until the trip ends: a withdrawal takes away even the right to end that
+        trip on the bus (docs/08 §6), so it must reach the bus after expiry too."""
+        if row["denied"] or not row["answer"]:
+            return False
+        if json.loads(row["answer"]).get("status") in {"revoked", "superseded"}:
+            return False
+        return self._started_trip(db, row) is not None
+
     def _trip_after_expiry(
         self, db: Database
     ) -> tuple[dict[str, Any], tuple[str, str] | None] | None:
@@ -219,17 +248,10 @@ class ShiftDesk:
         Never a session, and never for any run this shift did not start.
         """
         row = self._current(db)
-        run_id = db.active_run_id()
-        if row is None or run_id is None or not row["answer"]:
+        if row is None or not row["answer"]:
             return None
-        started = db.conn.execute(
-            "SELECT payload FROM run_start_requests WHERE run_id=? AND status='accepted'",
-            (run_id,),
-        ).fetchone()
-        if (
-            started is None
-            or json.loads(started["payload"]).get("driverOperatingGrant") != row["candidate"]
-        ):
+        run_id = self._started_trip(db, row)
+        if run_id is None:
             return None
         answer = json.loads(row["answer"])
         grant = answer.get("grant") or {}
@@ -238,15 +260,29 @@ class ShiftDesk:
             "driverName": grant.get("driverName"),
             "shiftEndedAtMs": grant.get("expiresAtMs"),
         }
+        last = db.latest_shift_end(run_id)
+        if last is not None and last["attempts"]:
+            # The latest end sent for this trip, so the screen follows the
+            # school's answer instead of freezing the first reply it saw.
+            view["end"] = {"status": last["status"], "code": last["code"]}
+        allowed = (row["pin_hash"], row["candidate"])
         if row["denied"] or answer.get("status") == "revoked":
             return {
                 **view,
                 "available": False,
                 "reason": "The office withdrew this shift. Ask the office to end this trip.",
             }, None
+        if db.shift_end_refused(run_id, "GRANT_NOT_AUTHORIZED"):
+            # Withdrawn after expiry, or past the school's completion window.
+            return {
+                **view,
+                "available": False,
+                "reason": "The school no longer accepts an end from this shift. "
+                "Ask the office to end this trip.",
+            }, None
         if not (row["local_expired"] or answer.get("status") == "expired"):
             return None  # still a current shift: unlock and End as usual
-        return {**view, "available": True}, (row["pin_hash"], row["candidate"])
+        return {**view, "available": True}, allowed
 
     def trip_after_expiry(self) -> dict[str, Any] | None:
         """What the screen may show about a trip that outlived its shift."""
@@ -336,8 +372,8 @@ class ShiftDesk:
                 if self._deadline is not None
                 else 0
             )
-            if row["denied"]:
-                state = "revoked"
+            if row["denied"] or state == "revoked":
+                state = "revoked"  # a withdrawal stays visible after expiry too
             elif expired:
                 state = "expired"
             elif state == "installed" and self._enabled is None:
@@ -397,6 +433,46 @@ class ShiftDesk:
             )
             return self._current(db), answer
 
+    def _save_after_end(self, request_id: str, reply: Any) -> None:
+        """An answer for a shift that already ended. Only a withdrawal is news: it
+        is saved before returning, so neither a restart nor a later reply lets the
+        old PIN end the trip this shift started. Nothing here restores the shift,
+        and a denial is never cleared."""
+        withdrawn: str | None = None
+        problem: str | None = reply.code
+        if reply.kind == "ok":
+            try:
+                answer = DriverSessionAnswer.parse(reply.data)
+            except (ValueError, KeyError, TypeError):
+                answer, problem = None, "BAD_RESPONSE"
+            if answer is not None and answer.request_id != request_id:
+                answer, problem = None, "BAD_RESPONSE"
+            if answer is not None and answer.status == "revoked":
+                withdrawn = json.dumps(reply.data, separators=(",", ":"))
+        denied = int(reply.kind == "refused" and reply.http_status in (401, 403))
+        with closing(Database(self.database_path)) as db, db.transaction() as tx:
+            if withdrawn is not None:
+                tx.execute(
+                    "UPDATE driver_shift_requests SET answer=?,offline=0,problem=NULL "
+                    "WHERE request_id=?",
+                    (withdrawn, request_id),
+                )
+            elif reply.kind == "ok" and problem is None:
+                tx.execute(
+                    "UPDATE driver_shift_requests SET offline=0,problem=NULL WHERE request_id=?",
+                    (request_id,),
+                )
+            else:
+                tx.execute(
+                    "UPDATE driver_shift_requests SET offline=1,problem=?,denied=MAX(denied,?) "
+                    "WHERE request_id=?",
+                    (problem, denied, request_id),
+                )
+        if withdrawn is not None or denied:
+            log.warning(
+                "ended driver shift was withdrawn; its trip can only be ended by the office"
+            )
+
     def sync_once(self) -> None:
         if self.client is None:
             return
@@ -410,23 +486,36 @@ class ShiftDesk:
                     self._expire_if_due(db, row)
                 if self.trip_events is not None:
                     retry_pending_start(db, self.trip_events, self.now_ms())
+                    if not self._ends_resent:
+                        # The school may have ended a trip whose answer a crash
+                        # lost: its exact end goes again, and only acceptance
+                        # completes the trip here.
+                        self._ends_resent = True
+                        resend_pending_shift_ends(db, self.trip_events, self.now_ms())
             # A bounded sequence handles an ordinary approval in one round;
             # every step is persisted and can resume after a crash/timeout.
             for _ in range(4):
                 with self.operation_lock, closing(Database(self.database_path)) as db:
                     row = self._current(db)
-                    if row is None or self._expire_if_due(db, row):
+                    if row is None:
                         return
                     old = (
                         DriverSessionAnswer.parse(json.loads(row["answer"]))
                         if row["answer"]
                         else None
                     )
+                    ended = self._expire_if_due(db, row)
                     if old is not None and old.status in FINAL:
                         self._clear()
-                        return
+                        ended = True
                     request: dict[str, Any] = {"schemaVersion": 1, "requestId": row["request_id"]}
-                    if not row["prepared"]:
+                    if ended:
+                        # Nothing can renew an ended shift. Only ask whether the
+                        # office withdrew it while the trip it started is active.
+                        if not self._watching(db, row):
+                            return
+                        request.update(operation="check")
+                    elif not row["prepared"]:
                         request.update(
                             operation="prepare",
                             candidateHash=_hash(row["candidate"]),
@@ -471,8 +560,12 @@ class ShiftDesk:
                         current = self._current(db)
                         if current is None or current["request_id"] != row["request_id"]:
                             return  # a newer request owns the screen and registry
-                        if self._expire_if_due(db, current):
-                            return  # expiry while waiting also wins over an in-flight answer
+                        ended = self._expire_if_due(db, current) or ended
+                    if ended:
+                        # Expiry while waiting wins over a newer grant in the
+                        # answer, never over a withdrawal: that is still saved.
+                        self._save_after_end(row["request_id"], reply)
+                        return
                     if reply.kind != "ok":
                         with closing(Database(self.database_path)) as db, db.transaction() as tx:
                             tx.execute(

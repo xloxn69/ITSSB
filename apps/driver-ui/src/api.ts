@@ -207,8 +207,13 @@ export const api = {
   report: (requestId: string, category: string, minutes: number | null) =>
     post<{ report: RunReport }>("/api/run-reports", { requestId, category, minutes }),
   rosterAction: (body: Record<string, unknown>) => post<{ action: RosterAction }>("/api/roster-actions", body),
+  /**
+   * The school answers first (docs/08 §6): `accepted` with `completedLocally` ends the trip here too;
+   * `rejected` and `unknown` (HTTP 202, no answer) leave it active and reporting.
+   */
   endAfterShift: (runId: string, requestId: string, pin: string) =>
-    post<{ completedLocally: boolean; endSync: string; message?: string }>(`/api/runs/${runId}/end-after-shift`, { requestId, pin }),
+    post<{ completedLocally: boolean; endSync: "accepted" | "rejected" | "unknown"; code?: string | null; message?: string }>(
+      `/api/runs/${runId}/end-after-shift`, { requestId, pin }),
   endRun: (runId: string, requestId: string) =>
     post<{ completedLocally: boolean; endSync: string; message?: string }>(`/api/runs/${runId}/end`, { requestId }),
 };
