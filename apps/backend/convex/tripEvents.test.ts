@@ -475,14 +475,15 @@ describe("narrow completion after the driver shift expires (docs/08 §6)", () =>
       const office = t.withIdentity({ tokenIdentifier: "test|office" });
       await change(t, { grantA, deviceA, driver });
       // The bus's own end request is refused…
-      expect((await post(t, "/device/v1/trip-events", SECRET_A, endBody(runId))).status, label).not.toBe(200);
+      expect({ label, accepted: (await post(t, "/device/v1/trip-events", SECRET_A, endBody(runId))).status === 200 }).toEqual({ label, accepted: false });
       // …so staff see no end deadline and no finishing shift to revoke.
       const fleet = await office.query(api.fleet.listDevices, {});
       if (fleet.status !== "ready") throw Error("Fleet failed");
-      expect(fleet.devices.find((d) => d.activeRun?.runId === runId)?.activeRun?.startShift, label).not.toHaveProperty("endableUntilMs");
+      expect({ label, endableUntilMs: fleet.devices.find((d) => d.activeRun?.runId === runId)?.activeRun?.startShift?.endableUntilMs })
+        .toEqual({ label, endableUntilMs: undefined });
       const grants = await office.query(api.driverGrants.listForStaff, {});
       if (grants.status !== "ready") throw Error("Grant list failed");
-      expect(grants.grants.some((g) => g.finishingTrip), label).toBe(false);
+      expect({ label, finishing: grants.grants.some((g) => g.finishingTrip) }).toEqual({ label, finishing: false });
     }
   });
 
