@@ -281,7 +281,15 @@ export type ListEnrollmentRequestsResult =
 
 export interface GuardianLinkRequestForReview {
   linkRequestId: string;
+  /** Typed by the requester: a claim to check, never proof of identity. */
   guardianName: string;
+  /**
+   * The signed-in account that redeemed the invitation, read by the server
+   * from the identity provider when the request was made. This account, not
+   * the typed name, receives access on approval. Absent on requests made
+   * before it was recorded; staff then verify the sign-in another way.
+   */
+  applicantAccount?: EnrollmentApplicantAccount;
   studentId: string;
   studentDisplayName: string;
   status: RequestStatus;
@@ -307,6 +315,8 @@ export const DECISION_REFUSAL_CODES = [
   /** The applicant's sign-in is already a staff or driver account. */
   "account_conflict",
   "reason_required",
+  /** Approval did not confirm that staff checked the sign-in and relationship against school records. */
+  "verification_required",
 ] as const;
 export type DecisionRefusalCode = (typeof DECISION_REFUSAL_CODES)[number];
 

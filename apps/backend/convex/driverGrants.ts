@@ -13,7 +13,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalAction, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
+import { generateDeviceSecret, sha256Hex, stillAuthorized } from "./lib/deviceAuth";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
 import { type AuditActor, type AuditExtra, audit, denied, insertAudit, staffCaller } from "./lib/staff";
 import { okResult, refusedResult } from "./lib/staffResults";
@@ -23,14 +23,49 @@ import { okResult, refusedResult } from "./lib/staffResults";
  *
  * Staff issue one in the console (`issueForDriver`) for one driver, one
  * device and approved route versions, and install it in the Pi's drivers
- * file. The internal `issue` stays for the command line, and the dev seed
- * issues one too. The planned `POST /device/v1/driver-session` (docs/08 §7)
- * will issue them after driver sign-in on the Pi. Either way the grant is
- * server-issued, short-lived, scoped, revocable, and stored only as a hash.
+ * file for legacy provisioning. Routine shifts use staff approval of a saved
+ * bus request and explicit download/install receipts (`driverSessions`, docs/08 §7).
+ * The internal `issue` remains for the command line and development seed.
+ * Authority is short-lived, scoped, revocable, and stored only as a hash.
  */
 
 /** Longest grant this function will issue: one long school day. */
 export const MAX_GRANT_TTL_MS = 16 * 60 * 60 * 1000;
+
+/** How far before the server clock a trip start may have been captured (tripEvents). */
+export const MAX_START_AGE_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Narrow completion (docs/08 §6): how long after its driver grant expires the
+ * run that grant started may still be ended with it. Equal to the oldest start
+ * capture the server accepts, so an end saved offline for a run started just
+ * before expiry can still arrive. Only `endRun` of that one run on that device;
+ * every other device action keeps refusing the expired grant, and a revoked
+ * grant is refused outright.
+ */
+export const END_AFTER_GRANT_EXPIRY_MS = MAX_START_AGE_MS;
+
+/**
+ * Expired grants that may still end the active run they started under narrow
+ * completion, so staff keep seeing (and can revoke) them. Found from the
+ * active runs, so no number of other expired grants can hide one; the
+ * deadline is inclusive, as in `endRun`.
+ */
+export async function grantsFinishingTrips(ctx: QueryCtx, nowMs: number): Promise<{ grant: Doc<"driverGrants">; run: Doc<"runs"> }[]> {
+  // Every active run: a device has at most one, so the fleet bounds this and
+  // no cap can leave a finishing grant out of the list.
+  const active = await ctx.db.query("runs").withIndex("by_state", (q) => q.eq("state", "active")).collect();
+  const found: { grant: Doc<"driverGrants">; run: Doc<"runs"> }[] = [];
+  for (const run of active) {
+    const grant = run.startGrantId ? await ctx.db.get(run.startGrantId) : null;
+    if (!grant || grant.expiresAtMs > nowMs || nowMs > grant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS) continue;
+    // Only a grant the bus could really end the trip with (the device checks below).
+    const device = await ctx.db.get(run.deviceId);
+    if (!device || device.revoked || !(await grantUsable(ctx, grant, device))) continue;
+    found.push({ grant, run });
+  }
+  return found;
+}
 
 /**
  * Issues a grant and returns the secret once. An action, so the secret comes
@@ -101,7 +136,7 @@ export async function insertGrant(
 const sourceOf = (actor: AuditActor): AuditExtra => (actor.kind === "user" ? { source: "staff_web" } : {});
 
 /** Inserts an already checked grant and its audit row. */
-async function writeGrant(
+export async function writeGrant(
   ctx: MutationCtx,
   g: {
     tokenHash: string;
@@ -161,10 +196,23 @@ export async function grantForDevice(
     .query("driverGrants")
     .withIndex("by_token_hash", (q) => q.eq("tokenHash", tokenHash))
     .unique();
-  if (!grant || grant.revoked || grant.deviceId !== device._id) return null;
+  return grant && (await grantUsable(ctx, grant, device)) ? grant : null;
+}
+
+/**
+ * Whether this grant can act on this device now, as the device endpoints
+ * check it (expiry aside: each action decides that): the device's own grant,
+ * not withdrawn, a managed shift installed under the device's current
+ * credential, and its driver still a driver. Staff views use the same rule,
+ * so they never say the bus can do what the server would refuse.
+ */
+export async function grantUsable(ctx: QueryCtx, grant: Doc<"driverGrants">, device: Doc<"devices">): Promise<boolean> {
+  if (grant.revoked || grant.deviceId !== device._id) return false;
+  const delivery = await ctx.db.query("driverSessions")
+    .withIndex("by_grant", q => q.eq("grantId", grant._id)).unique();
+  if (delivery && (delivery.installedAtMs === undefined || !stillAuthorized(device, delivery.credentialHash))) return false;
   const driver = await ctx.db.get(grant.driverUserId);
-  if (!driver || driver.role !== "driver") return null;
-  return grant;
+  return driver?.role === "driver";
 }
 
 // ── Staff console (docs/12 §3) ───────────────────────────────────────
@@ -281,13 +329,9 @@ export const listForStaff = query({
     const nowMs = Date.now();
     const label = async (id: Id<"routeVersions">) => (await ctx.db.get(id))?.label ?? "Unknown route";
     const grants: DriverGrantSummary[] = [];
-    const active = await ctx.db
-      .query("driverGrants")
-      .withIndex("by_expires", (q) => q.gt("expiresAtMs", nowMs))
-      .take(500);
-    for (const g of active) {
-      if (g.revoked) continue;
-      grants.push({
+    const summary = async (g: Doc<"driverGrants">, finishing: Doc<"runs"> | null): Promise<DriverGrantSummary> => {
+      const versionId = finishing ? ctx.db.normalizeId("routeVersions", finishing.routeVersionId) : null;
+      return {
         grantId: g._id,
         driverUserId: g.driverUserId,
         deviceId: g.deviceId,
@@ -296,8 +340,22 @@ export const listForStaff = query({
         issuedAtMs: g.issuedAtMs,
         expiresAtMs: g.expiresAtMs,
         issuedByName: g.issuedByUserId ? ((await ctx.db.get(g.issuedByUserId))?.displayName ?? null) : null,
-      });
+        ...(finishing
+          ? { finishingTrip: { runId: finishing._id, routeLabel: versionId ? await label(versionId) : null, endableUntilMs: g.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS } }
+          : {}),
+      };
+    };
+    const active = await ctx.db
+      .query("driverGrants")
+      .withIndex("by_expires", (q) => q.gt("expiresAtMs", nowMs))
+      .take(500);
+    for (const g of active) {
+      if (g.revoked) continue;
+      grants.push(await summary(g, null));
     }
+    // An expired shift that can still end the trip it started stays listed,
+    // so staff can revoke it, until that completion window closes.
+    for (const { grant, run } of await grantsFinishingTrips(ctx, nowMs)) grants.push(await summary(grant, run));
     grants.sort((a, b) => a.expiresAtMs - b.expiresAtMs);
 
     const routeVersions: GrantableRouteVersion[] = [];

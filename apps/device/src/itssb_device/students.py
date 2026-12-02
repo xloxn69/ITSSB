@@ -245,6 +245,15 @@ def _intent(data: dict[str, Any]) -> dict[str, Any]:
         intent["status"] = data["status"]
     if kind in ("correctAttendance", "removeAssignment"):
         intent["reason"] = _text(data.get("reason"), MAX_TEXT_LENGTH, required=True)
+    if kind == "correctAttendance":
+        # Every correction names the record the driver reviewed, so a newer
+        # record (staff, a scan, another device) is never corrected unseen.
+        target = data.get("expectedCurrentCheckInId")
+        if not isinstance(target, str) or not _ID.match(target):
+            raise ActionInputError(
+                "Review the attendance record you are correcting, then try again."
+            )
+        intent["expectedCurrentCheckInId"] = target
     if kind == "setSeatNote":
         intent["seatLabel"] = _text(data.get("seatLabel"), MAX_SEAT_LABEL_LENGTH, required=False)
         intent["driverNote"] = _text(data.get("driverNote"), MAX_TEXT_LENGTH, required=False)
@@ -717,26 +726,10 @@ class StudentDesk:
             if kind in ("recordAttendance", "correctAttendance"):
                 fields += [("runId", run_id), ("status", intent["status"])]
             if kind == "correctAttendance":
-                # The newest record, by when the server received it: the
-                # roster's (which includes staff changes), or one the server
-                # accepted from this device since the roster was fetched.
-                candidates = [
-                    c
-                    for c in (
-                        student.get("checkIn"),
-                        self._latest_check_in(db, run_id, intent["assignmentId"]),
-                    )
-                    if c
-                ]
-                current = max(candidates, key=lambda c: c.get("receivedAtMs", 0), default=None)
-                if not current:
-                    return _error(
-                        HTTPStatus.CONFLICT,
-                        "NOTHING_TO_CORRECT",
-                        "There is no record to correct yet. Record boarded or not boarded.",
-                    )
+                # The record the driver reviewed; checked against the current one
+                # under the write lock below, after the saved-request lookup.
                 fields += [
-                    ("correctsCheckInId", current["checkInId"]),
+                    ("correctsCheckInId", intent["expectedCurrentCheckInId"]),
                     ("reason", intent["reason"]),
                 ]
             if kind == "setSeatNote":
@@ -745,11 +738,21 @@ class StudentDesk:
                 fields.append(("reason", intent["reason"]))
             captured = self.now_ms()
             wire = RosterAction(
-                request_id, kind, captured, intent["assignmentId"], tuple(fields)
+                request_id,
+                kind,
+                captured,
+                intent["assignmentId"],
+                tuple(fields),
+                expected_current_check_in_id=intent.get("expectedCurrentCheckInId"),
             ).to_wire(grant)
             db.write_guard = guard
             try:
                 with db.transaction() as tx:
+                    # This request may have been saved while it waited for the write
+                    # lock (an overlapping retry): answer with that saved change.
+                    seen = self._seen(db, request_id, intent, run_id)
+                    if seen is not None:
+                        return seen
                     if (
                         kind == "removeAssignment"
                         and tx.execute(
@@ -763,6 +766,39 @@ class StudentDesk:
                             "REMOVAL_PENDING",
                             "A removal for this student is already waiting to sync.",
                         )
+                    # One unsent correction per student and trip. Its exact retry was
+                    # answered above (_seen); a new request ID while it waits would
+                    # queue a second correction of the same record.
+                    if (
+                        kind == "correctAttendance"
+                        and tx.execute(
+                            "SELECT 1 FROM roster_actions WHERE run_id=? AND assignment_id=? "
+                            "AND type='correctAttendance' AND sync='pending'",
+                            (run_id, intent["assignmentId"]),
+                        ).fetchone()
+                    ):
+                        return _error(
+                            HTTPStatus.CONFLICT,
+                            "CORRECTION_PENDING",
+                            "A correction for this student is already waiting to sync.",
+                        )
+                    # The reviewed record must still be the current one, read under the
+                    # write lock after the saved-request lookup: an earlier correction
+                    # may have synced, or the roster refreshed, since this request began.
+                    if kind == "correctAttendance":
+                        latest = self._current_check_in(db, run_id, intent["assignmentId"])
+                        if not latest:
+                            return _error(
+                                HTTPStatus.CONFLICT,
+                                "NOTHING_TO_CORRECT",
+                                "There is no record to correct yet. Record boarded or not boarded.",
+                            )
+                        if latest["checkInId"] != intent["expectedCurrentCheckInId"]:
+                            return _error(
+                                HTTPStatus.CONFLICT,
+                                "CORRECTION_CHANGED",
+                                "The attendance record changed. Review it before correcting.",
+                            )
                     tx.execute(
                         "INSERT INTO roster_actions(request_id, run_id, assignment_id, "
                         "student_display_name, type, intent, payload, captured_at_ms) "
@@ -795,6 +831,24 @@ class StudentDesk:
         if self.wake is not None:
             self.wake.set()
         return HTTPStatus.OK, {"action": _action_view(row)}
+
+    def _current_check_in(
+        self, db: Database, run_id: str, assignment_id: str
+    ) -> dict[str, Any] | None:
+        """The newest record, by when the server received it: the cached roster's
+        (which includes staff changes), or one the server accepted from this
+        device since the roster was fetched."""
+        cached = db.conn.execute(
+            "SELECT body FROM roster_cache WHERE run_id=?", (run_id,)
+        ).fetchone()
+        students = json.loads(cached["body"]).get("students", []) if cached else []
+        student = next((s for s in students if s.get("assignmentId") == assignment_id), {})
+        candidates = [
+            c
+            for c in (student.get("checkIn"), self._latest_check_in(db, run_id, assignment_id))
+            if c
+        ]
+        return max(candidates, key=lambda c: c.get("receivedAtMs", 0), default=None)
 
     @staticmethod
     def _seen(db: Database, request_id: str, intent: dict[str, Any], run_id: str) -> Reply | None:

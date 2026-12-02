@@ -260,7 +260,9 @@ def test_a_refusal_is_shown_and_submit_again_reaches_the_same_server_draft(
     env.tick()
     d = env.draft(did)
     assert d["submission"] == "refused"
-    assert "authorization" in d["submissionDetail"]["problem"]
+    problem = d["submissionDetail"]["problem"]
+    # An ended or withdrawn shift is recovered through the office, never the old PIN.
+    assert "new shift" in problem and "PIN" not in problem
     # Edits stay locked: the server may already hold this content.
     stop_id = env.get(f"/api/recordings/{did}")[1]["stops"][0]["stopId"]
     code, body = env.post(f"/api/recordings/{did}/stops/{stop_id}", {"name": "Example Elm"})

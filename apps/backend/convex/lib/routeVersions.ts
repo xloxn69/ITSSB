@@ -1,4 +1,4 @@
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 /**
@@ -31,4 +31,23 @@ export async function isApprovedForNewRuns(
   if (!version) return false;
   if (!version.routeId) return true;
   return (await approvedVersionForNewRun(ctx, version.routeId)) === versionId;
+}
+
+/**
+ * Every route version an assignment has belonged to: its current version and
+ * each one a route revision moved it from (`assignmentMigrations`, docs/08 §11).
+ * Trips run on any of them stay part of that assignment's history, and a trip
+ * action queued on the bus before the revision still names the right trip.
+ */
+export async function assignmentVersionIds(
+  ctx: QueryCtx | MutationCtx,
+  assignment: Doc<"assignments">,
+): Promise<Set<string>> {
+  const versions = new Set<string>([assignment.routeVersionId]);
+  const moves = await ctx.db
+    .query("assignmentMigrations")
+    .withIndex("by_assignment", (q) => q.eq("assignmentId", assignment._id))
+    .take(100);
+  for (const move of moves) if (move.action === "moved") versions.add(move.fromRouteVersionId);
+  return versions;
 }

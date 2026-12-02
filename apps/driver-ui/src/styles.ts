@@ -367,4 +367,24 @@ button.field.active { border-color: var(--color-brand); }
 .roster-page .student .who { min-width: 0; flex: 1; }
 .roster-page .student .who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster-page .student > .row { flex: none; }
+.roster-page, .roster-filters, .roster-search, .roster-undo { gap: var(--space-sm); }
+.roster-heading { flex-wrap: nowrap; gap: var(--space-md); }
+.roster-heading > .row { margin-right: auto; gap: var(--space-md); }
+.roster-heading .btn, .roster-page .student .btn { padding-inline: var(--space-md); }
+.roster-meta { font-size: var(--driver-font-min); display: grid; gap: var(--space-xxs); overflow-wrap: anywhere; }
+.roster-meta .banner { padding: var(--space-xs) var(--space-md); }
+.roster-page .student { padding: var(--space-sm) var(--space-md); }
+.roster-page .student .who { font-size: var(--driver-font-min); }
+.roster-page .student .name { font-size: var(--driver-font-body); }
+.roster-filters .card { gap: var(--space-sm); padding: var(--space-md); }
+.roster-filters .choice { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster-filters .list { display: grid; gap: var(--space-sm); }
+.roster-undo .card { overflow-wrap: anywhere; }
+.student-form > .row { flex-wrap: nowrap; }
+.student-form { gap: var(--space-sm); }
+.student-form .card h2 { font-size: var(--driver-font-callout); overflow-wrap: anywhere; }
+.roster-details .card { overflow-wrap: anywhere; min-width: 0; }
+.roster-details .card h2 { font-size: var(--driver-font-headline); }
+.roster-details .card { font-size: var(--driver-font-callout); }
+.editing-student-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `;

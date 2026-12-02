@@ -89,6 +89,11 @@ export default defineSchema({
     endRequestId: v.optional(v.string()),
     endCapturedAtMs: v.optional(v.number()),
     endedByDriverUserId: v.optional(v.id("users")),
+    /**
+     * Set when the end arrived after the ending (= starting) grant expired and
+     * was accepted under the narrow completion rule (docs/08 §6): that grant's expiry.
+     */
+    endGrantExpiredAtMs: v.optional(v.number()),
     /** Final `runSequence` boundary from the end request; bounds late history. */
     lastRunSequence: v.optional(v.union(v.number(), v.null())),
     /** Staff cancellation (docs/12 §7): who, when, and why. `endedAtMs` is set too. */
@@ -167,6 +172,28 @@ export default defineSchema({
   })
     .index("by_token_hash", ["tokenHash"])
     .index("by_expires", ["expiresAtMs"]),
+
+  /** Bus-created request material contains hashes only; approval still requires staff. */
+  driverSessions: defineTable({
+    deviceId: v.id("devices"),
+    credentialHash: v.string(),
+    requestId: v.string(),
+    candidateHash: v.string(),
+    pairingHash: v.string(),
+    createdAtMs: v.number(),
+    pairingExpiresAtMs: v.number(),
+    grantId: v.optional(v.id("driverGrants")),
+    approvalIntent: v.optional(v.string()),
+    downloadedAtMs: v.optional(v.number()),
+    installedAtMs: v.optional(v.number()),
+    lastCheckedAtMs: v.optional(v.number()),
+  })
+    .index("by_device_request", ["deviceId", "requestId"])
+    .index("by_pairing_hash", ["pairingHash"])
+    .index("by_candidate_hash", ["candidateHash"])
+    .index("by_grant", ["grantId"])
+    .index("by_device_created", ["deviceId", "createdAtMs"])
+    .index("by_device_installed", ["deviceId", "installedAtMs"]),
 
   /** Accepted telemetry history. `eventId` makes delivery idempotent. */
   telemetryEvents: defineTable({
@@ -394,6 +421,28 @@ export default defineSchema({
     .index("by_student", ["studentId"])
     .index("by_route_version", ["routeVersionId"]),
 
+  /**
+   * Immutable log of assignments moved onto, or removed by, an approved route
+   * revision (docs/08 §11). A moved assignment keeps its ID; this row keeps
+   * where it was, so history and queued trip actions stay attributable.
+   */
+  assignmentMigrations: defineTable({
+    assignmentId: v.id("assignments"),
+    studentId: v.id("students"),
+    /** The revision whose approval made this change. */
+    newRouteVersionId: v.id("routeVersions"),
+    fromRouteVersionId: v.id("routeVersions"),
+    fromStopId: v.id("stops"),
+    /** Absent when the assignment was removed from the route instead of moved. */
+    toStopId: v.optional(v.id("stops")),
+    action: v.union(v.literal("moved"), v.literal("removed")),
+    reason: v.optional(v.string()),
+    byUserId: v.id("users"),
+    atMs: v.number(),
+  })
+    .index("by_assignment", ["assignmentId", "atMs"])
+    .index("by_new_version", ["newRouteVersionId"]),
+
   /** A school-approved guardian → student link. Never created by a name search. */
   guardianLinks: defineTable({
     guardianUserId: v.id("users"),
@@ -535,7 +584,10 @@ export default defineSchema({
     requestId: v.string(),
     invitationId: v.id("scopedTokens"),
     studentId: v.id("students"),
+    /** Typed by the requester; a claim for staff to check. */
     guardianName: v.string(),
+    /** Verified sign-in claims captured at request time. Absent on older rows. */
+    applicantAccount: v.optional(v.object({ displayName: v.union(v.string(), v.null()), verifiedEmail: v.union(v.string(), v.null()) })),
     status: v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")),
     submittedAtMs: v.number(),
     reviewedByUserId: v.optional(v.id("users")),

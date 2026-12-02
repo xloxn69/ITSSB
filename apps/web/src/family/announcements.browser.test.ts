@@ -50,6 +50,9 @@ window.announcementTest = {
   stop(status) {raw={...raw,run:{...raw.run,assignedStop:{...raw.run.assignedStop,status}}};emitRun(raw);},
   report() {raw={...raw,run:{...raw.run,reportedDelay:{category:'traffic',minutes:10,source:'driver',
     reportedAtMs:Date.now(),validUntilMs:Date.now()+600000}}};emitRun(raw);},
+  schoolNotice(minutes) {raw={...raw,serviceNotice:{serviceDate:'2027-01-15',timezone:'America/New_York',
+    status:'late_start',lateStartMinutes:minutes,notice:'Fictional school instructions: wait at your usual stop.',
+    validUntilMs:Date.now()+3600000}};emitRun(raw);},
   estimate() {raw={...raw,run:{...raw.run,eta:{...original.eta,sourceEventId:raw.run.lastPosition.eventId,
     generatedAtMs:Date.now(),arrivalAtMs:Date.now()+360000,validUntilMs:Date.now()+60000},
     assignedStop:{...raw.run.assignedStop,status:'upcoming'}}};emitRun(raw);},
@@ -77,6 +80,7 @@ declare global {
       wasExposed(text: string): boolean;
       stop(status: "at_stop" | "passed"): void;
       report(): void;
+      schoolNotice(minutes: number): void;
       estimate(): void;
       disconnect(): void;
       cancel(): void;
@@ -166,6 +170,23 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("tracking announcements"
       await page.evaluate(() => window.announcementTest.disconnect());
       await page.getByText("The school cancelled this trip. Current trip updates can't be confirmed. Reconnecting…", { exact: true }).waitFor();
       expect((await page.evaluate(() => window.announcementTest.changes)).at(-1)).toContain("Reconnecting…");
+    } finally { await page.close(); }
+  });
+
+  it("announces new and changed school instructions during an active trip through a stable live region", async () => {
+    const page = await open();
+    try {
+      for (const minutes of [20, 30]) {
+        await page.evaluate(minutes => window.announcementTest.schoolNotice(minutes), minutes);
+        const title = `Starts ${minutes} minutes late today`;
+        await page.getByRole("heading", { name: title, exact: true }).waitFor();
+        expect(await page.evaluate(text => window.announcementTest.wasExposed(text), title)).toBe(true);
+        expect((await page.evaluate(() => window.announcementTest.changes)).at(-1)).toContain(title);
+        if (process.env.TRACK_PRIORITY_SCREENSHOTS) await page.screenshot({
+          path: `${process.env.TRACK_PRIORITY_SCREENSHOTS}/school-notice-${minutes}.png`, fullPage: true,
+        });
+        await page.evaluate(() => window.announcementTest.reset());
+      }
     } finally { await page.close(); }
   });
 

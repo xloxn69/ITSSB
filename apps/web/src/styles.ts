@@ -52,8 +52,12 @@ p { margin: 0; }
 .text-tone-stale { color: var(--color-status-stale); }
 .text-tone-unknown { color: var(--color-status-unknown); }
 .age { font-variant-numeric: tabular-nums; }
+.alert-settings .check-row { min-height: var(--touch-standard); }
+.trip-estimate { border-top: var(--stroke-hairline) solid var(--color-border); padding-top: var(--space-lg); }
+.trip-estimate h2 { font-size: var(--font-size-title); }
+.trip-summary { scroll-margin-top: var(--space-lg); }
 .track-grid { display: grid; gap: var(--space-lg); grid-template-columns: 1fr; }
-@media (min-width: 52rem) { .track-grid { grid-template-columns: 3fr 2fr; } }
+@media (min-width: 52rem) { .track-grid { grid-template-columns: 3fr 2fr; align-items: start; } }
 .route-map { width: 100%; height: auto; display: block; background: var(--color-surface-muted);
   border-radius: var(--radius-md); }
 .route-line { fill: none; stroke: var(--color-text-secondary); stroke-width: 4; stroke-linecap: round;
@@ -72,6 +76,31 @@ p { margin: 0; }
 a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .chip[aria-current="page"],
 .chip[aria-pressed="true"] { background: var(--color-text-primary); color: var(--color-surface); border-color: var(--color-text-primary); }
+/* Staff tasks keep their existing deep links; the rail collapses on narrow screens. */
+.staff-workspace { display: grid; gap: var(--space-xl); min-width: 0; }
+.staff-navigation, .staff-content { min-width: 0; }
+.staff-content { overflow-wrap: anywhere; }
+.staff-menu-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: var(--space-md); text-align: left; }
+.staff-sections { display: none; padding-top: var(--space-md); gap: var(--space-lg); }
+.staff-sections.is-open { display: grid; }
+.staff-nav-group { display: grid; gap: var(--space-xs); }
+.staff-nav-label { font-weight: var(--font-weight-semibold); padding: var(--space-xs) var(--space-md); }
+.staff-nav-group a { display: flex; align-items: center; min-height: var(--touch-standard); padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm); text-decoration: none; }
+.staff-nav-group a:hover { background: var(--color-surface-muted); }
+.staff-nav-group a[aria-current="page"] { background: var(--color-brand-wash); color: var(--color-brand-text); font-weight: var(--font-weight-semibold); }
+.staff-review-grid { display: grid; gap: var(--space-xl); }
+.staff-review-grid h3 { font-size: var(--font-size-caption); }
+.staff-overview-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.staff-overview-list li + li { border-top: 1px solid var(--color-border); padding-top: var(--space-md); }
+.staff-content a.btn { display: inline-flex; align-items: center; }
+@media (min-width: 64rem) {
+  .staff-workspace { grid-template-columns: calc(var(--space-xxl) * 6) minmax(0, 1fr); align-items: start; }
+  .staff-navigation { position: sticky; top: var(--space-lg); max-height: calc(100dvh - var(--space-xxl)); overflow-y: auto; }
+  .staff-menu-toggle { display: none; }
+  .staff-sections { display: grid; padding-top: 0; }
+  .staff-review-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .legend { display: flex; gap: var(--space-lg); flex-wrap: wrap; font-size: 0.875rem; color: var(--color-text-secondary); }
 .legend span { display: inline-flex; gap: var(--space-xs); align-items: center; }
 .swatch { display: inline-block; width: var(--space-md); height: var(--space-md); border-radius: 50%; }
@@ -98,6 +127,21 @@ input, select, textarea { font: inherit; min-height: 44px; padding: var(--space-
   border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface);
   color: var(--color-text-primary); }
 .error-text { color: var(--color-status-stale); }
+/* Searchable staff inventories retain command state in their hidden detail panels. */
+.staff-inventory { display: grid; gap: var(--space-xl); min-width: 0; }
+.staff-inventory-list, .staff-inventory-detail { min-width: 0; }
+.staff-inventory-options { display: grid; gap: var(--space-xs); list-style: none; margin: 0; padding: 0;
+  max-height: 50dvh; overflow-y: auto; overflow-wrap: anywhere; }
+.staff-inventory-options button { display: grid; gap: var(--space-xs); width: 100%; text-align: left;
+  min-height: var(--touch-standard); padding: var(--space-md); border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-primary); cursor: pointer; }
+.staff-inventory-options button[aria-pressed="true"] { border-color: var(--color-brand-text); background: var(--color-brand-wash); }
+.staff-inventory-panel[hidden] { display: none !important; }
+.staff-inventory-detail > .btn { justify-self: start; }
+@media (min-width: 78rem) {
+  .staff-inventory { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+  .staff-inventory-list { max-height: calc(100dvh - var(--space-xxl)); overflow-y: auto; }
+}
 /* A one-time invitation code, large enough to read aloud or type. */
 .code-display { font-family: ui-monospace, monospace; font-size: var(--font-size-headline);
   font-weight: var(--font-weight-semibold); letter-spacing: 0.05em; margin: 0; overflow-wrap: anywhere; }

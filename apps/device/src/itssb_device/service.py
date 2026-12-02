@@ -36,6 +36,7 @@ from .metrics import SystemProbe
 from .motion import MotionJudge, ObservedFixHolder
 from .recorder import Recorder, RecorderThread
 from .run_reports import RunReportDesk, RunReportSyncThread
+from .shifts import ShiftDesk, ShiftSyncThread
 from .status import StatusBoard
 from .storage import StorageGuard
 from .students import DeviceGrantClient, RosterSyncThread, StudentDesk
@@ -150,9 +151,24 @@ class Service:
             run_reports = RunReportDesk(wake=report_wake)
         drivers = load_drivers(cfg.drivers_file)
         log.info("driver unlock: %d driver(s) provisioned", len(drivers))
+        sessions = SessionManager(drivers)
+        shifts = ShiftDesk(
+            cfg.database_path,
+            sessions,
+            DeviceGrantClient(
+                HttpTransport(cfg.device_api_origin, min(cfg.http_timeout_s, STUDENTS_TIMEOUT_S)),
+                cfg.device_token,
+            )
+            if cfg.upload_enabled
+            else None,
+            # Before a trip an indoor/no-fix setup is allowed, as for unlock.
+            # ShiftDesk also checks local runs, saved starts and recordings.
+            lambda: self.judge.state() != "moving",
+            trip_events=trip_events,
+        )
         driver_api = DriverApi(
             self.board,
-            SessionManager(drivers),
+            sessions,
             self.judge,
             self.latest,
             cfg.database_path,
@@ -163,6 +179,7 @@ class Service:
             students=students,
             draft_desk=draft_desk,
             run_reports=run_reports,
+            shifts=shifts,
         )
         if not driver_api.serves_ui:
             log.warning("driver UI not found at %s; serving the status page", cfg.driver_ui_dir)
@@ -223,6 +240,7 @@ class Service:
                 )
             )
         if cfg.upload_enabled:
+            self._threads.append(ShiftSyncThread(shifts, self.stop_event))
             self._threads.append(UploaderThread(cfg, self.board, self.stop_event))
         else:
             log.warning("uploads disabled: ITSSB_DEVICE_API_ORIGIN or ITSSB_DEVICE_TOKEN missing")

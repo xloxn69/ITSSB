@@ -1,3 +1,4 @@
+import type { ShiftStatus } from "./shifts.js";
 import type { PreparationState } from "./preparation.js";
 import type { DraftFilter, DraftPage } from "./draftLibrary.js";
 import type { DeviceSnapshot, DraftDetail, DraftStop, DraftSummary } from "./snapshot.js";
@@ -165,6 +166,8 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const api = {
+  shiftStatus: () => get<ShiftStatus>("/api/shift"),
+  beginShift: (requestId: string, pin: string, recordingToSave: string | null) => post<ShiftStatus>("/api/shift", { requestId, pin, recordingToSave }),
   unlock: (driverId: string, pin: string) => post("/api/session/unlock", { driverId, pin }),
   lock: () => post("/api/session/lock"),
   confirmParked: () => post("/api/motion/parked"),
@@ -204,6 +207,13 @@ export const api = {
   report: (requestId: string, category: string, minutes: number | null) =>
     post<{ report: RunReport }>("/api/run-reports", { requestId, category, minutes }),
   rosterAction: (body: Record<string, unknown>) => post<{ action: RosterAction }>("/api/roster-actions", body),
+  /**
+   * The school answers first (docs/08 §6): `accepted` with `completedLocally` ends the trip here too;
+   * `rejected` and `unknown` (HTTP 202, no answer) leave it active and reporting.
+   */
+  endAfterShift: (runId: string, requestId: string, pin: string) =>
+    post<{ completedLocally: boolean; endSync: "accepted" | "rejected" | "unknown"; code?: string | null; message?: string }>(
+      `/api/runs/${runId}/end-after-shift`, { requestId, pin }),
   endRun: (runId: string, requestId: string) =>
     post<{ completedLocally: boolean; endSync: string; message?: string }>(`/api/runs/${runId}/end`, { requestId }),
 };

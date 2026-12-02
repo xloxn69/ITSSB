@@ -21,6 +21,13 @@ with its frozen sequence boundary and the saved endRun command. Sending is
 retried with the same requestId until the server answers, so an ended run is
 never reactivated and the end is never lost or duplicated.
 
+Ending a trip that outlived its driver shift is the one exception: the server
+answers first. The command is saved, then sent; only the server's acceptance of
+those exact bytes completes the run here (`send_shift_end`). Until then the run
+stays active and keeps recording, and a resend reuses the same requestId. It is
+only ever sent from a parked bus, checked once the connection is up, right
+before the request bytes are written; nothing resends it on its own.
+
 Offline start of a NEW run is out of scope (`allow_new_offline_run=false`).
 """
 
@@ -117,27 +124,33 @@ def start_run_online(
 ) -> StartRunResult:
     db.save_start_request(request.request_id, request.to_wire(), now_ms)
     result = starter.start_run(request)
+    _record_start_result(db, request.request_id, result, now_ms)
+    return result
+
+
+def _record_start_result(
+    db: Database, request_id: str, result: StartRunResult, now_ms: int
+) -> None:
     if result.status == "accepted" and result.run_id and result.state == "active":
         db.resolve_start_request(
-            request.request_id,
+            request_id,
             result.run_id,
             prepared_roster=result.prepared_roster,
             fetched_at_ms=now_ms,
         )
-        log.info("run start accepted: runId=%s requestId=%s", result.run_id, request.request_id)
+        log.info("run start accepted: runId=%s requestId=%s", result.run_id, request_id)
     elif result.status in ("rejected", "unavailable"):
         # Unavailable = never sent; close it so it isn't mistaken for in flight.
-        db.resolve_start_request(request.request_id, None, result.code or "REJECTED")
+        db.resolve_start_request(request_id, None, result.code or "REJECTED")
         log.warning(
             "run start %s (%s) requestId=%s; no run recorded",
             result.status,
             result.code,
-            request.request_id,
+            request_id,
         )
     else:
         # Unknown outcome: keep the request pending and resend the same requestId.
-        log.warning("run start outcome unknown requestId=%s; will reuse it", request.request_id)
-    return result
+        log.warning("run start outcome unknown requestId=%s; will reuse it", request_id)
 
 
 # ── HTTP trip events ─────────────────────────────────────────────────
@@ -169,7 +182,12 @@ class HttpTripEvents:
         self._token = token
         self._lock = threading.Lock()  # one HTTP connection, several callers
 
-    def send(self, payload: dict[str, Any]) -> TripEventResult:
+    def send(
+        self, payload: dict[str, Any], ready: Callable[[], None] | None = None
+    ) -> TripEventResult:
+        """`ready` runs once the connection (TLS included) is up, immediately
+        before the request bytes are written, after any wait for this
+        connection; it raises to send nothing."""
         body = json.dumps(payload, separators=(",", ":")).encode()
         headers = {
             "Content-Type": "application/json",
@@ -178,7 +196,11 @@ class HttpTripEvents:
         }
         try:
             with self._lock:
-                resp = self.transport.post(TRIP_EVENTS_PATH, body, headers)
+                resp = (
+                    self.transport.post(TRIP_EVENTS_PATH, body, headers)
+                    if ready is None
+                    else self.transport.post(TRIP_EVENTS_PATH, body, headers, ready=ready)
+                )
         except TransportError as exc:
             return TripEventResult("unknown", code=exc.reason)
         try:
@@ -237,6 +259,23 @@ class HttpRunStarter:
         return StartRunResult(r.status, code=r.code)
 
 
+def retry_pending_start(db: Database, events: HttpTripEvents, now_ms: int) -> None:
+    """Reconcile only a previously authorized saved command, even after PIN expiry.
+
+    The caller holds the start/install operation lock. No session or new grant
+    is created here; the backend decides the immutable command's outcome.
+    """
+    payload = db.pending_start_request()
+    if payload is None:
+        return
+    reply = events.send(payload)
+    prepared = reply.prepared_roster
+    if prepared is not None and prepared.get("routeVersionId") != payload["routeVersionId"]:
+        prepared = None
+    result = StartRunResult(reply.status, reply.run_id, reply.state, reply.code, prepared)
+    _record_start_result(db, payload["requestId"], result, now_ms)
+
+
 def end_run(
     db: Database,
     events: HttpTripEvents | None,
@@ -270,6 +309,35 @@ def send_end(
     else:
         db.resolve_end_request(payload["requestId"], None, r.code, now_ms)
         log.warning("run end not answered (%s); will resend the same requestId", r.code)
+    return r
+
+
+def send_shift_end(
+    db: Database,
+    events: HttpTripEvents,
+    request_id: str,
+    payload: dict[str, Any],
+    now_ms: int,
+    ready: Callable[[], None] | None = None,
+) -> TripEventResult:
+    """Sends a saved end for a trip that outlived its shift and records the
+    answer. Accepted: the run completes here with exactly that command, in one
+    transaction, wherever the bus is now: the school already ended the trip.
+    Rejected: the trip stays active and the refusal is kept. No answer: it stays
+    pending for a resend of the same bytes."""
+    r = events.send(payload, ready)
+    if r.status == "accepted":
+        db.complete_shift_end(request_id, now_ms)
+        log.info("end after shift accepted: runId=%s", payload["runId"])
+    elif r.status == "rejected":
+        db.resolve_shift_end(request_id, "rejected", r.code, now_ms)
+        log.error("end after shift rejected: runId=%s code=%s", payload["runId"], r.code)
+        if r.run_state == "cancelled":
+            # Staff cancelled it before this end arrived (docs/13 D14).
+            db.cancel_run_locally(payload["runId"], r.cancelled_at_ms, now_ms, "end_answer")
+    else:
+        db.resolve_shift_end(request_id, None, r.code, now_ms)
+        log.warning("end after shift not answered (%s); the trip stays active", r.code)
     return r
 
 
