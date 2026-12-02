@@ -19,6 +19,7 @@ import {
   type RequestStatus,
   type RunAttendanceResult,
   type RunAttendanceStudent,
+  type StaffTripRecordContext,
   type StudentSummary,
 } from "@itssb/contracts";
 import { useState } from "react";
@@ -679,6 +680,15 @@ export function AttendancePage({ source }: { source: StaffSource }) {
       {state.kind !== "access_unavailable" && (
         <TripContextFilters source={source} scope={history.scope} onChoose={history.changeScope} />
       )}
+      {state.kind !== "access_unavailable" && history.scope.student && <label>
+        Student record
+        <select aria-label="Student record" value={history.recordContext} onChange={e => history.changeRecordContext(e.target.value as StaffTripRecordContext | "")}>
+          <option value="">Saved roster or attendance record</option>
+          <option value="recorded_boarded">Boarding recorded</option>
+          <option value="recorded_not_boarded">Recorded as not boarded</option>
+          <option value="no_record">On saved roster, no record</option>
+        </select>
+      </label>}
       <p className="muted small">Start and receipt times use this device’s time zone.</p>
       <div className="row" aria-label="Trip history pages">
         <button type="button" className="btn" disabled={history.page === 1} onClick={history.first}>Newest trips</button>
@@ -699,6 +709,7 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                   <th>School date</th>
                   <th>Started</th>
                   <th>Server receipt</th>
+                  {history.scope.student && <th>Selected student</th>}
                   <th>Recorded boarded</th>
                 </tr>
               </thead>
@@ -721,6 +732,14 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                     <td data-label="School date">{r.serviceDate ?? "Not recorded"}</td>
                     <td data-label="Started">{r.startCapturedAtMs === undefined ? "Start time unrecorded" : dateTime(r.startCapturedAtMs)}</td>
                     <td data-label="Server receipt">{dateTime(r.receivedAtMs ?? null)}</td>
+                    {history.scope.student && <td data-label="Selected student">
+                      <div>
+                        <div className="small muted">{r.studentAttendance?.roster
+                          ? `${r.studentAttendance.roster.studentDisplayName} · ${r.studentAttendance.roster.stopLabel}`
+                          : "No saved roster entry"}</div>
+                        {recordText(r.studentAttendance?.checkIn ?? null)}
+                      </div>
+                    </td>}
                     <td data-label="Recorded boarded">
                       {r.expectedRosterAvailable === true
                         ? `${r.boardedCount} of ${r.assignedCount}`

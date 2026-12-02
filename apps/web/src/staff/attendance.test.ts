@@ -23,7 +23,7 @@ const source: StaffSource = {
 };
 
 function receive(value: unknown) {
-  vi.mocked(useTripHistory).mockReturnValue({ state: { kind: "ready", value: value as Extract<StaffTripPageResult, { status: "ready" }> }, filter: "", page: 1, dates: { from: "", through: "" }, order: "receipt", scope: {}, changeScope: () => {}, changeDates: () => {}, changeOrder: () => {},
+  vi.mocked(useTripHistory).mockReturnValue({ state: { kind: "ready", value: value as Extract<StaffTripPageResult, { status: "ready" }> }, filter: "", page: 1, dates: { from: "", through: "" }, order: "receipt", scope: {}, recordContext: "", changeScope: () => {}, changeRecordContext: () => {}, changeDates: () => {}, changeOrder: () => {},
     setFilter: () => {}, first: () => {}, previous: () => {}, next: () => {} });
   vi.mocked(useStaffQuery).mockReturnValue({ state: { kind: "ready", value }, receivedAtWallMs: 0, retry: () => {} });
 }

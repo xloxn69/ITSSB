@@ -15,6 +15,8 @@ import {
   type RecentRun,
   type RecentRunsResult,
   type StaffTripPageResult,
+  type StaffTripRecordContext,
+  type StaffTripStudentAttendance,
   type StaffTripBusChoicesResult,
   type StaffTripRouteChoicesResult,
   type RecordCheckInResult,
@@ -394,8 +396,11 @@ export const tripPage = query({
   )), fromServiceDate: v.optional(v.string()), throughServiceDate: v.optional(v.string()),
   order: v.optional(v.union(v.literal("service"), v.literal("receipt"))),
   routeVersionId: v.optional(v.string()), deviceId: v.optional(v.id("devices")),
-  busLabelAtAcceptance: v.optional(v.string()) },
-  handler: async (ctx, { cursor, state, fromServiceDate, throughServiceDate, order, routeVersionId, deviceId, busLabelAtAcceptance }): Promise<StaffTripPageResult> => {
+  busLabelAtAcceptance: v.optional(v.string()), studentId: v.optional(v.id("students")),
+  recordContext: v.optional(v.union(v.literal("recorded_boarded"), v.literal("recorded_not_boarded"), v.literal("no_record"))) },
+  handler: async (ctx, args): Promise<StaffTripPageResult> => {
+    const { cursor, state, fromServiceDate, throughServiceDate, order, routeVersionId, deviceId,
+      busLabelAtAcceptance, studentId, recordContext } = args;
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
     if (busLabelAtAcceptance !== undefined && (!busLabelAtAcceptance || busLabelAtAcceptance.length > MAX_BUS_LABEL_LENGTH)) {
@@ -406,6 +411,7 @@ export const tripPage = query({
       || (fromServiceDate && throughServiceDate && fromServiceDate > throughServiceDate)) {
       throw new Error("Invalid school service date range");
     }
+    if (recordContext !== undefined && studentId === undefined) throw new Error("Choose a student for the attendance filter");
     const first = fromServiceDate ?? "0001-01-01";
     const last = throughServiceDate ?? "9999-12-31";
     const dated = fromServiceDate !== undefined || throughServiceDate !== undefined;
@@ -453,17 +459,47 @@ export const tripPage = query({
       ));
     }
     const result = await trips().order("desc").paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256 });
-    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
-      runs: await Promise.all(result.page.map(async run => ({
+    // Apply exact-student constraints only to this bounded trip page. A sparse
+    // match can leave an empty page with a valid continuation in the same order.
+    const rows = await Promise.all(result.page.map(async run => {
+      const studentAttendance = studentId
+        ? await tripStudentAttendance(ctx, run._id, studentId, recordContext)
+        : null;
+      if (studentId && !studentAttendance) return null;
+      return {
         ...await summarizeRun(ctx, run, true),
+        ...(studentAttendance ? { studentAttendance } : {}),
         ...(run.busLabelAtAcceptance === undefined ? {} : { busLabelAtAcceptance: run.busLabelAtAcceptance }),
         ...(run.serviceDate ? { serviceDate: run.serviceDate } : {}),
         ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
         receivedAtMs: run._creationTime,
-      }))),
-      nextCursor: result.isDone ? null : result.continueCursor };
+      };
+    }));
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      runs: rows.filter(row => row !== null), nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
+
+async function tripStudentAttendance(
+  ctx: QueryCtx, runId: Id<"runs">, studentId: Id<"students">, recordContext?: StaffTripRecordContext,
+): Promise<StaffTripStudentAttendance | null> {
+  const [member, correction] = await Promise.all([
+    ctx.db.query("runRoster").withIndex("by_run_student", q => q.eq("runId", runId).eq("studentId", studentId)).first(),
+    ctx.db.query("checkIns").withIndex("by_run_student_phase_source", q =>
+      q.eq("runId", runId).eq("studentId", studentId).eq("phase", "boarding").eq("source", "staff_correction"))
+      .order("desc").first(),
+  ]);
+  const record = correction ?? await ctx.db.query("checkIns").withIndex("by_run_student_phase", q =>
+    q.eq("runId", runId).eq("studentId", studentId).eq("phase", "boarding")).first();
+  if (!member && !record) return null;
+  if (recordContext === "recorded_boarded" && record?.status !== "boarded") return null;
+  if (recordContext === "recorded_not_boarded" && record?.status !== "not_boarded") return null;
+  if (recordContext === "no_record" && (!member || record)) return null;
+  return {
+    roster: member ? { studentDisplayName: member.studentDisplayName, stopLabel: member.stopLabel } : null,
+    checkIn: record ? toRecord(record) : null,
+  };
+}
 
 /** Search approved route versions, including the versions used by earlier trips. */
 export const tripRouteChoices = query({

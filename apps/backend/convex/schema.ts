@@ -147,6 +147,7 @@ export default defineSchema({
     driverNote: v.optional(v.string()),
   })
     .index("by_run", ["runId"])
+    .index("by_run_student", ["runId", "studentId"])
     .index("by_assignment_student", ["assignmentId", "studentId"]),
 
   /**
@@ -545,6 +546,7 @@ export default defineSchema({
     receivedAtMs: v.number(),
   })
     .index("by_run_student_phase", ["runId", "studentId", "phase"])
+    .index("by_run_student_phase_source", ["runId", "studentId", "phase", "source"])
     .index("by_run_assignment_phase", ["runId", "assignmentId", "phase"])
     .index("by_run_assignment_phase_source", ["runId", "assignmentId", "phase", "source"])
     .index("by_run", ["runId"]),
