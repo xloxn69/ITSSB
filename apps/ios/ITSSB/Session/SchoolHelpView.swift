@@ -58,25 +58,26 @@ struct SchoolContactDetails: View {
 
     var body: some View {
         let readID = active && model.connected ? model.readID : nil
-        Group {
-            if let source {
+        // Keep one List row while loading and published content exchange places.
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            if source != nil {
                 details(active ? model.state : .checking)
-                    .task(id: active) {
-                        guard active else { return }
-                        for await connected in source.connection() {
-                            guard !Task.isCancelled else { return }
-                            model.connectionChanged(connected)
-                        }
-                    }
-                    .task(id: readID) {
-                        if let readID { await model.watch(source, readID: readID) }
-                    }
-                    .onChange(of: active) { _, active in if !active { model.reset() } }
-                    .onDisappear { model.reset() }
             } else {
                 SchoolContactFallback()
             }
         }
+        .task(id: active) {
+            guard let source, active else { return }
+            for await connected in source.connection() {
+                guard !Task.isCancelled else { return }
+                model.connectionChanged(connected)
+            }
+        }
+        .task(id: readID) {
+            if let source, let readID { await model.watch(source, readID: readID) }
+        }
+        .onChange(of: active) { _, active in if !active { model.reset() } }
+        .onDisappear { model.reset() }
     }
 
     @ViewBuilder private func details(_ state: SchoolContactState) -> some View {

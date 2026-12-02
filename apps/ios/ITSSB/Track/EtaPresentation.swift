@@ -34,20 +34,31 @@ struct EtaPresentation: Equatable {
             arrivalText: StatusCopy.capturedTime(eta.arrivalAt, timeZone: timeZone),
             madeText: "Estimate made \(made)")
     }
+}
 
-    /// Route progress the server inferred from GPS for the assigned stop.
-    static func stopProgress(_ run: TrackedRun, presentation: LivePresentation,
-                             timeZone: TimeZone = .current) -> String? {
+/// Route progress the server inferred from GPS for the assigned stop.
+struct StopProgressPresentation: Equatable {
+    let headline: String
+    var detail: String?
+
+    static func make(_ run: TrackedRun, presentation: LivePresentation,
+                     timeZone: TimeZone = .current) -> Self? {
         guard run.state == .active else { return nil }
         switch run.assignedStop.status {
         case .atStop:
-            if presentation.supportsCurrentProximity { return "Bus reported near your stop." }
-            let locationTime = run.position.map {
-                " Location last reported at \(StatusCopy.capturedTime($0.capturedAt, timeZone: timeZone))."
-            } ?? ""
-            return "Last stop status: near your stop. Current proximity is unconfirmed." + locationTime
-        case .passed: return "The bus has passed your stop."
+            if presentation.supportsCurrentProximity {
+                return Self(headline: "Bus reported near your stop.")
+            }
+            return Self(headline: "Last reported near your stop.",
+                        detail: ["Current proximity is unconfirmed.", locationTime(run, timeZone: timeZone)]
+                            .compactMap { $0 }.joined(separator: " "))
+        case .passed:
+            return Self(headline: "The bus has passed your stop.", detail: locationTime(run, timeZone: timeZone))
         case .upcoming, .unknown: return nil
         }
+    }
+
+    private static func locationTime(_ run: TrackedRun, timeZone: TimeZone) -> String? {
+        run.position.map { "Location last reported at \(StatusCopy.capturedTime($0.capturedAt, timeZone: timeZone))." }
     }
 }

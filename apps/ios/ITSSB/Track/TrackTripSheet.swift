@@ -10,7 +10,7 @@ struct TripSheet: View {
     let copy: StatusCopy
     let stopLabel: String
     var eta: EtaPresentation?
-    var progress: String?
+    var progress: StopProgressPresentation?
     var notice: ServiceNotice?
     var noticeIsHistorical = false
     var delay: String?
@@ -32,11 +32,6 @@ struct TripSheet: View {
                                 .frame(height: AppSpacing.mapPreview)
                                 .clipShape(.rect(cornerRadius: AppRadius.card))
                                 .accessibilityLabel("Map overview of the approved route and your stop")
-                        }
-                        if let progress {
-                            Label(progress, systemImage: AppSymbols.stop)
-                                .font(AppFonts.callout.weight(.semibold))
-                                .foregroundStyle(AppColors.textPrimary)
                         }
                         if let delay {
                             Text(delay)
@@ -89,7 +84,7 @@ struct TripSheet: View {
     }
 
     private func statusHeader(compact: Bool) -> some View {
-        StatusHeader(context: context, picker: picker, copy: copy, eta: eta, compact: compact)
+        StatusHeader(context: context, picker: picker, copy: copy, eta: eta, progress: progress, compact: compact)
     }
 
     private func schoolNotice(_ notice: ServiceNotice) -> some View {
@@ -111,6 +106,7 @@ private struct StatusHeader: View {
     let picker: AssignmentPicker
     let copy: StatusCopy
     var eta: EtaPresentation?
+    var progress: StopProgressPresentation?
     var compact = false
 
     var body: some View {
@@ -127,16 +123,6 @@ private struct StatusHeader: View {
                 Spacer(minLength: 0)
                 if picker.assignments.count > 1 { picker }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
-                    locationStatus
-                    if let age = copy.age { ageText(age) }
-                }
-                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                    locationStatus
-                    if let age = copy.age { ageText(age) }
-                }
-            }
             if let eta {
                 VStack(alignment: .leading, spacing: AppSpacing.xxs) {
                     Text(eta.headline)
@@ -151,9 +137,24 @@ private struct StatusHeader: View {
                         .font(AppFonts.footnote)
                         .foregroundStyle(AppColors.textSecondary)
                 }
-            } else if !compact, copy.tone == .fresh || copy.tone == .aging {
-                Text("Arrival estimate unavailable")
+            } else if let progress {
+                Text(progress.headline)
                     .font(AppFonts.headline)
+                    .foregroundStyle(AppColors.textPrimary)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
+                    locationStatus
+                    if let age = copy.age { ageText(age) }
+                }
+                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                    locationStatus
+                    if let age = copy.age { ageText(age) }
+                }
+            }
+            if !compact, let detail = progress?.detail {
+                Text(detail)
+                    .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
             }
         }
@@ -215,7 +216,7 @@ private struct CheckInButton: View {
             Button(action: action) { Label("Check in", systemImage: AppSymbols.checkIn) }
                 .buttonStyle(.secondary)
         case .atStop:
-            Button(action: action) { Label("Bus reported near your stop. Check in", systemImage: AppSymbols.checkIn) }
+            Button(action: action) { Label("Scan bus code", systemImage: AppSymbols.checkIn) }
                 .buttonStyle(.primary)
         }
     }

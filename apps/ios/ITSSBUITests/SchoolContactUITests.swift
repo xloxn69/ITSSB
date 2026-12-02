@@ -18,6 +18,7 @@ final class SchoolContactUITests: ITSSBUITestCase {
         let phone = app.descendants(matching: .any)["school-contact-phone"].firstMatch
         let email = app.descendants(matching: .any)["school-contact-email"].firstMatch
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
         XCTAssertTrue(email.isHittable)
     }
 
@@ -53,6 +54,8 @@ final class SchoolContactUITests: ITSSBUITestCase {
         XCTAssertTrue(app.staticTexts["No approved route"].waitForExistence(timeout: 15))
         app.buttons["Transport help"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Transport help"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["school-contact-phone"].firstMatch.waitForExistence(timeout: 5))
+        let phone = app.descendants(matching: .any)["school-contact-phone"].firstMatch
+        XCTAssertTrue(phone.waitForExistence(timeout: 5))
+        XCTAssertTrue(phone.isHittable)
     }
 }

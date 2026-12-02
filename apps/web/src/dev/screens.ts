@@ -19,6 +19,8 @@ export const FIXTURE_SCREENS: {
   /** Clicked in order after `ready` (confirm dialogs are accepted); then `after` is awaited. */
   click?: string[];
   after?: string;
+  /** Screenshot-only tile responses; no external map service is contacted. */
+  streetTiles?: "fictional" | "unavailable";
 }[] = [
   // Without VITE_CONVEX_URL / VITE_CLERK_PUBLISHABLE_KEY the app fails closed.
   { name: "not-configured", path: "", ready: "main h1" },
@@ -159,6 +161,21 @@ export const FIXTURE_SCREENS: {
   { name: "staff-routes", path: "?fixture=staff#/staff/routes", ready: "table" },
   { name: "staff-review", path: "?fixture=staff#/staff/review", ready: "table" },
   { name: "staff-draft-gps-lost", path: "?fixture=staff#/staff/review/demo_draft_009", ready: "#decision" },
+  { name: "staff-draft-streets", path: "?fixture=staff#/staff/review/demo_draft_009", ready: "#decision",
+    streetTiles: "fictional", click: ['button:has-text("Load street map")'], after: '.leaflet-tile-loaded' },
+  { name: "staff-draft-streets-failed", path: "?fixture=staff#/staff/review/demo_draft_009", ready: "#decision",
+    streetTiles: "unavailable", click: ['button:has-text("Load street map")'], after: 'p[role="status"]:has-text("Street background incomplete")' },
+  { name: "staff-draft-streets-gap", path: "?fixture=staff#/staff/review/demo_draft_009", ready: "#decision",
+    streetTiles: "fictional", click: ['button:has-text("Load street map")', 'button:has-text("Focus GPS gap")'], after: '.leaflet-tile-loaded' },
+  { name: "staff-draft-comparison", path: "?fixture=staff#/staff/review/demo_draft_017", ready: "#decision",
+    steps: { check: ['.review-compare input'], fill: [['label:has-text("Reason for approving") textarea', 'Reviewed the fictional stop and road with the driver.']] },
+    click: ['summary:has-text("Current approved stops")'] },
+  { name: "staff-draft-decision-unconfirmed", path: "?fixture=staff-review-lost#/staff/review/demo_draft_009", ready: "#decision",
+    steps: { fill: [['label:has-text("Reason for approving") textarea', 'Reviewed the fictional missing road with the driver.']] },
+    click: ['button:has-text("Approve this route")'], after: 'button:has-text("Retry the same decision")' },
+  { name: "staff-draft-approved-reason", path: "?fixture=staff#/staff/review/demo_draft_009", ready: "#decision",
+    steps: { fill: [['label:has-text("Reason for approving") textarea', 'Reviewed the fictional missing road with the driver.']] },
+    click: ['button:has-text("Approve this route")'], after: 'p:has-text("Approved by Riley Staff")' },
   { name: "staff-draft-warning", path: "?fixture=staff#/staff/review/demo_draft_017", ready: "#decision" },
   { name: "staff-draft-blocked", path: "?fixture=staff#/staff/review/demo_draft_021", ready: "#decision" },
   { name: "staff-draft-rejected", path: "?fixture=staff#/staff/review/demo_draft_004", ready: "main h2" },
@@ -266,6 +283,16 @@ export const FIXTURE_SCREENS: {
   { name: "staff-students", path: "?fixture=staff#/staff/students", ready: "article" },
   { name: "staff-attendance", path: "?fixture=staff#/staff/attendance", ready: "table" },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
+  {
+    name: "staff-historical-attendance-amendment", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article",
+    steps: {
+      open: [".attendance-correction button:has-text('Amend past attendance')"],
+      fill: [[".attendance-correction textarea", "Verified the original entry with the transport office."]],
+      click: ".attendance-correction button:has-text('Preview amendment')",
+    },
+    click: [".attendance-correction button:has-text('Confirm amendment')", "article details > summary >> nth=0"],
+    after: ".attendance-correction [role=status]",
+  },
   { name: "staff-run-attendance", path: "?fixture=staff#/staff/attendance/demo_run_001", ready: "article" },
   ...["draft", "preview", "saved", "lost", "conflict", "ended", "denied"].map((stage) => ({
     name: `staff-attendance-correction-${stage}`,

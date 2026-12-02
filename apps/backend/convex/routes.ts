@@ -221,6 +221,12 @@ export const getDraft = query({
             message: v.string(),
           }),
         ),
+        currentApprovedVersion: v.optional(nullable(v.object({
+          routeVersionId: v.string(), label: v.string(), versionNumber: nullable(v.number()),
+          approvedAtMs: nullable(v.number()), path: v.array(point), stops: v.array(v.object({
+            sequence: nullable(v.number()), label: v.string(), latitude: v.number(), longitude: v.number(), instructions: nullable(v.string()),
+          })),
+        }))),
       }),
     }),
     v.object({ schemaVersion: v.literal(SCHEMA_VERSION), status: v.literal("not_found"), serverNowMs: v.number() }),
@@ -232,6 +238,10 @@ export const getDraft = query({
     const id = ctx.db.normalizeId("routeDrafts", draftId);
     const draft = id ? await ctx.db.get(id) : null;
     if (!draft) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: Date.now() };
+    const route = draft.routeId ? await ctx.db.get(draft.routeId) : null;
+    const current = route?.currentVersionId ? await ctx.db.get(route.currentVersionId) : null;
+    const currentStops = current ? await ctx.db.query("stops")
+      .withIndex("by_route_version", q => q.eq("routeVersionId", current._id)).collect() : [];
     const detail: DraftDetail = {
       ...summarize(draft, await userName(ctx, draft.reviewedByUserId)),
       path: draft.path,
@@ -244,6 +254,13 @@ export const getDraft = query({
         instructions: s.instructions ?? null,
       })),
       checks: routeChecks(draft.path, draft.stops, draft.gapBeforeIndexes),
+      currentApprovedVersion: current ? {
+        routeVersionId: current._id, label: current.label, versionNumber: current.versionNumber ?? null,
+        approvedAtMs: current.approvedAtMs ?? null, path: current.path,
+        stops: currentStops.toSorted((a, b) => (a.sequence ?? Infinity) - (b.sequence ?? Infinity)).map(s => ({
+          sequence: s.sequence ?? null, label: s.label, latitude: s.latitude, longitude: s.longitude, instructions: s.instructions ?? null,
+        })),
+      } : null,
     };
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), draft: detail };
   },
@@ -260,10 +277,10 @@ async function hasApprovedAssignments(ctx: MutationCtx, versionId: Id<"routeVers
 /**
  * Approves a submitted draft into a new immutable route version and makes it
  * the version new runs pin. Runs already started keep their own version.
- * Idempotent: approving an approved draft returns the same version.
+ * An ordinary approval can be replayed through this entry point.
  */
 export const approveDraft = mutation({
-  args: { draftId: v.string() },
+  args: { draftId: v.string(), reason: v.optional(v.string()) },
   returns: v.union(
     v.object({
       schemaVersion: v.literal(SCHEMA_VERSION),
@@ -276,7 +293,7 @@ export const approveDraft = mutation({
     refused,
     accessUnavailable,
   ),
-  handler: async (ctx, { draftId }): Promise<ApproveDraftResult> => {
+  handler: async (ctx, { draftId, reason }): Promise<ApproveDraftResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) {
       await audit(ctx, caller.user, "route.approve", "routeDraft", draftId, "denied");
@@ -290,6 +307,11 @@ export const approveDraft = mutation({
     if (draft.status === "approved" && draft.approvedVersionId) {
       const version = await ctx.db.get(draft.approvedVersionId);
       if (version?.routeId) {
+        const migration = await ctx.db.query("assignmentMigrations")
+          .withIndex("by_new_version", q => q.eq("newRouteVersionId", version._id)).first();
+        if (migration) {
+          return refuse("already_decided", "This draft was approved with enrolled stop changes. Review the approved revision.");
+        }
         return {
           schemaVersion: SCHEMA_VERSION,
           status: "approved",
@@ -301,6 +323,11 @@ export const approveDraft = mutation({
       }
     }
     if (draft.status !== "submitted") return refuse("already_decided", "This draft has already been decided.");
+
+    const note = reason?.trim();
+    if (reason !== undefined && (!note || note.length > MAX_REASON_LENGTH)) {
+      return refuse("reason_required", `Use a review reason of 1 to ${MAX_REASON_LENGTH} characters.`);
+    }
 
     if (routeChecks(draft.path, draft.stops).some((c) => c.severity === "blocking")) {
       return refuse("blocking_checks", "Fix the blocking problems before approving.");
@@ -359,6 +386,7 @@ export const approveDraft = mutation({
       reviewedByUserId: user._id,
       reviewedAtMs: now,
       approvedVersionId: routeVersionId,
+      ...(note ? { decisionReason: note } : {}),
     });
     await audit(ctx, user, "route.approve", "routeDraft", draft._id, "allowed");
     return { schemaVersion: SCHEMA_VERSION, status: "approved", serverNowMs: now, routeId, routeVersionId, versionNumber };
