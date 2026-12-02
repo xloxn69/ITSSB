@@ -12,8 +12,12 @@ final class ContractDecodingTests: XCTestCase {
         let receipt = try ContractFixture.decode(DeviceTripReceiptDTO.self, "tripEvent.startRun.prepared")
         XCTAssertEqual(receipt.preparedRoster?.runId, receipt.runId)
         XCTAssertEqual(receipt.preparedRoster?.students.count, 2)
+        XCTAssertEqual(receipt.tripIdentity?.routeVersionId, receipt.preparedRoster?.routeVersionId)
+        XCTAssertEqual(receipt.tripIdentity?.startedAtMs, receipt.startedAtMs)
+        XCTAssertEqual(receipt.tripIdentity?.direction, "to_school")
         let older = try ContractFixture.decode(DeviceTripReceiptDTO.self, "tripEvent.startRun.accepted")
         XCTAssertNil(older.preparedRoster)
+        XCTAssertNil(older.tripIdentity)
     }
 
     func testGuardedDeviceCorrectionDecodesWithAndWithoutOptionalTarget() throws {

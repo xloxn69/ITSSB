@@ -15,6 +15,18 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class StartedTripIdentity(TypedDict):
+    """Driver display context from the school's exact accepted start receipt."""
+
+    routeVersionId: str
+    routeLabel: str
+    direction: Literal["to_school", "from_school"] | None
+    busLabel: str | None
+    serviceDate: str
+    serviceTimezone: str
+    startedAtMs: int
+
+
 @dataclass(frozen=True, slots=True)
 class Fix:
     """A usable GPS fix, not yet tied to a run."""

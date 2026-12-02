@@ -40,6 +40,17 @@ export interface EndRunRequest {
 
 export type TripEventRequest = StartRunRequest | EndRunRequest;
 
+/** Display context captured when the school accepts this start. */
+export interface StartedTripIdentity {
+  routeVersionId: string;
+  routeLabel: string;
+  direction: "to_school" | "from_school" | null;
+  busLabel: string | null;
+  serviceDate: string;
+  serviceTimezone: string;
+  startedAtMs: number;
+}
+
 /**
  * HTTP 200 for a start or end the server accepted, now or on an earlier
  * attempt with the same `requestId` (the stored result is returned as is).
@@ -57,6 +68,8 @@ export interface TripEventAccepted {
   serverNowMs: number;
   /** Optional on older servers. Only an active, currently authorized start includes this. */
   preparedRoster?: RosterResponse;
+  /** Only on starts recorded with display context. Exact retries preserve it. */
+  tripIdentity?: StartedTripIdentity;
 }
 
 /**

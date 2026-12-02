@@ -1008,7 +1008,7 @@ function render(): void {
       case "D18":
         return detailView(sui, sctl, routeLabel(sui.roster?.routeVersionId ?? null));
       case "D14":
-        return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt);
+        return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt, o.snapshot?.run);
       case "D20":
         return reportView(o, rep, stopCtl, deviceNowMs(o));
       case "D19":

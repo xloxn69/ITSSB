@@ -1,3 +1,4 @@
+import { tripCaption } from "./tripIdentity.js";
 import { formatAge } from "./format.js";
 import { gpsIndicator } from "./indicators.js";
 import { ageNow, type Observed, serviceAnswering } from "./snapshot.js";
@@ -12,7 +13,8 @@ export function gpsRecovery(o: Observed): { title: string; identity: string; fix
   const time = typeof at === "number" && Number.isFinite(at) ? new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
   return {
     title: active ? "Trip still active · GPS unavailable" : "GPS unavailable",
-    identity: `${s.operatingHelp?.busLabel || "Bus label not configured"}${s.run ? ` · Trip ${s.run.runId}` : " · No active trip"}`,
+    identity: s.run?.tripIdentity ? tripCaption(s.run)
+      : `${s.operatingHelp?.busLabel || "Bus label not configured"} · ${tripCaption(s.run)}`,
     fix: age === null ? "No usable fix recorded since restart." : `Last usable fix${time ? ` at ${time}` : ""}: ${formatAge(age)}.`,
     office: s.operatingHelp?.officeContact || "Office contact not configured; use the school's usual dispatch channel.",
     next: "Stay focused on driving; stop safely before contacting the transport office. Ask the office to verify cancellation or handover. No manual motion override.",

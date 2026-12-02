@@ -94,6 +94,16 @@ export default defineSchema({
     serviceDate: v.optional(v.string()),
     serviceTimezone: v.optional(v.string()),
     startCapturedAtMs: v.optional(v.number()),
+    /** Driver-visible labels frozen in the accepted start, even after a rename. */
+    tripIdentity: v.optional(v.object({
+      routeVersionId: v.string(),
+      routeLabel: v.string(),
+      direction: v.union(routeDirection, v.null()),
+      busLabel: v.union(v.string(), v.null()),
+      serviceDate: v.string(),
+      serviceTimezone: v.string(),
+      startedAtMs: v.number(),
+    })),
     endRequestId: v.optional(v.string()),
     endCapturedAtMs: v.optional(v.number()),
     endedByDriverUserId: v.optional(v.id("users")),

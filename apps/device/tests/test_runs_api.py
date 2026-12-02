@@ -144,6 +144,37 @@ def test_lost_response_then_retry_reuses_the_request_and_makes_one_run(tmp_path,
     assert env.status()["runStart"]["pending"] is False
 
 
+def test_accepted_identity_survives_offline_restart_and_is_scoped(tmp_path, pin_hash, backend):
+    backend.trip_identity_on_start = True
+    env = Env(tmp_path, pin_hash, events_for(backend), relief_routes=("other_route",))
+    request = {"requestId": rid(), "routeVersionId": ROUTE}
+    backend.mode = "drop_response"
+    assert env.post("/api/runs/start", request)[0] == 202
+    assert env.status()["run"] is None
+    backend.mode = "ok"
+    code, result = env.post("/api/runs/start", request)
+    assert code == 200
+    run_id = result["runId"]
+    sent, reply = next(iter(backend.trip_requests.values()))
+    identity = reply["tripIdentity"]
+    assert json.loads(sent)["serviceDate"] == identity["serviceDate"]
+    assert env.status()["run"]["tripIdentity"] == identity
+
+    offline = Env(tmp_path, pin_hash, None, relief_routes=("other_route",))
+    assert offline.status()["run"]["tripIdentity"] == identity
+    assert offline.post("/api/session/lock")[0] == 200
+    assert "tripIdentity" not in offline.status()["run"]
+    sign_in_relief(offline)
+    assert "tripIdentity" not in offline.status()["run"]
+    assert offline.post("/api/session/lock")[0] == 200
+    assert offline.post("/api/session/unlock", {"driverId": "drv_demo", "pin": PIN})[0] == 200
+    assert offline.post("/api/motion/parked")[0] == 200
+    assert offline.post(f"/api/runs/{run_id}/end", {"requestId": rid()})[0] == 200
+    assert offline.status()["lastEndedRun"]["tripIdentity"] == identity
+    sign_in_relief(offline)
+    assert "tripIdentity" not in offline.status()["lastEndedRun"]
+
+
 def test_rejected_grant_records_nothing(tmp_path, pin_hash, backend):
     backend.grants.clear()
     env = Env(tmp_path, pin_hash, events_for(backend))

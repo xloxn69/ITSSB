@@ -1,3 +1,4 @@
+import { tripCaption } from "./tripIdentity.js";
 import { DRAFT_FILTERS, type DraftFilter, type DraftLibraryItem, type DraftLibraryState } from "./draftLibrary.js";
 import type { LockoutState, SessionInfo } from "./api.js";
 import { formatAge, formatDuration } from "./format.js";
@@ -868,7 +869,7 @@ export function endConfirmView(o: Observed, ui: UiState, c: Controller): HTMLEle
     h(
       "div",
       { class: "card" },
-      h("h2", {}, run ? `Run ${run.runId}` : "No active run"),
+      h("h2", { class: "trip-identity" }, tripCaption(run)),
       !ui.tripCloseoutReady
         ? loading
         : h("div", { class: "checks" },
@@ -920,7 +921,7 @@ export function summaryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
     h(
       "div",
       { class: "card checks-1" },
-      h("h2", {}, `Run ${e.runId}`),
+      h("h2", { class: "trip-identity" }, tripCaption(e)),
       ...summaryChecks(e).map(([label, level, text]) => checkRow(label, level, text)),
     ),
   );

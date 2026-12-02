@@ -1,3 +1,4 @@
+import { preparedStartRun } from "@itssb/contracts/fixtures";
 /**
  * Development-only gallery of the driver screen's student states (D15–D18)
  * and route review states (D06, D10, D11),
@@ -35,8 +36,10 @@ import { mountLiveMap, type MapObservation } from "../liveMap.js";
 import { observed, snapshot } from "../testing.js";
 
 const RUN = "demo_run_001";
+const tripIdentity = preparedStartRun.tripIdentity;
+const activeTrip = { runId: RUN, state: "active" as const, tripIdentity };
 const NOW = 1_795_608_600_000;
-const o = observed(snapshot({ run: { runId: RUN, state: "active" }, session: { unlocked: true, driverName: "Dana Driver" } }));
+const o = observed(snapshot({ run: activeTrip, session: { unlocked: true, driverName: "Dana Driver" } }));
 
 const checkInCode: DeviceQrCode = {
   purpose: "trip_check_in",
@@ -503,7 +506,7 @@ const stopObservation = () => observed(
     snapshot({
       generatedAtMs: NOW,
       gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 300, lastValidFixAgeMs: 400, lastValidFixCapturedAtMs: NOW - 400, lastValidFixMode: 3 },
-      run: { runId: RUN, state: "active" },
+      run: activeTrip,
       motion: { state: "stopped", parked: true },
       session: { unlocked: true, driverName: "Dana Driver" },
       runReports: reportStates[name]?.reports ?? [],
@@ -513,7 +516,7 @@ const stopScreen = (): HTMLElement => {
   const parkedRun = stopObservation();
   const nav = { go: () => {}, action: () => {} };
   const body = name.startsWith("stop")
-    ? stopView(stopStates[name] ?? null, null, stopNav, 0)
+    ? stopView(stopStates[name] ?? null, null, stopNav, 0, parkedRun.snapshot?.run)
     : reportView(parkedRun, reportStates[name]?.ui ?? emptyReportUi(), stopNav, NOW);
   return h("div", {}, statusBar(parkedRun, nav), body);
 };
@@ -600,9 +603,12 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
     session: { ...driver, shiftEndsAtMs: NOW + 25 * 60_000, shiftRemainingMs: 25 * 60_000 }, capabilities: allActions }),
   "dashboard": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "dashboard-recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions, recording: recordingDraft }),
-  "dashboard-long-stale": () => coreObserved["dashboard-active"]!(),
-  "dashboard-long-labels": () => coreObserved["dashboard-active"]!(),
-  "dashboard-active": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: driver, capabilities: { ...allActions, startRoute: { available: false, reason: "A run is already active." }, recordRoute: { available: false, reason: "End this run before recording a route." } } }),
+  "dashboard-long-stale": () => coreObserved["dashboard-long-labels"]!(),
+  "dashboard-long-labels": () => {
+    const base = coreObserved["dashboard-active"]!();
+    return { ...base, snapshot: { ...base.snapshot!, run: { runId: RUN, state: "active" } } };
+  },
+  "dashboard-active": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: activeTrip, session: driver, capabilities: { ...allActions, startRoute: { available: false, reason: "A run is already active." }, recordRoute: { available: false, reason: "End this run before recording a route." } } }),
   // Map placeholders (A2-DRV-06): trip identity from the run, GPS wording from the fix only.
   "dashboard-map-no-trip": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "dashboard-map-no-trip-no-gps": () => coreSnap({ gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null },
@@ -633,14 +639,14 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "driving-no-gps": () => coreSnap({
     gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: 95_000, lastValidFixCapturedAtMs: NOW - 95_000, lastValidFixMode: 3 },
     ...online,
-    run: { runId: RUN, state: "active" },
+    run: activeTrip,
     motion: { state: "unknown", parked: false },
     session: driver,
     capabilities: allActions,
   }),
   "driving-gps-office": () => ({ ...coreObserved["driving-no-gps"]!(), snapshot: { ...coreObserved["driving-no-gps"]!().snapshot!, operatingHelp: { busLabel: "Example Bus 12", officeContact: "Example transport office: radio dispatch channel 2" } } }),
   "driving-gps-restarted": () => ({ ...coreObserved["driving-gps-office"]!(), snapshot: { ...coreObserved["driving-gps-office"]!().snapshot!, gps: { status: "receiver_missing", gpsd: "connected", receivers: 0, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null }, network: { status: "offline" }, backend: { status: "unreachable" } } }),
-  "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: { runId: RUN, state: "active" }, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: activeTrip, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "end-confirm-refused": () => coreSnap({
     ...coreObserved["end-confirm"]!().snapshot!,
     outbox: { pending: 8, acknowledged: 20, rejected: 5 },
@@ -665,7 +671,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
     motion: { state: "stopped", parked: true },
     session: driver,
     capabilities: allActions,
-    lastEndedRun: { runId: RUN, endedBy: "driver", endedAtMs: at(2), endSync: "accepted", endError: null, endAttempts: 1, positionsRecorded: 412, positionsWaiting: 0, positionsAccepted: 412, positionsRejected: 0 },
+    lastEndedRun: { runId: RUN, tripIdentity, endedBy: "driver", endedAtMs: at(2), endSync: "accepted", endError: null, endAttempts: 1, positionsRecorded: 412, positionsWaiting: 0, positionsAccepted: 412, positionsRejected: 0 },
   }),
   "offline": () => coreSnap({
     gps: fix(400),

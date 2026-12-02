@@ -28,7 +28,12 @@ try {
         generatedAtMs: now,
         process: { version: "test", uptimeS: 60, bootId: phase === "restarted" ? "example-new-boot" : "example-boot" },
         operatingHelp: phase === "lost" ? undefined : phase === "maximum" ? { busLabel: "M".repeat(60), officeContact: "W".repeat(100) } : phase === "unicode" ? { busLabel: "車".repeat(60), officeContact: "📞".repeat(100) } : { busLabel: "Example Bus 12", officeContact: "Example transport office: dispatch radio channel 2" },
-        run: { runId: "example_trip_12", state: "active" },
+        run: { runId: "example_trip_12", state: "active",
+          ...(["configured", "restarted", "restored"].includes(phase) ? { tripIdentity: {
+            routeVersionId: "fictional_route", routeLabel: "Fictional Route 17", direction: "from_school",
+            busLabel: "Example Bus 12", serviceDate: "2026-11-25",
+            serviceTimezone: "America/New_York", startedAtMs: 1795629600000,
+          } } : {}) },
         session: { unlocked: true, driverName: "Dana Example" },
         motion: { state: phase === "restored" ? "moving" : "unknown", parked: false },
         gps: { status: phase === "restored" ? "valid" : phase === "restarted" ? "receiver_missing" : "no_fix", gpsd: "connected", receivers: phase === "restarted" ? 0 : 1,
@@ -46,7 +51,8 @@ try {
         if (await page.getByRole("heading", { name: /Trip still active/ }).count()) throw Error("GPS recovery kept old fault guidance");
       } else {
         await page.getByRole("heading", { name: "Trip still active · GPS unavailable", exact: true }).waitFor();
-        await page.getByText("example_trip_12", { exact: false }).waitFor();
+        await page.getByText(current === "configured" || current === "restarted" ? /Fictional Route 17 · From school · Example Bus 12/ : /Trip name unavailable/).waitFor();
+        if (await page.getByText("example_trip_12", { exact: false }).count()) throw Error("GPS handoff exposed an opaque trip ID");
         if (current === "lost") await page.getByText(/Office contact not configured/).waitFor();
         else if (current === "unicode") await page.getByText("📞".repeat(100), { exact: true }).waitFor();
         else if (current === "maximum") await page.getByText("W".repeat(100), { exact: true }).waitFor();
