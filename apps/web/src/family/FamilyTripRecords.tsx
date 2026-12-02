@@ -100,7 +100,8 @@ function ReceiptHistory({ source, assignment, connectionLost }: {
     {state.kind === "loading" && <p role="status">Loading trip records…</p>}
     {state.kind === "ready" && <>
       {state.value.receipts.length === 0 && <div className="stack"><h4>No recent trip records</h4>
-        <p>Only trips with a captured approved roster appear here. No record does not mean absent.</p></div>}
+        <p>Only trips with a saved roster for this approval appear here. Ask your school for records from an earlier approval.
+          A missing record leaves attendance unconfirmed.</p></div>}
       {state.value.receipts.map(receipt => <details key={receipt.runId} data-receipt={receipt.runId} className="card">
         <summary>
           <strong>{receipt.startedAtMs === null ? "Trip start not recorded" : dateTime(receipt.startedAtMs)}</strong>

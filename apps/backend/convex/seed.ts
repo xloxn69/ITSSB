@@ -97,6 +97,7 @@ const SEED_GUARDED_TABLES = [
   "studentAssignmentRequests",
   "assignments",
   "assignmentMigrations",
+  "assignmentStopChanges",
   "guardianLinks",
   "scopedTokens",
   "enrollmentRequests",

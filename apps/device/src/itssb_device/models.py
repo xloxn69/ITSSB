@@ -58,6 +58,13 @@ class TelemetryEvent:
         }
 
 
+class AssignedStopChange(TypedDict):
+    """Optional stop-change detail on the family route wire response."""
+
+    previousStopLabel: str
+    effectiveAtMs: int
+
+
 class ServiceNotice(TypedDict):
     """School-wide family notice wire shape; the Pi does not create these notices."""
 
