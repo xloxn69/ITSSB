@@ -74,17 +74,24 @@ export function DriverShiftApproval({ source, driver, devices, routeVersions }: 
         {intent && <button className="btn" type="button" disabled={busy} onClick={() => { generation.current++; setIntent(null); setResult(null); setProblem(null); }}>New approval</button>}</div>
     </form>
     {problem && <p className="error" role="alert">{problem}</p>}
-    {result && <section className="card stack" aria-label="Shift delivery receipt" aria-live="polite">
-      <h3>{SHIFT_STATUS[result.status]}</h3>
+    {result && <section className="card stack" aria-label="Shift delivery receipt">
+      {/* Announce only delivery transitions; the advancing contact age stays out of every live region. */}
+      <div role="status" aria-live="polite" aria-atomic="true"><h3>{SHIFT_STATUS[result.status]}</h3></div>
       {result.status === "refused" && <p>{result.message}</p>}
       {grant && <p>{grant.driverName} · {grant.routeVersions.map(route => route.label).join(", ")} · expires {dateTime(grant.expiresAtMs)}</p>}
       {result.status === "approved" && <p>Approved by the office. The bus has not acknowledged download or installation.</p>}
       {result.status === "downloaded" && <p>The bus acknowledged download. Installation is still pending; no departure authority yet.</p>}
       {result.status === "installed" && <p>The bus acknowledged installation at {dateTime(result.installedAtMs!)}. This is its last receipt, not proof it is online now.</p>}
-      {checkAge !== null && <p className="muted small">Last bus check {Math.floor(checkAge / 1000)} seconds ago. Offline revocation takes effect when the bus reconnects; the original expiry still applies.</p>}
+      {checkAge !== null && checked !== null && <p className="muted small">Last bus check {contactAge(checkAge)} ({dateTime(checked)}). Offline revocation takes effect when the bus reconnects; the original expiry still applies.</p>}
     </section>}
     <p className="muted small">Renewal, a relief driver or a forgotten PIN needs a new bus request. Finish the trip first; use Buses &amp; devices to cancel a trip when necessary. Revocation prevents new authorized actions; saved telemetry still uploads.</p>
   </details>;
+}
+
+/** Passive contact age in whole minutes, so it changes at most once a minute. */
+export function contactAge(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  return minutes === 0 ? "less than a minute ago" : `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
 }
 
 const SHIFT_STATUS = { pending: "Waiting for office approval", approved: "Approved; waiting for the bus", downloaded: "Downloaded; not installed", installed: "Installation acknowledged", expired: "Expired; start a new request", revoked: "Access withdrawn", superseded: "Replaced by a newer bus request", refused: "Approval refused" } as const;
