@@ -539,6 +539,7 @@ export function CheckInPage({ source, initialCode }: { source: FamilySource; ini
         <p className="muted">
           Only a student's own approved account can check in. Guardians can't check someone in from home.
         </p>
+        <a className="btn" href="#/trip-records">View trip records</a>
       </Card>
     );
   }
@@ -751,7 +752,7 @@ function CameraScan({ onCode, disabled = false }: { onCode: (text: string) => vo
 }
 
 /** Persistent destinations on every family page, including recovery states. */
-export function FamilyActions({ currentPage = null }: { currentPage?: string | null }) {
+export function FamilyActions({ currentPage = null, canCheckIn }: { currentPage?: string | null; canCheckIn: boolean }) {
   return (
     <nav className="switcher" aria-label="Family actions">
       <a className="chip" href="#/" aria-current={currentPage === null ? "page" : undefined}>
@@ -763,9 +764,12 @@ export function FamilyActions({ currentPage = null }: { currentPage?: string | n
       <a className="chip" href="#/link" aria-current={currentPage === "link" ? "page" : undefined}>
         Link a student
       </a>
-      <a className="chip" href="#/checkin" aria-current={currentPage === "checkin" ? "page" : undefined}>
-        Check in
+      <a className="chip" href="#/trip-records" aria-current={currentPage === "trip-records" ? "page" : undefined}>
+        Trip records
       </a>
+      {canCheckIn && <a className="chip" href="#/checkin" aria-current={currentPage === "checkin" ? "page" : undefined}>
+        Check in
+      </a>}
       <a className="chip" href="#/requests" aria-current={currentPage === "requests" ? "page" : undefined}>
         My requests
       </a>

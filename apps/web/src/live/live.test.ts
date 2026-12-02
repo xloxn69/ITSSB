@@ -3,6 +3,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { describe, expect, it, vi } from "vitest";
 import { connectionNotice, SessionExpiredError, TrackStore } from "../tracking/store";
+import { convexFamilySource } from "../family/familySource";
 import { liveConfig } from "./config";
 import { convexSource, type LiveClient, mapError } from "./convexSource";
 
@@ -95,6 +96,33 @@ describe("convexSource", () => {
     const remaining = [...listeners.values()].reduce((n, s) => n + s.size, 0);
     expect(remaining).toBe(0);
   });
+});
+
+describe("family attendance subscriptions", () => {
+  it.each(["checkIns:forAssignment", "checkIns:receiptsForAssignment"] as const)(
+    "%s waits for the server after reopening with a cached record",
+    (name) => {
+      const { client, push } = fakeClient();
+      const source = convexFamilySource(client);
+      const args = { assignmentId: "demo_assignment_001" };
+      const receive = vi.fn<(value: unknown) => void>();
+      const error = vi.fn<(error: unknown) => void>();
+      const ready = { kind: "ready", record: "fictional attendance" };
+      const stop = source.watch(name, args, receive, error);
+      push(name, args, { value: ready });
+      expect(receive).toHaveBeenCalledExactlyOnceWith(ready);
+      stop();
+      receive.mockClear();
+
+      const stopReopened = source.watch(name, args, receive, error);
+      expect(receive).not.toHaveBeenCalled();
+      const denied = { kind: "access_unavailable" };
+      push(name, args, { value: denied });
+      expect(receive).toHaveBeenCalledExactlyOnceWith(denied);
+      expect(error).not.toHaveBeenCalled();
+      stopReopened();
+    },
+  );
 });
 
 describe("connection loss (no error from the SDK)", () => {
