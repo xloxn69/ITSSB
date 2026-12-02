@@ -23,15 +23,17 @@ final class CheckInViewModel {
     private(set) var sending = false
     private(set) var outcome: CommandOutcome?
     private(set) var requestId: String
-    let assignment: OwnAssignment
+    private let assignmentID: String
+    private(set) var currentAssignment: OwnAssignment?
     private let source: any EnrollmentSource
+    private var assignmentReadID = UUID()
     private var runId: String?
     private var generation = UUID()
     private var pending: Submission?
 
     init(source: any EnrollmentSource, assignment: OwnAssignment, requestId: String = UUID().uuidString) {
         self.source = source
-        self.assignment = assignment
+        self.assignmentID = assignment.id
         self.requestId = requestId
     }
 
@@ -60,6 +62,25 @@ final class CheckInViewModel {
     /// True while a read restarts after a failure; the failed trip stays until a value arrives.
     private(set) var rereading = false
 
+    /// Display metadata can change between runs while the selected assignment's ID stays the same.
+    /// This read never retargets or cancels an attendance command.
+    func watchAssignment() async {
+        let readID = UUID()
+        assignmentReadID = readID
+        currentAssignment = nil
+        defer {
+            if assignmentReadID == readID { currentAssignment = nil }
+        }
+        do {
+            for try await assignments in source.ownAssignments() {
+                guard !Task.isCancelled, assignmentReadID == readID else { return }
+                currentAssignment = assignments.first { $0.id == assignmentID }
+            }
+        } catch {
+            // Only the display metadata is unavailable. The trip read owns retry and command state.
+        }
+    }
+
     /// Reads the current trip. Calling it again after a failure restarts only the read: an
     /// unanswered command for the same run stays reconcilable, and a new run clears it.
     func watch() async {
@@ -67,7 +88,7 @@ final class CheckInViewModel {
         defer { if !Task.isCancelled { rereading = false } }
         var received = false
         do {
-            for try await value in source.tripCheckIn(assignmentId: assignment.id) {
+            for try await value in source.tripCheckIn(assignmentId: assignmentID) {
                 guard !Task.isCancelled else { return }
                 received = true
                 if value.runId != runId {
@@ -95,7 +116,7 @@ final class CheckInViewModel {
         guard canStartSubmission, let runId else { return }
         guard let token = ScopedToken.parse(text, purpose: .tripCheckIn, allowedHosts: EnrollmentLinks.allowedHosts)
         else { outcome = .problem(.invalid); return }
-        pending = Submission(assignmentId: assignment.id, runId: runId, requestId: requestId,
+        pending = Submission(assignmentId: assignmentID, runId: runId, requestId: requestId,
                              token: token, generation: generation)
         await retryPendingSubmission()
     }
@@ -103,7 +124,7 @@ final class CheckInViewModel {
     /// An uncertain acknowledgement may only resend the original immutable command.
     func retryPendingSubmission() async {
         guard !sending, let command = pending, command.generation == generation,
-              command.assignmentId == assignment.id, case let .ready(current) = trip,
+              command.assignmentId == assignmentID, case let .ready(current) = trip,
               current.runId == command.runId else { return }
         sending = true
         let result: CommandOutcome
