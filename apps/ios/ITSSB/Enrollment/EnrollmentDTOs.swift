@@ -221,12 +221,12 @@ enum EnrollmentMapping {
     }
 
     static func ownAssignments(_ dto: MyAssignmentsDTO) throws -> [OwnAssignment] {
-        switch dto {
-        case .ready(let ready):
-            return ready.assignments.filter { $0.relationship == "self" }
-                .map { OwnAssignment(id: $0.assignmentId, routeLabel: $0.routeLabel) }
-        case .accessUnavailable(let denied):
-            throw access(denied.reason)
+        switch try DomainMapping.assignments(from: dto) {
+        case .ready(let assignments):
+            return assignments.filter { $0.relationship == .self }
+                .map { OwnAssignment($0, in: assignments) }
+        case .accessUnavailable(let reason):
+            throw reason == .unauthenticated ? EnrollmentAccessError.signedOut : .notPermitted
         }
     }
 }

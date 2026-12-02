@@ -26,6 +26,7 @@ export type StaffQueryName =
   | "students:search"
   | "students:get"
   | "students:assignmentOptions"
+  | "students:stopChangeOptions"
   | "checkIns:recentRuns"
   | "checkIns:tripPage"
   | "checkIns:runAttendance"
@@ -46,6 +47,7 @@ export type StaffQueryName =
 export type StaffMutationName =
   | "students:createAndAssign"
   | "students:assign"
+  | "students:changeStop"
   | "routes:approveDraft"
   | "routes:rejectDraft"
   | "fleet:setBusLabel"

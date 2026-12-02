@@ -38,6 +38,8 @@ export type PushPermission = (typeof PUSH_PERMISSIONS)[number];
 export interface NotificationPreference {
   assignmentId: string;
   approachingEnabled: boolean;
+  /** Optional for older clients/backends; defaults off. Separate from approaching. */
+  tripUpdatesEnabled?: boolean;
   approachingMinutes: number;
   /** When the person last saved it, or null when these are the defaults. */
   updatedAtMs: number | null;
@@ -61,6 +63,8 @@ export interface SetPreferencesArgs {
   requestId: string;
   assignmentId: string;
   approachingEnabled: boolean;
+  /** Omitted by older clients: preserve the stored choice rather than turning it off. */
+  tripUpdatesEnabled?: boolean;
   approachingMinutes: number;
 }
 
@@ -129,5 +133,27 @@ export type MyAlertsResult =
       serverNowMs: number;
       /** Newest first, at most 50, only for assignments the caller may still track. */
       alerts: AlertSummary[];
+      /** Independent historical facts; absent on older backends or when empty. */
+      tripUpdates?: TripUpdateSummary[];
     }
   | AccessUnavailable;
+
+/** Operational facts use a separate list: older installed apps only decode approaching alerts. */
+export const TRIP_UPDATE_TYPES = ["trip_cancelled", "replacement_started"] as const;
+export type TripUpdateType = (typeof TRIP_UPDATE_TYPES)[number];
+/** A delayed push must never announce an old service disruption. */
+export const TRIP_UPDATE_PUSH_TTL_MS = 30 * 60_000;
+export interface TripUpdateSummary {
+  alertId: string;
+  type: TripUpdateType;
+  /** Service date/zone of the affected run, absent on legacy runs without them. */
+  serviceDate?: string;
+  serviceTimezone?: string;
+  assignmentId: string;
+  runId: string;
+  /** Server time of the accepted cancellation/start, never the fanout or delivery time. */
+  createdAtMs: number;
+}
+
+/** Generic APNs routing metadata; the assignment ID alone selects the current authorized trip. */
+export type PushAlertType = "approaching" | "trip_update";

@@ -49,7 +49,7 @@ export function buildApnsRequest(config: ApnsConfig, message: PushMessage, provi
     body: JSON.stringify({
       aps: { alert: { title: message.title, body: message.body }, sound: "default" },
       // Opaque: the app opens this assignment and fetches current state.
-      itssb: { type: "approaching", assignmentId: message.assignmentId },
+      itssb: { type: message.type ?? "approaching", assignmentId: message.assignmentId },
     }),
   };
 }

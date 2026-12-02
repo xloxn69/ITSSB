@@ -1,3 +1,4 @@
+import type { PushAlertType } from "@itssb/contracts";
 import { type Infer, v } from "convex/values";
 
 /**
@@ -24,6 +25,8 @@ export interface PushMessage {
   expiresAtMs: number;
   collapseId: string;
   assignmentId: string;
+  /** Omitted by older callers, which only send approaching alerts. */
+  type?: PushAlertType;
 }
 
 export interface PushSender {

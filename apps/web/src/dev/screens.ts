@@ -283,6 +283,10 @@ export const FIXTURE_SCREENS: {
   { name: "staff-guardian-links", path: "?fixture=staff#/staff/guardians", ready: "article" },
   { name: "staff-invitations", path: "?fixture=staff#/staff/invitations", ready: "table" },
   { name: "staff-students", path: "?fixture=staff#/staff/students", ready: "article" },
+  { name: "staff-change-student-stop", path: "?fixture=staff#/staff/students/demo_student_001", ready: "article",
+    steps: { open: ["button:text-is('Change stop')"], select: [["select:has(option[value='fictional-library-stop'])", "fictional-library-stop"]],
+      click: "button:text-is('Review stop change')" },
+    after: "button:text-is('Confirm stop change')" },
   { name: "staff-attendance", path: "?fixture=staff#/staff/attendance", ready: "table" },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
   {

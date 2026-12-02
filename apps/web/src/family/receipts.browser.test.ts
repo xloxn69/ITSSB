@@ -240,7 +240,9 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family read-only trip r
   for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const) {
     it(`fits empty history at ${width} ${theme}`, () => mounted(async page => {
       await open(page); await records(page).getByText("No recent trip records", { exact: true }).waitFor();
-      expect(await records(page).innerText()).toContain("No record does not mean absent");
+      const explanation = await records(page).innerText();
+      expect(explanation).toContain("A missing record leaves attendance unconfirmed");
+      expect(explanation).toContain("Ask your school for records from an earlier approval");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await capture(page, `history-empty-${width}-${theme}`);
     }, "empty", width, theme));

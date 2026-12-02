@@ -299,6 +299,26 @@ describe("device roster and QR codes", () => {
     expect(res.body.error?.code).toBe(code);
   });
 
+  it.each(["completed", "cancelled"] as const)("does not serve new stop assignments for a %s trip", async state => {
+    const { t, runA, a1, a2 } = await setup();
+    const request = { schemaVersion: 1, driverOperatingGrant: GRANT_A, runId: runA };
+    const ready = await post(t, "/device/v1/roster", SECRET_A, request);
+    expect(ready.status).toBe(200);
+    expect(ready.body.students).toEqual(expect.arrayContaining([
+      expect.objectContaining({ assignmentId: a1, stopLabel: "Maple Court" }),
+    ]));
+    await t.run(async ctx => {
+      await ctx.db.patch(runA, { state });
+      const different = await ctx.db.get(a2);
+      if (!different) throw new Error("Missing fixture stop");
+      await ctx.db.patch(a1, { stopId: different.stopId });
+    });
+    const denied = await post(t, "/device/v1/roster", SECRET_A, request);
+    expect(denied.status).toBe(403);
+    expect(denied.body.error?.code).toBe("RUN_NOT_AUTHORIZED");
+    expect(denied.body.students).toBeUndefined();
+  });
+
   it("the roster lists the run's students in stop order, without private fields", async () => {
     const { t, runA } = await setup();
     await scan(t, STUDENT_1, runA);
