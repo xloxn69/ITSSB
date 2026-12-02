@@ -42,6 +42,7 @@ import {
 import type { StudentRecordCommands } from "./studentRecordCommand";
 import { RevisionApproval } from "./RouteMigrationReview";
 import { RunActions } from "./RunActions";
+import { type StartShift, tripShiftNote } from "./tripShift";
 import { StaffNavigation } from "./StaffNavigation";
 import { StaffOverview } from "./StaffOverview";
 import { Inventory } from "./Inventory";
@@ -426,35 +427,14 @@ function DevicesPage({ source }: { source: StaffSource }) {
   );
 }
 
-type StartShift = NonNullable<NonNullable<DeviceSummary["activeRun"]>["startShift"]>;
-
-/**
- * The driver shift behind an active trip (docs/08 §6): whether the bus can
- * still end it, and what Cancel run records when only the office can.
- */
+/** The driver shift behind an active trip: whether the bus or only the office can end it. */
 function TripShift({ shift, nowMs }: { shift: StartShift; nowMs: number }) {
-  const officeOnly = "When it's over, end it here with Cancel run; families then see the trip as cancelled.";
-  if (shift.withdrawn) {
-    return (
-      <p className="status small">
-        <span className="dot tone-stale" aria-hidden />
-        <span>Driver shift withdrawn: the driver can't end this trip on the bus. {officeOnly}</span>
-      </p>
-    );
-  }
-  if (shift.expiresAtMs > nowMs) return <p className="muted small">Driver shift until {dateTime(shift.expiresAtMs)}.</p>;
-  if (shift.endableUntilMs !== undefined && nowMs <= shift.endableUntilMs) {
-    return (
-      <p className="status small">
-        <span className="dot tone-aging" aria-hidden />
-        <span>Driver shift ended {dateTime(shift.expiresAtMs)}. The driver can still end this trip on the bus until {dateTime(shift.endableUntilMs)}.</span>
-      </p>
-    );
-  }
+  const note = tripShiftNote(shift, nowMs);
+  if (note.tone === null) return <p className="muted small">{note.text}</p>;
   return (
     <p className="status small">
-      <span className="dot tone-stale" aria-hidden />
-      <span>Driver shift ended {dateTime(shift.expiresAtMs)}: the driver can no longer end this trip on the bus. {officeOnly}</span>
+      <span className={`dot tone-${note.tone}`} aria-hidden />
+      <span>{note.text}</span>
     </p>
   );
 }

@@ -271,7 +271,13 @@ export interface DeviceSummary {
     startShift?: {
       expiresAtMs: number;
       withdrawn: boolean;
-      /** Last moment the driver can still end this trip on the bus after the shift expires. */
+      /**
+       * Last moment the driver can still end this trip on the bus with this
+       * shift (narrow completion, docs/08 §6). Present only while the bus
+       * could: absent when the shift is withdrawn, its driver is no longer a
+       * driver, or the bus credential was revoked or replaced since a managed
+       * shift was installed. Then only the office can end the trip.
+       */
       endableUntilMs?: number;
     };
   } | null;
