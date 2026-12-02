@@ -393,8 +393,10 @@ export type RunHistoryEvent =
       atMs: number;
       byName: string | null;
       reason: string | null;
-      /** The bus staff sent to take over, or null for a plain cancellation. */
+      /** The bus name when staff made the selection, or null when unrecorded. */
       replacementBusLabel: string | null;
+      /** Present for a selection even when the original name is unavailable. */
+      replacementSelected?: boolean;
     }
   /** This run took over a cancelled run's route; `atMs` is this run's start. */
   | { kind: "replaces"; atMs: number; run: LinkedRun }

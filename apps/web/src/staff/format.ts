@@ -76,9 +76,10 @@ export function runHistoryLines(events: readonly RunHistoryEvent[], legacyStartA
       case "replaces":
         return { atMs: e.atMs, text: "Took over this route from a cancelled run", link: linkTo(e.run, "Replaced run") };
       case "cancelled": {
+        const pending = replacementStarted ? "" : "not started yet";
         const sent = e.replacementBusLabel
-          ? ` · ${e.replacementBusLabel} selected as replacement${replacementStarted ? "" : " (not started yet)"}`
-          : "";
+          ? ` · ${e.replacementBusLabel} selected as replacement${pending ? ` (${pending})` : ""}`
+          : e.replacementSelected ? ` · Replacement bus selected (name unrecorded${pending ? `, ${pending}` : ""})` : "";
         return { atMs: e.atMs, text: `Cancelled by ${e.byName ?? "staff (name not recorded)"}${quoted(e.reason)}${sent}`, link: null };
       }
       case "replaced_by":

@@ -40,7 +40,8 @@ export async function runHistory(
       atMs: run.cancelledAtMs,
       byName: await nameOf(run.cancelledByUserId),
       reason: run.cancelReason ?? null,
-      replacementBusLabel: run.replacementDeviceId ? (await ctx.db.get(run.replacementDeviceId))?.busLabel ?? null : null,
+      replacementBusLabel: run.replacementBusLabelAtSelection ?? null,
+      ...(run.replacementDeviceId ? { replacementSelected: true } : {}),
     });
   }
   if (run.replacedByRunId) {

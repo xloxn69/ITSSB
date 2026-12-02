@@ -111,6 +111,8 @@ export default defineSchema({
     cancelReason: v.optional(v.string()),
     /** The bus staff sent to take over this cancelled run's route. */
     replacementDeviceId: v.optional(v.id("devices")),
+    /** Bus name at staff selection. Older plans may not have recorded it. */
+    replacementBusLabelAtSelection: v.optional(v.union(v.string(), v.null())),
     /** The replacement bus's run that took over, and on it, the run it replaced. */
     replacedByRunId: v.optional(v.id("runs")),
     replacesRunId: v.optional(v.id("runs")),

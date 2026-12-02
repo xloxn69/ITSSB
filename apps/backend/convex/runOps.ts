@@ -95,7 +95,11 @@ export const replaceDevice = mutation({
       .withIndex("by_device_state", (q) => q.eq("deviceId", device._id).eq("state", "active"))
       .first();
     if (busy) return refused("device_busy", "That bus is already on another run.");
-    await ctx.db.patch(run._id, { ...cancelPatch(caller.user, text, Date.now()), replacementDeviceId: device._id });
+    await ctx.db.patch(run._id, {
+      ...cancelPatch(caller.user, text, Date.now()),
+      replacementDeviceId: device._id,
+      replacementBusLabelAtSelection: device.busLabel ?? null,
+    });
     await audit(ctx, caller.user, "runs.replaceDevice", "runs", run._id, "allowed");
     return ok();
   },

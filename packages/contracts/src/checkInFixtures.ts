@@ -258,6 +258,19 @@ export const recordedRunAttendance = {
   history: [{ kind: "started", atMs: 1795597200000, driverName: "Dana Driver", busLabel: "Bus 12" }],
 } satisfies RunAttendanceResult;
 
+export const legacyReplacementRunAttendance = {
+  schemaVersion: 1,
+  status: "ready",
+  serverNowMs: 1795608900000,
+  runId: "demo_run_replaced",
+  routeLabel: "Route 17 Morning",
+  runState: "cancelled",
+  startedAtMs: 1795608000000,
+  students: [],
+  history: [{ kind: "cancelled", atMs: 1795608900000, byName: "Riley Staff",
+    reason: "Bus could not continue", replacementBusLabel: null, replacementSelected: true }],
+} satisfies RunAttendanceResult;
+
 export const staffTripRouteChoices = {
   schemaVersion: 1, status: "ready", serverNowMs: 1795608900000,
   versions: [
@@ -310,6 +323,7 @@ export const checkInFixtureFiles = {
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,
   "checkIns.runAttendance.legacy": legacyRunAttendance,
   "checkIns.runAttendance.recorded": recordedRunAttendance,
+  "checkIns.runAttendance.replacement": legacyReplacementRunAttendance,
   "checkIns.recentRuns.mixed": mixedRecentRuns,
   "checkIns.record.accepted": checkInAccepted,
   "checkIns.record.alreadyRecorded": checkInAlreadyRecorded,

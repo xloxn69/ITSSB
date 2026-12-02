@@ -15,12 +15,19 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class StaffRunHistoryEvent(TypedDict, total=False):
+    """Staff history mirror for optional replacement selection evidence."""
+
+    replacementSelected: bool
+
+
 class StaffTripHistoryTiming(TypedDict, total=False):
     """Additive staff history fields; the Pi does not make this read."""
 
     serviceDate: str
     startedAtMs: float | None
     startCapturedAtMs: int
+    history: list[StaffRunHistoryEvent]
     receivedAtMs: float
     busLabelAtAcceptance: str | None
     routeVersionId: str

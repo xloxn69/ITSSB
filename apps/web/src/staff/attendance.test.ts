@@ -37,6 +37,7 @@ describe("staff historical attendance rendering", () => {
     expect(html).toContain("1 of 3");
     expect(html).toContain("0 recorded · expected count unavailable");
     expect(html).toContain("#/staff/attendance/demo_run_legacy");
+    expect(html).toContain('data-label="Started">Start time unrecorded');
     expect(html).not.toContain("0 of 0");
   });
 

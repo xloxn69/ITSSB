@@ -31,6 +31,15 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(legacy.startedAtMs, 1_795_521_600_000)
     }
 
+    func testStaffRunHistoryDistinguishesAnUnnamedReplacement() throws {
+        let replacement = try ContractFixture.decode(
+            StaffTripHistoryTimingDTO.self, "checkIns.runAttendance.replacement"
+        )
+        let legacy = try ContractFixture.decode(StaffTripHistoryTimingDTO.self, "checkIns.runAttendance.legacy")
+        XCTAssertEqual(replacement.history?.first?.replacementSelected, true)
+        XCTAssertNil(legacy.history?.first?.replacementSelected)
+    }
+
     func testStaffTripRouteChoicesDecodeOlderVersionsWithoutInventingDirection() throws {
         struct ChoicePage: Decodable {
             let versions: [StaffTripRouteChoiceDTO]

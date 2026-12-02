@@ -262,6 +262,8 @@ export const FIXTURE_SCREENS: {
     after: 'table a[href="#/staff/attendance/demo_run_001"]' },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
   { name: "staff-run-attendance", path: "?fixture=staff#/staff/attendance/demo_run_001", ready: "article" },
+  { name: "staff-run-attendance-replacement", path: "?fixture=staff#/staff/attendance/demo_run_002",
+    ready: "section ol a" },
   ...["draft", "preview", "saved", "lost", "conflict", "ended", "denied"].map((stage) => ({
     name: `staff-attendance-correction-${stage}`,
     path: `?fixture=${["lost", "conflict", "ended", "denied"].includes(stage) ? `staff-correction-${stage}` : "staff"}#/staff/attendance/demo_run_001`,
