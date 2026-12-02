@@ -90,10 +90,14 @@ final class JoinRouteViewModel {
     func checkCode() async {
         guard !fieldsLocked, phase != .checking else { return }
         guard let token = parsedCode else { phase = .problem(.invalid); return }
+        let reviewed: String? = if case let .form(previous, _) = phase { previous } else { nil }
         phase = .checking
         do {
             switch try await source.preview(token: token) {
-            case .ready(let preview): phase = .form(token: token, preview: preview)
+            case .ready(let preview):
+                // A stop belongs to the invitation it was chosen from; a different one starts over.
+                if reviewed != token { stop = nil }
+                phase = .form(token: token, preview: preview)
             case .problem(let problem): phase = .problem(problem)
             case .signedOut, .notPermitted: phase = .signedOut
             }
@@ -143,6 +147,26 @@ final class JoinRouteViewModel {
         stop = nil
         phase = .enterCode
         return true
+    }
+
+    /// The code text changed. A different invitation invalidates the checked preview and
+    /// its stop, so the old route can never be sent under a new code; names, address and
+    /// note stay. Reformatting the same code (case, dashes) changes nothing.
+    func codeEdited() {
+        edited()
+        guard !fieldsLocked else { return }
+        switch phase {
+        case let .form(token, _):
+            if parsedCode != token {
+                phase = .enterCode
+                stop = nil
+            }
+        case .problem, .failed, .signedOut:
+            // An answer about the previous code must not stay under a new one.
+            phase = .enterCode
+        case .enterCode, .checking:
+            break
+        }
     }
 
     /// Only a definitive refusal permits a new draft and a new command identity.

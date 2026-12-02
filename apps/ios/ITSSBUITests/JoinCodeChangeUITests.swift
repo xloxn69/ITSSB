@@ -1,0 +1,88 @@
+import XCTest
+
+/// A changed route code can never send the route checked under the previous code (A2-IOS-01).
+@MainActor
+final class JoinCodeChangeUITests: ITSSBUITestCase {
+    func testChangingTheCheckedCodeClearsItsRouteAndStop() {
+        let app = launchJoin()
+        let field = app.textFields["invitation.manual.route"].firstMatch
+        enter("ABCD-EFGH-JKMN-PQRS-TVWX", into: field, app: app)
+        app.buttons["Check code"].tap()
+        XCTAssertTrue(app.staticTexts["Route 17 Morning"].waitForExistence(timeout: 5))
+        let oak = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Oak & Pine")).firstMatch
+        scrollTo(oak, app: app)
+        oak.tap()
+        XCTAssertTrue(oak.isSelected)
+
+        // Type a different invitation without checking it: the old route and stop are gone.
+        scrollTo(field, app: app)
+        enter("AFTN-2345-6789-ABCD-EFGH", into: field, app: app, replacing: true)
+        XCTAssertFalse(app.staticTexts["Route 17 Morning"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["Send request"].exists)
+        capture("join-code-changed", app: app)
+
+        app.buttons["Check code"].tap()
+        XCTAssertTrue(app.staticTexts["Route 17 Afternoon"].waitForExistence(timeout: 5))
+        let cedar = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Cedar Park")).firstMatch
+        scrollTo(cedar, app: app)
+        XCTAssertFalse(cedar.isSelected)
+        let send = app.buttons["Send request"]
+        scrollTo(send, app: app)
+        XCTAssertFalse(send.isEnabled)
+        capture("join-code-rechecked", app: app)
+    }
+
+    func testReformattingTheSameCodeKeepsTheReviewedRoute() {
+        let app = launchJoin()
+        let field = app.textFields["invitation.manual.route"].firstMatch
+        enter("ABCD-EFGH-JKMN-PQRS-TVWX", into: field, app: app)
+        app.buttons["Check code"].tap()
+        XCTAssertTrue(app.staticTexts["Route 17 Morning"].waitForExistence(timeout: 5))
+        enter("abcdefghjkmnpqrstvwx", into: field, app: app, replacing: true)
+        XCTAssertTrue(app.staticTexts["Route 17 Morning"].exists)
+    }
+
+    private func launchJoin() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication.itssb()
+        addTeardownBlock { app.terminate() }
+        // Camera denied keeps the manual code field in view without a scanner sheet.
+        app.launchArguments = ["-ITSSBEnrollmentScreen", "joinScan", "-ITSSBEnrollmentVariant", "cameraDenied"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Join a route"].firstMatch.waitForExistence(timeout: 15))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "I'm a student")).firstMatch.tap()
+        return app
+    }
+
+    private func enter(_ text: String, into field: XCUIElement, app: XCUIApplication, replacing: Bool = false) {
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        if replacing, let current = field.value as? String, !current.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        field.typeText(text)
+    }
+
+    private func scrollTo(_ element: XCUIElement, app: XCUIApplication) {
+        var attempts = 0
+        while !element.isHittable && attempts < 6 {
+            app.swipeUp()
+            attempts += 1
+        }
+        if !element.isHittable {
+            attempts = 0
+            while !element.isHittable && attempts < 6 {
+                app.swipeDown()
+                attempts += 1
+            }
+        }
+    }
+
+    private func capture(_ name: String, app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

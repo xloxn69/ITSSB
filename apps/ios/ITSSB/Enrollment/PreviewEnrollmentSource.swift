@@ -24,6 +24,14 @@ struct PreviewEnrollmentSource: EnrollmentSource {
     func preview(token: String) async throws -> PreviewResult {
         if token.hasPrefix("EXP") { return .problem(.expired) }
         if token.hasPrefix("GRD") { return .problem(.wrongPurpose) }
+        if token.hasPrefix("AFT") {
+            return .ready(InvitationPreview(routeLabel: "Route 17 Afternoon", towardSchool: false,
+                                            expiresAt: Date().addingTimeInterval(3 * 86_400),
+                                            stops: [EligibleStop(id: "demo_stop_011", label: "Cedar Park",
+                                                                 sequence: 0, instructions: nil)],
+                                            applicantAccount: EnrollmentApplicantAccount(
+                                                displayName: "Alex Fictional", verifiedEmail: "alex@example.invalid")))
+        }
         return .ready(InvitationPreview(routeLabel: "Route 17 Morning", towardSchool: true,
                                         expiresAt: Date().addingTimeInterval(3 * 86_400), stops: Self.stops,
                                         applicantAccount: variant == .noAccountInfo ? nil : EnrollmentApplicantAccount(
