@@ -27,8 +27,14 @@ export function useStaffConnected(source: StaffSource): boolean {
   return connected;
 }
 
-export function useStaffQuery<T>(source: StaffSource, name: StaffQueryName, args: Record<string, string> = {}): Received<T> {
+/** A staff read and how to retry it: Retry subscribes again with the same arguments. */
+export interface Watched<T> extends Received<T> {
+  retry: () => void;
+}
+
+export function useStaffQuery<T>(source: StaffSource, name: StaffQueryName, args: Record<string, string> = {}): Watched<T> {
   const key = JSON.stringify(args);
+  const [attempt, setAttempt] = useState(0);
   const [received, setReceived] = useState<Received<T>>({ state: { kind: "loading" }, receivedAtWallMs: 0 });
   useEffect(() => {
     setReceived({ state: { kind: "loading" }, receivedAtWallMs: 0 });
@@ -38,8 +44,8 @@ export function useStaffQuery<T>(source: StaffSource, name: StaffQueryName, args
       (raw) => setReceived({ state: queryState<T>(raw, name), receivedAtWallMs: Date.now() }),
       () => setReceived({ state: { kind: "failed" }, receivedAtWallMs: Date.now() }),
     );
-  }, [source, name, key]);
-  return received;
+  }, [source, name, key, attempt]);
+  return { ...received, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** Renders the non-ready states the same way on every page. */
