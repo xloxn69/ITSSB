@@ -35,6 +35,10 @@ function change(userId: string, access: "active" | "inactive" = "inactive", requ
 const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][] = [
   ...["routes:list", "routes:listDrafts", "fleet:listDevices", "fleet:listDrivers", "fleet:diagnostics", "fleet:listMaintenance", "students:list", "students:page", "audit:list", "audit:page", "enrollment:listRequests", "enrollment:pageRequests", "enrollment:listInvitations", "guardianLinks:listRequests", "guardianLinks:pageRequests", "checkIns:recentRuns", "checkIns:tripPage", "driverGrants:listForStaff", "staffInvitations:list", "staffAccess:list", "calendar:listDays"].map((name): ["query", string, Record<string, unknown>] => ["query", name, {}]),
   ["query", "students:search", { text: "Fictional" }],
+  ["query", "fleet:pageDevices", { text: "Fictional", field: "busLabel" }],
+  ["query", "fleet:pageDrivers", { text: "Fictional" }],
+  ["query", "driverGrants:forDriver", { driverUserId: "missing" }],
+  ["query", "driverGrants:routeChoices", {}],
   ["query", "students:get", { studentId: "missing" }],
   ["query", "driverSessions:forStaff", { deviceId: "missing", requestId: "missing" }],
   ["mutation", "driverSessions:approve", { deviceId: "missing", pairingCode: "ABCD234567", driverUserId: "missing", routeVersionIds: ["missing"], ttlMs: 3600000 }],
