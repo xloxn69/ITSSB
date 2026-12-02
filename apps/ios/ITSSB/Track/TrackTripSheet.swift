@@ -112,6 +112,7 @@ private struct StatusHeader: View {
     let copy: StatusCopy
     var eta: EtaPresentation?
     var compact = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -127,14 +128,15 @@ private struct StatusHeader: View {
                 Spacer(minLength: 0)
                 if picker.assignments.count > 1 { picker }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
-                    locationStatus
-                    if let age = copy.age { ageText(age) }
-                }
-                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                    locationStatus
-                    if let age = copy.age { ageText(age) }
+            if textSize.isAccessibilitySize {
+                stackedLocation
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
+                        locationStatus
+                        if let age = copy.age { ageText(age) }
+                    }
+                    stackedLocation
                 }
             }
             if let eta {
@@ -163,6 +165,13 @@ private struct StatusHeader: View {
         .accessibilityIdentifier("tracking-assignment-\(context.assignment.assignmentId)")
     }
 
+    private var stackedLocation: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+            locationStatus
+            if let age = copy.age { ageText(age) }
+        }
+    }
+
     private var locationStatus: some View {
         Label(copy.tone == .fresh ? "Live location" : copy.title, systemImage: copy.systemImage)
             .font(AppFonts.subheadline.weight(.semibold))
@@ -171,7 +180,13 @@ private struct StatusHeader: View {
     }
 
     private func ageText(_ age: String) -> some View {
-        Text(age)
+        // Keep the label and interval split before the seconds gain a digit.
+        // Otherwise the collapsed sheet can move its grabber during a drag.
+        let displayed = textSize.isAccessibilitySize
+            ? age.replacingOccurrences(of: "Updated ", with: "Updated\n", options: .anchored)
+            : age
+        return Text(displayed)
+            .accessibilityLabel(age)
             .font(AppFonts.age)
             .foregroundStyle(copy.tone.color)
             .fixedSize(horizontal: false, vertical: true)
