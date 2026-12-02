@@ -25,7 +25,7 @@ try {
    const path=new URL(route.request().url()).pathname; let body:unknown={},status=200;
    if(path==="/api/session")body={csrfToken:"fictional",driver:{driverId:"driver",displayName:"Dana Example"},drivers:[{driverId:"driver",displayName:"Dana Example"}],routes:[{routeVersionId:"route_a",label},{routeVersionId:"route_b",label:"Fictional other direction"}],lockoutRemainingS:0};
    if(path==="/api/status")body=snapshot({generatedAtMs:Date.now(),run:active?{runId:"run",state:"active"}:null,lastEndedRun:ended?{runId:"run",endedAtMs:Date.now(),endSync:"accepted",endError:null,endAttempts:1,positionsRecorded:0,positionsWaiting:0}:null,session:{unlocked:true,driverId:"driver",driverName:"Dana Example"},motion:{state:moved?"moving":"stopped",parked:!moved},capabilities:{startRoute:{available:true},showStudents:{available:active},showQr:{available:active},prepareRoute:{available:!active}}});
-   if(path==="/api/route-roster"){if(rosterGate)await rosterGate;selected=route.request().postDataJSON().routeVersionId;status=denied?403:200;body=denied?{error:"REFUSED",message:"The school server refused this route roster."}:{schemaVersion:1,routeVersionId:selected,routeLabel:label,direction:selected==="route_a"?"from_school":"to_school",serverNowMs:Date.now(),authorizedUntilMs:Date.now()+3600000,students:empty?[]:students,stops:[],ageMs:stale?10000:0,remainingMs:expired?0:stale?15000:900000,stale};}
+   if(path==="/api/route-roster"){if(rosterGate)await rosterGate;selected=route.request().postDataJSON().routeVersionId;status=denied?403:200;body=denied?{error:"REFUSED",message:"The school server refused this route roster."}:{schemaVersion:1,routeVersionId:selected,routeLabel:label,direction:selected==="route_a"?"from_school":"to_school",serverNowMs:Date.now(),authorizedUntilMs:Date.now()+3600000,students:empty?[]:students,stops:[],ageMs:stale?10000:0,remainingMs:expired?0:stale?30000:900000,stale};}
    if(path==="/api/qr-codes"){const data=route.request().postDataJSON();if(data.purpose!=="route_enrollment"||data.routeVersionId!==selected)throw Error("Enrollment scope changed");body={purpose:"route_enrollment",token:"ABCD-EFGH-JKMN-PQRS-TVWX",linkPath:"/join",expiresAtMs:Date.now()+600000,remainingMs:600000,refreshInMs:480000,runId:null,routeVersionId:selected,refreshFailed:false};}
    if(path==="/api/runs/run/end"){active=false;ended=true;body={completedLocally:true,endSync:"accepted"};}
    if(path==="/api/runs/start"){active=true;starts++;body={status:"accepted",runId:"run",rosterPrepared:true,message:"Trip started. Its roster is saved on this bus."};}
@@ -114,10 +114,18 @@ try {
   await page.getByText("No approved students are assigned to this route.",{exact:true}).waitFor();await capture("empty");empty=false;
   stale=true;await page.getByRole("button",{name:"Refresh roster",exact:true}).click();
   await page.getByText(/last saved roster, school server unavailable/).waitFor();await capture("cached");stale=false;
+  const savedDirection=page.getByText(/From school · drop-off · Received .+ · last saved roster, school server unavailable/);
+  await find();
+  await savedDirection.waitFor();
+  await capture("cached-filters");
+  await page.getByRole("button",{name:"Search name or seat",exact:true}).press("Enter");
+  await savedDirection.waitFor();
+  await capture("cached-search");
+  await showMatches();
   await page.getByRole("button",{name:"Details",exact:true}).first().press("Enter");
   await page.getByRole("heading",{name:"Route student details",exact:true}).waitFor();
   await page.getByText(/last saved roster, school server unavailable/).waitFor();
-  await page.clock.fastForward(15100);
+  await page.clock.fastForward(30100);
   await page.getByText("The saved roster expired. Refresh to check again.",{exact:true}).waitFor();
   if(await page.getByText(students[0]!.studentDisplayName,{exact:true}).count())throw Error("Expired detail kept a student name");
   expired=true;await page.getByRole("button",{name:"Refresh roster",exact:true}).click();

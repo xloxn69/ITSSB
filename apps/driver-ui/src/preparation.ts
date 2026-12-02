@@ -44,12 +44,14 @@ export interface PreparationController {
 const button = (text: string, click: () => void, disabled = false) =>
   h("button", { class: "btn", onclick: click, disabled }, text);
 
-function preparationTools(data: RouteRosterResponse, state: PreparationState, c: PreparationController): HTMLElement {
+function preparationTools(data: RouteRosterResponse, state: PreparationState, c: PreparationController,
+  rosterContext: string): HTMLElement {
   const showRoster = () => c.panel("roster");
   if (state.panel === "search") {
     return h("main", { class: "page roster-search" },
       h("div", { class: "row" }, button("Back", () => c.panel("filters")), h("h1", {}, "Find a student or seat"),
         button("Show matches", showRoster), button("Clear search", () => c.filter({ nameOrSeat: "" }))),
+      h("p", { class: "muted" }, rosterContext),
       textKeyboard(state.query.nameOrSeat, nameOrSeat => c.filter({ nameOrSeat }), 100, "preparation-search", "Student name or seat"));
   }
   const choice = (text: string, selected: boolean, action: () => void, key = text) => {
@@ -61,6 +63,7 @@ function preparationTools(data: RouteRosterResponse, state: PreparationState, c:
     h("div", { class: "row" }, button("Back", showRoster), h("h1", {}, "Find and filter route students")),
     h("div", { class: "row" }, button("Search name or seat", () => c.panel("search")),
       button("Clear all filters", () => { c.filter(emptyQuery()); showRoster(); }), button("Show students", showRoster)),
+    h("p", { class: "muted" }, rosterContext),
     h("div", { class: "split" },
       h("div", { class: "card" }, h("h2", {}, "Operational notes"),
         choice("All students", !state.query.notesOnly, () => c.filter({ notesOnly: false })),
@@ -75,7 +78,6 @@ function preparationTools(data: RouteRosterResponse, state: PreparationState, c:
 export function preparationView(session: SessionInfo | null, selected: string | null, state: PreparationState, c: PreparationController, now: number): HTMLElement {
   const elapsed = Math.max(0, now - state.receivedAt);
   const data = state.data?.routeVersionId === selected && !preparationExpired(state, now) ? state.data : null;
-  if (data && state.panel !== "roster") return preparationTools(data, state, c);
   const matches = rosterSearch(state.query.nameOrSeat);
   const students = data?.students.filter(student =>
     (state.query.stopId === null || student.stopId === state.query.stopId)
@@ -86,7 +88,8 @@ export function preparationView(session: SessionInfo | null, selected: string | 
   const direction = data?.direction === "to_school" ? "To school · pickup" : data?.direction === "from_school" ? "From school · drop-off" : "Direction not supplied";
   const freshness = data
     ? `Received ${formatAge(data.ageMs + elapsed)}${data.stale ? " · last saved roster, school server unavailable" : ""}`
-    : null;
+    : "";
+  if (data && state.panel !== "roster") return preparationTools(data, state, c, `${direction} · ${freshness}`);
   const matching = data && students.length !== data.students.length ? `${students.length} matching · ` : "";
   const rosterStatus = data ? `${matching}${data.students.length} assigned · ${freshness}`
     : state.error ?? (state.loading ? "Checking with the school server…"
