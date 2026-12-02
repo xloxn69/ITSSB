@@ -3,6 +3,8 @@ import { DraftLibrary } from "./draftLibrary.js";
 import { clearLiveMap, mountLiveMap, type LiveMapResponse, type MapObservation } from "./liveMap.js";
 import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, refreshExpiredLockout, RequestIds, sessionLockout } from "./api.js";
 import {
+  afterShiftAnswered,
+  afterShiftCounts,
   cancelledBanner,
   awaitingView,
   type Controller,
@@ -14,8 +16,11 @@ import {
   reviewView,
   parkedControl,
   SENT_STATES,
+  shiftEndingLine,
+  shiftEndingNotice,
   preflightView,
   summaryView,
+  type EndCounts,
   type UiState,
   unlockView,
 } from "./flows.js";
@@ -53,6 +58,13 @@ let requested: ScreenId | null = null;
 let showingNotices = false;
 let shown: ScreenId = "D01";
 const ids = new RequestIds();
+/**
+ * An end after the shift that this screen sent but got no answer for (the
+ * device may still be waiting on the school or the connection): the trip's end
+ * counts then, and the message shown. A poll that shows that attempt's outcome
+ * (an answer, or a refusal before sending) clears it.
+ */
+let endWatch: { runId: string; since: EndCounts; message: UiState["message"] } | null = null;
 
 const library = new DraftLibrary(() => render());
 
@@ -73,6 +85,7 @@ const ui: UiState = {
   message: null,
   busy: false,
   routeVersionId: null,
+  endingRunId: null,
 };
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
@@ -233,6 +246,7 @@ const ctl: Controller & Nav = {
     ui.message = null;
     ui.renameStopId = null;
     ui.confirmRemoveStopId = null;
+    if (screen !== "D04") ui.endingRunId = null;
     if (screen === "D26") void shiftFlow.refresh();
     if (screen === "D04") {
       ui.pin = "";
@@ -433,6 +447,41 @@ const ctl: Controller & Nav = {
       }
     }).then((ok) => {
       if (ok && current()) { ctl.go("D17"); void loadRoster().then(render); }
+    });
+  },
+  endAfterShift() {
+    const after = snapshot?.run?.state === "active" ? snapshot.capabilities?.endAfterShift : undefined;
+    const pin = ui.pin;
+    ui.pin = ""; // one attempt per PIN entry, as with unlock
+    if (!after?.available) { render(); return; }
+    const lockout = sessionLockout();
+    if (lockout.remainingS > 0 || lockout.checking) { render(); return; }
+    // One requestId per trip until the device answers, so a retry never ends twice.
+    const key = `endAfterShift:${after.runId}`;
+    ui.endingRunId = after.runId;
+    const since = afterShiftCounts(observed(), after.runId);
+    endWatch = null;
+    let schoolAnswered = false, deviceSilent = false;
+    void run(key, async () => {
+      let r: Awaited<ReturnType<typeof api.endAfterShift>>;
+      try {
+        r = await api.endAfterShift(after.runId, ids.for(key), pin);
+      } catch (err) {
+        deviceSilent = noAnswer(err);
+        throw err;
+      }
+      schoolAnswered = true;
+      // No answer from the school: keep this requestId; the device resends the same end.
+      if (r.endSync === "unknown") throw new ApiError(503, "SCHOOL_NO_ANSWER", r.message ?? "No answer from the school.");
+    }).then(async () => {
+      await fetchSession().catch(() => null); // a wrong PIN may have started the lockout
+      // The school's answer is read from the polled state for this trip, so it
+      // follows later changes instead of freezing this reply on screen.
+      if (schoolAnswered) ui.message = null;
+      // The device may still be waiting on the school: its answer replaces this
+      // timeout as soon as a poll shows it.
+      else if (deviceSilent) endWatch = { runId: after.runId, since, message: ui.message };
+      render();
     });
   },
   endRun() {
@@ -841,7 +890,8 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
   const s = o.snapshot?.session;
   if (!s) return [];
   const driver = document.createElement("button"); driver.className = "btn driver-control";
-  driver.textContent = s.unlocked ? "Lock driver" : "Unlock driver";
+  const afterShift = !s.unlocked && o.snapshot?.run?.state === "active" && o.snapshot.capabilities?.endAfterShift;
+  driver.textContent = s.unlocked ? "Lock driver" : afterShift ? "Shift ended · End trip" : "Unlock driver";
   driver.onclick = () => s.unlocked ? ctl.lock() : ctl.go("D04");
   const extra: (HTMLElement | null)[] = [driver, !parkedNow(o) ? parkedControl(o, ctl, ui) : null];
   if (s.unlocked && o.snapshot?.run?.state === "active") {
@@ -864,7 +914,7 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
     extra.push(end);
   }
   // Student changes still waiting, and any rejection, even after the run ended.
-  for (const line of [cancelledBanner(o), ...studentChangeLines(o.snapshot?.studentChanges), ...reportLines(o.snapshot?.runReports)]) {
+  for (const line of [cancelledBanner(o), shiftEndingLine(o), ...studentChangeLines(o.snapshot?.studentChanges), ...reportLines(o.snapshot?.runReports)]) {
     if (!line) continue;
     const note = document.createElement("div");
     note.className = `banner lv-${line.level}`;
@@ -937,7 +987,7 @@ function render(): void {
       case "D25":
         return preparationView(currentSession(), ui.routeVersionId, preparation, preparationCtl, performance.now());
       case "D13":
-        return drivingView(o, ctl, [parkedControl(o, ctl, ui)], live);
+        return drivingView(o, ctl, [parkedControl(o, ctl, ui), shiftEndingNotice(o)], live);
       case "D15":
       case "D16":
         return qrView(o, sui, sctl, performance.now(), routeLabel(sui.qr?.routeVersionId ?? null));
@@ -1027,6 +1077,10 @@ async function poll(): Promise<void> {
     }
     receivedAt = performance.now();
     pollFailed = false;
+    if (endWatch && (ui.message !== endWatch.message || afterShiftAnswered(observed(), endWatch.runId, endWatch.since))) {
+      if (ui.message === endWatch.message) ui.message = null;
+      endWatch = null;
+    }
     const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverId, snapshot.session?.driverName]);
     if (context !== mapContext) {
       preparationGeneration++;
