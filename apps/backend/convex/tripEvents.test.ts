@@ -461,12 +461,39 @@ describe("narrow completion after the driver shift expires (docs/08 §6)", () =>
     expect(await listedIds()).not.toContain(grantA);
   });
 
+  it("staff are told only the office can end a trip the bus could no longer end with its shift", async () => {
+    const cases: [string, (t: T, ids: { grantA: Id<"driverGrants">; deviceA: Id<"devices">; driver: Id<"users"> }) => Promise<unknown>][] = [
+      ["bus revoked", (t, { deviceA }) => t.run((ctx) => ctx.db.patch(deviceA, { revoked: true }))],
+      ["driver removed", (t, { driver }) => t.run((ctx) => ctx.db.patch(driver, { role: "family" }))],
+      ["shift installed under a replaced bus credential", (t, { grantA, deviceA }) => t.run((ctx) => ctx.db.insert("driverSessions", {
+        deviceId: deviceA, credentialHash: "an-earlier-credential", requestId: "fictional-shift-request", candidateHash: "c", pairingHash: "p",
+        createdAtMs: Date.now() - HOUR, pairingExpiresAtMs: Date.now() - HOUR, grantId: grantA, installedAtMs: Date.now() - HOUR }))],
+    ];
+    for (const [label, change] of cases) {
+      const { t, runId, grantA, deviceA, driver } = await startedThenExpired();
+      await t.run((ctx) => ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" }));
+      const office = t.withIdentity({ tokenIdentifier: "test|office" });
+      await change(t, { grantA, deviceA, driver });
+      // The bus's own end request is refused…
+      expect({ label, accepted: (await post(t, "/device/v1/trip-events", SECRET_A, endBody(runId))).status === 200 }).toEqual({ label, accepted: false });
+      // …so staff see no end deadline and no finishing shift to revoke.
+      const fleet = await office.query(api.fleet.listDevices, {});
+      if (fleet.status !== "ready") throw Error("Fleet failed");
+      expect({ label, endableUntilMs: fleet.devices.find((d) => d.activeRun?.runId === runId)?.activeRun?.startShift?.endableUntilMs })
+        .toEqual({ label, endableUntilMs: undefined });
+      const grants = await office.query(api.driverGrants.listForStaff, {});
+      if (grants.status !== "ready") throw Error("Grant list failed");
+      expect({ label, finishing: grants.grants.some((g) => g.finishingTrip) }).toEqual({ label, finishing: false });
+    }
+  });
+
   it("staff see which active trip outlived its driver shift", async () => {
     const { t, runId, expiresAtMs } = await startedThenExpired();
     await t.run((ctx) => ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" }));
     const fleet = await t.withIdentity({ tokenIdentifier: "test|office" }).query(api.fleet.listDevices, {});
     if (fleet.status !== "ready") throw Error("Fleet failed");
-    expect(fleet.devices.find((d) => d.activeRun?.runId === runId)?.activeRun?.startShift).toEqual({ expiresAtMs, withdrawn: false });
+    expect(fleet.devices.find((d) => d.activeRun?.runId === runId)?.activeRun?.startShift)
+      .toEqual({ expiresAtMs, withdrawn: false, endableUntilMs: expiresAtMs + END_AFTER_GRANT_EXPIRY_MS });
   });
 });
 

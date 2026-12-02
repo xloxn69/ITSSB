@@ -89,6 +89,8 @@ export interface StaffSource {
   ): Unsubscribe;
   mutate(name: StaffMutationName, args: StaffArgs): Promise<unknown>;
   act(name: StaffActionName, args: StaffArgs): Promise<unknown>;
+  /** Whether live updates are flowing (false once a connection drops); absent means always connected, as in fixtures. */
+  connection?(onChange: (connected: boolean) => void): Unsubscribe;
 }
 
 export type QueryState<T> =

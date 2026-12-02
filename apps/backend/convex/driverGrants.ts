@@ -58,8 +58,10 @@ export async function grantsFinishingTrips(ctx: QueryCtx, nowMs: number): Promis
   const found: { grant: Doc<"driverGrants">; run: Doc<"runs"> }[] = [];
   for (const run of active) {
     const grant = run.startGrantId ? await ctx.db.get(run.startGrantId) : null;
-    if (!grant || grant.revoked || grant.expiresAtMs > nowMs || nowMs > grant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS) continue;
-    if ((await ctx.db.get(grant.driverUserId))?.role !== "driver") continue;
+    if (!grant || grant.expiresAtMs > nowMs || nowMs > grant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS) continue;
+    // Only a grant the bus could really end the trip with (the device checks below).
+    const device = await ctx.db.get(run.deviceId);
+    if (!device || device.revoked || !(await grantUsable(ctx, grant, device))) continue;
     found.push({ grant, run });
   }
   return found;
@@ -194,13 +196,23 @@ export async function grantForDevice(
     .query("driverGrants")
     .withIndex("by_token_hash", (q) => q.eq("tokenHash", tokenHash))
     .unique();
-  if (!grant || grant.revoked || grant.deviceId !== device._id) return null;
+  return grant && (await grantUsable(ctx, grant, device)) ? grant : null;
+}
+
+/**
+ * Whether this grant can act on this device now, as the device endpoints
+ * check it (expiry aside: each action decides that): the device's own grant,
+ * not withdrawn, a managed shift installed under the device's current
+ * credential, and its driver still a driver. Staff views use the same rule,
+ * so they never say the bus can do what the server would refuse.
+ */
+export async function grantUsable(ctx: QueryCtx, grant: Doc<"driverGrants">, device: Doc<"devices">): Promise<boolean> {
+  if (grant.revoked || grant.deviceId !== device._id) return false;
   const delivery = await ctx.db.query("driverSessions")
     .withIndex("by_grant", q => q.eq("grantId", grant._id)).unique();
-  if (delivery && (delivery.installedAtMs === undefined || !stillAuthorized(device, delivery.credentialHash))) return null;
+  if (delivery && (delivery.installedAtMs === undefined || !stillAuthorized(device, delivery.credentialHash))) return false;
   const driver = await ctx.db.get(grant.driverUserId);
-  if (!driver || driver.role !== "driver") return null;
-  return grant;
+  return driver?.role === "driver";
 }
 
 // ── Staff console (docs/12 §3) ───────────────────────────────────────

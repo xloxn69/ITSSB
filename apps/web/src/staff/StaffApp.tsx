@@ -42,11 +42,12 @@ import {
 import type { StudentRecordCommands } from "./studentRecordCommand";
 import { RevisionApproval } from "./RouteMigrationReview";
 import { RunActions } from "./RunActions";
+import { type StartShift, tripShiftNote } from "./tripShift";
 import { StaffNavigation } from "./StaffNavigation";
 import { StaffOverview } from "./StaffOverview";
 import { Inventory } from "./Inventory";
 import { StaffTeamPage } from "./StaffTeamPage";
-import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffQuery } from "./ui";
+import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffConnected, useStaffQuery } from "./ui";
 
 /** Staff console (docs/12 §3–4). The server checks the staff role on every call. */
 export function StaffApp({ source, commands }: { source: StaffSource; commands?: StudentRecordCommands }) {
@@ -426,6 +427,18 @@ function DevicesPage({ source }: { source: StaffSource }) {
   );
 }
 
+/** The driver shift behind an active trip: whether the bus or only the office can end it. */
+function TripShift({ shift, nowMs, connected }: { shift: StartShift; nowMs: number; connected: boolean }) {
+  const note = tripShiftNote(shift, nowMs, connected);
+  if (note.tone === null) return <p className="muted small">{note.text}</p>;
+  return (
+    <p className="status small">
+      <span className={`dot tone-${note.tone}`} aria-hidden />
+      <span>{note.text}</span>
+    </p>
+  );
+}
+
 function DeviceRow({
   source,
   device,
@@ -440,6 +453,7 @@ function DeviceRow({
   receivedAtWallMs: number;
 }) {
   const now = useNow();
+  const connected = useStaffConnected(source);
   const contact = contactStatus(device.lastContactAtMs, serverNowMs, receivedAtWallMs, now, device.revoked);
   const [label, setLabel] = useState(device.busLabel ?? "");
   const { busy, outcome, run } = useMutation(source);
@@ -480,6 +494,9 @@ function DeviceRow({
           ? `Active run: ${device.activeRun.routeLabel ?? "unknown route"}, started ${dateTime(device.activeRun.startedAtMs)}`
           : "No active run"}
       </p>
+      {device.activeRun?.startShift && (
+        <TripShift shift={device.activeRun.startShift} nowMs={serverNowMs + (now - receivedAtWallMs)} connected={connected} />
+      )}
       {device.activeRun && runActionsAvailable(device) && (
         <RunActions key={device.activeRun.runId} source={source} runId={device.activeRun.runId} spares={spares}
           serverNowMs={serverNowMs} receivedAtWallMs={receivedAtWallMs} wallNowMs={now} />
