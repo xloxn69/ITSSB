@@ -171,6 +171,11 @@ try {
         if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
       }
       await capture();
+      if (state === "end-long-trip-identity") {
+        const fallback = await page.addStyleTag({ content: ":root { --font-family: Menlo, monospace; }" });
+        await capture("-wide-caption");
+        await fallback.evaluate(style => style.remove());
+      }
       // Exercise production view wiring, not only its pure wording helpers.
       if (state === "end-confirm") {
         const trip = page.locator(".check.lv-unknown").filter({ hasText: "Locations" });

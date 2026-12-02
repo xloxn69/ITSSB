@@ -363,7 +363,7 @@ button.field.active { border-color: var(--color-brand); }
 .report-page, .report-delay { gap: var(--space-sm); }
 .report-heading { flex: 1; min-width: 0; }
 .trip-identity { min-width: 0; overflow-wrap: anywhere; }
-h2.trip-identity { font-size: var(--driver-font-body); }
+h2.trip-identity { font-size: var(--driver-font-body); line-height: 1.2; }
 .report-heading .trip-identity { font-size: var(--driver-font-min); }
 .report-delay { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: var(--space-lg); }
 .report-delay > h2 { grid-column: 1 / -1; }

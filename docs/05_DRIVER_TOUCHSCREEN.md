@@ -71,7 +71,7 @@ These 24 named screens match the visual atlas. Each screen also owns its loading
 | D22 | Offline bus operation | Explains which records are saved locally, when the backend last heard from the bus, and what cannot currently be confirmed. |
 | D23 | End-trip confirmation | Confirms the intended run, highlights unsynchronized/unresolved records, and saves completion once. |
 | D24 | Trip summary | Shows start/end, stop progress, record counts, reported issues, and Completed locally versus Synced. A run the school cancelled shows "Cancelled by the school" with the time, never "Completed" or "End synced". |
-| D25 | Route preparation | Unlocked and parked before a trip: choose an approved route, read direction, assigned students, stops, seats and operational notes; refresh its age-labelled roster or open its separate enrollment code. Two rows per page keep every student reachable without scrolling. Details reveal full labels and notes. No boarding or attendance action. |
+| D25 | Route preparation | Unlocked and parked before a trip: choose an approved route, read direction, assigned students, stops, seats and operational notes; refresh its age-labelled roster or open its separate enrollment code. Search by name or seat, or filter by assigned stop and operational notes. Two rows per page keep matches reachable without scrolling. Details reveal full labels and notes. No boarding or attendance action. |
 
 ## 5. First setup and a normal shift
 
