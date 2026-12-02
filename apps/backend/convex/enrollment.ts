@@ -6,7 +6,12 @@ import {
   type EnrollmentRefusalCode,
   type EnrollmentRequestForReview,
   type EnrollmentRequestResult,
+  INVITATION_SCOPE_MATCH_LIMIT,
+  type InvitationPageResult,
+  type InvitationScope,
+  type InvitationScopesResult,
   type InvitationSummary,
+  inventorySearchRunnable,
   type ListEnrollmentRequestsResult,
   type EnrollmentRequestsPageResult,
   type ListInvitationsResult,
@@ -20,13 +25,15 @@ import {
   type MyEnrollmentRequestsResult,
   type PreviewInvitationResult,
   SCHEMA_VERSION,
+  STAFF_INVENTORY_PAGE_SIZE,
 } from "@itssb/contracts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, signedInAccount, stopLabel, tokenProblem } from "./lib/family";
-import { audit, denied, insertAudit, staffCaller } from "./lib/staff";
+import { accessUnavailable, audit, denied, insertAudit, staffCaller } from "./lib/staff";
+import { searchRefused, searchRefusedValidator } from "./lib/staffResults";
 import { requestPageArgs, requestDateRange } from "./lib/requestHistory";
 import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
 
@@ -471,6 +478,25 @@ export const insertInvitation = internalMutation({
   },
 });
 
+/** One family invitation as staff see it: never its code or hash. Labels come from small route, student and user documents. */
+async function invitationSummary(ctx: QueryCtx, row: Doc<"scopedTokens">): Promise<InvitationSummary> {
+  const route = row.routeId ? await ctx.db.get(row.routeId) : null;
+  const student = row.studentId ? await ctx.db.get(row.studentId) : null;
+  const issuer = row.issuedByUserId ? await ctx.db.get(row.issuedByUserId) : null;
+  return {
+    invitationId: row._id,
+    purpose: row.purpose as "route_enrollment" | "guardian_link",
+    routeLabel: route?.label ?? null,
+    studentDisplayName: student?.displayName ?? null,
+    issuedAtMs: row.issuedAtMs,
+    issuedByName: issuer?.displayName ?? null,
+    expiresAtMs: row.expiresAtMs,
+    revoked: row.revoked,
+    usedAtMs: row.usedAtMs ?? null,
+  };
+}
+
+/** Older unpaged read, kept for staff pages already open: at most 100 invitations of each kind. */
 export const listInvitations = query({
   args: {},
   handler: async (ctx): Promise<ListInvitationsResult> => {
@@ -482,23 +508,108 @@ export const listInvitations = query({
     }
     rows.sort((a, b) => b.issuedAtMs - a.issuedAtMs);
     const invitations: InvitationSummary[] = [];
-    for (const row of rows) {
-      const route = row.routeId ? await ctx.db.get(row.routeId) : null;
-      const student = row.studentId ? await ctx.db.get(row.studentId) : null;
-      const issuer = row.issuedByUserId ? await ctx.db.get(row.issuedByUserId) : null;
-      invitations.push({
-        invitationId: row._id,
-        purpose: row.purpose as "route_enrollment" | "guardian_link",
-        routeLabel: route?.label ?? null,
-        studentDisplayName: student?.displayName ?? null,
-        issuedAtMs: row.issuedAtMs,
-        issuedByName: issuer?.displayName ?? null,
-        expiresAtMs: row.expiresAtMs,
-        revoked: row.revoked,
-        usedAtMs: row.usedAtMs ?? null,
-      });
-    }
+    for (const row of rows) invitations.push(await invitationSummary(ctx, row));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), invitations };
+  },
+});
+
+const invitationPurpose = v.union(v.literal("route_enrollment"), v.literal("guardian_link"));
+const nullable = <T extends Parameters<typeof v.union>[0]>(x: T) => v.union(x, v.null());
+
+const invitationSummaryValidator = v.object({
+  invitationId: v.string(),
+  purpose: invitationPurpose,
+  routeLabel: nullable(v.string()),
+  studentDisplayName: nullable(v.string()),
+  issuedAtMs: v.number(),
+  issuedByName: nullable(v.string()),
+  expiresAtMs: v.number(),
+  revoked: v.boolean(),
+  usedAtMs: nullable(v.number()),
+});
+
+/**
+ * The routes (route invitations) or students (guardian invitations) whose
+ * name matches, closest match first, so staff can list one of them. Reads
+ * only route and student documents; `complete` is false when more match.
+ */
+export const invitationScopes = query({
+  args: { purpose: invitationPurpose, text: v.string() },
+  returns: v.union(
+    v.object({
+      schemaVersion: v.literal(SCHEMA_VERSION),
+      status: v.literal("ready"),
+      serverNowMs: v.number(),
+      scopes: v.array(v.object({
+        scopeId: v.string(),
+        label: v.string(),
+        direction: v.union(v.literal("to_school"), v.literal("from_school"), v.null()),
+      })),
+      complete: v.boolean(),
+    }),
+    searchRefusedValidator,
+    accessUnavailable,
+  ),
+  handler: async (ctx, { purpose, text }): Promise<InvitationScopesResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text.trim();
+    if (!term || !inventorySearchRunnable(term)) return searchRefused();
+    const scopes: InvitationScope[] = [];
+    if (purpose === "route_enrollment") {
+      const routes = await ctx.db.query("routes").withSearchIndex("search_label", (q) => q.search("label", term)).take(INVITATION_SCOPE_MATCH_LIMIT + 1);
+      for (const r of routes.slice(0, INVITATION_SCOPE_MATCH_LIMIT)) scopes.push({ scopeId: r._id, label: r.label, direction: r.direction });
+      return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, complete: routes.length <= INVITATION_SCOPE_MATCH_LIMIT };
+    }
+    const students = await ctx.db
+      .query("students")
+      .withSearchIndex("search_display_name", (q) => q.search("displayName", term))
+      .take(INVITATION_SCOPE_MATCH_LIMIT + 1);
+    for (const st of students.slice(0, INVITATION_SCOPE_MATCH_LIMIT)) scopes.push({ scopeId: st._id, label: st.displayName, direction: null });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, complete: students.length <= INVITATION_SCOPE_MATCH_LIMIT };
+  },
+});
+
+/**
+ * One kind of family invitation, newest first, a page at a time (docs/08 §11);
+ * with `scopeId`, only that route's (route invitations) or student's
+ * (guardian invitations). Each page reads one index range, so its cursor and
+ * end of results are exact.
+ */
+export const pageInvitations = query({
+  args: { purpose: invitationPurpose, scopeId: v.optional(v.string()), cursor: v.optional(v.string()) },
+  returns: v.union(
+    v.object({
+      schemaVersion: v.literal(SCHEMA_VERSION),
+      status: v.literal("ready"),
+      serverNowMs: v.number(),
+      invitations: v.array(invitationSummaryValidator),
+      nextCursor: nullable(v.string()),
+    }),
+    v.object({ schemaVersion: v.literal(SCHEMA_VERSION), status: v.literal("not_found"), serverNowMs: v.number() }),
+    accessUnavailable,
+  ),
+  handler: async (ctx, { purpose, scopeId, cursor }): Promise<InvitationPageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const options = { cursor: cursor ?? null, numItems: STAFF_INVENTORY_PAGE_SIZE };
+    let result;
+    if (scopeId === undefined) {
+      result = await ctx.db.query("scopedTokens").withIndex("by_purpose", (q) => q.eq("purpose", purpose)).order("desc").paginate(options);
+    } else if (purpose === "route_enrollment") {
+      const routeId = ctx.db.normalizeId("routes", scopeId);
+      if (!routeId || !(await ctx.db.get(routeId))) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: now() };
+      result = await ctx.db.query("scopedTokens").withIndex("by_route_issued", (q) => q.eq("routeId", routeId)).order("desc").paginate(options);
+    } else {
+      const studentId = ctx.db.normalizeId("students", scopeId);
+      if (!studentId || !(await ctx.db.get(studentId))) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: now() };
+      result = await ctx.db.query("scopedTokens").withIndex("by_student_issued", (q) => q.eq("studentId", studentId)).order("desc").paginate(options);
+    }
+    const invitations: InvitationSummary[] = [];
+    // Only this kind: a route or student range never holds another, but check rather than assume.
+    for (const row of result.page) if (row.purpose === purpose) invitations.push(await invitationSummary(ctx, row));
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), invitations,
+      nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
 

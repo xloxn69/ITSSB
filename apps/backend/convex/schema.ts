@@ -352,7 +352,9 @@ export default defineSchema({
     direction: routeDirection,
     currentVersionId: v.optional(v.id("routeVersions")),
     createdAtMs: v.number(),
-  }),
+  })
+    // Staff find a route's invitations by its name.
+    .searchIndex("search_label", { searchField: "label" }),
 
   /**
    * A driver-recorded route awaiting staff review (docs/12 §4). Approval
@@ -504,7 +506,11 @@ export default defineSchema({
   })
     .index("by_token_hash", ["tokenHash"])
     .index("by_purpose", ["purpose", "issuedAtMs"])
-    .index("by_run", ["runId"]),
+    .index("by_run", ["runId"])
+    // Staff invitation lists: one route's or one student's invitations, newest first, and staff codes by name.
+    .index("by_route_issued", ["routeId", "issuedAtMs"])
+    .index("by_student_issued", ["studentId", "issuedAtMs"])
+    .searchIndex("search_display_name", { searchField: "displayName", filterFields: ["purpose"] }),
 
   /**
    * Attendance records (docs/09 §6–§9). Append-only: a correction is a new

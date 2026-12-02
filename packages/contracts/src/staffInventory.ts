@@ -5,8 +5,9 @@
  * says nothing about how many records exist, and `nextCursor` only says
  * whether more follow.
  */
+import type { InvitationSummary } from "./enrollment.js";
 import type { SCHEMA_VERSION } from "./index.js";
-import type { DeviceSummary, DriverGrantSummary, DriverSummary, GrantableRouteVersion } from "./staff.js";
+import type { DeviceSummary, DriverGrantSummary, DriverSummary, GrantableRouteVersion, RouteDirection, StaffInvitationSummary } from "./staff.js";
 import type { AccessUnavailable } from "./tracking.js";
 
 type Ready<T> = { schemaVersion: typeof SCHEMA_VERSION; status: "ready"; serverNowMs: number } & T;
@@ -122,3 +123,49 @@ export type DriverGrantsResult =
  * name. `complete` is false when a route list stopped at its bound.
  */
 export type GrantRouteChoicesResult = Ready<{ routeVersions: GrantableRouteVersion[]; complete: boolean }> | AccessUnavailable;
+
+// MARK: Invitations (docs/08 §9, §11)
+
+/** The family invitation kinds staff list: route enrollment codes and single-use guardian codes. */
+export const INVITATION_LIST_PURPOSES = ["route_enrollment", "guardian_link"] as const;
+export type InvitationListPurpose = (typeof INVITATION_LIST_PURPOSES)[number];
+
+/** Routes or students one invitation search lists; past this the answer says a more specific name is needed. */
+export const INVITATION_SCOPE_MATCH_LIMIT = 10;
+
+/** A route (route invitations) or a student (guardian invitations) whose invitations staff can list. */
+export interface InvitationScope {
+  scopeId: string;
+  label: string;
+  /** The route's direction; null for a student. */
+  direction: RouteDirection | null;
+}
+
+/**
+ * `enrollment:invitationScopes`: routes (route invitations) or students
+ * (guardian invitations) whose name matches `text`, closest match first.
+ * `complete` is false when more match than one answer lists.
+ */
+export type InvitationScopesResult =
+  | Ready<{ scopes: InvitationScope[]; complete: boolean }>
+  | InventorySearchRefused
+  | AccessUnavailable;
+
+/**
+ * `enrollment:pageInvitations`: one kind of invitation, newest first, a page
+ * at a time; with `scopeId`, only that route's or student's. `not_found` when
+ * the scope is not a route (route invitations) or a student (guardian ones).
+ */
+export type InvitationPageResult =
+  | Ready<{ invitations: InvitationSummary[]; nextCursor: string | null }>
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "not_found"; serverNowMs: number }
+  | AccessUnavailable;
+
+/**
+ * `staffInvitations:page`: staff invitations, newest first, or with `text`
+ * those whose name matches, closest match first.
+ */
+export type StaffInvitationPageResult =
+  | Ready<{ invitations: StaffInvitationSummary[]; nextCursor: string | null }>
+  | InventorySearchRefused
+  | AccessUnavailable;
