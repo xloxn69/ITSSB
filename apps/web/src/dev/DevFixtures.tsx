@@ -54,10 +54,10 @@ export default function DevFixtures() {
   return (
     <Shell right={<span className="badge">Fictional data</span>}>
       {signInFlow && <SignInScreen flow={signInFlow} />}
-      {store && <FamilyApp source={trackingFlows} track={<TrackPage store={store} onSignIn={() => location.reload()} />} />}
+      {store && <FamilyApp source={trackingFlows} store={store} track={<TrackPage store={store} onSignIn={() => location.reload()} />} />}
       {staffSource && <StaffApp source={staffSource} />}
       {flowSource && flowStore && (
-        <FamilyApp source={flowSource} track={<TrackPage store={flowStore} familySource={flowSource} onSignIn={() => location.reload()} />} />
+        <FamilyApp source={flowSource} store={flowStore} track={<TrackPage store={flowStore} familySource={flowSource} onSignIn={() => location.reload()} />} />
       )}
       {!store && !staffSource && !flowSource && !signInFlow && (
         <nav className="card stack">
