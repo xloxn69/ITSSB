@@ -277,7 +277,7 @@ async function hasApprovedAssignments(ctx: MutationCtx, versionId: Id<"routeVers
 /**
  * Approves a submitted draft into a new immutable route version and makes it
  * the version new runs pin. Runs already started keep their own version.
- * Idempotent: approving an approved draft returns the same version.
+ * An ordinary approval can be replayed through this entry point.
  */
 export const approveDraft = mutation({
   args: { draftId: v.string(), reason: v.optional(v.string()) },
@@ -307,6 +307,11 @@ export const approveDraft = mutation({
     if (draft.status === "approved" && draft.approvedVersionId) {
       const version = await ctx.db.get(draft.approvedVersionId);
       if (version?.routeId) {
+        const migration = await ctx.db.query("assignmentMigrations")
+          .withIndex("by_new_version", q => q.eq("newRouteVersionId", version._id)).first();
+        if (migration) {
+          return refuse("already_decided", "This draft was approved with enrolled stop changes. Review the approved revision.");
+        }
         return {
           schemaVersion: SCHEMA_VERSION,
           status: "approved",

@@ -36,6 +36,14 @@ class StartedTripIdentity(TypedDict):
     startedAtMs: int
 
 
+class StaffTripHistoryTiming(TypedDict, total=False):
+    """Additive staff history timing fields; the Pi does not make this read."""
+
+    serviceDate: str
+    startCapturedAtMs: int
+    receivedAtMs: float
+
+
 @dataclass(frozen=True, slots=True)
 class Fix:
     """A usable GPS fix, not yet tied to a run."""

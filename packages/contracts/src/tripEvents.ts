@@ -121,7 +121,7 @@ export function isValidTimeZone(tz: unknown): tz is string {
   }
 }
 
-function isCalendarDate(s: unknown): s is string {
+export function isCalendarDate(s: unknown): s is string {
   if (typeof s !== "string") return false;
   const m = DATE.exec(s);
   if (!m) return false;
