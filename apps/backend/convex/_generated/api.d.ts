@@ -50,6 +50,7 @@ import type * as routes from "../routes.js";
 import type * as runOps from "../runOps.js";
 import type * as runReports from "../runReports.js";
 import type * as runs from "../runs.js";
+import type * as schoolContact from "../schoolContact.js";
 import type * as seed from "../seed.js";
 import type * as staffAccess from "../staffAccess.js";
 import type * as staffInvitations from "../staffInvitations.js";
@@ -108,6 +109,7 @@ declare const fullApi: ApiFromModules<{
   runOps: typeof runOps;
   runReports: typeof runReports;
   runs: typeof runs;
+  schoolContact: typeof schoolContact;
   seed: typeof seed;
   staffAccess: typeof staffAccess;
   staffInvitations: typeof staffInvitations;

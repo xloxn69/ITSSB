@@ -1,4 +1,18 @@
-import type { DraftStop, RoutePoint } from "@itssb/contracts";
+import { ROUTE_GAP_WARNING_M, type ApprovedRouteReview, type DraftStop, type RoutePoint } from "@itssb/contracts";
+
+/** Long intervals between samples are unknown road travel even without a receiver-loss flag. */
+export function reviewGapIndexes(path: RoutePoint[], gpsGaps: readonly number[] = []): number[] {
+  const indexes = new Set(gpsGaps.filter(i => Number.isInteger(i) && i > 0 && i < path.length));
+  const rad = (value: number) => value * Math.PI / 180;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!, b = path[i]!;
+    const h = Math.sin(rad(b.latitude - a.latitude) / 2) ** 2
+      + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
+    const distance = 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+    if (distance > ROUTE_GAP_WARNING_M) indexes.add(i);
+  }
+  return [...indexes].sort((a, b) => a - b);
+}
 
 /**
  * Splits a path into runs drawn as measured travel and the single segments
@@ -62,13 +76,17 @@ export function DraftDiagram({
   stops,
   label,
   gapBeforeIndexes = [],
+  comparison,
+  focus,
 }: {
   path: RoutePoint[];
   stops: DraftStop[];
   label: string;
   gapBeforeIndexes?: number[];
+  comparison?: ApprovedRouteReview | undefined;
+  focus?: RoutePoint[] | undefined;
 }) {
-  const layout = draftDiagramLayout(path, stops);
+  const layout = draftDiagramLayout([...path, ...(comparison?.path ?? [])], [...stops, ...(comparison?.stops ?? [])]);
   if (!layout) return <p className="muted">Nothing was recorded.</p>;
   const { W, H, project } = layout;
   const line = (pts: RoutePoint[]) =>
@@ -78,7 +96,7 @@ export function DraftDiagram({
       .join(" ");
   const segments = pathSegments(path, gapBeforeIndexes);
   const gapCount = segments.filter((s) => s.gap).length;
-  const gapWords = gapCount === 0 ? "" : ` Dashed: ${gapCount} place${gapCount === 1 ? "" : "s"} where GPS was lost, not measured travel.`;
+  const gapWords = gapCount === 0 ? "" : ` Dashed: ${gapCount} gap${gapCount === 1 ? "" : "s"} in the recording, not measured travel.`;
   return (
     <svg
       className="route-map"
@@ -86,9 +104,10 @@ export function DraftDiagram({
       role="img"
       aria-label={`${label}: recorded path with ${stops.length} numbered stop${stops.length === 1 ? "" : "s"}, listed in order beside this drawing.${gapWords}`}
     >
+      {comparison && <polyline className="route-line review-approved-line" points={line(comparison.path)}><title>Current approved path, not measured travel</title></polyline>}
       {segments.map((s, i) => (
         <polyline key={i} className={s.gap ? "route-line gap" : "route-line"} points={line(s.points)}>
-          {s.gap && <title>GPS lost here: not measured travel</title>}
+          {s.gap && <title>Recording gap: not measured travel</title>}
         </polyline>
       ))}
       {stops.map((s) => {
@@ -101,6 +120,10 @@ export function DraftDiagram({
             </text>
           </g>
         );
+      })}
+      {focus?.map((p, i) => {
+        const { x, y } = project(p);
+        return <circle key={i} className="review-focus-pin" cx={x} cy={y} r={STOP_PIN_RADIUS * 1.6} />;
       })}
     </svg>
   );
