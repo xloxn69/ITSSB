@@ -33,11 +33,12 @@ struct InvitationCodeInput: View {
             switch cameraEntry.access {
             case .ready, .needsRequest:
                 Button {
-                    manualFocused = false
+                    if manualFocused { manualFocused = false }
                     Task { await cameraEntry.open { !locked } }
                 } label: {
                     Label(purpose.scanTitle, systemImage: AppSymbols.checkIn)
                 }
+                .buttonStyle(.borderless)
             case .denied:
                 Text("Camera access is off. Enter the school code below, or enable the camera in Settings.")
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
@@ -49,7 +50,7 @@ struct InvitationCodeInput: View {
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             case nil: EmptyView()
             }
-            TextField("ABCD-EFGH-JKMN-PQRS-TVWX", text: $codeText)
+            TextField("Enter school code", text: $codeText)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
