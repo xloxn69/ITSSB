@@ -210,7 +210,9 @@ struct CheckInView: View {
         }
         if let outcome = model.outcome {
             Section {
-                OutcomeNotice(outcome: outcome) { Task { await model.retryPendingSubmission() } }
+                OutcomeNotice(outcome: outcome, purpose: .tripCheckIn) {
+                    Task { await model.retryPendingSubmission() }
+                }
             }
         }
     }
