@@ -50,6 +50,32 @@ describe("bounded staff trip history", () => {
     expect(seen.size).toBe(35);
     expect(await office.query(api.checkIns.tripPage, { state: "active" })).toMatchObject({ status: "ready", runs: [], nextCursor: null });
   });
+  it("finds an inclusive school-date range across pages and keeps receipt order available", async () => {
+    const { t, office, runs } = await setup();
+    const { early, late } = await t.run(async ctx => {
+      for (const run of runs.slice(0, 12)) await ctx.db.patch(run, { serviceDate: "2026-11-28" });
+      await ctx.db.patch(runs[12]!, { serviceDate: "2026-11-29" });
+      await ctx.db.patch(runs[70]!, { serviceDate: "2026-11-27", startCapturedAtMs: 1795795200000 });
+      return { early: (await ctx.db.get(runs[12]!))!._creationTime, late: (await ctx.db.get(runs[70]!))!._creationTime };
+    });
+    const range = { fromServiceDate: "2026-11-27", throughServiceDate: "2026-11-29" };
+    const first = await office.query(api.checkIns.tripPage, { ...range, order: "service" });
+    if (first.status !== "ready" || !first.nextCursor) throw Error("Expected another school-date page");
+    expect(first.runs[0]).toMatchObject({ runId: runs[12], serviceDate: "2026-11-29", receivedAtMs: early });
+    const next = await office.query(api.checkIns.tripPage, { ...range, order: "service", cursor: first.nextCursor });
+    if (next.status !== "ready") throw Error("Staff fixture denied");
+    expect(next.runs.at(-1)).toMatchObject({ runId: runs[70], serviceDate: "2026-11-27", startCapturedAtMs: 1795795200000, startedAtMs: 1796025600000, receivedAtMs: late });
+    expect(new Set([...first.runs, ...next.runs].map(run => run.runId)).size).toBe(14);
+    expect(next.nextCursor).toBeNull();
+    const receipt = await office.query(api.checkIns.tripPage, range);
+    if (receipt.status !== "ready") throw Error("Staff fixture denied");
+    expect(receipt.runs[0]?.runId).toBe(runs[70]);
+    const cancelled = await office.query(api.checkIns.tripPage, { ...range, state: "cancelled", order: "service" });
+    if (cancelled.status !== "ready") throw Error("Staff fixture denied");
+    expect(cancelled.runs).toHaveLength(6);
+    expect(cancelled.runs.every(run => run.state === "cancelled" && run.serviceDate === "2026-11-28")).toBe(true);
+    await expect(office.query(api.checkIns.tripPage, { fromServiceDate: "2026-02-31" })).rejects.toThrow("Invalid school service date range");
+  });
   it("keeps captured membership and the latest correction after assignment removal", async () => {
     const { t, office, runs, staff, route } = await setup(); const runId = runs[70]!;
     await t.run(async ctx => {
