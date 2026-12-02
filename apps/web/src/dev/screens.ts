@@ -96,6 +96,8 @@ export const FIXTURE_SCREENS: {
   { name: "family-first-use-empty", path: "?fixture=family-first-use&v=empty", ready: '[aria-labelledby="family-setup"][aria-busy="false"]' },
   { name: "family-first-use-pending", path: "?fixture=family-first-use", ready: '[aria-labelledby="family-setup"][aria-busy="false"] a.btn-primary' },
   { name: "family-requests", path: "?fixture=family-flows#/requests", ready: "main section .badge" },
+  { name: "family-requests-legacy-direction", path: "?fixture=family-flows&v=requests-legacy-direction#/requests",
+    ready: "text=Direction unavailable" },
   { name: "family-requests-empty", path: "?fixture=family-flows&v=empty#/requests", ready: "main section h2" },
   { name: "family-link", path: "link?token=MMMM-NNNN-PPPP-QQQQ-RRRR&fixture=family-flows", ready: "main input" },
   {

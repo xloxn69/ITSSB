@@ -14,7 +14,7 @@ import {
 } from "@itssb/contracts/fixtures";
 import type { FamilyMutationName, FamilyQueryName, FamilySource } from "../family/familySource";
 
-export const FAMILY_FLOW_VARIANTS = ["default", "guardian", "account-unknown", "no-trip", "done", "offline", "empty", "loading", "receipts", "receipts-corrected", "receipts-empty", "receipts-denied", "receipts-failed", "receipts-guardian", "receipts-loading", "receipts-offline", "receipts-no-trip"] as const;
+export const FAMILY_FLOW_VARIANTS = ["default", "guardian", "account-unknown", "no-trip", "done", "offline", "empty", "loading", "requests-legacy-direction", "receipts", "receipts-corrected", "receipts-empty", "receipts-denied", "receipts-failed", "receipts-guardian", "receipts-loading", "receipts-offline", "receipts-no-trip"] as const;
 export type FamilyFlowVariant = (typeof FAMILY_FLOW_VARIANTS)[number];
 
 const env = (body: object) => ({ schemaVersion: 1, serverNowMs: Date.now(), ...body });
@@ -38,6 +38,14 @@ export function familyFlowSource(variant: FamilyFlowVariant): FamilySource {
           serverNowMs: Date.now(), expiresAtMs: Date.now() + 3 * 24 * 3600_000 };
       }
       case "enrollment:myRequests":
+        if (variant === "requests-legacy-direction" && myEnrollmentRequestsReady.status === "ready") {
+          const requests = myEnrollmentRequestsReady.requests.map((request, index) => {
+            const row = { ...request };
+            if (index === 0) delete row.requestedDirection;
+            return row;
+          });
+          return { ...myEnrollmentRequestsReady, requests };
+        }
         return variant === "empty" ? env({ status: "ready", requests: [] }) : myEnrollmentRequestsReady;
       case "guardianLinks:myRequests":
         return variant === "empty" ? env({ status: "ready", requests: [] }) : myGuardianLinkRequestsReady;

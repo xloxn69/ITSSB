@@ -6,7 +6,7 @@ import Foundation
 struct PreviewEnrollmentSource: EnrollmentSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
-        case requestsRetry, checkInRetry, tripReadRetry
+        case requestsRetry, requestsLegacyDirection, checkInRetry, tripReadRetry
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
@@ -57,11 +57,12 @@ struct PreviewEnrollmentSource: EnrollmentSource {
                 EnrollmentRequestItem(id: "r1", studentName: "Alex Fictional", routeLabel: "Route 17 Morning",
                                       requestedStopLabel: "Oak & Pine", status: .pending,
                                       submittedAt: now.addingTimeInterval(-1_800), decisionReason: nil,
-                                      relationship: .guardian),
+                                      relationship: .guardian,
+                                      requestedDirection: variant == .requestsLegacyDirection ? nil : .toSchool),
                 EnrollmentRequestItem(id: "r2", studentName: "Alex Fictional", routeLabel: "Route 4 Afternoon",
                                       requestedStopLabel: nil, status: .rejected,
                                       submittedAt: now.addingTimeInterval(-90_000),
-                                      decisionReason: "Outside the service area")
+                                      decisionReason: "Outside the service area", requestedDirection: .fromSchool)
             ],
             links: [
                 LinkRequestItem(id: "l1", status: .approved, submittedAt: now.addingTimeInterval(-200_000),

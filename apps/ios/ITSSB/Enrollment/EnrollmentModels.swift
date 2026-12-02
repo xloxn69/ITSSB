@@ -183,6 +183,7 @@ struct EnrollmentRequestItem: Sendable, Equatable, Identifiable {
     let submittedAt: Date
     let decisionReason: String?
     var relationship: EnrollmentRelationship?
+    var requestedDirection: TripDirection?
 }
 
 struct LinkRequestItem: Sendable, Equatable, Identifiable {

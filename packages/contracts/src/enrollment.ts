@@ -174,7 +174,10 @@ export interface MyEnrollmentRequest {
   relationship?: EnrollmentRelationship;
   enrollmentRequestId: string;
   routeLabel: string;
+  /** Compatibility field. New client displays use requestedDirection. */
   direction: RouteDirection;
+  /** Submitted direction, or the existing route direction for an older request. */
+  requestedDirection?: RouteDirection;
   studentName: string;
   /** The stop asked for, or null for manual review. */
   requestedStopLabel: string | null;

@@ -15,6 +15,13 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class EnrollmentRequestDirection(TypedDict):
+    """Family request direction fields. The Pi does not use these to authorize a roster."""
+
+    direction: Literal["to_school", "from_school"]
+    requestedDirection: NotRequired[Literal["to_school", "from_school"]]
+
+
 @dataclass(frozen=True, slots=True)
 class Fix:
     """A usable GPS fix, not yet tied to a run."""

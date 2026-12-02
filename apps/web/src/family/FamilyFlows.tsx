@@ -353,27 +353,30 @@ function RequestsContent({ source, retry }: { source: FamilySource; retry: () =>
           <div className="row"><a className="btn" href="#/join">Enter a route code</a><a className="btn" href="#/link">Enter a guardian code</a></div>
         </Card>
       )}
-      {routes.map((r) => (
-        <section key={r.enrollmentRequestId} className="card stack" style={{ gap: "var(--space-xs)" }}>
-          <div className="row spread">
-            <h2>{r.studentName}</h2>
-            <span className="badge">{STATUS_TEXT[r.status]}</span>
-          </div>
-          <p className="muted small">{r.relationship === "guardian" ? "Guardian access" : r.relationship === "student" ? "Student's own account" : "Relationship awaiting school verification"}</p>
-          <p className="muted small">
-            {r.routeLabel} · {DIRECTION_LABEL[r.direction]} · {r.requestedStopLabel ?? "Stop chosen by the school"} · sent{" "}
-            {dateTime(r.submittedAtMs)}
-          </p>
-          {r.status === "pending" && <p className="small">You can't see this bus until the school approves.</p>}
-          {r.status === "approved" && (
-            <a className="btn" href="#/">
-              Choose an approved trip
-            </a>
-          )}
-          {r.decisionReason && <p className="small">School's reason: {r.decisionReason}</p>}
-          <RequestHelp status={r.status} details={`Route request for ${r.studentName}, ${r.routeLabel}. Submitted ${dateTime(r.submittedAtMs)}. Status: ${STATUS_TEXT[r.status]}. ${r.decisionReason ?? ""}`} />
-        </section>
-      ))}
+      {routes.map((r) => {
+        const direction = r.requestedDirection ? DIRECTION_LABEL[r.requestedDirection] : "Direction unavailable";
+        return (
+          <section key={r.enrollmentRequestId} className="card stack" style={{ gap: "var(--space-xs)" }}>
+            <div className="row spread">
+              <h2>{r.studentName}</h2>
+              <span className="badge">{STATUS_TEXT[r.status]}</span>
+            </div>
+            <p className="muted small">{r.relationship === "guardian" ? "Guardian access" : r.relationship === "student" ? "Student's own account" : "Relationship awaiting school verification"}</p>
+            <p className="muted small">
+              {r.routeLabel} · {direction} · {r.requestedStopLabel ?? "Stop chosen by the school"} · sent{" "}
+              {dateTime(r.submittedAtMs)}
+            </p>
+            {r.status === "pending" && <p className="small">You can't see this bus until the school approves.</p>}
+            {r.status === "approved" && (
+              <a className="btn" href="#/">
+                Choose an approved trip
+              </a>
+            )}
+            {r.decisionReason && <p className="small">School's reason: {r.decisionReason}</p>}
+            <RequestHelp status={r.status} details={`Route request for ${r.studentName}, ${r.routeLabel} (${direction}). Submitted ${dateTime(r.submittedAtMs)}. Status: ${STATUS_TEXT[r.status]}. ${r.decisionReason ?? ""}`} />
+          </section>
+        );
+      })}
       {guardian.map((r) => (
         <section key={r.linkRequestId} className="card stack" style={{ gap: "var(--space-xs)" }}>
           <div className="row spread">
