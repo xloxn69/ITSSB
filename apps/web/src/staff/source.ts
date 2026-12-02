@@ -2,7 +2,7 @@
  * Staff console data (docs/08 §11). The server decides access on every
  * call; these pages only display what it returns, including a denial.
  */
-import type { AccessUnavailableReason } from "@itssb/contracts";
+import { isCalendarDate, type AccessUnavailableReason } from "@itssb/contracts";
 import type { Unsubscribe } from "../tracking/store";
 
 export type StaffQueryName =
@@ -26,6 +26,7 @@ export type StaffQueryName =
   | "students:search"
   | "students:get"
   | "students:assignmentOptions"
+  | "students:stopChangeOptions"
   | "checkIns:recentRuns"
   | "checkIns:tripPage"
   | "checkIns:runAttendance"
@@ -46,6 +47,7 @@ export type StaffQueryName =
 export type StaffMutationName =
   | "students:createAndAssign"
   | "students:assign"
+  | "students:changeStop"
   | "routes:approveDraft"
   | "routes:rejectDraft"
   | "fleet:setBusLabel"
@@ -127,6 +129,12 @@ export function queryState<T>(raw: unknown, name?: StaffQueryName): QueryState<T
   if (env.status === "ready") {
     const result = raw as Record<string, unknown>;
     if (name === "checkIns:runAttendance" && !availabilityValid(result)) return { kind: "failed" };
+    if (name === "checkIns:tripPage" && Array.isArray(result.runs) && result.runs.some(row => {
+      if (!row || typeof row !== "object") return true;
+      return (row.serviceDate !== undefined && !isCalendarDate(row.serviceDate))
+        || [row.startCapturedAtMs, row.receivedAtMs].some(value => value !== undefined
+          && (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 8.64e15));
+    })) return { kind: "failed" };
     if ((name === "checkIns:recentRuns" || name === "checkIns:tripPage") && (!Array.isArray(result.runs) || !result.runs.every(availabilityValid))) {
       return { kind: "failed" };
     }

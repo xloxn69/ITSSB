@@ -15,6 +15,13 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class ReviewedAssignmentStop(TypedDict):
+    """Staff route-review contract mirror. The device does not submit approvals."""
+
+    assignmentId: str
+    stopId: str
+
+
 class SchoolTransportContact(TypedDict):
     """Family contact contract mirror. The device does not make this read."""
 
@@ -22,6 +29,14 @@ class SchoolTransportContact(TypedDict):
     phone: str | None
     email: str | None
     hours: str | None
+
+
+class StaffTripHistoryTiming(TypedDict, total=False):
+    """Additive staff history timing fields; the Pi does not make this read."""
+
+    serviceDate: str
+    startCapturedAtMs: int
+    receivedAtMs: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +80,13 @@ class TelemetryEvent:
             "horizontalAccuracyM": f["horizontal_accuracy_m"],
             "fixMode": f["fix_mode"],
         }
+
+
+class AssignedStopChange(TypedDict):
+    """Optional stop-change detail on the family route wire response."""
+
+    previousStopLabel: str
+    effectiveAtMs: int
 
 
 class ServiceNotice(TypedDict):

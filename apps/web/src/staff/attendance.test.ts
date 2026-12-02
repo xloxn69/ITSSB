@@ -23,7 +23,7 @@ const source: StaffSource = {
 };
 
 function receive(value: unknown) {
-  vi.mocked(useTripHistory).mockReturnValue({ state: { kind: "ready", value: value as Extract<StaffTripPageResult, { status: "ready" }> }, filter: "", page: 1,
+  vi.mocked(useTripHistory).mockReturnValue({ state: { kind: "ready", value: value as Extract<StaffTripPageResult, { status: "ready" }> }, filter: "", page: 1, dates: { from: "", through: "" }, order: "receipt", changeDates: () => {}, changeOrder: () => {},
     setFilter: () => {}, first: () => {}, previous: () => {}, next: () => {} });
   vi.mocked(useStaffQuery).mockReturnValue({ state: { kind: "ready", value }, receivedAtWallMs: 0, retry: () => {} });
 }
@@ -37,7 +37,17 @@ describe("staff historical attendance rendering", () => {
     expect(html).toContain("1 of 3");
     expect(html).toContain("0 recorded · expected count unavailable");
     expect(html).toContain("#/staff/attendance/demo_run_legacy");
+    expect(html).toContain('data-label="Started">Start time unrecorded');
     expect(html).not.toContain("0 of 0");
+  });
+
+  it("shows the bus-recorded start for a delayed receipt and preserves the server time separately", () => {
+    const row = { ...mixedRecentRuns.runs[0]!, startCapturedAtMs: 1795597200000, receivedAtMs: 1795608300000 };
+    receive({ ...mixedRecentRuns, runs: [row] });
+    const html = renderToStaticMarkup(createElement(AttendancePage, { source }));
+    expect(html).toContain(`data-label="Started">${dateTime(row.startCapturedAtMs)}`);
+    expect(html).toContain(`data-label="Server receipt">${dateTime(row.receivedAtMs)}`);
+    expect(html).not.toContain(dateTime(row.startedAtMs));
   });
 
   it("treats an older server's missing marker as unknown, even with a nonzero assignedCount", () => {

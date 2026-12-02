@@ -28,7 +28,9 @@ enum PreviewFixtures {
         routeVersionId: "demo_route_version_003",
         routeLabel: "Route 17 Morning",
         path: DemoRoute.path,
-        assignedStop: stop)
+        assignedStop: stop,
+        stopChange: AssignedStopChange(previousStopLabel: "Maple Court",
+                                       effectiveAt: Date(timeIntervalSince1970: 1_795_608_000)))
 
     static func position(capturedSecondsAgo: TimeInterval, now: Date = Date()) -> LivePosition {
         let captured = now.addingTimeInterval(-capturedSecondsAgo)
