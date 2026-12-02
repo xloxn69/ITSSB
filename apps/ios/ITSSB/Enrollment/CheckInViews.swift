@@ -106,6 +106,7 @@ struct CheckInView: View {
     @Environment(\.tabPageActivity) private var tabPageActivity
     private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.scenePhase) private var scenePhase
+    private var showsAssignment: Bool { tabIsActive && scenePhase == .active }
 
     /// Own this model for one navigation destination; callers create a destination per assignment.
     init(model: CheckInViewModel, camera: CameraPermission = .system,
@@ -117,10 +118,10 @@ struct CheckInView: View {
 
     var body: some View {
         Form {
-            if case .ready = model.trip {
+            if showsAssignment, case .ready = model.trip, let assignment = model.currentAssignment {
                 Section {
-                    CheckInTripContext(assignment: model.assignment)
-                        .accessibilityIdentifier("check-in-context-\(model.assignment.id)")
+                    CheckInTripContext(assignment: assignment)
+                        .accessibilityIdentifier("check-in-context-\(assignment.id)")
                 }
             }
             switch model.trip {
@@ -160,6 +161,9 @@ struct CheckInView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Keep the run identity current until this destination is popped, including while hidden.
         .task(id: readAttempt) { await model.watch() }
+        .task(id: showsAssignment) {
+            if showsAssignment { await model.watchAssignment() }
+        }
         .onChange(of: tabIsActive, initial: true) { _, active in
             if active { cameraEntry.appear() } else {
                 manualEntryFocused = false
