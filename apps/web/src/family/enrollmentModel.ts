@@ -106,8 +106,14 @@ export const FAMILY_SOURCE_TEXT: Record<CheckInSource, string> = {
   staff_correction: "corrected by staff",
 };
 
+/**
+ * One recorded event, in the words staff and trip records use: what was
+ * recorded, when and by whom. A record never says where the student is now
+ * (a boarding record is not occupancy; not boarded is not "off the bus").
+ */
 export function checkInLine(c: CheckInRecord, time: (ms: number) => string): string {
-  const what = c.status === "boarded" ? "Checked in" : "Marked not on the bus";
+  const what = c.status === "not_boarded" ? "Recorded as not boarded"
+    : c.source === "student_qr_claim" ? "Checked in" : "Boarding recorded";
   return `${what} at ${time(c.recordedAtMs)}, ${FAMILY_SOURCE_TEXT[c.source]}`;
 }
 
