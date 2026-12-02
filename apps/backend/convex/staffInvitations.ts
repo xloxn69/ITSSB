@@ -1,5 +1,6 @@
 import {
   type CreateStaffInvitationResult,
+  inventorySearchRunnable,
   type ListStaffInvitationsResult,
   MAX_PERSON_NAME_LENGTH,
   MAX_STAFF_INVITATION_TTL_MS,
@@ -7,14 +8,17 @@ import {
   type RedeemStaffInvitationResult,
   type RevokeStaffInvitationResult,
   SCHEMA_VERSION,
+  STAFF_INVENTORY_PAGE_SIZE,
+  type StaffInvitationPageResult,
   type StaffInvitationSummary,
 } from "@itssb/contracts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action, internalMutation, mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { action, internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { hasActiveStaffAccess } from "./lib/authz";
-import { audit, denied, insertAudit, staffCaller } from "./lib/staff";
-import { boundedText, okResult, refusedResult } from "./lib/staffResults";
+import { accessUnavailable, audit, denied, insertAudit, staffCaller } from "./lib/staff";
+import { boundedText, okResult, refusedResult, searchRefused, searchRefusedValidator } from "./lib/staffResults";
 import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
 
 /**
@@ -72,6 +76,21 @@ export const insert = internalMutation({
   },
 });
 
+/** One staff invitation as staff see it: never its code or hash. */
+async function staffInvitationSummary(ctx: QueryCtx, row: Doc<"scopedTokens">): Promise<StaffInvitationSummary> {
+  const issuer = row.issuedByUserId ? await ctx.db.get(row.issuedByUserId) : null;
+  return {
+    invitationId: row._id,
+    displayName: row.displayName ?? "Staff member",
+    issuedAtMs: row.issuedAtMs,
+    issuedByName: issuer?.displayName ?? null,
+    expiresAtMs: row.expiresAtMs,
+    revoked: row.revoked,
+    usedAtMs: row.usedAtMs ?? null,
+  };
+}
+
+/** Older unpaged read, kept for staff pages already open: at most 100 staff invitations. */
 export const list = query({
   args: {},
   handler: async (ctx): Promise<ListStaffInvitationsResult> => {
@@ -83,19 +102,54 @@ export const list = query({
       .order("desc")
       .take(100);
     const invitations: StaffInvitationSummary[] = [];
-    for (const row of rows) {
-      const issuer = row.issuedByUserId ? await ctx.db.get(row.issuedByUserId) : null;
-      invitations.push({
-        invitationId: row._id,
-        displayName: row.displayName ?? "Staff member",
-        issuedAtMs: row.issuedAtMs,
-        issuedByName: issuer?.displayName ?? null,
-        expiresAtMs: row.expiresAtMs,
-        revoked: row.revoked,
-        usedAtMs: row.usedAtMs ?? null,
-      });
-    }
+    for (const row of rows) invitations.push(await staffInvitationSummary(ctx, row));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), invitations };
+  },
+});
+
+const nullable = <T extends Parameters<typeof v.union>[0]>(x: T) => v.union(x, v.null());
+
+/**
+ * Every staff invitation, newest first, a page at a time (docs/08 §11); with
+ * `text`, those whose name matches, closest match first.
+ */
+export const page = query({
+  args: { cursor: v.optional(v.string()), text: v.optional(v.string()) },
+  returns: v.union(
+    v.object({
+      schemaVersion: v.literal(SCHEMA_VERSION),
+      status: v.literal("ready"),
+      serverNowMs: v.number(),
+      invitations: v.array(v.object({
+        invitationId: v.string(),
+        displayName: v.string(),
+        issuedAtMs: v.number(),
+        issuedByName: nullable(v.string()),
+        expiresAtMs: v.number(),
+        revoked: v.boolean(),
+        usedAtMs: nullable(v.number()),
+      })),
+      nextCursor: nullable(v.string()),
+    }),
+    searchRefusedValidator,
+    accessUnavailable,
+  ),
+  handler: async (ctx, { cursor, text }): Promise<StaffInvitationPageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) return searchRefused();
+    const options = { cursor: cursor ?? null, numItems: STAFF_INVENTORY_PAGE_SIZE };
+    const result = term
+      ? await ctx.db
+          .query("scopedTokens")
+          .withSearchIndex("search_display_name", (q) => q.search("displayName", term).eq("purpose", PURPOSE))
+          .paginate(options)
+      : await ctx.db.query("scopedTokens").withIndex("by_purpose", (q) => q.eq("purpose", PURPOSE)).order("desc").paginate(options);
+    const invitations: StaffInvitationSummary[] = [];
+    for (const row of result.page) invitations.push(await staffInvitationSummary(ctx, row));
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), invitations,
+      nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
 

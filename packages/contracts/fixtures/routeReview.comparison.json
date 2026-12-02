@@ -1,0 +1,27 @@
+{
+  "currentApprovedVersion": {
+    "routeVersionId": "demo_review_version_001",
+    "label": "Fictional Morning",
+    "versionNumber": 1,
+    "approvedAtMs": 1795609085000,
+    "path": [
+      {
+        "latitude": 34.1,
+        "longitude": -83.98
+      },
+      {
+        "latitude": 34.1005,
+        "longitude": -83.98
+      }
+    ],
+    "stops": [
+      {
+        "sequence": 0,
+        "label": "Fictional Corner",
+        "latitude": 34.1005,
+        "longitude": -83.98,
+        "instructions": null
+      }
+    ]
+  }
+}

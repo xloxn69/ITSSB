@@ -45,6 +45,7 @@ Local API (all on `127.0.0.1:8765`, same origin as the UI):
 |---|---|---|
 | `GET /api/session` | same-origin | Kiosk session cookie, CSRF token, provisioned driver names (never hashes) |
 | `GET /api/status` | session | `/health` plus `motion`, `session`, `capabilities`, and the recording (unlocked only) |
+| `GET /api/status/trip-closeout` | session | Same status with optional `tripCloseout` for the active run while parked and unlocked on an authorized route. It contains the run ID, persisted location counts, and waiting/refused counts for student changes and reports. No student names or report contents are included. |
 | `POST /api/session/unlock` `{driverId, pin}` | session + CSRF, not moving | PIN check; 5 wrong PINs lock the device for 30 s, doubling to 15 min |
 | `POST /api/session/lock` | session + CSRF | Ends the driver session |
 | `POST /api/motion/parked` | driver | Confirms Parked; refused unless a fresh fix shows the bus stopped |

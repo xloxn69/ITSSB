@@ -14,17 +14,95 @@ import type {
   DeviceSummary,
   DraftDetail,
   DriverSummary,
+  EligibleStop,
   RouteCheck,
   RouteSummary,
+  SchoolTransportContact,
+  RunAttendanceStudent,
 } from "@itssb/contracts";
-import { myRouteReady } from "@itssb/contracts/fixtures";
+import { demoSchoolTransportContact, myRouteReady } from "@itssb/contracts/fixtures";
 import type { StaffActionName, StaffArgs, StaffMutationName, StaffQueryName, StaffSource } from "../staff/source";
 import { enrollmentAct, enrollmentAnswer, enrollmentFixtureState, enrollmentMutate } from "./enrollmentStaffFixtures";
 
-export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied", "staff-migration-trip"] as const;
+export const STAFF_VARIANTS = ["staff", "staff-review-lost", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied", "staff-migration-trip", "staff-busy"] as const;
 export type StaffVariant = (typeof STAFF_VARIANTS)[number];
 
 const MIN = 60_000;
+
+const BUSY_FIRST = ["Avery", "Blake", "Cameron", "Dakota", "Emerson", "Finley", "Harper", "Indigo", "Jules", "Kendall", "Logan", "Morgan", "Parker", "Quinn", "Rowan"];
+const BUSY_LAST = ["Example", "Sample", "Fictional", "Placeholder"];
+const BUSY_STOPS: EligibleStop[] = [
+  { stopId: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner" },
+  { stopId: "demo_stop_002", label: "Maple Court", sequence: 1, instructions: null },
+  { stopId: "demo_stop_003", label: "Cedar Park", sequence: 2, instructions: null },
+  { stopId: "demo_stop_004", label: "Willow Lane", sequence: 3, instructions: null },
+];
+
+/**
+ * `staff-busy`: a running trip with 60 fictional riders and longer review
+ * queues (14 waiting enrollment requests, so a second page, and 5 guardian
+ * link requests). Fictional people and places only.
+ */
+function addBusyWork(state: ReturnType<typeof enrollmentFixtureState>) {
+  const now = Date.now();
+  const names = BUSY_LAST.flatMap(last => BUSY_FIRST.map(first => `${first} ${last}`)).toSorted((a, b) => a.localeCompare(b));
+  const riders = names.map((name, i): RunAttendanceStudent => {
+    const n = String(i + 1).padStart(2, "0");
+    const kind = i % 10;
+    const at = now - (16 - (i % 12)) * MIN;
+    const original = { checkInId: `demo_busy_check_in_${n}`, status: "boarded" as const, source: kind === 2 || kind === 5 ? "staff_recorded" as const : "student_qr_claim" as const, recordedAtMs: at, receivedAtMs: at };
+    const corrected = { checkInId: `demo_busy_check_in_${n}_corrected`, status: "not_boarded" as const, source: "staff_correction" as const, recordedAtMs: at + 2 * MIN, receivedAtMs: at + 2 * MIN };
+    const nothing = kind === 0 || kind === 3 || kind === 6 || kind === 9;
+    return {
+      assignmentId: `demo_busy_assignment_${n}`,
+      studentDisplayName: name,
+      stopLabel: BUSY_STOPS[i % BUSY_STOPS.length]!.label,
+      seatLabel: i % 6 === 0 ? `${Math.floor(i / 6) + 1}B` : null,
+      driverNote: i === 7 ? "Uses the front seat." : null,
+      current: nothing ? null : kind === 8 ? corrected : original,
+      history: nothing ? [] : [
+        { ...original, recordedByName: original.source === "staff_recorded" ? "Dana Driver" : name, reason: null },
+        ...(kind === 8 ? [{ ...corrected, recordedByName: "Dana Driver", reason: "Scanned at the stop but stayed home." }] : []),
+      ],
+    };
+  });
+  state.attendance.set("demo_run_004", riders);
+  state.runs.unshift({ runId: "demo_run_004", routeLabel: "Route 22 Morning", busLabel: "Bus 40", state: "active",
+    startedAtMs: now - 18 * MIN, endedAtMs: null, expectedRosterAvailable: true, assignedCount: riders.length,
+    boardedCount: riders.filter(r => r.current?.status === "boarded").length });
+  for (let i = 0; i < 12; i++) {
+    const name = `${BUSY_FIRST[(i * 4) % BUSY_FIRST.length]} ${BUSY_LAST[(i + 1) % BUSY_LAST.length]}`;
+    const guardian = i % 3 !== 1;
+    state.requests.push({
+      ...(i % 4 === 3 ? {} : { relationship: guardian ? "guardian" as const : "student" as const,
+        applicantName: guardian ? `${BUSY_FIRST[(i + 5) % BUSY_FIRST.length]} Guardian` : name,
+        applicantAccount: { displayName: guardian ? `${BUSY_FIRST[(i + 5) % BUSY_FIRST.length]} Guardian` : name, verifiedEmail: `family.${i + 1}@example.invalid` } }),
+      enrollmentRequestId: `demo_busy_enrollment_request_${String(i + 1).padStart(2, "0")}`,
+      routeId: i % 2 ? "demo_route_004" : "demo_route_017",
+      routeLabel: i % 2 ? "Route 4 Afternoon" : "Route 17 Morning",
+      direction: i % 2 ? "from_school" : "to_school",
+      studentName: name,
+      address: `${20 + i} Fictional Lane, Exampletown`,
+      note: i === 2 ? "Twins: a second request follows." : null,
+      requestedStopId: i % 3 === 2 ? null : BUSY_STOPS[i % 3]!.stopId,
+      requestedStopLabel: i % 3 === 2 ? null : BUSY_STOPS[i % 3]!.label,
+      eligibleStops: BUSY_STOPS.slice(0, 3),
+      status: "pending",
+      submittedAtMs: now - (50 + 9 * i) * MIN,
+      decidedAtMs: null, reviewerName: null, decisionReason: null, assignmentId: null,
+    });
+  }
+  riders.slice(0, 4).forEach((rider, i) => state.links.push({
+    linkRequestId: `demo_busy_link_request_${i + 1}`,
+    guardianName: `${BUSY_FIRST[(i + 9) % BUSY_FIRST.length]} Guardian`,
+    ...(i === 3 ? {} : { applicantAccount: { displayName: `${BUSY_FIRST[(i + 9) % BUSY_FIRST.length]} Guardian`, verifiedEmail: `guardian.${i + 1}@example.invalid` } }),
+    studentId: `demo_busy_student_${i + 1}`,
+    studentDisplayName: rider.studentDisplayName,
+    status: "pending",
+    submittedAtMs: now - (30 + 11 * i) * MIN,
+    decidedAtMs: null, reviewerName: null, decisionReason: null,
+  }));
+}
 const basePath = myRouteReady.status === "ready" ? myRouteReady.path : [];
 
 function shifted(dLat: number, dLon: number) {
@@ -120,9 +198,16 @@ function initialState(variant: StaffVariant) {
       draftId: "demo_draft_017",
       routeId: "demo_route_017",
       label: "Route 17 Morning",
-      path: shifted(0, 0),
+      // A long recording interval without a receiver-loss flag is still unknown travel.
+      path: [...shifted(0, 0).slice(0, 140), ...shifted(0, 0).slice(200)],
       stops: ["Oak & Pine", "Maple & 3rd"].map(stops),
       checks: [gapWarning],
+      currentApprovedVersion: {
+        routeVersionId: "demo_route_version_003", label: "Route 17 Morning", versionNumber: 3,
+        approvedAtMs: now - 6 * 24 * 60 * MIN,
+        path: shifted(0.001, 0.001),
+        stops: ["Original Oak stop", "Original Maple stop"].map(stops).map(s => ({ ...s, latitude: s.latitude + 0.001, longitude: s.longitude + 0.001 })),
+      },
       submittedAtMs: now - 3 * 60 * MIN,
     }),
     draft({
@@ -177,9 +262,11 @@ function initialState(variant: StaffVariant) {
 }
 
 export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = false): StaffSource {
+  let schoolContact: SchoolTransportContact | null = variant === "staff-empty" ? null : demoSchoolTransportContact;
   let serviceTimezone: string | null = variant === "staff-empty" ? null : "America/New_York";
   const state = initialState(variant);
   const enrollment = enrollmentFixtureState(variant === "staff-empty");
+  if (variant === "staff-busy") addBusyWork(enrollment);
   const dayMs = 24 * 60 * 60_000;
   const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * dayMs).toISOString().slice(0, 10);
   const days: ServiceDay[] =
@@ -258,7 +345,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
       case "routes:list":
         return env({ status: "ready", routes: state.routes });
       case "routes:listDrafts": {
-        const summaries = state.drafts.map(({ path: _p, stops: _s, checks: _c, ...summary }) => summary);
+        const summaries = state.drafts.map(({ path: _p, stops: _s, checks: _c, currentApprovedVersion: _v, ...summary }) => summary);
         return env({
           status: "ready",
           drafts: [...summaries.filter((d) => d.status === "submitted"), ...summaries.filter((d) => d.status !== "submitted")],
@@ -403,6 +490,8 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         return env({ status: "ready", members });
       case "staffInvitations:list":
         return env({ status: "ready", invitations: staffInvitations });
+      case "schoolContact:get":
+        return env({ status: "ready", contact: schoolContact });
       case "calendar:listDays":
         return env({ status: "ready", serviceTimezone, days: days.toSorted((a, b) => a.serviceDate.localeCompare(b.serviceDate)) });
       default:
@@ -462,7 +551,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         };
         if (existing) existing.currentVersion = currentVersion;
         else state.routes.push({ routeId: `demo_route_${d.draftId}`, label: d.label, direction: d.direction, currentVersion });
-        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId });
+        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId, decisionReason: args.reason ?? null });
         changed();
         return env({ status: "approved", routeVersionId, versionNumber });
       }
@@ -480,7 +569,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         const versionNumber = (existing?.currentVersion?.versionNumber ?? 0) + 1;
         const routeVersionId = `demo_route_version_${d.draftId}`;
         if (existing) existing.currentVersion = { routeVersionId, versionNumber, approvedAtMs: Date.now(), approvedByName: "Riley Staff", effectiveFromMs: Date.now(), stopCount: d.stops.length };
-        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId });
+        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId, decisionReason: args.reviewReason?.trim() ?? null });
         changed();
         return env({ status: "approved", routeId: d.routeId, routeVersionId, versionNumber, moved: removed ? 2 : 3, removed: removed ? 1 : 0 });
       }
@@ -510,6 +599,15 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         changed();
         return env({ status: "ok" });
       }
+      case "schoolContact:save":
+        if (!args.officeName || (!args.phone && !args.email)) return refuse("missing_channel", "Enter an office name and contact.");
+        schoolContact = { officeName: args.officeName, phone: args.phone || null, email: args.email || null, hours: args.hours || null };
+        changed();
+        return env({ status: "ok" });
+      case "schoolContact:clear":
+        schoolContact = null;
+        changed();
+        return env({ status: "ok" });
       case "calendar:setServiceTimezone": {
         if (typeof args.timezone !== "string" || /^[+-]/.test(args.timezone) || !isValidTimeZone(args.timezone)) return refuse("invalid_timezone", "Choose a named IANA time zone.");
         serviceTimezone = args.timezone;
@@ -676,6 +774,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
   }
 
   let correctionAttempted = false;
+  let reviewAttempted = false;
   return {
     serverTime: async () => Date.now(),
     act: async (name, args) => act(name, args),
@@ -694,6 +793,10 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
       };
     },
     mutate: async (name, args) => {
+      if (variant === "staff-review-lost" && !reviewAttempted && (name === "routes:approveDraft" || name === "routes:rejectDraft")) {
+        reviewAttempted = true;
+        throw new Error("Fictional unanswered route decision");
+      }
       if (name === "checkIns:staffCorrect") {
         if (variant === "staff-correction-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
         if (!correctionAttempted) {

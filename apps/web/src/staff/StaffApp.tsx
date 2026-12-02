@@ -1,22 +1,26 @@
+import { MAX_REASON_LENGTH } from "@itssb/contracts";
 import type {
   DeviceSummary,
-  DriverGrantSummary,
+  DevicePageResult,
+  DriverCurrentGrants,
+  DriverGrantsResult,
+  DriverPageResult,
   DriverSummary,
   GrantableRouteVersion,
-  ListDriverGrantsResult,
+  GrantRouteChoicesResult,
+  InventoryGrantSummary,
   DiagnosticsResult,
   ListMaintenanceResult,
   DraftDetail,
   GetDraftResult,
   ListDevicesResult,
   ListDraftsResult,
-  ListDriversResult,
   ListRoutesResult,
 } from "@itssb/contracts";
 import { useEffect, useState } from "react";
 import { DriverShiftApproval } from "./DriverShiftApproval";
 import { CalendarPage } from "./CalendarPage";
-import { DraftDiagram } from "./DraftDiagram";
+import { DraftReviewMap } from "./DraftReviewMap";
 import { AttendancePage, AuditPage, EnrollmentPage, GuardianLinksPage, InvitationsPage, RunAttendancePage, StudentPage, StudentsPage } from "./EnrollmentPages";
 import {
   approvalBlocker,
@@ -36,11 +40,13 @@ import {
   credentialOutcome,
   type GrantOutcome,
   grantOutcome,
+  type QueryState,
   type StaffActionName,
+  type StaffArgs,
   type StaffSource,
 } from "./source";
 import type { StudentRecordCommands } from "./studentRecordCommand";
-import { RevisionApproval } from "./RouteMigrationReview";
+import { RevisionApproval, type MigrationApproval } from "./RouteMigrationReview";
 import { RunActions } from "./RunActions";
 import { type StartShift, tripShiftNote } from "./tripShift";
 import { StaffNavigation } from "./StaffNavigation";
@@ -48,6 +54,9 @@ import { StaffOverview } from "./StaffOverview";
 import { Inventory } from "./Inventory";
 import { StaffTeamPage } from "./StaffTeamPage";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffConnected, useStaffQuery } from "./ui";
+import { STAFF_SNAPSHOT_LIMIT } from "@itssb/contracts";
+import { PagedInventory } from "./PagedInventory";
+import { useInventoryPages } from "./useInventoryPages";
 
 /** Staff console (docs/12 §3–4). The server checks the staff role on every call. */
 export function StaffApp({ source, commands }: { source: StaffSource; commands?: StudentRecordCommands }) {
@@ -61,7 +70,7 @@ export function StaffApp({ source, commands }: { source: StaffSource; commands?:
       {page === "overview" && <StaffOverview source={source} />}
       {page === "routes" && <RoutesPage source={source} />}
       {page === "review" && !parts[2] && <ReviewQueuePage source={source} />}
-      {page === "review" && parts[2] && <DraftPage source={source} draftId={parts[2]} />}
+      {page === "review" && parts[2] && <DraftPage key={parts[2]} source={source} draftId={parts[2]} />}
       {page === "devices" && <DevicesPage source={source} />}
       {page === "calendar" && <CalendarPage source={source} />}
       {page === "drivers" && <DriversPage source={source} />}
@@ -194,7 +203,7 @@ function DraftPage({ source, draftId }: { source: StaffSource; draftId: string }
       <a href="#/staff/review" className="small">
         ← Route review
       </a>
-      <Loaded state={state}>{({ draft }) => <DraftReview source={source} draft={draft} />}</Loaded>
+      <Loaded state={state}>{({ draft }) => <DraftReview key={draft.draftId} source={source} draft={draft} />}</Loaded>
     </div>
   );
 }
@@ -202,14 +211,35 @@ function DraftPage({ source, draftId }: { source: StaffSource; draftId: string }
 function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetail }) {
   const { busy, outcome, run } = useMutation(source);
   const [reason, setReason] = useState("");
+  const [approvalReason, setApprovalReason] = useState("");
+  const [decision, setDecision] = useState<{
+    name: "routes:approveDraft" | "routes:rejectDraft" | "routeMigrations:approveRevision";
+    args: StaffArgs;
+    message: string;
+  } | null>(null);
+  const uncertain = outcome?.kind === "failed";
+  const locked = busy || uncertain;
+  const needsApprovalReason = draft.checks.some(check => check.severity === "warning");
+  const send = (choice: NonNullable<typeof decision>) => {
+    setDecision(choice);
+    void run(choice.name, choice.args, choice.message);
+  };
+  const approveMigration: MigrationApproval = (args, message) => {
+    if (!locked) send({ name: "routeMigrations:approveRevision", args, message });
+  };
   const blocker = approvalBlocker(draft);
   const approve = () => {
     const message = `Approve "${draft.label}"? It becomes the version new runs use. Runs already under way keep their version.`;
-    if (window.confirm(message)) void run("routes:approveDraft", { draftId: draft.draftId }, "Approved. New runs now use this version.");
+    if (window.confirm(message)) send({ name: "routes:approveDraft", args: { draftId: draft.draftId, ...(approvalReason.trim() ? { reason: approvalReason.trim() } : {}) }, message: "Approved. New runs now use this version." });
   };
-  const reject = () => void run("routes:rejectDraft", { draftId: draft.draftId, reason }, "Rejected. The reason is saved.");
+  const reject = () => send({ name: "routes:rejectDraft", args: { draftId: draft.draftId, reason }, message: "Rejected. The reason is saved." });
   const plainApproval = <>
-    <button type="button" className="btn btn-primary" disabled={busy || blocker !== null} onClick={approve}>
+    <label>
+      Reason for approving{needsApprovalReason ? " (required for warnings)" : " (optional)"}
+      <textarea rows={3} value={approvalReason} disabled={locked} onChange={e => setApprovalReason(e.target.value)} maxLength={MAX_REASON_LENGTH} />
+    </label>
+    {needsApprovalReason && <p className="muted small">Locate the warning and explain why the proposed road or stop is acceptable. A missing GPS stretch remains unknown after approval.</p>}
+    <button type="button" className="btn btn-primary" disabled={locked || blocker !== null || (needsApprovalReason && !approvalReason.trim())} onClick={approve}>
       Approve this route
     </button>
     {blocker && <p className="muted small">{blocker}</p>}
@@ -224,12 +254,7 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
         </p>
       </header>
       <div className="track-grid">
-        <section className="card">
-          <DraftDiagram path={draft.path} stops={draft.stops} label={draft.label} gapBeforeIndexes={draft.gapBeforeIndexes ?? []} />
-          {(draft.gapBeforeIndexes?.length ?? 0) > 0 && (
-            <p className="muted small">Dashed: GPS was lost while recording. That stretch is not measured travel.</p>
-          )}
-        </section>
+        <DraftReviewMap draft={draft} />
         <div className="stack">
           <section className="card stack" aria-labelledby="checks">
             <h2 id="checks">Checks</h2>
@@ -252,34 +277,26 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
               {draft.pointCount} recorded points · submitted {dateTime(draft.submittedAtMs)}
             </p>
           </section>
-          <section className="card stack" aria-labelledby="stops">
-            <h2 id="stops">Stops in order</h2>
-            {draft.stops.length === 0 ? (
-              <p className="muted">No stops were marked.</p>
-            ) : (
-              <ol style={{ margin: 0, paddingLeft: "var(--space-xl)" }}>
-                {draft.stops.map((s) => (
-                  <li key={s.sequence}>
-                    {s.label}
-                    {s.instructions && <div className="muted small">{s.instructions}</div>}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
           {draft.status === "submitted" ? (
             <section className="card stack" aria-labelledby="decision">
               <h2 id="decision">Decision</h2>
               {/* A revision of a route with enrolled children needs a stop decision for them (docs/08 §11). */}
-              {draft.routeId ? <RevisionApproval source={source} draft={draft} blocker={blocker} plain={plainApproval} /> : plainApproval}
+              {draft.routeId ? <RevisionApproval source={source} draft={draft} blocker={blocker}
+                plain={plainApproval} locked={locked} onApprove={approveMigration} /> : plainApproval}
               <label>
                 Reason for rejecting
-                <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+                <textarea rows={2} value={reason} disabled={locked} onChange={(e) => setReason(e.target.value)} maxLength={500} />
               </label>
-              <button type="button" className="btn" disabled={busy || !reason.trim()} onClick={reject}>
+              <button type="button" className="btn" disabled={locked || !reason.trim()} onClick={reject}>
                 Reject with this reason
               </button>
               <Outcome outcome={outcome} />
+              {uncertain && decision && <>
+                {decision.name === "routeMigrations:approveRevision" && <p className="muted small">
+                  Retry sends the original stop choices and reasons, even if the enrollment list has changed.
+                </p>}
+                <button type="button" className="btn" disabled={busy} onClick={() => send(decision)}>Retry the same decision</button>
+              </>}
             </section>
           ) : (
             <section className="card stack">
@@ -388,41 +405,78 @@ function AddDevice({ source }: { source: StaffSource }) {
 
 // MARK: Devices
 
+/** Stays true once `on` has been true, until `reset`: keeps forms with drafts or a one-time result mounted. */
+function useLatch(on: boolean, reset: boolean): boolean {
+  const [latched, setLatched] = useState(false);
+  if (on && !reset && !latched) setLatched(true);
+  if (reset && latched) setLatched(false);
+  return !reset && (latched || on);
+}
+
+/** The latest ready answer, kept while a later read loads or fails; dropped when staff access ends. */
+function useLastReady<T>(state: QueryState<T>): T | null {
+  const [last, setLast] = useState<T | null>(null);
+  if (state.kind === "ready" && state.value !== last) setLast(state.value);
+  if (state.kind === "access_unavailable" && last !== null) setLast(null);
+  return state.kind === "ready" ? state.value : state.kind === "access_unavailable" ? null : last;
+}
+
+/** Devices by ID, earlier lists winning, in device-name order. */
+function mergeDevices(...lists: DeviceSummary[][]): DeviceSummary[] {
+  const byId = new Map<string, DeviceSummary>();
+  for (const list of lists) for (const d of list) if (!byId.has(d.deviceId)) byId.set(d.deviceId, d);
+  return [...byId.values()].toSorted((a, b) => a.label.localeCompare(b.label));
+}
+
+const DEVICE_SEARCH_FIELDS = [{ value: "label", label: "Device name" }, { value: "busLabel", label: "Bus name" }];
+
 function DevicesPage({ source }: { source: StaffSource }) {
-  const { state, receivedAtWallMs } = useStaffQuery<Ready<ListDevicesResult>>(source, "fleet:listDevices");
+  const inventory = useInventoryPages<Ready<DevicePageResult>>(source, "fleet:pageDevices", "devices");
+  // Maintenance and replacement choices: the 500-device snapshot plus the page shown.
+  const choices = useStaffQuery<Ready<ListDevicesResult>>(source, "fleet:listDevices");
   const now = useNow();
+  const { state, receivedAtWallMs } = inventory;
+  const denied = state.kind === "access_unavailable";
+  const shown = useLatch(state.kind === "ready", denied);
+  const value = state.kind === "ready" ? state.value : null;
+  const snapshot = useLastReady(choices.state)?.devices ?? [];
+  const choiceDevices = mergeDevices(value?.devices ?? [], snapshot);
+  const choicesLimited = snapshot.length >= STAFF_SNAPSHOT_LIMIT;
+  const maintenance = useLatch(shown && choiceDevices.length > 0, denied);
   return (
     <section className="card stack">
       <h1>Buses &amp; devices</h1>
       <p className="muted small">A device that stops reporting is shown as not reporting, never as a moving bus.</p>
-      {state.kind === "ready" && <AddDevice source={source} />}
-      <Loaded state={state}>
-        {({ devices, serverNowMs }) =>
-          devices.length === 0 ? (
-            <Empty text="No devices are enrolled yet." />
-          ) : (
-            <div className="stack">
-              <MaintenanceSection source={source} devices={devices} />
-              <p className="muted small">Search this snapshot by device, bus or route. The server returns at most 500 devices; additional devices may exist.</p>
-              <Inventory label="Devices" filters={[
-                { value: "running", label: "Active run" }, { value: "unavailable", label: "Not reporting" },
-                { value: "revoked", label: "Revoked" },
-              ]} items={devices.map(d => {
-                const contact = contactStatus(d.lastContactAtMs, serverNowMs, receivedAtWallMs, now, d.revoked);
-                return {
-                  id: d.deviceId, label: [d.label, d.busLabel].filter(Boolean).join(" · "),
-                  summary: `${contact.text} · ${d.activeRun?.routeLabel ?? (d.activeRun ? "Unknown route" : "No active run")}`,
-                  search: `${d.deviceId} ${d.activeRun?.routeLabel ?? ""}`,
-                  groups: [d.revoked ? "revoked" : "", !d.revoked && (contact.tone === "stale" || contact.tone === "unknown") ? "unavailable" : "", d.activeRun ? "running" : ""],
-                  detail: <DeviceRow source={source} device={d}
-                    spares={devices.filter(x => !x.revoked && !x.activeRun && x.deviceId !== d.deviceId)}
-                    serverNowMs={serverNowMs} receivedAtWallMs={receivedAtWallMs} />,
-                };
-              })} />
-            </div>
-          )
-        }
-      </Loaded>
+      {shown && <AddDevice source={source} />}
+      {shown && choices.state.kind === "failed" && (
+        <div className="row">
+          <p className="error-text small flush">
+            {snapshot.length > 0
+              ? "Couldn't refresh device choices for maintenance and replacement. They may be out of date."
+              : "Couldn't load device choices for maintenance and replacement beyond the page shown."}
+          </p>
+          <button type="button" className="btn" onClick={choices.retry}>Retry device choices</button>
+        </div>
+      )}
+      {maintenance && <MaintenanceSection source={source} devices={choiceDevices} limited={choicesLimited} />}
+      <PagedInventory label="Devices" noun={{ one: "device", many: "devices" }} order="device-name order" inventory={inventory}
+        fields={DEVICE_SEARCH_FIELDS} emptyText="No devices are enrolled yet." filters={[
+          { value: "running", label: "Active run" }, { value: "unavailable", label: "Not reporting" },
+          { value: "revoked", label: "Revoked" },
+        ]} items={value ? value.devices.map(d => {
+          const contact = contactStatus(d.lastContactAtMs, value.serverNowMs, receivedAtWallMs, now, d.revoked);
+          return {
+            id: d.deviceId, label: [d.label, d.busLabel].filter(Boolean).join(" · "),
+            summary: `${contact.text} · ${d.activeRun?.routeLabel ?? (d.activeRun ? "Unknown route" : "No active run")}`,
+            groups: [d.revoked ? "revoked" : "", !d.revoked && (contact.tone === "stale" || contact.tone === "unknown") ? "unavailable" : "", d.activeRun ? "running" : ""],
+            record: { device: d, serverNowMs: value.serverNowMs, receivedAtWallMs },
+          };
+        }) : []} detail={({ device, serverNowMs, receivedAtWallMs: received }) => (
+          // Replacement choices come from this render, so a device kept open off its page offers the current ones.
+          <DeviceRow source={source} device={device}
+            spares={choiceDevices.filter(x => !x.revoked && !x.activeRun && x.deviceId !== device.deviceId)} sparesLimited={choicesLimited}
+            serverNowMs={serverNowMs} receivedAtWallMs={received} />
+        )} />
     </section>
   );
 }
@@ -443,12 +497,15 @@ function DeviceRow({
   source,
   device,
   spares,
+  sparesLimited,
   serverNowMs,
   receivedAtWallMs,
 }: {
   source: StaffSource;
   device: DeviceSummary;
   spares: DeviceSummary[];
+  /** The snapshot behind `spares` stopped at its limit, so a bus may be missing from them. */
+  sparesLimited: boolean;
   serverNowMs: number;
   receivedAtWallMs: number;
 }) {
@@ -497,6 +554,11 @@ function DeviceRow({
       {device.activeRun?.startShift && (
         <TripShift shift={device.activeRun.startShift} nowMs={serverNowMs + (now - receivedAtWallMs)} connected={connected} />
       )}
+      {device.activeRun && runActionsAvailable(device) && sparesLimited && (
+        <p className="muted small">
+          Replacement choices show at most {STAFF_SNAPSHOT_LIMIT} devices plus the page shown. Search the device list to add another bus.
+        </p>
+      )}
       {device.activeRun && runActionsAvailable(device) && (
         <RunActions key={device.activeRun.runId} source={source} runId={device.activeRun.runId} spares={spares}
           serverNowMs={serverNowMs} receivedAtWallMs={receivedAtWallMs} wallNowMs={now} />
@@ -535,9 +597,24 @@ function DeviceRow({
 const GRANT_HOURS = ["4", "8", "12", "16"] as const;
 
 function DriversPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListDriversResult>>(source, "fleet:listDrivers");
-  const grants = useStaffQuery<Ready<ListDriverGrantsResult>>(source, "driverGrants:listForStaff");
+  const inventory = useInventoryPages<Ready<DriverPageResult>>(source, "fleet:pageDrivers", "drivers");
+  // Bus choices still come from the 500-device snapshot; route choices say whether they are complete.
   const devices = useStaffQuery<Ready<ListDevicesResult>>(source, "fleet:listDevices");
+  const routes = useStaffQuery<Ready<GrantRouteChoicesResult>>(source, "driverGrants:routeChoices");
+  const { state } = inventory;
+  const shown = useLatch(state.kind === "ready", state.kind === "access_unavailable");
+  const deviceChoices = useLastReady(devices.state);
+  const routeChoices = useLastReady(routes.state);
+  const choices: DriverChoices = {
+    devices: deviceChoices ? deviceChoices.devices.filter((x) => !x.revoked) : [],
+    devicesFailed: devices.state.kind === "failed",
+    devicesLimited: (deviceChoices?.devices.length ?? 0) >= STAFF_SNAPSHOT_LIMIT,
+    retryDevices: devices.retry,
+    routes: routeChoices,
+    routesFailed: routes.state.kind === "failed",
+    retryRoutes: routes.retry,
+  };
+  const value = state.kind === "ready" ? state.value : null;
   return (
     <section className="card stack">
       <h1>Drivers</h1>
@@ -545,42 +622,38 @@ function DriversPage({ source }: { source: StaffSource }) {
         Drivers unlock the bus screen with a PIN. Driving permission comes from a driver grant: one driver, one bus, chosen
         routes, for one school day at most.
       </p>
-      {state.kind === "ready" && <AddDriver source={source} />}
-      <Loaded state={state}>
-        {({ drivers }) =>
-          drivers.length === 0 ? (
-            <Empty text="No drivers yet. Add one above." />
-          ) : (
-            <Loaded state={grants.state}>
-              {(g) => (
-                <div className="stack">
-                  <p className="muted small">Search this snapshot by driver, bus or route. Each server list is capped at 500 records. Missing grants here do not establish complete grant history or current permission on a bus.</p>
-                  <Inventory label="Drivers" filters={[
-                    { value: "listed", label: "With listed grants" }, { value: "none", label: "Without listed grants" },
-                  ]} items={drivers.map(d => {
-                    const listed = g.grants.filter(x => x.driverUserId === d.userId);
-                    return {
-                      id: d.userId, label: d.displayName,
-                      summary: listed.length ? listed.map(x => x.finishingTrip
-                        ? `${x.deviceLabel} · shift ended, can still end its trip until ${dateTime(x.finishingTrip.endableUntilMs)}`
-                        : `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ") : "No current grant in this snapshot",
-                      search: `${d.userId} ${listed.flatMap(x => [
-                        ...x.routeVersions.map(r => r.label),
-                        devices.state.kind === "ready" ? devices.state.value.devices.find(device => device.deviceId === x.deviceId)?.busLabel ?? "" : "",
-                      ]).join(" ")}`,
-                      groups: [listed.length ? "listed" : "none"],
-                      detail: <DriverRow source={source} driver={d} grants={listed} routeVersions={g.routeVersions}
-                        devices={devices.state.kind === "ready" ? devices.state.value.devices.filter(x => !x.revoked) : []} />,
-                    };
-                  })} />
-                </div>
-              )}
-            </Loaded>
-          )
-        }
-      </Loaded>
+      {shown && <AddDriver source={source} />}
+      <PagedInventory label="Drivers" noun={{ one: "driver", many: "drivers" }} order="name order" inventory={inventory}
+        emptyText="No drivers yet. Add one above." filters={[
+          { value: "listed", label: "With current grants" }, { value: "none", label: "No current grant" },
+        ]} items={value ? value.drivers.map(d => ({
+          id: d.userId, label: d.displayName, summary: currentGrantsText(d.currentGrants),
+          groups: [d.currentGrants.grants.length > 0 ? "listed" : d.currentGrants.complete ? "none" : ""],
+          record: { userId: d.userId, displayName: d.displayName },
+        })) : []} detail={(driver, visible) => <DriverRow source={source} driver={driver} visible={visible} choices={choices} />} />
     </section>
   );
+}
+
+/** A driver row's current grants, from the lookup scoped to that driver; an incomplete one never says none. */
+function currentGrantsText({ grants, complete }: DriverCurrentGrants): string {
+  if (grants.length === 0) return complete ? "No current grant" : "Grants not fully checked: open for details";
+  const listed = grants.map(x => x.finishingTrip
+    ? `${x.deviceLabel} · shift ended, can still end its trip until ${dateTime(x.finishingTrip.endableUntilMs)}`
+    : `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ");
+  return complete ? listed : `${listed}; more may exist`;
+}
+
+/** Bus and route choices for the shift and grant forms, shared by every driver panel. */
+interface DriverChoices {
+  /** Unrevoked devices from the latest snapshot; empty until one arrives. */
+  devices: DeviceSummary[];
+  devicesFailed: boolean;
+  devicesLimited: boolean;
+  retryDevices: () => void;
+  routes: { routeVersions: GrantableRouteVersion[]; complete: boolean } | null;
+  routesFailed: boolean;
+  retryRoutes: () => void;
 }
 
 function AddDriver({ source }: { source: StaffSource }) {
@@ -612,67 +685,160 @@ function AddDriver({ source }: { source: StaffSource }) {
   );
 }
 
-function DriverRow({
-  source,
-  driver,
-  grants,
-  routeVersions,
-  devices,
-}: {
+function DriverRow({ source, driver, visible, choices }: {
   source: StaffSource;
   driver: DriverSummary;
-  grants: DriverGrantSummary[];
-  routeVersions: GrantableRouteVersion[];
-  devices: DeviceSummary[];
+  /** Only the shown panel reads its grants; a hidden one keeps its forms and results. */
+  visible: boolean;
+  choices: DriverChoices;
 }) {
   const revoke = useMutation(source);
   return (
     <article className="card stack driver" style={{ gap: "var(--space-sm)" }}>
       <h2>{driver.displayName}</h2>
+      {visible && <DriverGrants source={source} driver={driver} revoke={revoke} />}
+      <Outcome outcome={revoke.outcome} />
+      {choices.devicesFailed && (
+        <div className="row">
+          <p className="error-text small flush">
+            {choices.devices.length > 0
+              ? "Couldn't refresh bus choices. The buses below may be out of date."
+              : "Couldn't load bus choices for the forms below."}
+          </p>
+          <button type="button" className="btn" onClick={choices.retryDevices}>Retry bus choices</button>
+        </div>
+      )}
+      {choices.devicesLimited && (
+        <p className="muted small">Bus choices list the first {STAFF_SNAPSHOT_LIMIT} devices the server returned. More may exist.</p>
+      )}
+      {choices.routes && choices.routesFailed && (
+        <div className="row">
+          <p className="error-text small flush">Couldn&apos;t refresh route choices. The routes below may be out of date.</p>
+          <button type="button" className="btn" onClick={choices.retryRoutes}>Retry route choices</button>
+        </div>
+      )}
+      {choices.routes && !choices.routes.complete && (
+        <p className="muted small">Route choices may be incomplete: the server listed its first {STAFF_SNAPSHOT_LIMIT} routes.</p>
+      )}
+      {choices.routes ? (
+        <>
+          <DriverShiftApproval source={source} driver={driver} devices={choices.devices} routeVersions={choices.routes.routeVersions} />
+          <IssueGrant source={source} driver={driver} routeVersions={choices.routes.routeVersions} devices={choices.devices} />
+        </>
+      ) : choices.routesFailed ? (
+        <div className="row">
+          <p className="error-text small flush">Couldn&apos;t load route choices, so a shift can&apos;t be approved here yet.</p>
+          <button type="button" className="btn" onClick={choices.retryRoutes}>Retry route choices</button>
+        </div>
+      ) : (
+        <p className="muted small" aria-busy="true">Loading route choices…</p>
+      )}
+    </article>
+  );
+}
+
+/**
+ * The driver's current grants from the lookup scoped to this driver. Only a
+ * complete, empty answer says the driver has none; a failed lookup, or a
+ * finishing check that stopped at its bound, says so instead.
+ */
+function DriverGrants({ source, driver, revoke }: { source: StaffSource; driver: DriverSummary; revoke: ReturnType<typeof useMutation> }) {
+  const lookup = useInventoryPages<Ready<DriverGrantsResult>>(source, "driverGrants:forDriver", "grants", { driverUserId: driver.userId });
+  const { state, page } = lookup;
+  if (state.kind === "loading") return <p className="muted small" aria-busy="true">Checking current grants…</p>;
+  if (state.kind === "access_unavailable") return <p className="error-text small">Staff access is needed to check grants.</p>;
+  if (state.kind === "not_found") return <p className="muted small">This person is no longer a driver, so no grant lets them drive.</p>;
+  if (state.kind === "refused") return <p className="error-text small">{state.message}</p>;
+  if (state.kind === "failed") {
+    return (
+      <div className="row">
+        <p className="error-text small flush">
+          Couldn&apos;t check {driver.displayName}&apos;s current grants. Don&apos;t assume there are none; check driving access before departure.
+        </p>
+        <button type="button" className="btn" onClick={lookup.retry}>Retry grants</button>
+      </div>
+    );
+  }
+  const { grants, nextCursor, finishingComplete } = state.value;
+  // Every page says when the check of recently expired grants stopped at its bound.
+  const unchecked = finishingComplete !== true ? (
+    <p className="small">
+      Not every recently expired grant of {driver.displayName} was checked for a trip it can still end, so one may be missing
+      here. Check this driver&apos;s bus under Buses &amp; devices before departure.
+    </p>
+  ) : null;
+  if (page === 1 && grants.length === 0 && nextCursor === null) {
+    return unchecked ?? <p className="small">No current grant. Approve a shift on the bus before this driver departs.</p>;
+  }
+  const paged = page > 1 || nextCursor !== null;
+  return (
+    <div className="stack" style={{ gap: "var(--space-sm)" }}>
+      {unchecked}
       {grants.length === 0 ? (
-        <p className="muted small">No current grant was returned in this snapshot. Check driving access before departure.</p>
+        <p className="muted small">No more unexpired grants on this page.</p>
       ) : (
         <ul className="stack" style={{ gap: "var(--space-sm)", margin: 0, paddingLeft: "var(--space-lg)" }}>
-          {grants.map((g) => (
-            <li key={g.grantId}>
-              <strong>{g.deviceLabel}</strong>: {g.routeVersions.map((r) => r.label).join(", ")}
-              <span className="muted small">
-                {" "}
-                · {g.finishingTrip ? "shift ended" : "until"} {dateTime(g.expiresAtMs)}
-                {g.issuedByName ? ` · issued by ${g.issuedByName}` : ""}
-              </span>{" "}
-              {g.finishingTrip ? (
-                <span className="small" style={{ display: "block" }}>
-                  Can still end its active trip{g.finishingTrip.routeLabel ? ` on ${g.finishingTrip.routeLabel}` : ""} until{" "}
-                  {dateTime(g.finishingTrip.endableUntilMs)}. Revoke the grant to stop that.
-                </span>
-              ) : null}
-              <button
-                type="button"
-                className="btn"
-                disabled={revoke.busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      g.finishingTrip
-                        ? `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? Its shift has ended; revoking also stops it from ending its active trip. The office can then end that trip only by cancelling it under Buses & devices.`
-                        : `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. An offline bus learns this when it reconnects; its original expiry still applies. Saved telemetry continues to upload. Cancel an active run under Buses & devices.`,
-                    )
-                  ) {
-                    void revoke.run("driverGrants:revokeForStaff", { grantId: g.grantId }, "Grant revoked.");
-                  }
-                }}
-              >
-                Revoke grant
-              </button>
-            </li>
-          ))}
+          {grants.map((g) => <GrantItem key={g.grantId} grant={g} driver={driver} revoke={revoke} />)}
         </ul>
       )}
-      <Outcome outcome={revoke.outcome} />
-      <DriverShiftApproval source={source} driver={driver} devices={devices} routeVersions={routeVersions} />
-      <IssueGrant source={source} driver={driver} routeVersions={routeVersions} devices={devices} />
-    </article>
+      {paged && (
+        <>
+          <nav className="row" aria-label={`${driver.displayName}'s grant pages`}>
+            <button type="button" className="btn" disabled={page === 1} onClick={lookup.previous}>Previous grants</button>
+            <button type="button" className="btn" disabled={nextCursor === null} onClick={lookup.next}>More grants</button>
+          </nav>
+          <p className="muted small" role="status">
+            Page {page} of unexpired grants, latest expiry first · {nextCursor ? "More available" : "End of unexpired grants"}.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A grant's route names as the server listed them, counting any it bounded away. */
+function routeNames({ routeVersions, moreRouteVersions = 0 }: InventoryGrantSummary): string {
+  const named = routeVersions.map((r) => r.label).join(", ");
+  if (moreRouteVersions <= 0) return named;
+  const more = `${moreRouteVersions} ${named ? "more " : ""}route${moreRouteVersions === 1 ? "" : "s"}`;
+  return named ? `${named} and ${more}` : more;
+}
+
+function GrantItem({ grant: g, driver, revoke }: { grant: InventoryGrantSummary; driver: DriverSummary; revoke: ReturnType<typeof useMutation> }) {
+  return (
+    <li>
+      <strong>{g.deviceLabel}</strong>: {routeNames(g)}
+      <span className="muted small">
+        {" "}
+        · {g.finishingTrip ? "shift ended" : "until"} {dateTime(g.expiresAtMs)}
+        {g.issuedByName ? ` · issued by ${g.issuedByName}` : ""}
+      </span>{" "}
+      {g.finishingTrip ? (
+        <span className="small" style={{ display: "block" }}>
+          Can still end its active trip
+          {g.finishingTrip.routeLabelOmitted ? " (route name not loaded)" : g.finishingTrip.routeLabel ? ` on ${g.finishingTrip.routeLabel}` : ""} until{" "}
+          {dateTime(g.finishingTrip.endableUntilMs)}. Revoke the grant to stop that.
+        </span>
+      ) : null}
+      <button
+        type="button"
+        className="btn"
+        disabled={revoke.busy}
+        onClick={() => {
+          if (
+            window.confirm(
+              g.finishingTrip
+                ? `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? Its shift has ended; revoking also stops it from ending its active trip. The office can then end that trip only by cancelling it under Buses & devices.`
+                : `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. An offline bus learns this when it reconnects; its original expiry still applies. Saved telemetry continues to upload. Cancel an active run under Buses & devices.`,
+            )
+          ) {
+            void revoke.run("driverGrants:revokeForStaff", { grantId: g.grantId }, "Grant revoked.");
+          }
+        }}
+      >
+        Revoke grant
+      </button>
+    </li>
   );
 }
 
@@ -924,7 +1090,12 @@ function DiagnosticsPage({ source }: { source: StaffSource }) {
 
 // MARK: Maintenance windows (docs/14 §5)
 
-function MaintenanceSection({ source, devices }: { source: StaffSource; devices: DeviceSummary[] }) {
+function MaintenanceSection({ source, devices, limited }: {
+  source: StaffSource;
+  devices: DeviceSummary[];
+  /** The device snapshot behind `devices` stopped at its limit, so a device may be missing from the choices. */
+  limited: boolean;
+}) {
   const { state } = useStaffQuery<Ready<ListMaintenanceResult>>(source, "fleet:listMaintenance");
   const usable = devices.filter((d) => !d.revoked);
   const [deviceId, setDeviceId] = useState("");
@@ -941,6 +1112,11 @@ function MaintenanceSection({ source, devices }: { source: StaffSource; devices:
       <p className="muted small">
         When a bus&apos;s software may be updated. The Pi&apos;s update tool still refuses to switch during an active run.
       </p>
+      {limited && (
+        <p className="muted small">
+          Device choices show at most {STAFF_SNAPSHOT_LIMIT} devices plus the page shown below. Search the device list to add another.
+        </p>
+      )}
       <Loaded state={state}>
         {({ windows }) =>
           windows.length === 0 ? (

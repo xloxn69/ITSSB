@@ -21,6 +21,7 @@ import {
   type RosterRow,
   rosterRows,
   filteredRoster,
+  assignedStops,
   needsAttention,
   type RosterQuery,
   STATUS_WORDS,
@@ -271,8 +272,7 @@ function rosterTools(ui: StudentUi, c: StudentController): HTMLElement {
   const choose = (text: string, patch: Partial<RosterQuery>, selected: boolean) => h("button", {
     class: `choice${selected ? " selected" : ""}`, onclick: () => c.setStudents({ query: { ...ui.query, ...patch } }),
   }, text);
-  const stops = [...new Map((ui.roster?.students ?? []).toSorted((a, b) => a.stopSequence - b.stopSequence)
-    .map(s => [s.stopId, s])).values()];
+  const stops = assignedStops(ui.roster?.students ?? []);
   return h("main", { class: "page roster-filters" }, header("Find and filter students", back),
     h("div", { class: "row" }, button("Search by name", () => c.setStudents({ rosterPanel: "search" })),
       button("Clear all filters", () => c.setStudents({ query: { stopId: null, search: "", filter: "all" }, rosterPanel: "list" })),

@@ -1,3 +1,4 @@
+import { studentRecordReference } from "@itssb/contracts";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser } from "playwright-core";
@@ -23,6 +24,13 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("mounted school student 
    expect(await page.getByRole('button',{name:'Next page',exact:true}).isDisabled()).toBe(true);
    expect(await page.getByText(/1 record on this page/).count()).toBe(1);
    await page.getByRole('button',{name:'Previous page',exact:true}).click();await page.getByRole('heading',{name:'Example Student 475',exact:true}).waitFor();
+  }finally{await page.close();}
+ });
+ it("shows each record's reference and full record ID, as invitation lists do",async()=>{
+  const page=await browser.newPage();page.setDefaultTimeout(3000);
+  try{await page.goto(url+'directory-test?mounted=1');await page.getByRole('textbox',{name:'Student name',exact:true}).fill('Student 500');await page.getByRole('button',{name:'Search students',exact:true}).click();await page.getByRole('heading',{name:'Example Student 500',exact:true}).waitFor();
+   const reference=page.getByText('Record '+studentRecordReference('fictional-500')+' (full ID fictional-500)',{exact:true});await reference.waitFor();
+   expect(await reference.count()).toBe(1);
   }finally{await page.close();}
  });
  it("searches the whole directory and resets the cursor on a changed search",async()=>{

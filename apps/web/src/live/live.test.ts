@@ -3,6 +3,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { describe, expect, it, vi } from "vitest";
 import { connectionNotice, SessionExpiredError, TrackStore } from "../tracking/store";
+import { convexFamilySource } from "../family/familySource";
 import { liveConfig } from "./config";
 import { convexSource, type LiveClient, mapError } from "./convexSource";
 
@@ -94,6 +95,72 @@ describe("convexSource", () => {
     store.stop();
     const remaining = [...listeners.values()].reduce((n, s) => n + s.size, 0);
     expect(remaining).toBe(0);
+  });
+});
+
+describe("family attendance subscriptions", () => {
+  it.each(["checkIns:forAssignment", "checkIns:receiptsForAssignment"] as const)(
+    "%s waits for the server after reopening with a cached record",
+    (name) => {
+      const { client, push } = fakeClient();
+      const source = convexFamilySource(client);
+      const args = { assignmentId: "demo_assignment_001" };
+      const receive = vi.fn<(value: unknown) => void>();
+      const error = vi.fn<(error: unknown) => void>();
+      const ready = { kind: "ready", record: "fictional attendance" };
+      const stop = source.watch(name, args, receive, error);
+      push(name, args, { value: ready });
+      expect(receive).toHaveBeenCalledExactlyOnceWith(ready);
+      stop();
+      receive.mockClear();
+
+      const stopReopened = source.watch(name, args, receive, error);
+      expect(receive).not.toHaveBeenCalled();
+      const denied = { kind: "access_unavailable" };
+      push(name, args, { value: denied });
+      expect(receive).toHaveBeenCalledExactlyOnceWith(denied);
+      expect(error).not.toHaveBeenCalled();
+      stopReopened();
+    },
+  );
+});
+
+describe("published contact confirmation", () => {
+  it("invalidates a displayed contact on disconnect and waits for a fresh answer", () => {
+    const { client, push, listeners, setConnected } = fakeClient();
+    const source = convexFamilySource(client);
+    const name = "schoolContact:get";
+    const previous = { status: "ready", contact: { email: "old@example.invalid" } };
+    push(name, {}, { value: previous });
+    const value = vi.fn<(raw: unknown) => void>();
+    const error = vi.fn<(error: unknown) => void>();
+    const stop = source.watch(name, {}, value, error);
+    const activeKey = () => [...listeners].find(([readKey, callbacks]) =>
+      readKey.startsWith(`${name}:`) && callbacks.size > 0)?.[0];
+    const first = activeKey()!;
+    const args = (readKey: string) => JSON.parse(readKey.slice(name.length + 1)) as Record<string, string>;
+    expect(value).not.toHaveBeenCalled();
+    push(name, args(first), { value: previous });
+    expect(value).toHaveBeenCalledWith(previous);
+    value.mockClear();
+
+    setConnected(false);
+    expect(error).toHaveBeenCalledOnce();
+    expect(activeKey()).toBeUndefined();
+    push(name, args(first), { value: previous });
+    setConnected(true);
+    const next = activeKey()!;
+    expect(next).not.toBe(first);
+    expect(value).not.toHaveBeenCalled();
+    const removed = { status: "ready", contact: null };
+    push(name, args(next), { value: removed });
+    expect(value).toHaveBeenCalledExactlyOnceWith(removed);
+
+    stop();
+    setConnected(false);
+    setConnected(true);
+    expect(activeKey()).toBeUndefined();
+    expect(error).toHaveBeenCalledOnce();
   });
 });
 

@@ -1,11 +1,13 @@
 import { TOKEN_LINK_PATHS } from "@itssb/contracts";
-import { type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { CheckInPage, FamilyActions, JoinPage, LinkPage, RequestsPage, StaffInvitePage } from "./FamilyFlows";
 import type { FamilySource } from "./familySource";
 import { FamilyTrackingVisibility } from "./FamilyTrackingVisibility";
 import { FamilyTrackDestination } from "./FamilyTrackDestination";
+import { SchoolHelpPage } from "./SchoolHelp";
+import type { TrackStore } from "../tracking/store";
 
-const PAGES = ["join", "link", "checkin", "requests", "join-staff", "alert-settings"] as const;
+const PAGES = ["join", "link", "checkin", "requests", "join-staff", "alert-settings", "trip-records", "help"] as const;
 type Page = (typeof PAGES)[number];
 
 /**
@@ -33,7 +35,7 @@ function currentPage(): Page | null {
 }
 
 /** Family pages around tracking: join, link, check in, and request status. */
-export function FamilyApp({ source, track }: { source: FamilySource; track: ReactNode }) {
+export function FamilyApp({ source, track, store }: { source: FamilySource; track: ReactNode; store?: TrackStore }) {
   const workspaceVisible = useContext(FamilyTrackingVisibility);
   const [linked] = useState(() => {
     const taken = takeLinkedCode(location);
@@ -51,13 +53,18 @@ export function FamilyApp({ source, track }: { source: FamilySource; track: Reac
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
   const code = linked && linked.page === page ? linked.code : "";
-  const trackingPage = page === null || page === "alert-settings";
+  const canCheckIn = useSyncExternalStore(
+    notify => store?.subscribe(notify) ?? (() => {}),
+    () => Boolean(workspaceVisible && store?.assignmentsConfirmed && !store.connectionLost &&
+      store.assignments.some(assignment => assignment.relationship === "self")),
+  );
+  const trackingPage = page === null || page === "alert-settings" || page === "trip-records";
   return (
     <div className="stack">
-      <FamilyActions currentPage={page} />
-      {(visited.has(null) || visited.has("alert-settings")) && <div hidden={!trackingPage}>
+      <FamilyActions currentPage={page} canCheckIn={canCheckIn} />
+      {(visited.has(null) || visited.has("alert-settings") || visited.has("trip-records")) && <div hidden={!trackingPage}>
         <FamilyTrackingVisibility value={workspaceVisible && trackingPage}>
-          <FamilyTrackDestination value={page === "alert-settings" ? "alert-settings" : "track"}>
+          <FamilyTrackDestination value={page === "alert-settings" || page === "trip-records" ? page : "track"}>
             {track}
           </FamilyTrackDestination>
         </FamilyTrackingVisibility>
@@ -70,6 +77,7 @@ export function FamilyApp({ source, track }: { source: FamilySource; track: Reac
       </div>}
       {page === "checkin" && <CheckInPage source={source} initialCode={code} />}
       {page === "requests" && <RequestsPage source={source} />}
+      {page === "help" && <SchoolHelpPage source={source} />}
       {page === "join-staff" && <StaffInvitePage source={source} initialCode={code} />}
     </div>
   );
