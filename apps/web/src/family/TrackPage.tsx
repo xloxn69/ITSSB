@@ -27,7 +27,6 @@ import { childTrips, directionTitle, tripTitle } from "../tracking/assignmentCho
 import type { FamilySource } from "./familySource";
 import { FamilyTripRecords } from "./FamilyTripRecords";
 import { FamilyTrackDestination } from "./FamilyTrackDestination";
-import { FamilyTrackingVisibility } from "./FamilyTrackingVisibility";
 import { FamilyFirstUse } from "./FamilyFirstUse";
 
 function useStore(store: TrackStore) {
@@ -43,7 +42,6 @@ export function TrackPage({ store, onSignIn, familySource }: {
   store: TrackStore; onSignIn: () => void; familySource?: FamilySource;
 }) {
   const state = useStore(store);
-  const visible = useContext(FamilyTrackingVisibility);
   const settings = useContext(FamilyTrackDestination) === "alert-settings";
   const alerts = useMemo(() => new AlertsStore(store.source), [store]);
   useEffect(() => () => alerts.stop(), [alerts]);
@@ -122,7 +120,7 @@ export function TrackPage({ store, onSignIn, familySource }: {
           case "access_unavailable":
             if (familySource && !settings && store.assignmentsConfirmed && store.assignments.length === 0
                 && !store.requestedTripUnavailable) {
-              return visible ? <FamilyFirstUse source={familySource} /> : null;
+              return <FamilyFirstUse source={familySource} />;
             }
             return (
               <Message

@@ -19,7 +19,14 @@ const base = fixtureSource('two-students');
 const stats = { starts:0, stops:0 };
 const firstUse = params.has('first-use');
 let enableTrips = () => {};
-const flows = familyFlowSource(params.get('variant') ?? 'default');
+const baseFlows = familyFlowSource(params.get('variant') ?? 'default');
+const requests = { starts: 0, stops: 0 };
+const flows = { ...baseFlows, watch(name, args, emit, fail) {
+  const stop = baseFlows.watch(name, args, emit, fail);
+  if (name !== 'enrollment:myRequests' && name !== 'guardianLinks:myRequests') return stop;
+  requests.starts++;
+  return () => { requests.stops++; stop(); };
+} };
 const source = { ...base, assignments(emit, fail) {
   stats.starts++;
   let stop = () => {};
@@ -30,13 +37,13 @@ const source = { ...base, assignments(emit, fail) {
   return () => { stats.stops++; stop(); };
 } };
 const store = new TrackStore(source);
-window.familyNavigationTest = { selected: () => store.selectedAssignmentId, stats, enableTrips: () => enableTrips() };
+window.familyNavigationTest = { selected: () => store.selectedAssignmentId, stats, requests, enableTrips: () => enableTrips() };
 createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional data</span>}><FamilyApp source={flows} track={<TrackPage store={store} familySource={firstUse ? flows : undefined} onSignIn={()=>{}}/>}/></Shell>);
 `;
 
 declare global {
   interface Window {
-    familyNavigationTest: { selected(): string | null; enableTrips(): void; stats: { starts: number; stops: number } };
+    familyNavigationTest: { selected(): string | null; enableTrips(): void; stats: { starts: number; stops: number }; requests: { starts: number; stops: number } };
   }
 }
 
@@ -78,6 +85,29 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family return navigatio
       await page.getByRole("link", { name: "Track", exact: true }).press("Enter");
       await page.getByRole("link", { name: "I have a guardian code", exact: true }).press("Enter");
       expect(await name.inputValue()).toBe("Pat Fictional");
+    } finally { await page.close(); }
+  });
+
+  it("removes first-use student labels and restarts both request reads after foregrounding", async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(4000);
+    const student = page.getByText("Alex Fictional · Route 17 Morning", { exact: true });
+    try {
+      await page.goto(`${url}family-navigation-test?first-use#/`);
+      await student.waitFor();
+      expect(await page.evaluate(() => window.familyNavigationTest.requests)).toEqual({ starts: 2, stops: 0 });
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.waitForFunction(() => window.familyNavigationTest.requests.stops === 2);
+      expect(await student.count()).toBe(0);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await student.waitFor();
+      expect(await page.evaluate(() => window.familyNavigationTest.requests)).toEqual({ starts: 4, stops: 2 });
     } finally { await page.close(); }
   });
 

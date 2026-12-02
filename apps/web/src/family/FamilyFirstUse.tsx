@@ -1,8 +1,13 @@
 import type { MyEnrollmentRequestsResult, MyGuardianLinkRequestsResult } from "@itssb/contracts";
 import type { FamilySource } from "./familySource";
+import { useFamilyTrackingForeground } from "./FamilyTrackingVisibility";
 import { useFamilyQuery } from "./useFamilyQuery";
 
 export function FamilyFirstUse({ source }: { source: FamilySource }) {
+  return useFamilyTrackingForeground() ? <VisibleFamilyFirstUse source={source} /> : null;
+}
+
+function VisibleFamilyFirstUse({ source }: { source: FamilySource }) {
   const routes = useFamilyQuery<MyEnrollmentRequestsResult>(source, "enrollment:myRequests", {});
   const links = useFamilyQuery<MyGuardianLinkRequestsResult>(source, "guardianLinks:myRequests", {});
   const loading = routes.kind === "loading" || links.kind === "loading";
