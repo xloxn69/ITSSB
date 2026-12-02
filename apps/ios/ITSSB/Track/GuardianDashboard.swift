@@ -11,8 +11,9 @@ struct DashboardRow: Equatable {
     let detail: String?
     let tone: Tone
 
+    /// `onMap` is false for every trip except the one the map behind the sheet shows.
     static func make(snapshot: RunSnapshot?, failed: Bool, now: Date, connectionLost: Bool = false,
-                     receivedAt: Date? = nil) -> DashboardRow {
+                     receivedAt: Date? = nil, onMap: Bool = true) -> DashboardRow {
         if failed { return DashboardRow(status: "Couldn't load this trip", detail: nil, tone: .unknown) }
         switch snapshot {
         case nil:
@@ -37,6 +38,7 @@ struct DashboardRow: Equatable {
             }
             let presentation = LivePresentation.make(run: run, clock: clock, now: now)
             let copy = StatusCopy.make(presentation, run: run, clock: clock, now: now)
+                .onMap(onMap, stop: run.assignedStop.label)
             let notice = notices.current(at: clock.ageClock(at: now)).serviceNotice
             if let notice {
                 return DashboardRow(status: StatusCopy.noticeTitle(notice),
@@ -133,6 +135,8 @@ final class GuardianDashboardModel {
 /// I10 Guardian dashboard: every approved linked student and their own trip.
 struct GuardianDashboardView: View {
     let assignments: [AssignmentSummary]
+    /// The trip whose bus and stop the map behind the sheet shows.
+    var mapAssignmentId: String?
     @State private var model: GuardianDashboardModel
     let onExpand: () -> Void
     let onSelect: (String) -> Void
@@ -141,10 +145,11 @@ struct GuardianDashboardView: View {
 
     private var children: [ChildTrips] { ChildTrips.groups(assignments) }
 
-    init(source: any LiveRunSource, assignments: [AssignmentSummary], onExpand: @escaping () -> Void,
-         onSelect: @escaping (String) -> Void) {
+    init(source: any LiveRunSource, assignments: [AssignmentSummary], mapAssignmentId: String? = nil,
+         onExpand: @escaping () -> Void, onSelect: @escaping (String) -> Void) {
         _model = State(initialValue: GuardianDashboardModel(source: source))
         self.assignments = assignments
+        self.mapAssignmentId = mapAssignmentId
         self.onExpand = onExpand
         self.onSelect = onSelect
     }
@@ -166,7 +171,8 @@ struct GuardianDashboardView: View {
                                         let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
                                                         failed: model.failed.contains(assignment.assignmentId),
                                                         now: timeline.date, connectionLost: model.connectionLost,
-                                                        receivedAt: model.receivedAt[assignment.assignmentId])
+                                                        receivedAt: model.receivedAt[assignment.assignmentId],
+                                                        onMap: assignment.assignmentId == mapAssignmentId)
                                         if assignment.id != child.trips.first?.id { Divider() }
                                         Button { onSelect(assignment.assignmentId) } label: {
                                             StudentRow(assignment: assignment, row: row,
@@ -205,7 +211,8 @@ struct GuardianDashboardView: View {
         } else {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 Text("Your students").font(AppFonts.title)
-                Text("Choose a trip to see its bus on the map.")
+                Text(mapCaption.map { "The map shows \($0). Choose a trip to see its bus." }
+                     ?? "Choose a trip to see its bus on the map.")
                     .font(AppFonts.callout)
                     .foregroundStyle(AppColors.textSecondary)
             }
@@ -260,7 +267,20 @@ struct GuardianDashboardView: View {
                     .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
             }
+            // Collapsed, the map is the main answer: say whose bus it is.
+            if let mapCaption {
+                Label("Map: \(mapCaption)", systemImage: AppSymbols.routeTab)
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
         }
+    }
+
+    /// "Sam Example · To school" for the trip the map shows, or nil when it shows none.
+    private var mapCaption: String? {
+        guard let id = mapAssignmentId,
+              let assignment = assignments.first(where: { $0.assignmentId == id }) else { return nil }
+        return "\(ChildTrips.label(for: assignment, in: assignments)) · \(assignment.directionTitle)"
     }
 
     private var compactAction: some View {
@@ -331,5 +351,14 @@ enum CheckInEntry: Equatable {
                      presentation: LivePresentation) -> CheckInEntry {
         guard relationship == .self, run.state == .active else { return .none }
         return run.assignedStop.status == .atStop && presentation.supportsCurrentProximity ? .atStop : .available
+    }
+}
+
+private extension StatusCopy {
+    /// Only the trip on the map may say it is shown there.
+    func onMap(_ onMap: Bool, stop: String) -> StatusCopy {
+        guard !onMap, detail.hasPrefix("Shown on the map") else { return self }
+        return StatusCopy(title: title, detail: "Your stop, \(stop). Choose this trip to see it on the map.",
+                          age: age, systemImage: systemImage, tone: tone)
     }
 }

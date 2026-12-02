@@ -107,6 +107,7 @@ struct SignedInTabs: View {
     @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var navigationHeight: CGFloat = 0
+    @State private var sheetTop: CGFloat = 0 // The sheet's top edge in window space, for the map inset.
     @State private var foreground = ForegroundRefresh()
     @State private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -154,6 +155,7 @@ struct SignedInTabs: View {
         }
         .sheet(isPresented: .constant(true)) {
             tabs
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
                 .sheet(isPresented: $showsAccount) {
                     AccountView(session: session, onClose: { showsAccount = false },
                                 assignments: track.assignments, enrollment: enrollment, onViewTrips: {
@@ -353,7 +355,9 @@ struct SignedInTabs: View {
         // The collapsed detent is already measured above the home indicator.
         if stop == .collapsed { return collapsedHeight }
         let fullHeight = screen.size.height + screen.safeAreaInsets.top + screen.safeAreaInsets.bottom
-        return max(fullHeight / 2 - screen.safeAreaInsets.bottom, 0)
+        // The measured sheet edge keeps Apple's Maps mark and Legal link visible above it.
+        let covered = stop == .medium && sheetTop > 0 ? fullHeight - sheetTop + AppSpacing.sm : fullHeight / 2
+        return max(covered - screen.safeAreaInsets.bottom, 0)
     }
 }
 

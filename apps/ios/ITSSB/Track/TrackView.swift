@@ -78,6 +78,7 @@ struct TrackView: View {
                 }
             } else if showsDashboard, model.dashboardAvailable {
                 GuardianDashboardView(source: source, assignments: model.assignments,
+                                      mapAssignmentId: model.selectedAssignmentId,
                                       onExpand: onExpandSheet) { id in
                     model.select(assignmentId: id)
                     showsDashboard = false
