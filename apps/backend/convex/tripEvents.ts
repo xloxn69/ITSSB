@@ -216,6 +216,29 @@ async function startRun(
   return result;
 }
 
+/**
+ * The saved answer to an exact retry of an end this device already got
+ * accepted with this grant, after the grant was withdrawn (or its driver or
+ * delivery no longer qualifies). The trip has already ended; a bus whose
+ * answer was lost must learn that to stop recording it. Anything else,
+ * including a different end, stays refused: nothing new is authorized, and
+ * only the device that sent this exact command can see its answer.
+ */
+async function acceptedEndRetry(
+  ctx: MutationCtx,
+  device: Doc<"devices">,
+  grantHash: string,
+  r: EndRunRequest,
+  nowMs: number,
+): Promise<TripEventOutcome | null> {
+  const grant = await ctx.db.query("driverGrants").withIndex("by_token_hash", (q) => q.eq("tokenHash", grantHash)).unique();
+  if (!grant || grant.deviceId !== device._id) return null;
+  const { end: run } = await receiptsFor(ctx, device, r.requestId);
+  if (!run || run.state !== "completed" || run._id !== r.runId) return null;
+  const same = run.endCapturedAtMs === r.capturedAtMs && run.lastRunSequence === r.lastRunSequence && run.endGrantId === grant._id;
+  return same ? accepted(run, "endRun", r.requestId, nowMs) : null;
+}
+
 async function endRun(
   ctx: MutationCtx,
   device: Doc<"devices">,
@@ -226,7 +249,7 @@ async function endRun(
   // Check the grant before anything that depends on the run, so a device
   // credential alone cannot probe which runs exist.
   const grant = await grantForDevice(ctx, grantHash, device);
-  if (!grant) return GRANT_DENIED;
+  if (!grant) return (await acceptedEndRetry(ctx, device, grantHash, r, nowMs)) ?? GRANT_DENIED;
 
   const runId = ctx.db.normalizeId("runs", r.runId);
   const run = runId ? await ctx.db.get(runId) : null;
