@@ -26,6 +26,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import re
 import secrets
 import threading
@@ -262,6 +263,12 @@ class SessionManager:
     def csrf_ok(session: KioskSession, token: str | None) -> bool:
         return token is not None and hmac.compare_digest(session.csrf, token)
 
+    def shift_remaining_ms(self, driver: Driver) -> int | None:
+        """Time left on a managed shift by this device's monotonic clock, or None."""
+        if driver.expires_mono is None:
+            return None
+        return max(0, math.floor((driver.expires_mono - self._mono()) * 1000))
+
     def lockout_remaining_s(self) -> float:
         with self._lock:
             if self._locked_until is None:
@@ -310,12 +317,34 @@ class SessionManager:
                 session.driver, session.unlocked_mono = driver, self._mono()
                 log.info("driver %s unlocked", driver.driver_id)
                 return UnlockResult.OK
-            self._failures += 1
-            if self._failures >= FREE_ATTEMPTS:
-                extra = self._failures - FREE_ATTEMPTS
-                self._locked_until = self._mono() + min(LOCKOUT_MAX_S, LOCKOUT_BASE_S * 2**extra)
-            log.warning("driver unlock failed (%d consecutive)", self._failures)
+            self._record_failure("driver unlock")
             return UnlockResult.UNKNOWN_DRIVER if driver is None else UnlockResult.WRONG
+
+    def check_pin(self, pin_hash: str, pin: object) -> str:
+        """Verifies one PIN under the same device-wide attempt limit as unlock,
+        without unlocking any session. For narrow single-action capabilities,
+        such as ending the trip a just-expired shift started (docs/08 §6)."""
+        with self._attempt_lock:
+            if not valid_pin_format(pin):
+                return UnlockResult.BAD_INPUT
+            if self.lockout_remaining_s() > 0:
+                return UnlockResult.LOCKED_OUT
+            ok = verify_pin(pin, pin_hash)
+            with self._lock:
+                if ok:
+                    self._failures = 0
+                    self._locked_until = None
+                    return UnlockResult.OK
+                self._record_failure("shift PIN check")
+                return UnlockResult.WRONG
+
+    def _record_failure(self, what: str) -> None:
+        """Counts a wrong PIN toward the shared lockout. Caller holds `_lock`."""
+        self._failures += 1
+        if self._failures >= FREE_ATTEMPTS:
+            extra = self._failures - FREE_ATTEMPTS
+            self._locked_until = self._mono() + min(LOCKOUT_MAX_S, LOCKOUT_BASE_S * 2**extra)
+        log.warning("%s failed (%d consecutive)", what, self._failures)
 
     def lock(self, session: KioskSession) -> None:
         with self._lock:

@@ -22,7 +22,7 @@ const source={serverTime:async()=>Date.now(),
 };
 const root=createRoot(document.getElementById('root'));
 location.hash='#/staff/drivers';root.render(<main className="shell"><StaffApp source={source}/></main>);
-window.shiftTest={calls, async emit(status){globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await act(async()=>{if(status==='error'){listeners.forEach(listener=>listener.onError(Error('offline')));return;}reply={...reply,status,serverNowMs:Date.now(),...(status==='downloaded'?{downloadedAtMs:Date.now(),lastCheckedAtMs:Date.now()}:{}),...(status==='installed'?{downloadedAtMs:reply.downloadedAtMs??Date.now(),installedAtMs:Date.now(),lastCheckedAtMs:Date.now()}:{}),...(status==='refused'?{message:'The bus started a trip. Finish it first.',code:'trip_in_progress'}:{})};if(['expired','revoked','superseded','refused'].includes(status))delete reply.grant;listeners.forEach(listener=>listener.onValue(reply));});}finally{globalThis.IS_REACT_ACT_ENVIRONMENT=false;}},
+window.shiftTest={calls, async emit(status){globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await act(async()=>{if(status==='error'){listeners.forEach(listener=>listener.onError(Error('offline')));return;}const now=Date.now();reply={...reply,status,serverNowMs:now,...(status==='downloaded'?{downloadedAtMs:now,lastCheckedAtMs:now}:{}),...(status==='installed'?{downloadedAtMs:reply.downloadedAtMs??now,installedAtMs:now,lastCheckedAtMs:now}:{}),...(status==='refused'?{message:'The bus started a trip. Finish it first.',code:'trip_in_progress'}:{})};if(['expired','revoked','superseded','refused'].includes(status))delete reply.grant;listeners.forEach(listener=>listener.onValue(reply));});}finally{globalThis.IS_REACT_ACT_ENVIRONMENT=false;}},
  async late(){globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await act(async()=>allListeners.forEach(listener=>listener.onValue({...reply,status:'installed',downloadedAtMs:Date.now(),installedAtMs:Date.now()})));}finally{globalThis.IS_REACT_ACT_ENVIRONMENT=false;}},
  async malformed(){globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await act(async()=>listeners.forEach(listener=>listener.onValue({schemaVersion:1,requestId:'fictional_saved_request',serverNowMs:Date.now(),status:'installed'})));}finally{globalThis.IS_REACT_ACT_ENVIRONMENT=false;}}
 };
@@ -44,9 +44,10 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("mounted staff shift app
     browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   }, 30_000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
-  async function open(lost = false): Promise<Page> {
+  async function open(lost = false, clock = false): Promise<Page> {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(4000);
+    if (clock) await page.clock.install({ time: Date.UTC(2026, 11, 1, 15) });
     await page.goto(`${url}shift-test?${lost ? "lost" : "ordinary"}`);
     await page.locator(".shift-approval summary").click();
     await page.locator(".shift-approval").getByLabel("Bus device", { exact: true }).selectOption("fictional_bus");
@@ -121,6 +122,35 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("mounted staff shift app
         await page.evaluate(value => window.shiftTest.emit(value), status);
         if (captureState === status) await capture(page, status);
       }
+    } finally { await page.close(); }
+  });
+  it("announces each delivery transition and never the advancing contact age", async () => {
+    const page = await open(false, true);
+    try {
+      await page.getByRole("button", { name: "Approve shift", exact: true }).click();
+      await page.getByRole("heading", { name: "Approved; waiting for the bus" }).waitFor();
+      await page.evaluate(() => {
+        const w = window as unknown as { liveChanges: string[] };
+        w.liveChanges = [];
+        new MutationObserver(records => records.forEach(record => {
+          const node = record.target instanceof Element ? record.target : record.target.parentElement;
+          const live = node?.closest("[aria-live],[role=status],[role=alert]");
+          if (live) w.liveChanges.push(live.textContent ?? "");
+        })).observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+      const changes = () => page.evaluate(() => (window as unknown as { liveChanges: string[] }).liveChanges.splice(0));
+      await page.evaluate(() => window.shiftTest.emit("downloaded"));
+      await page.getByText(/^Last bus check less than a minute ago/).waitFor();
+      expect((await changes()).join(" ")).toContain("Downloaded; not installed");
+      // Only time passes: the visible age advances, no live region changes.
+      await page.clock.runFor(75_000);
+      await page.getByText(/^Last bus check 1 minute ago/).waitFor();
+      expect(await changes()).toEqual([]);
+      await page.evaluate(() => window.shiftTest.emit("installed"));
+      await page.getByRole("heading", { name: "Installation acknowledged", exact: true }).waitFor();
+      expect((await changes()).join(" ")).toContain("Installation acknowledged");
+      await page.clock.runFor(61_000);
+      expect(await changes()).toEqual([]);
     } finally { await page.close(); }
   });
 });

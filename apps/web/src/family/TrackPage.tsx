@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTick } from "./useTick";
 import {
   capturedTime,
@@ -20,12 +20,13 @@ import { tripNow } from "../tracking/alertDetail";
 import { AlertsStore } from "../tracking/alerts";
 import { AlertsPanel } from "./AlertsPanel";
 import { ServiceNoticeContent } from "./ServiceNoticeContent";
-import { RouteDiagram } from "./RouteDiagram";
+import { RouteMap } from "./RouteMap";
 import { RouteDetails } from "./RouteDetails";
 import { childTrips, directionTitle, tripTitle } from "../tracking/assignmentChoices";
 
 import type { FamilySource } from "./familySource";
 import { FamilyTripRecords } from "./FamilyTripRecords";
+import { FamilyTrackDestination } from "./FamilyTrackDestination";
 
 function useStore(store: TrackStore) {
   // The store replaces `state` on every change, so its identity is the snapshot.
@@ -40,6 +41,7 @@ export function TrackPage({ store, onSignIn, familySource }: {
   store: TrackStore; onSignIn: () => void; familySource?: FamilySource;
 }) {
   const state = useStore(store);
+  const settings = useContext(FamilyTrackDestination) === "alert-settings";
   const alerts = useMemo(() => new AlertsStore(store.source), [store]);
   useEffect(() => () => alerts.stop(), [alerts]);
   useEffect(() => {
@@ -49,6 +51,7 @@ export function TrackPage({ store, onSignIn, familySource }: {
   const notice = connectionNotice(state, store.connectionLost);
   const children = childTrips(store.assignments);
   const selectedChild = children.find(child => child.trips.some(a => a.assignmentId === store.selectedAssignmentId));
+  const selectedTrip = selectedChild?.trips.find(a => a.assignmentId === store.selectedAssignmentId);
 
   useEffect(() => {
     store.start();
@@ -88,9 +91,16 @@ export function TrackPage({ store, onSignIn, familySource }: {
       {notice === "banner" && (
         <p className="card status" role="status">
           <span className="dot tone-stale" aria-hidden />
-          <span>Connection lost. Reconnecting… The bus position below keeps aging until updates return.</span>
+          <span>{settings ? "Connection lost. Reconnecting… Trip updates can't be confirmed."
+            : "Connection lost. Reconnecting… The bus position below keeps aging until updates return."}</span>
         </p>
       )}
+      {settings && <header className="stack-sm">
+        <h1>{selectedChild?.label ?? "Your trip"}</h1>
+        {selectedTrip && <p className="muted">{directionTitle(selectedTrip)} · {selectedTrip.routeLabel} · Stop: {selectedTrip.stopLabel}</p>}
+        <p>Alert choices apply to this child's selected trip. An unconfirmed change may already be saved.</p>
+      </header>}
+      <div hidden={settings && (state.kind === "tracking" || state.kind === "no_active_run")}><div className="stack">
       {(() => {
         if (notice === "replace") {
           return (
@@ -150,17 +160,19 @@ export function TrackPage({ store, onSignIn, familySource }: {
             );
         }
       })()}
+      </div></div>
       {(state.kind === "tracking" || state.kind === "no_active_run") && (
         <>
           <AlertsPanel
             store={alerts}
             assignmentId={state.context.assignment.assignmentId}
             trip={tripNow(state, store.connectionLost)}
+            settings={settings}
           />
-          {familySource && <FamilyTripRecords key={state.context.assignment.assignmentId}
+          {!settings && familySource && <FamilyTripRecords key={state.context.assignment.assignmentId}
             source={familySource} assignment={state.context.assignment}
             expectedRunId={state.kind === "tracking" ? state.run.runId : null} connectionLost={store.connectionLost} />}
-          <RouteDetails context={state.context} />
+          {!settings && <RouteDetails context={state.context} />}
         </>
       )}
     </div>
@@ -188,16 +200,20 @@ function NoTrip({ context, clock, connectionLost, childLabel }: { context: Track
   const extra = notices.endedRun ? notices.serviceNotice : null;
   return (
     <>
-      <div id="current-trip" tabIndex={-1}>
+      <section id="current-trip" tabIndex={-1} className="card stack trip-summary" aria-label="Current trip">
         <ContextHeader context={context} childLabel={childLabel} />
-      </div>
-      <section className="card message" aria-live="polite" aria-atomic="true">
-        <div className="message-icon" aria-hidden>
-          i
+        <div className="stack-sm" aria-live="polite" aria-atomic="true">
+          <h2>{copy.title}</h2>
+          <p className="muted">{copy.detail}</p>
+          {copy.age && <p className="muted small age">{copy.age}</p>}
         </div>
-        <h2>{copy.title}</h2>
-        <p className="muted">{copy.detail}</p>
-        {copy.age && <p className="muted small age">{copy.age}</p>}
+        {!connectionLost && <p className="small">{notices.endedRun?.state === "cancelled"
+          ? "Check with your school for travel arrangements."
+          : notices.endedRun?.state === "completed"
+            ? "Check back here for your next trip."
+            : notices.serviceNotice?.status === "no_service"
+              ? "Check with your school if you need help with travel today."
+              : "Check back here for updates when the trip starts."}</p>}
       </section>
       {extra && <NoticeCard notice={extra} historical={connectionLost} />}
     </>
@@ -237,61 +253,57 @@ function Tracking({
   const delay = reportedDelayView(run, clock, now);
   return (
     <>
-      <div id="current-trip" tabIndex={-1}>
+      <section id="current-trip" tabIndex={-1} className="card stack trip-summary" aria-label="Current trip">
         <ContextHeader context={context} childLabel={childLabel} />
-      </div>
+        <div className="status">
+          <span className={`dot tone-${copy.tone}`} aria-hidden />
+          <div className="stack-sm">
+            <div className="stack-sm" aria-live="polite" aria-atomic="true">
+              <h2>{copy.title}</h2>
+              <p>{copy.detail}</p>
+            </div>
+            {copy.age && <p className="muted age">{copy.age}</p>}
+            <p className={progress ? undefined : "empty-announcement"} aria-live="polite" aria-atomic="true">{progress}</p>
+            <p className={delay ? "age" : "age empty-announcement"}>
+              <span aria-live="polite" aria-atomic="true">{delay?.description}</span>
+              {delay && <> — {delay.age}</>}
+            </p>
+          </div>
+        </div>
+        <div className={eta ? "stack-sm trip-estimate" : "empty-announcement"}>
+          <div className="stack-sm" aria-live="polite" aria-atomic="true">
+            {eta && <>
+              <p className="muted small">Estimated arrival at your stop</p>
+              <h2>{eta.headline}</h2>
+              <p>Around <span className="age">{eta.arrivalText}</span></p>
+            </>}
+          </div>
+          {eta && <p className="muted small age">{eta.madeText}. Estimates can change.</p>}
+        </div>
+        <div className={serviceNotice ? "stack-sm" : "empty-announcement"} aria-live="polite" aria-atomic="true">
+          {serviceNotice && <>
+            <p className="muted small">From your school</p>
+            <ServiceNoticeContent notice={serviceNotice} />
+          </>}
+        </div>
+      </section>
       <div className="track-grid">
-        <div className="card">
+        <section className="card" aria-label="Route map">
           {context.route ? (
-            <RouteDiagram route={context.route} position={marker} dimBus={dimsMarker(presentation)} busLabel={run.busLabel} />
+            <RouteMap route={context.route} position={marker} dimBus={connectionLost || dimsMarker(presentation)} busLabel={run.busLabel} positionAge={copy.age} />
           ) : (
             <p className="muted">The route drawing isn't available. The trip details are shown here.</p>
           )}
-        </div>
-        <div className="stack">
-          <section className="card status">
-            <span className={`dot tone-${copy.tone}`} aria-hidden />
-            <div className="stack" style={{ gap: "var(--space-xs)" }}>
-              <div className="stack" style={{ gap: "var(--space-xs)" }} aria-live="polite" aria-atomic="true">
-                <h2>{copy.title}</h2>
-                <p>{copy.detail}</p>
-              </div>
-              {copy.age && <p className="muted age">{copy.age}</p>}
-              <p className={progress ? undefined : "empty-announcement"} aria-live="polite" aria-atomic="true">{progress}</p>
-              <p className={delay ? "age" : "age empty-announcement"}>
-                <span aria-live="polite" aria-atomic="true">{delay?.description}</span>
-                {delay && <> — {delay.age}</>}
-              </p>
-            </div>
-          </section>
-          <section className={eta ? "card stack" : "empty-announcement"} style={{ gap: "var(--space-xs)" }}>
-            <div className="stack" style={{ gap: "var(--space-xs)" }} aria-live="polite" aria-atomic="true">
-              {eta && <>
-                <p className="muted small">Estimated arrival at your stop</p>
-                <h2>{eta.headline}</h2>
-                <p>
-                  Around <span className="age">{eta.arrivalText}</span>
-                </p>
-              </>}
-            </div>
-            {eta && <p className="muted small age">{eta.madeText}. Estimates can change.</p>}
-          </section>
-          {serviceNotice && <NoticeCard notice={serviceNotice} />}
-          <section className="card">
-            <dl className="facts">
-              <dt>Bus</dt>
-              <dd>{run.busLabel}</dd>
-              <dt>Your stop</dt>
-              <dd>{run.assignedStop.label}</dd>
-              {marker && (
-                <>
-                  <dt>Reported at</dt>
-                  <dd className="age">{capturedTime(marker.capturedAtMs)}</dd>
-                </>
-              )}
-            </dl>
-          </section>
-        </div>
+        </section>
+        <section className="card">
+          <dl className="facts">
+            <dt>Bus</dt><dd>{run.busLabel}</dd>
+            <dt>Your stop</dt><dd>{run.assignedStop.label}</dd>
+            {marker && <>
+              <dt>Reported at</dt><dd className="age">{capturedTime(marker.capturedAtMs)}</dd>
+            </>}
+          </dl>
+        </section>
       </div>
     </>
   );

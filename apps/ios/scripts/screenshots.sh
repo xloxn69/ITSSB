@@ -86,6 +86,7 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   shoot alertsTabEmpty -ITSSBScenario live -ITSSBTab alerts
   shoot inboxContext -ITSSBScenario inboxContext -ITSSBTab alerts
   shoot inboxContextDetail -ITSSBScenario inboxContext -ITSSBTab alerts -ITSSBOpen alert
+  shoot inboxMissingDetail -ITSSBScenario alerts -ITSSBTab alerts -ITSSBOpen missingAlert
   # I21 alert details (a newer estimate exists), I13 route, I14 stop, I24 display.
   shoot alertDetail -ITSSBScenario alerts -ITSSBTab alerts -ITSSBOpen alert
   shoot myRoute -ITSSBEnrollmentScreen home -ITSSBOpen myRoute

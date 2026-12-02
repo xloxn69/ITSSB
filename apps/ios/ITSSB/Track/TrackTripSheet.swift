@@ -71,6 +71,7 @@ struct TripSheet: View {
                 .padding(.horizontal, AppSpacing.screen)
                 .padding(.bottom, collapsed ? AppSpacing.sheetInset : AppSpacing.lg)
             }
+            .accessibilityIdentifier("persistent-map-sheet")
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: collapsed) { _, small in
                 if small { reader.scrollTo("track-sheet-top", anchor: .top) }
