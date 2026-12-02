@@ -78,14 +78,36 @@ const PRESS_HOLD_LIMIT_MS = 5_000;
  * While a pointer presses a button in this region, keep showing the answer
  * that was on screen when the press began, so a live update cannot move the
  * pressed control; the latest answer shows once the press ends. A click that
- * lands on a different button than the one pressed is dropped instead of
- * reaching another child's control. Keyboard activation is never affected,
- * and a denial, failure, loading state or new scope is never held back.
+ * follows a press but lands on a different button is dropped instead of
+ * reaching another child's control. A click with no press (keyboard or
+ * assistive technology) always goes through, and a denial, failure, loading
+ * state or new scope is never held back.
  */
 export function useSteadyPress<T>(latest: QueryState<T>, scope: string) {
   const [held, setHeld] = useState<{ value: QueryState<T>; scope: string } | null>(null);
-  const pressed = useRef<Element | null>(null);
+  // The button (or none) under the latest primary press here, until its click is judged.
+  const press = useRef<{ button: Element | null } | null>(null);
   const shown = held && held.scope === scope && latest.kind === "ready" ? held.value : latest;
+  useEffect(() => {
+    let expiry: ReturnType<typeof setTimeout> | undefined;
+    const forget = () => { press.current = null; };
+    // A press whose click never comes (dragged away, held down) stops counting soon after release.
+    const lifted = () => {
+      const current = press.current;
+      clearTimeout(expiry);
+      expiry = setTimeout(() => { if (press.current === current) press.current = null; }, PRESS_RELEASE_WAIT_MS);
+    };
+    window.addEventListener("pointerup", lifted, true);
+    window.addEventListener("pointercancel", forget, true);
+    // Bubble phase: after this region has judged its own clicks.
+    window.addEventListener("click", forget);
+    return () => {
+      clearTimeout(expiry);
+      window.removeEventListener("pointerup", lifted, true);
+      window.removeEventListener("pointercancel", forget, true);
+      window.removeEventListener("click", forget);
+    };
+  }, []);
   useEffect(() => {
     if (!held) return;
     let timer = setTimeout(release, PRESS_HOLD_LIMIT_MS);
@@ -105,17 +127,18 @@ export function useSteadyPress<T>(latest: QueryState<T>, scope: string) {
   }, [held]);
   const region = {
     onPointerDownCapture(event: PointerEvent<HTMLElement>) {
-      const target = event.isPrimary && event.button === 0 && event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
-      pressed.current = target;
-      if (target && shown.kind === "ready") setHeld({ value: shown, scope });
+      if (!event.isPrimary || event.button !== 0) return;
+      const button = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
+      press.current = { button };
+      if (button && shown.kind === "ready") setHeld({ value: shown, scope });
     },
-    onPointerCancelCapture() { pressed.current = null; },
     onClickCapture(event: MouseEvent<HTMLElement>) {
       const target = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
-      const intended = event.detail === 0 || (target !== null && target === pressed.current && target.isConnected);
-      pressed.current = null;
+      const seen = press.current;
+      press.current = null;
+      const retargeted = target !== null && event.detail !== 0 && seen !== null && (seen.button !== target || !target.isConnected);
       // preventDefault too: a dropped click on a submit button must not submit its form.
-      if (target && !intended) { event.preventDefault(); event.stopPropagation(); }
+      if (retargeted) { event.preventDefault(); event.stopPropagation(); }
     },
   };
   return { shown, region };
@@ -970,6 +993,11 @@ function folded(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 }
 
+/** "1 rider", "2 riders". */
+function counted(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 function filtering(f: RosterFilters): boolean {
   return f.name.trim() !== "" || f.stop !== "" || f.record !== "";
 }
@@ -1021,6 +1049,10 @@ function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<
   const [matched, setMatched] = useState<ReadonlySet<string> | null>(null);
   const [openCorrections, setOpenCorrections] = useState<ReadonlySet<string>>(() => new Set());
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+  // A filter button that disappears or disables itself hands keyboard focus to the result line.
+  const [focusResult, setFocusResult] = useState(0);
+  const result = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (focusResult > 0) result.current?.focus(); }, [focusResult]);
   const stops = [...new Set(students.map(s => s.stopLabel))].toSorted((a, b) => a.localeCompare(b));
   const apply = (next: RosterFilters) => {
     setFilters(next);
@@ -1039,7 +1071,7 @@ function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<
   const showing = rows.filter(r => r.visible).length;
   const changed = matched !== null && rows.some(r => r.inMatches !== rosterMatches(r.s, filters));
   const counts = rosterCounts(students);
-  const noun = known ? "riders" : "students";
+  const [one, many] = known ? ["rider", "riders"] : ["student", "students"];
   return <>
     <div className="row" style={{ alignItems: "flex-end" }}>
       <label>Find a rider by name
@@ -1060,19 +1092,21 @@ function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<
           <option value="not_boarded">Recorded not boarded</option>
         </select>
       </label>
-      <button type="button" className="btn" disabled={!filtering(filters)} onClick={() => apply(NO_ROSTER_FILTERS)}>Clear filters</button>
+      <button type="button" className="btn" disabled={!filtering(filters)} onClick={() => { apply(NO_ROSTER_FILTERS); setFocusResult(n => n + 1); }}>Clear filters</button>
     </div>
     <p className="small">
-      {known ? `Loaded roster: ${counts.riders} riders` : `Recorded attendance only: ${counts.riders} students with records`}
+      {known ? `Loaded roster: ${counted(counts.riders, one, many)}` : `Recorded attendance only: ${counted(counts.riders, one, many)} with records`}
       {` · ${counts.boarded} recorded boarded · ${counts.notBoarded} recorded not boarded`}
       {known && ` · ${counts.nothing} nothing recorded`}. Records are reports, not a headcount.
     </p>
-    <p className="muted small" role="status">{matched === null ? `Showing all ${counts.riders} ${noun}.` : `Showing ${showing} of ${counts.riders} ${noun}.`}</p>
+    <p ref={result} tabIndex={-1} className="muted small" role="status">
+      {matched !== null ? `Showing ${showing} of ${counted(counts.riders, one, many)}.` : counts.riders === 1 ? `Showing the only ${one}.` : `Showing all ${counts.riders} ${many}.`}
+    </p>
     {changed && <div className="row">
       <p className="small">Records changed after you filtered. Rows stay in place until you update the matches.</p>
-      <button type="button" className="btn" onClick={() => apply(filters)}>Update matches</button>
+      <button type="button" className="btn" onClick={() => { apply(filters); setFocusResult(n => n + 1); }}>Update matches</button>
     </div>}
-    {showing === 0 && <p>No {noun} match these filters. Clear filters to see the whole roster.</p>}
+    {showing === 0 && <p>No {many} match these filters. Clear filters to see the whole roster.</p>}
     {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible}>
       <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s}
         keptForCorrection={visible && !inMatches} onCorrection={open => correcting(key, open)} />

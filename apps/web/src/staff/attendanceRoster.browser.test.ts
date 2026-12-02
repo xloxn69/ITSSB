@@ -220,11 +220,14 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     await capture(page, "changed-after-filter");
     await page.getByRole("button", { name: "Update matches", exact: true }).press("Enter");
     expect(await visibleRows(page)).toBe(8);
+    // The used button is gone; keyboard focus lands on the result instead of the page.
+    expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe("Showing 8 of 60 riders.");
     expect(await cameron.isVisible()).toBe(false);
     await page.getByLabel("Find a rider by name", { exact: true }).fill("Nobody Example");
     await page.getByText("No riders match these filters. Clear filters to see the whole roster.", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Clear filters", exact: true }).press("Enter");
     expect(await visibleRows(page)).toBe(60);
+    expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe("Showing all 60 riders.");
     expect(await page.evaluate(() => window.rosterTest.calls.map(c => [c.name, c.args.assignmentId]))).toEqual([["checkIns:staffRecord", "assignment-10"]]);
   }), 20_000);
 
@@ -254,6 +257,15 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
       await row(page, "Avery Fictional").getByText(/^Boarding recorded · Staff recorded/).first().waitFor();
     }), 20_000);
   }
+  it("lets a click arrive without a pointer press, as assistive technology may send it", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    // A finished press elsewhere must not make a later press-less click look retargeted.
+    await page.getByLabel("Find a rider by name", { exact: true }).click();
+    await row(page, "Avery Fictional").getByRole("button", { name: "Record boarded", exact: true })
+      .evaluate(button => button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+    await page.waitForFunction(() => window.rosterTest.calls.length > 0);
+    expect(await page.evaluate(() => window.rosterTest.calls)).toEqual([{ name: "checkIns:staffRecord", args: { runId: "fictional-run", assignmentId: "assignment-02", status: "boarded" } }]);
+  }), 20_000);
+
   it("drops a touch that lands on a different control than the one pressed", () => withPage({ width: 1280, height: 900 }, async (page) => {
     const above = row(page, "Avery Example").getByRole("button", { name: "Record boarded", exact: true });
     const target = row(page, "Avery Fictional").getByRole("button", { name: "Record boarded", exact: true });
