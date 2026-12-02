@@ -23,7 +23,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("bounded request history
   it(kind+' reaches pending beyond 200 and decisions beyond 50',async()=>{
    const p=await browser.newPage();p.setDefaultTimeout(1500);try{
     await p.goto(url+'requests-test?kind='+kind);
-    for(let n=0;n<22;n++){await p.getByRole('heading',{name:kind==='enrollment'?`Child Example ${n*10}`:`Guardian Example ${n*10} for Child Example ${n*10}`,exact:true}).waitFor();if(n<21)await p.getByRole('button',{name:'Older requests',exact:true}).click();}
+    for(let n=0;n<22;n++){await p.getByRole('heading',{name:kind==='enrollment'?`Child Example ${n*10}`:`Guardian access for Child Example ${n*10}`,exact:true}).waitFor();if(n<21)await p.getByRole('button',{name:'Older requests',exact:true}).click();}
     expect(await p.getByRole('button',{name:'Older requests',exact:true}).isDisabled()).toBe(true);
     for(const status of ['approved','rejected']){await p.getByLabel('Request status',{exact:true}).selectOption(status);await p.getByRole('button',{name:'Apply filters',exact:true}).click();for(let n=0;n<5;n++)await p.getByRole('button',{name:'Older requests',exact:true}).click();await p.getByText(status+' Example 56',{exact:kind==='enrollment'}).first().waitFor();expect(await p.getByRole('button',{name:'Older requests',exact:true}).isDisabled()).toBe(true);}
    }finally{await p.close();}
