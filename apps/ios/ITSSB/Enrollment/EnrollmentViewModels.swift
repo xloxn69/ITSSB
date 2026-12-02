@@ -98,8 +98,8 @@ final class JoinRouteViewModel {
         do {
             switch try await source.preview(token: token) {
             case .ready(let preview):
-                // A stop belongs to the invitation it was chosen from; a different one starts over.
-                if reviewed != token { stop = nil }
+                // A chosen stop belongs to the invitation it came from; a different one starts over.
+                if reviewed != token { dropRouteStop() }
                 phase = .form(token: token, preview: preview)
             case .problem(let problem): phase = .problem(problem)
             case .signedOut, .notPermitted: phase = .signedOut
@@ -165,7 +165,7 @@ final class JoinRouteViewModel {
             // code matches again. A whole different code discards the review and its stop.
             if let code = parsedCode, code != token {
                 phase = .enterCode
-                stop = nil
+                dropRouteStop()
             }
         case .problem, .failed, .signedOut:
             // An answer about the previous code must not stay under a new one.
@@ -173,6 +173,11 @@ final class JoinRouteViewModel {
         case .enterCode, .checking:
             break
         }
+    }
+
+    /// A specific stop belongs to one route. "Let the school choose" applies to any route, so it stays.
+    private func dropRouteStop() {
+        if case .stop = stop { stop = nil }
     }
 
     /// Only a definitive refusal permits a new draft and a new command identity.

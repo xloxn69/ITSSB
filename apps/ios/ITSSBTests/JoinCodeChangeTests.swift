@@ -54,6 +54,16 @@ final class JoinCodeChangeTests: XCTestCase {
         XCTAssertTrue(model.canSend)
     }
 
+    func testLettingTheSchoolChooseSurvivesAnotherCode() async {
+        let model = await reviewed()
+        model.stop = .schoolChooses
+        model.codeText = "AFTN-2345-6789-ABCD-EFGH"
+        model.codeEdited()
+        await model.checkCode()
+        XCTAssertEqual(model.stop, .schoolChooses, "No route-specific choice to discard")
+        XCTAssertTrue(model.canSend)
+    }
+
     func testAnOldProblemDoesNotStayUnderANewCode() async {
         let model = JoinRouteViewModel(source: PreviewEnrollmentSource(), initialCode: "EXPD-EFGH-JKMN-PQRS-TVWX")
         await model.checkCode()
