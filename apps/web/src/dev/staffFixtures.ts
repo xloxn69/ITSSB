@@ -185,6 +185,8 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
   const days: ServiceDay[] =
     variant === "staff"
       ? [
+          // A past day: kept as announced, offered read-only.
+          { serviceDate: isoDay(-4), timezone: "America/New_York", status: "no_service", lateStartMinutes: null, notice: "Snow day: no buses", setByName: "Riley Staff", setAtMs: Date.now() - 6 * dayMs },
           { serviceDate: isoDay(3), timezone: "America/New_York", status: "late_start", lateStartMinutes: 120, notice: "Two-hour delay for the teacher workshop", setByName: "Riley Staff", setAtMs: Date.now() - dayMs },
           { serviceDate: isoDay(9), timezone: "America/New_York", status: "no_service", lateStartMinutes: null, notice: "No buses: Thanksgiving break", setByName: "Riley Staff", setAtMs: Date.now() - 2 * dayMs },
         ]

@@ -177,6 +177,12 @@ export const FIXTURE_SCREENS: {
   { name: "staff-diagnostics", path: "?fixture=staff#/staff/diagnostics", ready: "article" },
   { name: "staff-empty-diagnostics", path: "?fixture=staff-empty#/staff/diagnostics", ready: "main section p" },
   { name: "staff-calendar", path: "?fixture=staff#/staff/calendar", ready: "article" },
+  // A city typed into the school zone picker resolves to its zone and previews the school's time.
+  { name: "staff-calendar-zone-picker", path: "?fixture=staff#/staff/calendar", ready: "article",
+    steps: { open: ["details > summary"], fill: [['input[list="school-time-zones"]', "Chicago"]] }, after: "text=At the school (America/Chicago)" },
+  // A date that has passed at the school is labelled before anything is sent.
+  { name: "staff-calendar-past-date", path: "?fixture=staff#/staff/calendar", ready: "article",
+    steps: { fill: [['input[type="date"]', "2020-01-06"]] }, after: "text=has already passed at the school" },
   { name: "staff-empty-calendar", path: "?fixture=staff-empty#/staff/calendar", ready: "main section p" },
   {
     name: "staff-run-actions",
