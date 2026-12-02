@@ -28,6 +28,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
+import { END_AFTER_GRANT_EXPIRY_MS, grantUsable } from "./driverGrants";
 import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
 import { accessUnavailable, audit, denied, staffCaller } from "./lib/staff";
 import { boundedText, okResult, refusedResult, staffActionResult } from "./lib/staffResults";
@@ -83,7 +84,8 @@ export const listDevices = query({
           busLabel: nullable(v.string()),
           revoked: v.boolean(),
           activeRun: nullable(
-            v.object({ runId: v.string(), routeLabel: nullable(v.string()), startedAtMs: nullable(v.number()) }),
+            v.object({ runId: v.string(), routeLabel: nullable(v.string()), startedAtMs: nullable(v.number()),
+              startShift: v.optional(v.object({ expiresAtMs: v.number(), withdrawn: v.boolean(), endableUntilMs: v.optional(v.number()) })) }),
           ),
           lastContactAtMs: nullable(v.number()),
         }),
@@ -108,13 +110,21 @@ export const listDevices = query({
         : null;
       const versionId = run ? ctx.db.normalizeId("routeVersions", run.routeVersionId) : null;
       const version = versionId ? await ctx.db.get(versionId) : null;
+      // The grant that started the run, so the office can see a trip whose
+      // driver shift has ended or was withdrawn before the trip did.
+      const startGrant = run?.startGrantId ? await ctx.db.get(run.startGrantId) : null;
+      // The end deadline only while the bus could really end this trip with
+      // that shift, under the same checks as the device's end request.
+      const busCanEnd = startGrant !== null && !device.revoked && (await grantUsable(ctx, startGrant, device));
       devices.push({
         deviceId: device._id,
         label: device.label,
         busLabel: device.busLabel ?? null,
         revoked: device.revoked,
         activeRun: run
-          ? { runId: run._id, routeLabel: version?.label ?? null, startedAtMs: run.startedAtMs ?? null }
+          ? { runId: run._id, routeLabel: version?.label ?? null, startedAtMs: run.startedAtMs ?? null,
+            ...(startGrant ? { startShift: { expiresAtMs: startGrant.expiresAtMs, withdrawn: startGrant.revoked,
+              ...(busCanEnd ? { endableUntilMs: startGrant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS } : {}) } } : {}) }
           : null,
         lastContactAtMs: await lastContactAtMs(ctx, device._id, live?.receivedAtMs),
       });

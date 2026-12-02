@@ -11,7 +11,9 @@ const MINUTE_CHOICES = [2, 3, 5, 7, 10, 15].filter((m) => m >= APPROACHING_MINUT
  * Approaching-alert preference and the in-app alerts inbox (docs/08 §9.1).
  * The web app gets no push; this list is where web families see alerts.
  */
-export function AlertsPanel({ store, assignmentId, trip }: { store: AlertsStore; assignmentId: string; trip: TripNow }) {
+export function AlertsPanel({ store, assignmentId, trip, settings = false }: {
+  store: AlertsStore; assignmentId: string; trip: TripNow; settings?: boolean;
+}) {
   const now = useTick();
   const state = useSyncExternalStore(
     (cb) => store.subscribe(cb),
@@ -31,10 +33,14 @@ export function AlertsPanel({ store, assignmentId, trip }: { store: AlertsStore;
     };
   }, [store, assignmentId]);
 
-  if (state.kind === "unavailable") return null;
+  if (state.kind === "unavailable" && !settings) return null;
   return (
-    <section className="card stack" aria-labelledby="alerts-heading">
-      <h2 id="alerts-heading">Alerts</h2>
+    <section className={settings ? "card stack alert-settings" : "card stack"} aria-labelledby="alerts-heading">
+      <div className="row spread">
+        <h2 id="alerts-heading">{settings ? "Alert settings" : "Alerts"}</h2>
+        <a className="btn" href={settings ? "#/" : "#/alert-settings"}>{settings ? "Back to Track" : "Alert settings"}</a>
+      </div>
+      {state.kind === "unavailable" && <p className="muted">Alert settings are not available for this trip. Your school may need to restore access.</p>}
       {state.kind === "loading" && <p className="muted" aria-busy>Loading alerts…</p>}
       {state.kind === "failed" && <div className="stack"><p className="muted">Alerts couldn't be loaded.</p>
         <button type="button" className="btn" onClick={() => store.start(assignmentId)}>Try again</button></div>}
@@ -42,7 +48,12 @@ export function AlertsPanel({ store, assignmentId, trip }: { store: AlertsStore;
         <>
           {state.preferenceUnavailable && <p className="muted">Alert preferences are not available for this trip. Your school may need to restore access.</p>}
           {!state.preference && !state.preferenceUnavailable && <p className="muted">Loading alert preferences…</p>}
-          {state.preference && (
+          {!settings && state.preference && <div className="stack-sm">
+            <p className="muted small">Approaching alerts: {state.preference.approachingEnabled
+              ? `on, about ${state.preference.approachingMinutes} minutes ahead` : "off"}. Last confirmed choice.</p>
+            {state.pending && <p className="small" role="status">{state.saving ? "Saving your choice…" : "Save not confirmed. Open alert settings to retry the same change."}</p>}
+          </div>}
+          {settings && state.preference && (
             <div className="stack" style={{ gap: "var(--space-sm)" }}>
               <label className="check-row">
                 <input
@@ -85,7 +96,7 @@ export function AlertsPanel({ store, assignmentId, trip }: { store: AlertsStore;
               </div>}
             </div>
           )}
-          {state.alerts.length === 0 ? (
+          {!settings && (state.alerts.length === 0 ? (
             <p className="muted">No alerts yet.</p>
           ) : (
             <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
@@ -123,7 +134,7 @@ export function AlertsPanel({ store, assignmentId, trip }: { store: AlertsStore;
                 );
               })}
             </ul>
-          )}
+          ))}
         </>
       )}
     </section>

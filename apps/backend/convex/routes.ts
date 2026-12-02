@@ -344,7 +344,7 @@ export const approveDraft = mutation({
         if (await hasApprovedAssignments(ctx, route.currentVersionId)) {
           return refuse(
             "route_has_assignments",
-            "Students are assigned to the current version. Moving them to a new version isn't supported yet.",
+            "Students are assigned to the current version. Choose where they go, then approve with those stop changes.",
           );
         }
         const current = await ctx.db.get(route.currentVersionId);

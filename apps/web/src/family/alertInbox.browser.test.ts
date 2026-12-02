@@ -58,7 +58,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("dated alert inbox", () 
       page.setDefaultTimeout(5_000);
       try {
         await page.goto(`${url}inbox-test?`);
-        const summaries = page.locator("#alerts-heading").locator("..").locator("summary");
+        const summaries = page.getByRole("region", { name: "Alerts", exact: true }).locator("summary");
         await summaries.first().waitFor();
         expect(await summaries.count()).toBe(2);
         const expected = await page.evaluate(() => [0, 1].map(day =>

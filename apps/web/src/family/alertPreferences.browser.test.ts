@@ -5,15 +5,18 @@ import { createServer, type ViteDevServer } from "vite";
 const harness = `
 import React from 'react';
 import {createRoot} from 'react-dom/client';
+import {Shell} from '/src/Shell.tsx';
+import {FamilyApp} from '/src/family/FamilyApp.tsx';
+import {familyFlowSource} from '/src/dev/familyFlowFixtures.ts';
 import {TrackPage} from '/src/family/TrackPage.tsx';
-import {TrackStore} from '/src/tracking/store.ts';
+import {TrackStore,SessionExpiredError} from '/src/tracking/store.ts';
 import {fixtureSource} from '/src/dev/fixtureSource.ts';
 import {installStyles} from '/src/styles.ts';
 installStyles();
 const mode=new URLSearchParams(location.search).get('mode') || 'lost';
 const preferences=new Map(), emits=new Map(), replies=[];
 const commands=[];
-let alertError, emitConnection, trackingError, emitAssignments, assignmentSnapshot;
+let alertError, emitAlerts, emitConnection, trackingError, emitAssignments, assignmentSnapshot;
 let holdAssignments=false;
 const tracking=fixtureSource('two-students');
 function current(id) {return preferences.get(id) || {assignmentId:id,approachingEnabled:false,approachingMinutes:5,updatedAtMs:null};}
@@ -25,7 +28,7 @@ const source={...tracking,
     return tracking.assignments(raw=>{assignmentSnapshot=raw;emit(raw);},error);
   },
   preference(id,emit) {emits.set(id,emit);emit({...saved(current(id)),status:'ready'});return ()=>emits.delete(id);},
-  alerts(emit,error) {alertError=error;emit({schemaVersion:1,status:'ready',serverNowMs:Date.now(),alerts:[]});return ()=>{};},
+  alerts(emit,error) {emitAlerts=emit;alertError=error;emit({schemaVersion:1,status:'ready',serverNowMs:Date.now(),alerts:[]});return ()=>{};},
   connection(emit) {emitConnection=emit;emit(true);return ()=>{};},
   async setPreference(command) {
     commands.push({...command});
@@ -44,16 +47,18 @@ window.preferenceTest={commands,
   const preference={assignmentId:id,approachingEnabled:enabled,approachingMinutes:minutes,updatedAtMs:at};
   preferences.set(id,preference);emits.get(id)?.({...saved(preference),status:'ready'});
  },
+ denyInbox() {emitAlerts({schemaVersion:1,status:'access_unavailable',serverNowMs:Date.now(),reason:'not_permitted'});},
  deny(id) {emits.get(id)?.({schemaVersion:1,status:'access_unavailable',serverNowMs:Date.now(),reason:'not_permitted'});},
  answer(index,enabled,minutes,at=100) {replies[index](saved({assignmentId:commands[index].assignmentId,
   approachingEnabled:enabled,approachingMinutes:minutes,updatedAtMs:at}));},
  trackingFailure() {holdAssignments=true;trackingError(new Error('tracking terminated'));},
  resumeAssignments() {holdAssignments=false;emitAssignments(assignmentSnapshot);},
  removeAssignments() {emitAssignments({...assignmentSnapshot,assignments:[]});},
+ expire() {trackingError(new SessionExpiredError());},
  fail() {alertError(new Error('subscription terminated'));},
  reconnect() {emitConnection(false);emitConnection(true);},
 };
-createRoot(document.getElementById('root')).render(<TrackPage store={store} onSignIn={()=>{}}/>);
+createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional data</span>}><FamilyApp source={familyFlowSource('default')} track={<TrackPage store={store} onSignIn={()=>{}}/>}/></Shell>);
 `;
 
 declare global {
@@ -61,11 +66,13 @@ declare global {
     preferenceTest: {
       commands: {requestId: string; assignmentId: string; approachingEnabled: boolean; approachingMinutes: number}[];
       update(id: string, enabled: boolean, minutes: number, at?: number): void;
+      denyInbox(): void;
       deny(id: string): void;
       answer(index: number, enabled: boolean, minutes: number, at?: number): void;
       trackingFailure(): void;
       resumeAssignments(): void;
       removeAssignments(): void;
+      expire(): void;
       fail(): void;
       reconnect(): void;
     };
@@ -103,9 +110,56 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
     const page=await browser.newPage();
     page.setDefaultTimeout(5_000);
     await page.goto(`${url}preference-test?mode=${mode}`);
+    await page.getByRole("link",{name:"Alert settings",exact:true}).click();
     await page.getByRole("checkbox").waitFor();
     return page;
   }
+
+  it.each([[390,"light"],[390,"dark"],[1280,"light"],[1280,"dark"]] as const)("retains an unanswered choice through settings, Track, another task and history at %s %s", async (width,colorScheme) => {
+    const page=await open();
+    await page.setViewportSize({width,height:844});await page.emulateMedia({colorScheme});
+    try {
+      await page.getByRole("checkbox").click();
+      await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
+      if(process.env.TRACK_PRIORITY_SCREENSHOTS)await page.screenshot({path:`${process.env.TRACK_PRIORITY_SCREENSHOTS}/settings-unconfirmed-${width}-${colorScheme}.png`,fullPage:true});
+      await page.getByRole("link",{name:"Back to Track",exact:true}).click();
+      await page.getByText("Save not confirmed. Open alert settings",{exact:false}).waitFor();
+      if(process.env.TRACK_PRIORITY_SCREENSHOTS)await page.screenshot({path:`${process.env.TRACK_PRIORITY_SCREENSHOTS}/track-unconfirmed-${width}-${colorScheme}.png`,fullPage:true});
+      expect(await page.getByRole("checkbox").count()).toBe(0);
+      await page.getByRole("link",{name:"Join a route",exact:true}).click();
+      await page.getByLabel("Route code",{exact:true}).fill("AAAA");
+      await page.goBack();
+      await page.getByRole("link",{name:"Alert settings",exact:true}).click();
+      await page.getByRole("button",{name:"Retry save",exact:true}).click();
+      await page.waitForFunction(()=>window.preferenceTest.commands.length===2);
+      const commands=await page.evaluate(()=>window.preferenceTest.commands);
+      expect(commands[1]).toEqual(commands[0]);
+    } finally {await page.close();}
+  });
+
+  it("removes protected preferences and the unanswered save on session expiry",async()=>{
+    const page=await open("held");
+    try {
+      await page.getByRole("checkbox").click();
+      await page.evaluate(()=>window.preferenceTest.expire());
+      await page.getByRole("heading",{name:"Signed out",exact:true}).waitFor();
+      await page.evaluate(()=>window.preferenceTest.answer(0,true,5));
+      expect(await page.getByRole("checkbox").count()).toBe(0);
+      expect(await page.getByRole("button",{name:"Retry save",exact:true}).count()).toBe(0);
+      expect(await page.getByRole("heading",{name:"Sam Example",exact:true}).count()).toBe(0);
+    } finally {await page.close();}
+  });
+
+  it("keeps a return path while removing settings after authoritative inbox denial",async()=>{
+    const page=await open();
+    try {
+      await page.evaluate(()=>window.preferenceTest.denyInbox());
+      await page.getByText("Alert settings are not available for this trip.",{exact:false}).waitFor();
+      expect(await page.getByRole("checkbox").count()).toBe(0);
+      await page.getByRole("link",{name:"Back to Track",exact:true}).click();
+      await page.getByRole("region",{name:"Current trip",exact:true}).waitFor();
+    } finally {await page.close();}
+  });
 
   it("shows uncertainty with locked confirmed controls and resends the exact command", async () => {
     const page=await open();
