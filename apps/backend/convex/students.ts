@@ -1,4 +1,4 @@
-import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, type SearchStudentsResult, MAX_STUDENT_FAMILY_LABEL_LENGTH, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type SetStudentFamilyLabelResult, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary, type StudentDirectoryResult } from "@itssb/contracts";
+import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, type SearchStudentsResult, MAX_STUDENT_FAMILY_LABEL_LENGTH, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type SetStudentFamilyLabelResult, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary, type StudentDirectoryResult, type StudentStopChangeOptionsResult } from "@itssb/contracts";
 import { v } from "convex/values";
 import { eligibleStops } from "./enrollment";
 import { boundedText, isRequestId } from "./lib/family";
@@ -197,4 +197,86 @@ export const createAndAssign = mutation({
 export const assign = mutation({
   args: { requestId: v.string(), studentId: v.string(), routeId: v.string(), routeVersionId: v.string(), stopId: v.string() },
   handler: saveAssignment,
+});
+
+/** Show only the current approved version's stops for the selected assignment. */
+export const stopChangeOptions = query({
+  args: { assignmentId: v.string() },
+  handler: async (ctx, { assignmentId }): Promise<StudentStopChangeOptionsResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const id = ctx.db.normalizeId("assignments", assignmentId);
+    const assignment = id ? await ctx.db.get(id) : null;
+    if (!assignment || assignment.status !== "approved" || !(await isCurrentAssignmentVersion(ctx, assignment))) {
+      return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: Date.now() };
+    }
+    return {
+      schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(),
+      routeVersionId: assignment.routeVersionId, currentStopId: assignment.stopId,
+      stops: await eligibleStops(ctx, assignment.routeVersionId),
+    };
+  },
+});
+
+async function isCurrentAssignmentVersion(ctx: QueryCtx, assignment: Doc<"assignments">): Promise<boolean> {
+  const version = await ctx.db.get(assignment.routeVersionId);
+  const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
+  return route?.currentVersionId === assignment.routeVersionId;
+}
+
+/** Changes future accepted rosters without changing the assignment or any prior trip. */
+export const changeStop = mutation({
+  args: { requestId: v.string(), assignmentId: v.string(), routeVersionId: v.string(),
+    expectedStopId: v.string(), stopId: v.string() },
+  handler: async (ctx, args): Promise<StudentAssignmentResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    if (!isRequestId(args.requestId)) return refuse("invalid_details", "Start a new stop change and try again.");
+    const fingerprint = JSON.stringify(["change-stop", args.assignmentId, args.routeVersionId, args.expectedStopId, args.stopId]);
+    const receipt = { actorUserId: caller.user._id, requestId: args.requestId, fingerprint };
+    const prior = await ctx.db.query("studentAssignmentRequests")
+      .withIndex("by_actor_request", q => q.eq("actorUserId", caller.user._id).eq("requestId", args.requestId)).unique();
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) return refuse("request_id_conflict", "This request was already used with different details.");
+      if (prior.refusal) return { ...refuse(prior.refusal.code as Refusal["code"], prior.refusal.message), serverNowMs: prior.atMs };
+      return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: prior.atMs,
+        studentId: prior.studentId!, assignmentId: prior.assignmentId! };
+    }
+    const reject = async (code: Refusal["code"], message: string) => {
+      const result = refuse(code, message);
+      await ctx.db.insert("studentAssignmentRequests", { ...receipt, atMs: result.serverNowMs, refusal: { code, message } });
+      return result;
+    };
+    const assignmentId = ctx.db.normalizeId("assignments", args.assignmentId);
+    const assignment = assignmentId ? await ctx.db.get(assignmentId) : null;
+    if (!assignment || assignment.status !== "approved") {
+      return await reject("not_found", "That student assignment is no longer approved.");
+    }
+    if (assignment.routeVersionId !== args.routeVersionId || !(await isCurrentAssignmentVersion(ctx, assignment))) {
+      return await reject("route_changed", "The approved route changed. Review the current route before choosing a stop.");
+    }
+    if (assignment.stopId !== args.expectedStopId) {
+      return await reject("assignment_changed", "The student's stop changed. Review the current stop before choosing another.");
+    }
+    const stopId = ctx.db.normalizeId("stops", args.stopId);
+    const stop = stopId ? await ctx.db.get(stopId) : null;
+    if (!stop || stop.routeVersionId !== assignment.routeVersionId || stop._id === assignment.stopId) {
+      return await reject("stop_not_eligible", "Choose a different stop on the approved route.");
+    }
+    const active = await ctx.db.query("runs")
+      .withIndex("by_route_version_state", q => q.eq("routeVersionId", assignment.routeVersionId).eq("state", "active")).first();
+    if (active) return await reject("route_trip_active", "A bus is running this route. Change the stop after the trip ends.");
+    const previous = await ctx.db.get(assignment.stopId);
+    if (!previous) return await reject("assignment_changed", "The previous stop could not be verified. Review the assignment again.");
+    const atMs = Date.now();
+    await ctx.db.patch(assignment._id, { stopId: stop._id });
+    await ctx.db.insert("assignmentStopChanges", {
+      assignmentId: assignment._id, routeVersionId: assignment.routeVersionId, fromStopId: assignment.stopId,
+      fromStopLabel: previous.label, toStopId: stop._id, byUserId: caller.user._id, atMs,
+    });
+    await ctx.db.insert("studentAssignmentRequests", { ...receipt, atMs, studentId: assignment.studentId, assignmentId: assignment._id });
+    await audit(ctx, caller.user, "assignment.changeStop", "assignments", assignment._id, "allowed", { source: "staff_web" });
+    return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: atMs,
+      studentId: assignment.studentId, assignmentId: assignment._id };
+  },
 });

@@ -404,9 +404,21 @@ export interface AssignStudentArgs {
   routeVersionId: string;
   stopId: string;
 }
+/** A stop change updates one existing assignment for future trips. */
+export interface ChangeStudentStopArgs {
+  requestId: string;
+  assignmentId: string;
+  routeVersionId: string;
+  expectedStopId: string;
+  stopId: string;
+}
+export type StudentStopChangeOptionsResult =
+  | Ready<{ routeVersionId: string; currentStopId: string; stops: EligibleStop[] }>
+  | (Envelope & { status: "not_found" })
+  | AccessUnavailable;
 export type StudentAssignmentResult =
   | (Envelope & { status: "accepted"; studentId: string; assignmentId: string })
-  | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "route_changed" | "stop_not_eligible" | "already_assigned" | "request_id_conflict"; message: string })
+  | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "route_changed" | "stop_not_eligible" | "already_assigned" | "request_id_conflict" | "assignment_changed" | "route_trip_active"; message: string })
   | AccessUnavailable;
 export type StudentAssignmentOptionsResult = Ready<{ routeVersionId: string; stops: EligibleStop[] }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
 

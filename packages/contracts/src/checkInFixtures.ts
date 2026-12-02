@@ -235,7 +235,12 @@ export const mixedRecentRuns = {
 } satisfies RecentRunsResult;
 
 export const staffTripHistoryPage = {
-  ...mixedRecentRuns, nextCursor: null,
+  ...mixedRecentRuns,
+  runs: [
+    { ...mixedRecentRuns.runs[0]!, serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200 },
+    { ...mixedRecentRuns.runs[1]!, receivedAtMs: 1795521600300 },
+  ],
+  nextCursor: null,
 } satisfies StaffTripPageResult;
 
 export const staffCorrectionCommand = {

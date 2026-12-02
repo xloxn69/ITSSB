@@ -218,7 +218,9 @@ describe("tracking.myRoute", () => {
     const { t, assignmentId, routeVersionId } = await setup();
     const r = await t.withIdentity({ tokenIdentifier: GUARDIAN }).query(api.tracking.myRoute, { assignmentId });
     expect(r).toMatchObject({ status: "ready", routeVersionId, routeLabel: "Route 17 Morning" });
-    expect(shape(r)).toEqual(shape(myRouteReady));
+    if (myRouteReady.status !== "ready") throw Error("Missing route fixture");
+    const { stopChange: _change, ...routeWithoutChange } = myRouteReady;
+    expect(shape(r)).toEqual(shape(routeWithoutChange));
   });
 
   it("denies an unrelated person", async () => {

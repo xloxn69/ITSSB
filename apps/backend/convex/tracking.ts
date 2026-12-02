@@ -324,6 +324,7 @@ export const myRoute = query({
       routeLabel: v.string(),
       path: v.array(v.object({ latitude: v.number(), longitude: v.number() })),
       assignedStop: v.object(assignedStopFields),
+      stopChange: v.optional(v.object({ previousStopLabel: v.string(), effectiveAtMs: v.number() })),
     }),
     accessUnavailable,
   ),
@@ -333,9 +334,11 @@ export const myRoute = query({
     const access = await getTrackableAssignment(ctx, user, assignmentId);
     if (!access) return denied("not_permitted");
     const { assignment } = access;
-    const [route, stop] = await Promise.all([
+    const [route, stop, change] = await Promise.all([
       ctx.db.get(assignment.routeVersionId),
       ctx.db.get(assignment.stopId),
+      ctx.db.query("assignmentStopChanges")
+        .withIndex("by_assignment", q => q.eq("assignmentId", assignment._id)).order("desc").first(),
     ]);
     if (!route || !stop) return denied("not_permitted");
     return {
@@ -346,6 +349,9 @@ export const myRoute = query({
       routeVersionId: route._id,
       routeLabel: route.label,
       path: route.path,
+      ...(change?.routeVersionId === route._id && change.toStopId === stop._id
+        ? { stopChange: { previousStopLabel: change.fromStopLabel, effectiveAtMs: change.atMs } }
+        : {}),
       assignedStop: {
         stopId: stop._id,
         label: stop.label,

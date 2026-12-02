@@ -47,8 +47,12 @@ const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][
   ["mutation", "driverSessions:approve", { deviceId: "missing", pairingCode: "ABCD234567", driverUserId: "missing", routeVersionIds: ["missing"], ttlMs: 3600000 }],
   ["query", "students:assignmentOptions", { routeId: "missing" }],
   ["mutation", "students:setFamilyLabel", { studentId: "missing", expectedFamilyLabelRevision: 0, familyLabel: "Example" }],
+  ["query", "students:stopChangeOptions", { assignmentId: "missing" }],
   ["mutation", "students:createAndAssign", { requestId: "fictional-command", displayName: "Alex Example", routeId: "missing", routeVersionId: "missing", stopId: "missing" }],
   ["mutation", "students:assign", { requestId: "fictional-command", studentId: "missing", routeId: "missing", routeVersionId: "missing", stopId: "missing" }],
+  ["mutation", "students:changeStop", {
+    requestId: "fictional-command", assignmentId: "missing", routeVersionId: "missing", expectedStopId: "old", stopId: "new",
+  }],
   ["query", "routes:getDraft", { draftId: "missing" }],
   ["query", "checkIns:runAttendance", { runId: "missing" }],
   ["mutation", "routes:approveDraft", { draftId: "missing" }],

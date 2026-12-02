@@ -9,6 +9,17 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(reply.contact?.email, "transport@example.invalid")
     }
 
+    func testStaffTripHistoryKeepsSchoolDateSeparateFromReceipt() throws {
+        struct HistoryPage: Decodable {
+            let runs: [StaffTripHistoryTimingDTO]
+        }
+        let page = try ContractFixture.decode(HistoryPage.self, "checkIns.tripPage.ready")
+        XCTAssertEqual(page.runs.first?.serviceDate, "2026-11-25")
+        XCTAssertEqual(page.runs.first?.startCapturedAtMs, 1_795_607_999_000)
+        XCTAssertEqual(page.runs.first?.receivedAtMs, 1_795_608_000_200)
+        XCTAssertNil(page.runs.last?.serviceDate)
+    }
+
     func testDevicePreparationAndAdditiveStartRosterDecode() throws {
         let preparation = try ContractFixture.decode(DeviceRouteRosterDTO.self, "routeRoster.response")
         XCTAssertEqual(preparation.direction, "to_school")
@@ -155,6 +166,7 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(route.path, PreviewFixtures.route.path)
         XCTAssertEqual(route.assignedStop.coordinate, PreviewFixtures.stop.coordinate)
         XCTAssertEqual(route.assignedStop.stopId, "demo_stop_003")
+        XCTAssertEqual(route.stopChange, PreviewFixtures.route.stopChange)
     }
 
     func testAssignments() throws {

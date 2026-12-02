@@ -249,6 +249,7 @@ export const myRouteReady: MyRouteResult = {
   routeVersionId: "demo_route_version_003",
   routeLabel: "Route 17 Morning",
   path: [...DEMO_ROUTE_PATH],
+  stopChange: { previousStopLabel: "Maple Court", effectiveAtMs: 1795608000000 },
   assignedStop: {
     stopId: "demo_stop_003",
     label: "Oak & Pine",

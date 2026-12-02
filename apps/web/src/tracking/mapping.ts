@@ -302,6 +302,13 @@ export function routeSnapshot(raw: unknown): RouteSnapshot {
   switch (env.status) {
     case "ready": {
       if (!Array.isArray(env.path)) throw new MappingError("path");
+      const change = env.stopChange;
+      const stopChange = change && typeof change === "object" &&
+        "previousStopLabel" in change && typeof change.previousStopLabel === "string" && change.previousStopLabel.trim() &&
+        "effectiveAtMs" in change && typeof change.effectiveAtMs === "number" && Number.isFinite(change.effectiveAtMs) &&
+        change.effectiveAtMs >= 0 && change.effectiveAtMs <= 8.64e15
+        ? { previousStopLabel: change.previousStopLabel, effectiveAtMs: change.effectiveAtMs }
+        : null;
       return {
         kind: "ready",
         route: {
@@ -313,6 +320,7 @@ export function routeSnapshot(raw: unknown): RouteSnapshot {
             return coordinate(point.latitude, point.longitude);
           }),
           assignedStop: stop(env.assignedStop, false),
+          ...(stopChange ? { stopChange } : {}),
         },
       };
     }

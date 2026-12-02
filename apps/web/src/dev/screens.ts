@@ -284,6 +284,10 @@ export const FIXTURE_SCREENS: {
   { name: "staff-student-family-label", path: "?fixture=staff#/staff/students/demo_student_001",
     ready: "summary:text-is('Family display label')", click: ["summary:text-is('Family display label')"],
     after: "input[name=familyLabel]" },
+  { name: "staff-change-student-stop", path: "?fixture=staff#/staff/students/demo_student_001", ready: "article",
+    steps: { open: ["button:text-is('Change stop')"], select: [["select:has(option[value='fictional-library-stop'])", "fictional-library-stop"]],
+      click: "button:text-is('Review stop change')" },
+    after: "button:text-is('Confirm stop change')" },
   { name: "staff-attendance", path: "?fixture=staff#/staff/attendance", ready: "table" },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
   {

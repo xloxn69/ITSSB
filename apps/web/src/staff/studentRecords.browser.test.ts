@@ -82,6 +82,37 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
       expect(await page.getByRole("status").filter({ hasText: "Family display label saved." }).count()).toBe(1);
     } finally { await page.close(); }
   });
+
+  it("reviews the old and new stops and retries the same change after a lost answer", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(4000);
+    try {
+      await page.goto(`${url}school-student-test?case=stop-change#/staff/students/demo_student_001`);
+      const student = page.locator("article").filter({ has: page.getByRole("heading", { name: "Sam Example" }) });
+      const morning = student.locator("div.stack").filter({ has: page.getByText(/^Route 17 Morning.*Oak & Pine/) })
+        .filter({ has: page.getByRole("button", { name: "Change stop", exact: true }) }).last();
+      await morning.getByRole("button", { name: "Change stop", exact: true }).press("Enter");
+      await page.getByLabel("New approved stop").selectOption("fictional-library-stop");
+      await page.getByRole("button", { name: "Review stop change" }).press("Enter");
+      await page.getByText("Change from Oak & Pine to Library Corner?", { exact: true }).waitFor();
+      expect(await page.evaluate(() => window.studentTest.calls)).toEqual([]);
+      await page.getByRole("button", { name: "Confirm stop change" }).press("Enter");
+      await page.getByRole("button", { name: "Retry same stop change" }).waitFor();
+      await page.evaluate(() => { location.hash = "#/staff/routes"; });
+      await page.getByRole("heading", { name: "Routes", exact: true }).waitFor();
+      await page.evaluate(() => { location.hash = "#/staff/students/demo_student_001"; });
+      await page.getByRole("button", { name: "Retry same stop change" }).press("Enter");
+      await page.getByRole("status").filter({ hasText: "Stop change accepted" }).waitFor();
+      expect(await student.getByText(/^Route 17 Morning.*Library Corner/).count()).toBe(1);
+      const [first, second] = await page.evaluate(() => window.studentTest.calls);
+      expect(first).toMatchObject({ name: "students:changeStop", args: {
+        assignmentId: "demo_assignment_001", expectedStopId: "fictional-original-stop", stopId: "fictional-library-stop",
+      } });
+      expect(second).toEqual(first);
+    } finally {
+      await page.close();
+    }
+  });
   for(const width of [390,1280])for(const colorScheme of ['light','dark'] as const){
     it(`creates and assigns a no-account child with exact retries and retained navigation ${width} ${colorScheme}`,async()=>{
       const page=await browser.newPage({viewport:{width,height:844},colorScheme});page.setDefaultTimeout(5000);
