@@ -166,7 +166,6 @@ input, select, textarea { font: inherit; min-height: 44px; padding: var(--space-
   min-height: var(--touch-standard); padding: var(--space-md); border: 1px solid var(--color-border);
   border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-primary); cursor: pointer; }
 .staff-inventory-options button[aria-pressed="true"] { border-color: var(--color-brand-text); background: var(--color-brand-wash); }
-.staff-record-links { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); list-style: none; margin: 0; padding: 0; }
 .staff-inventory-panel[hidden] { display: none !important; }
 .staff-inventory-detail > .btn { justify-self: start; }
 @media (min-width: 78rem) {

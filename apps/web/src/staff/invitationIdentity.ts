@@ -1,28 +1,39 @@
 import { type InvitationListPurpose, type InvitationScope, type StudentIdentity, studentRecordReference } from "@itssb/contracts";
 import { DIRECTION_LABEL } from "./format";
 
-/** How a student record's short reference reads, on the Students page and on invitation lists alike. */
+/** A student record's short reference, for scanning a list. */
 export function recordLabel(reference: string): string {
   return `Record ${reference}`;
 }
 
-/** A student record's reference label, from its record ID: the one invitation lists show for it. */
+/**
+ * A student record's short reference and its full record ID, written the same
+ * way on the Students page, above a chosen student's invitations and in the
+ * revoke confirmation. The full ID is unique, so staff can always check the
+ * exact record, whatever the short reference.
+ */
 export function studentRecordLabel(studentId: string): string {
-  return recordLabel(studentRecordReference(studentId));
+  return fullRecordLabel(studentRecordReference(studentId), studentId);
+}
+
+/** The short reference with the full record ID, in the one format every page uses. */
+function fullRecordLabel(reference: string, studentId: string): string {
+  return `${recordLabel(reference)} (full ID ${studentId})`;
 }
 
 /**
  * How staff tell a student from others with the same name, in one line: the
- * record reference and what the staff Students page already shows (approved
- * routes and stops, guardians, own account), nothing more.
+ * record reference (with the full record ID when `full`), and what the staff
+ * Students page already shows (approved routes and stops, guardians, own
+ * account), nothing more.
  */
-export function studentDetail(identity: StudentIdentity): string {
+export function studentDetail(identity: StudentIdentity, full = false): string {
   const routes = identity.routes.length > 0
-    ? identity.routes.map((r) => `${r.routeLabel ?? "Route name not loaded"}, ${r.stopLabel}`).join("; ")
+    ? identity.routes.map((r) => `${r.routeLabel ?? "Route name not loaded"}, ${r.stopLabel ?? "stop not loaded"}`).join("; ")
     : "Not on a route";
   const guardians = identity.guardians.length > 0 ? `guardians: ${identity.guardians.join(", ")}` : "no linked guardians";
   return [
-    recordLabel(identity.reference),
+    full ? fullRecordLabel(identity.reference, identity.studentId) : recordLabel(identity.reference),
     routes,
     guardians,
     ...(identity.hasOwnAccount ? ["has own account"] : []),
@@ -37,28 +48,28 @@ export function scopeDetail(scope: Pick<InvitationScope, "direction" | "student"
 }
 
 /**
- * The records that look exactly like this one, even by record reference,
- * with this one first; empty when the reference tells them apart. Only then
- * is revoking blocked: staff open each record instead.
+ * Advice on a student match when other records look alike (the same stops,
+ * guardians and own-account status), counted by the server wherever they fall
+ * in the matches; "at least" when not every record with the name was read.
+ * Never a block: the full record ID shows once staff choose.
  */
-export function indistinguishableRecords(identity: StudentIdentity): string[] {
-  const same = identity.lookalikes.filter((other) => other.reference === identity.reference).map((other) => other.studentId);
-  return same.length > 0 ? [identity.studentId, ...same] : [];
+export function lookAlikeAdvice(identity: StudentIdentity): string | null {
+  if (identity.lookalikes === 0) return null;
+  const n = identity.lookalikes;
+  return `${identity.namesakesComplete ? "" : "At least "}${n} other record${n === 1 ? " looks" : "s look"} alike: same routes, stops and guardians.`;
 }
 
-/** A plain note about matches sharing a name, with the records to open when they can't be told apart. */
+/** A plain note about matches sharing a name. */
 export interface LookAlikeNote {
   /** The shared name, as the first match on the page spells it. */
   name: string;
   text: string;
-  /** Student record IDs to open, in order; empty unless revoking is blocked for them. */
-  records: string[];
 }
 
 /**
  * Notes for matches that share a name. For students the server counts other
- * records with the name and the ones that also look the same, wherever they
- * fall in the matches, so a twin on another page is never missed.
+ * records with the name wherever they fall in the matches, so one on another
+ * page is never missed.
  */
 export function lookAlikeNotes(scopes: InvitationScope[], purpose: InvitationListPurpose, paged: boolean): LookAlikeNote[] {
   const groups = new Map<string, InvitationScope[]>();
@@ -78,7 +89,6 @@ export function lookAlikeNotes(scopes: InvitationScope[], purpose: InvitationLis
         text: new Set(details).size < details.length
           ? `${named}, and some look the same here. Compare them on the Routes page before choosing.`
           : `${named}. Check their directions before choosing.`,
-        records: [],
       });
       continue;
     }
@@ -86,17 +96,13 @@ export function lookAlikeNotes(scopes: InvitationScope[], purpose: InvitationLis
     const total = Math.max(group.length, ...known.map((identity) => identity.namesakes + 1));
     const complete = known.every((identity) => identity.namesakesComplete);
     if (total < 2 && complete) continue;
-    const count = `${complete ? total : `${total} or more`} records are named ${name}${total > group.length || !complete ? ", not all on this page of matches" : ""}.`;
-    const blocked = [...new Set(known.flatMap(indistinguishableRecords))];
-    if (blocked.length > 0) {
-      notes.push({ name, text: `${count} Some can't be told apart here, even by record reference, so their invitations can't be revoked here. Open each record to check.`, records: blocked });
-    } else if (known.length < group.length) {
-      notes.push({ name, text: `${count} Some details didn't load here. Check them on the Students page before choosing.`, records: [] });
-    } else if (known.some((identity) => identity.lookalikes.length > 0)) {
-      notes.push({ name, text: `${count} Some have the same routes, stops and guardians, so only the record reference tells them apart. Check it on the Students page before choosing.`, records: [] });
-    } else {
-      notes.push({ name, text: `${count} Check their record references, routes, stops and guardians before choosing.`, records: [] });
-    }
+    const count = `${complete ? total : `At least ${total}`} records are named ${name}${total > group.length || !complete ? ", not all on this page of matches" : ""}.`;
+    notes.push({
+      name,
+      text: known.length < group.length
+        ? `${count} Some details didn't load here. Check them on the Students page before choosing.`
+        : `${count} Check the record reference before choosing; the full record ID shows once you choose.`,
+    });
   }
   return notes;
 }

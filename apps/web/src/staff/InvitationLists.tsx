@@ -14,7 +14,7 @@ import {
 import { useEffect, useState } from "react";
 import { TapDropContext, TapDropped, useTapGuard } from "./EnrollmentPages";
 import { DIRECTION_LABEL, dateTime, invitationState } from "./format";
-import { indistinguishableRecords, lookAlikeNotes, scopeDetail, studentDetail } from "./invitationIdentity";
+import { lookAlikeAdvice, lookAlikeNotes, scopeDetail, studentDetail, studentRecordLabel } from "./invitationIdentity";
 import type { StaffSource } from "./source";
 import { Empty, Notice, Outcome, type Ready, useMutation } from "./ui";
 import { type InventoryPage, type InventoryPages, type PageState, useInventoryPages } from "./useInventoryPages";
@@ -105,8 +105,11 @@ const KIND = {
 /** A name search staff submitted: its text, which submission it was, and why it can't run, if so. */
 interface Finding { text: string; attempt: number; problem: string | null }
 
-/** Where a student record opens, on its own Students page. */
-const recordHref = (studentId: string) => `#/staff/students/${encodeURIComponent(studentId)}`;
+/** What heads a chosen route's or student's invitations: a student always with the full record ID, which no other record shares. */
+function chosenDetail(purpose: InvitationListPurpose, scope: InvitationScope): string | null {
+  if (purpose === "route_enrollment") return scopeDetail(scope);
+  return scope.student ? studentDetail(scope.student, true) : studentRecordLabel(scope.scopeId);
+}
 
 /**
  * Issued route or guardian invitations. With no search, every invitation of
@@ -124,7 +127,7 @@ export function IssuedInvitations({ source, clock }: { source: StaffSource; cloc
   const tap = useTapGuard();
   const kind = KIND[purpose];
   const reset = () => { setScope(null); setText(""); setFinding(null); };
-  const detail = scope ? scopeDetail(scope) : null;
+  const detail = scope ? chosenDetail(purpose, scope) : null;
   return (
     <TapDropContext.Provider value={tap.dropped}>
     <div className="stack" data-tap-guard={tap.guard} onClickCapture={tap.onClickCapture}>
@@ -226,27 +229,20 @@ function ScopeMatches({ source, purpose, text, chosen, onChoose }: {
       <ul className="staff-inventory-options" aria-label={`Matching ${kind.subjects}`}>
         {scopes.map((s) => {
           const detail = scopeDetail(s) ?? (purpose === "guardian_link" ? "Student details not loaded" : "Route");
+          const advice = s.student ? lookAlikeAdvice(s.student) : null;
           // What staff see on the match is part of what they press: if it changes under the press, the tap is dropped.
           return (
             <li key={s.scopeId}>
-              <button type="button" aria-pressed={chosen?.scopeId === s.scopeId} data-press={JSON.stringify([s.scopeId, s.label, detail])} onClick={() => onChoose(s)}>
+              <button type="button" aria-pressed={chosen?.scopeId === s.scopeId} data-press={JSON.stringify([s.scopeId, s.label, detail, advice])} onClick={() => onChoose(s)}>
                 <strong>{s.label}</strong>
                 <span className="muted small">{detail}</span>
+                {advice && <span className="small">{advice}</span>}
               </button>
             </li>
           );
         })}
       </ul>
-      {lookAlikeNotes(scopes, purpose, paged).map((note) => (
-        <div key={note.text} className="stack" style={{ gap: "var(--space-xs)" }}>
-          <p className="small flush" role="note">{note.text}</p>
-          {note.records.length > 0 && (
-            <ul className="staff-record-links small" aria-label={`Records named ${note.name}`}>
-              {note.records.map((studentId, k) => <li key={studentId}><a href={recordHref(studentId)}>Open record {k + 1}</a></li>)}
-            </ul>
-          )}
-        </div>
-      ))}
+      {lookAlikeNotes(scopes, purpose, paged).map((note) => <p key={note.name} className="small flush" role="note">{note.text}</p>)}
       {!chosen && <p className="muted small flush">{kind.choose}</p>}
     </div>
   );
@@ -317,8 +313,8 @@ function InvitationRow({ source, invitation: i, clock }: { source: StaffSource; 
   const { busy, outcome, run } = useMutation(source);
   const name = i.routeLabel ?? i.studentDisplayName;
   const detail = i.student ? studentDetail(i.student) : i.routeDirection ? DIRECTION_LABEL[i.routeDirection] : null;
-  // Another record looks exactly the same, even by reference: staff open each record instead of revoking here.
-  const blocked = i.student ? indistinguishableRecords(i.student) : [];
+  // The confirmation names the exact record: a student's full record ID, which no other record shares.
+  const confirmDetail = i.student ? studentDetail(i.student, true) : detail;
   const state = i.revoked
     ? "Revoked"
     : i.usedAtMs !== null
@@ -343,24 +339,14 @@ function InvitationRow({ source, invitation: i, clock }: { source: StaffSource; 
         {i.issuedByName && <div className="muted small">by {i.issuedByName}</div>}
       </td>
       <td data-label="">
-        {live && blocked.length > 0 && (
-          <div className="stack small" style={{ gap: "var(--space-xs)" }}>
-            <p className="flush">Revoke is blocked: another record looks the same here, even its record reference. Open each record to check.</p>
-            {blocked.map((studentId, k) => (
-              <a key={studentId} href={recordHref(studentId)}>
-                {k === 0 ? "Open this invitation's record" : blocked.length === 2 ? "Open the other record" : `Open other record ${k}`}
-              </a>
-            ))}
-          </div>
-        )}
-        {live && blocked.length === 0 && (
+        {live && (
           <button
             type="button"
             className="btn"
             disabled={busy}
             onClick={() => {
-              const subject = name ? ` for ${name}${detail ? ` (${detail})` : ""}` : "";
-              if (window.confirm(`Revoke this invitation${subject}? Anyone holding it can no longer use it.`)) {
+              const subject = name ? ` for ${name}?${confirmDetail ? `\n${confirmDetail}` : ""}` : "?";
+              if (window.confirm(`Revoke this invitation${subject}\nAnyone holding it can no longer use it.`)) {
                 void run("enrollment:revokeInvitation", { invitationId: i.invitationId }, "Revoked.");
               }
             }}

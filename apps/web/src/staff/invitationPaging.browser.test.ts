@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, chromium, type Locator, type Page } from "playwright-core";
+import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 
@@ -16,18 +16,19 @@ const params=new URLSearchParams(location.search),now=Date.now(),DAY=86400000,PA
 const empty=params.has('empty');
 const routes=[{routeId:'fictional-route-busy',label:'Example route',direction:'to_school'},{routeId:'fictional-route-harbor',label:'Harbor Loop',direction:'from_school'},
  ...Array.from({length:11},(_,i)=>({routeId:'fictional-route-loop-'+i,label:'Example loop '+pad(i),direction:'to_school'}))];
-// Three records named Sam Example: the 2nd and 3rd look the same but for their record references, and the
-// 3rd falls on the second page of matches. Two Kai Example records collide even in reference.
-const ident=(studentId,reference,routes,guardians,hasOwnAccount,namesakes=0,lookalikes=[])=>({studentId,reference,routes,guardians,hasOwnAccount,more:false,namesakes,namesakesComplete:true,lookalikes});
+// Three records named Sam Example: the 2nd and 3rd look alike, and the 3rd falls on the second page of matches.
+// Two Kai Example records look alike and even share a short reference; only their full record IDs differ.
+const ident=(studentId,reference,routes,guardians,hasOwnAccount,namesakes=0,lookalikes=0)=>({studentId,reference,routes,guardians,hasOwnAccount,more:false,namesakes,namesakesComplete:true,lookalikes});
 const harbor=()=>[{routeLabel:'Harbor Loop',stopLabel:'Maple Court'}],birch=()=>[{routeLabel:'Example route',stopLabel:'Birch Lane'}];
 const students=[
  {studentId:'fictional-student-sam',displayName:'Sam Example',student:ident('fictional-student-sam','7K2-QX9',[{routeLabel:'Example route',stopLabel:'Oak & Pine'}],['Pat Example'],false,2)},
- {studentId:'fictional-student-sam-2',displayName:'Sam Example',student:ident('fictional-student-sam-2','4M8-ZT1',harbor(),[],false,2,[{studentId:'fictional-student-sam-3',reference:'9HB-2RC'}])},
- ...Array.from({length:8},(_,i)=>({studentId:'fictional-student-filler-'+i,displayName:'Sam Filler '+pad(i),student:ident('fictional-student-filler-'+i,'F0'+i+'-ABC',[{routeLabel:'Example route',stopLabel:'Stop '+pad(i)}],[],false)})),
- {studentId:'fictional-student-sam-3',displayName:'Sam Example',student:ident('fictional-student-sam-3','9HB-2RC',harbor(),[],false,2,[{studentId:'fictional-student-sam-2',reference:'4M8-ZT1'}])},
+ {studentId:'fictional-student-sam-2',displayName:'Sam Example',student:ident('fictional-student-sam-2','4M8-ZT1',harbor(),[],false,2,1)},
+ // The last one's stop label was past the server's read budget.
+ ...Array.from({length:8},(_,i)=>({studentId:'fictional-student-filler-'+i,displayName:'Sam Filler '+pad(i),student:ident('fictional-student-filler-'+i,'F0'+i+'-ABC',[{routeLabel:'Example route',stopLabel:i===7?null:'Stop '+pad(i)}],[],false)})),
+ {studentId:'fictional-student-sam-3',displayName:'Sam Example',student:ident('fictional-student-sam-3','9HB-2RC',harbor(),[],false,2,1)},
  {studentId:'fictional-student-zuri',displayName:'Zuri Example',student:ident('fictional-student-zuri','P3D-6WN',[{routeLabel:'Example route',stopLabel:'Cedar Park'}],['Jordan Example'],true)},
- {studentId:'fictional-student-kai-1',displayName:'Kai Example',student:ident('fictional-student-kai-1','5TJ-8YE',birch(),['Lee Example'],false,1,[{studentId:'fictional-student-kai-2',reference:'5TJ-8YE'}])},
- {studentId:'fictional-student-kai-2',displayName:'Kai Example',student:ident('fictional-student-kai-2','5TJ-8YE',birch(),['Lee Example'],false,1,[{studentId:'fictional-student-kai-1',reference:'5TJ-8YE'}])}];
+ {studentId:'fictional-student-kai-1',displayName:'Kai Example',student:ident('fictional-student-kai-1','5TJ-8YE',birch(),['Lee Example'],false,1,1)},
+ {studentId:'fictional-student-kai-2',displayName:'Kai Example',student:ident('fictional-student-kai-2','5TJ-8YE',birch(),['Lee Example'],false,1,1)}];
 let seq=0;
 const row=(purpose,scopeId,label,minute)=>({invitationId:'fictional-invitation-'+pad(seq),purpose,scopeId,routeLabel:purpose==='route_enrollment'?label:null,
  studentDisplayName:purpose==='guardian_link'?label:null,issuedAtMs:now-DAY+minute*60000,issuedByName:'Fictional issuer '+pad(seq++),expiresAtMs:now+30*DAY,revoked:false,usedAtMs:null,
@@ -109,7 +110,6 @@ declare global {
   }
 }
 
-const hrefs = (links: Locator) => links.evaluateAll(found => found.map(a => a.getAttribute("href")));
 const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text }).first().waitFor();
 const rowOf = (page: Page, text: string) => page.locator("tbody tr").filter({ hasText: text });
 
@@ -262,24 +262,30 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian a
       expect(await sams.count()).toBe(2);
       expect(await sams.nth(0).innerText()).toContain("Record 7K2-QX9 · Example route, Oak & Pine · guardians: Pat Example");
       expect(await sams.nth(1).innerText()).toContain("Record 4M8-ZT1 · Harbor Loop, Maple Court · no linked guardians");
-      // The second one's look-alike is on the next page of matches; the warning still says so here.
+      // The second one's look-alike is on the next page of matches; the advice still says so here.
+      expect(await sams.nth(1).innerText()).toContain("1 other record looks alike: same routes, stops and guardians.");
+      expect(await sams.nth(0).innerText()).not.toContain("looks alike");
       await status(page, "Matches page 1 · 10 matches on this page · More matches available.");
-      await page.getByText("3 records are named Sam Example, not all on this page of matches. Some have the same routes, stops and guardians, so only the record reference tells them apart. Check it on the Students page before choosing.", { exact: true }).waitFor();
+      await page.getByText("3 records are named Sam Example, not all on this page of matches. Check the record reference before choosing; the full record ID shows once you choose.", { exact: true }).waitFor();
       await capture(page, "same-name-matches");
+      // A stop whose label the server didn't read says so, never a blank.
+      const notLoaded = page.getByRole("list", { name: "Matching students" }).getByRole("button", { name: /^Sam Filler 007 Record F07-ABC · Example route, stop not loaded/ });
+      await notLoaded.scrollIntoViewIfNeeded();
+      await capture(page, "stop-not-loaded");
       await sams.nth(1).click();
       await status(page, "Page 1 · 4 invitations on this page · End of results.");
-      await page.getByText("Invitations for Sam Example · Record 4M8-ZT1 · Harbor Loop, Maple Court · no linked guardians, newest first.", { exact: true }).waitFor();
+      await page.getByText("Invitations for Sam Example · Record 4M8-ZT1 (full ID fictional-student-sam-2) · Harbor Loop, Maple Court · no linked guardians, newest first.", { exact: true }).waitFor();
       expect(await page.locator("tbody tr").filter({ hasNotText: "Record 4M8-ZT1 · Harbor Loop, Maple Court" }).count()).toBe(0);
       await capture(page, "same-name-chosen");
       // A guardian is linked after the choice: the heading and the confirmation show the record as it is now.
       await page.evaluate(() => window.invitationTest.changeStudent("fictional-student-sam-2", { guardians: ["Morgan Example"] }));
-      await page.getByText("Invitations for Sam Example · Record 4M8-ZT1 · Harbor Loop, Maple Court · guardians: Morgan Example, newest first.", { exact: true }).waitFor();
+      await page.getByText("Invitations for Sam Example · Record 4M8-ZT1 (full ID fictional-student-sam-2) · Harbor Loop, Maple Court · guardians: Morgan Example, newest first.", { exact: true }).waitFor();
       const target = page.locator("tbody tr").first();
       await target.getByText(/guardians: Morgan Example/).waitFor();
       await target.getByRole("button", { name: "Revoke", exact: true }).click();
       await target.getByText("Revoked", { exact: true }).waitFor();
       expect(confirmations.get(page)).toEqual([
-        "Revoke this invitation for Sam Example (Record 4M8-ZT1 · Harbor Loop, Maple Court · guardians: Morgan Example)? Anyone holding it can no longer use it.",
+        "Revoke this invitation for Sam Example?\nRecord 4M8-ZT1 (full ID fictional-student-sam-2) · Harbor Loop, Maple Court · guardians: Morgan Example\nAnyone holding it can no longer use it.",
       ]);
       const revoked = (await page.evaluate(() => window.invitationTest.calls)).filter(c => c.name === "enrollment:revokeInvitation");
       expect(revoked).toHaveLength(1);
@@ -318,7 +324,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian a
     }, 20_000);
   }
 
-  it("blocks revoking for records that look the same even by reference, with a link to open each record", async () => {
+  it("never blocks revoking: the full record ID tells look-alikes apart even when their short references match", async () => {
     const page = await open();
     try {
       await status(page, "Page 1 · 25 invitations on this page");
@@ -330,16 +336,22 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian a
       expect(await kais.count()).toBe(2);
       await kais.first().click();
       await status(page, "Page 1 · 2 invitations on this page · End of results.");
-      expect(await page.getByRole("button", { name: "Revoke", exact: true }).count()).toBe(0);
-      const both = ["#/staff/students/fictional-student-kai-1", "#/staff/students/fictional-student-kai-2"];
-      await page.getByText("2 records are named Kai Example. Some can't be told apart here, even by record reference, so their invitations can't be revoked here. Open each record to check.", { exact: true }).waitFor();
-      expect(await hrefs(page.getByRole("list", { name: "Records named Kai Example" }).getByRole("link"))).toEqual(both);
-      const row = page.locator("tbody tr").first();
-      await row.getByText("Revoke is blocked: another record looks the same here, even its record reference. Open each record to check.", { exact: true }).waitFor();
-      expect(await hrefs(row.getByRole("link"))).toEqual(both);
-      expect(await row.getByRole("link").allInnerTexts()).toEqual(["Open this invitation's record", "Open the other record"]);
-      await capture(page, "revoke-blocked");
-      expect((await page.evaluate(() => window.invitationTest.calls)).filter(c => c.name === "enrollment:revokeInvitation")).toEqual([]);
+      // A live invitation can always be stopped.
+      expect(await page.getByRole("button", { name: "Revoke", exact: true }).count()).toBe(2);
+      expect(await kais.evaluateAll(found => found.map(b => b.textContent))).toEqual([
+        "Kai ExampleRecord 5TJ-8YE · Example route, Birch Lane · guardians: Lee Example1 other record looks alike: same routes, stops and guardians.",
+        "Kai ExampleRecord 5TJ-8YE · Example route, Birch Lane · guardians: Lee Example1 other record looks alike: same routes, stops and guardians.",
+      ]);
+      await page.getByText("Invitations for Kai Example · Record 5TJ-8YE (full ID fictional-student-kai-1) · Example route, Birch Lane · guardians: Lee Example, newest first.", { exact: true }).waitFor();
+      await capture(page, "same-reference-chosen");
+      const target = page.locator("tbody tr").first();
+      await target.getByRole("button", { name: "Revoke", exact: true }).click();
+      await target.getByText("Revoked", { exact: true }).waitFor();
+      expect(confirmations.get(page)).toEqual([
+        "Revoke this invitation for Kai Example?\nRecord 5TJ-8YE (full ID fictional-student-kai-1) · Example route, Birch Lane · guardians: Lee Example\nAnyone holding it can no longer use it.",
+      ]);
+      const revoked = (await page.evaluate(() => window.invitationTest.calls)).filter(c => c.name === "enrollment:revokeInvitation");
+      expect(await page.evaluate((id) => window.invitationTest.scopeOf(id), String(revoked[0]!.args.invitationId))).toBe("fictional-student-kai-1");
     } finally { await page.close(); }
   });
 
