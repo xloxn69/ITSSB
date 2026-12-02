@@ -27,6 +27,7 @@ const source={...base,watch(name,args,value,error){calls.push({name,args});
  callbacks.set(name,{value,error});
  if(mode==='failed')error(Error('Fictional connection failure'));
  else if(mode==='denied')value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});
+ else if(mode==='review-failed'&&name==='routes:listDrafts'&&!window.reviewFailedOnce){window.reviewFailedOnce=true;error(Error('Fictional route review outage'));}
  else if(mode==='empty')value(env(name==='calendar:listDays'?{days:[],serviceTimezone:null}:name==='checkIns:tripPage'?{runs:[],nextCursor:null}:name==='routes:listDrafts'?{drafts:[]}:{requests:[],nextCursor:null}));
  else if(mode!=='loading')value(snapshots[name]);
  return()=>callbacks.delete(name);
@@ -127,17 +128,38 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff task navigation a
       try {
         for (const mode of ["loading", "empty", "failed", "denied"]) {
           await page.goto(`${url}staff-navigation-test?mode=${mode}#/staff/overview`);
-          const expected = mode === "loading" ? "Loading…" : mode === "failed" ? "Something went wrong" : mode === "denied" ? "Staff access needed" : "Active trips";
-          await trips(page).getByRole("heading", { name: expected, exact: true }).waitFor();
-          expect(await trips(page).getByRole("link", { name: "Example route 0", exact: true }).count()).toBe(0);
-          expect(await reviews(page).innerText()).not.toContain("10+ pending");
-          expect((await trips(page).innerText()).includes("0 active trips")).toBe(mode === "empty");
+          // One shared problem is said once for the whole page, not per section.
+          const shared = mode === "failed" ? "Couldn't load the overview" : mode === "denied" ? "Staff access needed" : null;
+          await (shared === null
+            ? trips(page).getByRole("heading", { name: mode === "loading" ? "Loading…" : "Active trips", exact: true })
+            : page.getByRole("heading", { name: shared, exact: true })).waitFor();
+          expect(shared === null ? 1 : await page.getByRole("heading", { name: shared, exact: true }).count()).toBe(1);
+          expect(await trips(page).count()).toBe(shared === null ? 1 : 0);
+          expect(await page.getByRole("button", { name: "Retry the overview", exact: true }).count()).toBe(mode === "failed" ? 1 : 0);
+          expect(await page.getByRole("link", { name: "Example route 0", exact: true }).count()).toBe(0);
+          const pageText = await page.locator("body").innerText();
+          expect(pageText).not.toContain("10+ pending");
+          expect(pageText.includes("0 active trips")).toBe(mode === "empty");
           expect(await page.getByText(/This does not confirm normal service/).count()).toBe(mode === "empty" ? 1 : 0);
           await capture(page, `${mode}-${label}`);
         }
       } finally { await page.close(); }
     });
   }
+  it("keeps the other sections usable when only route review fails, and retries it there", async () => {
+    const page = await browser.newPage(); page.setDefaultTimeout(4000);
+    try {
+      await page.goto(`${url}staff-navigation-test?mode=review-failed#/staff/overview`);
+      await trips(page).getByRole("link", { name: "Example route 0", exact: true }).waitFor();
+      await reviews(page).getByText(/^Couldn't load route review/).waitFor();
+      expect(await reviews(page).innerText()).toContain("10+ pending");
+      expect(await page.getByRole("heading", { name: "Something went wrong", exact: true }).count()).toBe(0);
+      await capture(page, "review-failed-1280-light");
+      await reviews(page).getByRole("button", { name: "Retry route review", exact: true }).click();
+      await reviews(page).getByText("100+").waitFor();
+      expect(await page.evaluate(() => window.staffNavigationTest.calls.filter((c) => c.name === "routes:listDrafts").length)).toBe(2);
+    } finally { await page.close(); }
+  });
   it("ages a silent snapshot without inventing a current status", async () => {
     const page = await browser.newPage(); page.setDefaultTimeout(4000);
     try {
@@ -158,8 +180,9 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff task navigation a
       await page.goto(`${url}staff-navigation-test?mode=ready#/staff/overview`);
       await trips(page).getByRole("link", { name: "Example route 0", exact: true }).waitFor();
       await page.evaluate(() => window.staffNavigationTest.deny());
-      await trips(page).getByRole("heading", { name: "Staff access needed", exact: true }).waitFor();
-      expect(await trips(page).getByRole("link", { name: "Example route 0", exact: true }).count()).toBe(0);
+      await page.getByRole("heading", { name: "Staff access needed", exact: true }).waitFor();
+      expect(await page.getByRole("heading", { name: "Staff access needed", exact: true }).count()).toBe(1);
+      expect(await page.getByRole("link", { name: "Example route 0", exact: true }).count()).toBe(0);
       await page.evaluate(() => { location.hash = "#/staff/audit/student/example-student"; });
       await page.getByRole("heading", { name: "Audit log", exact: true }).waitFor();
       expect(await nav(page).getByRole("link", { name: "Audit", exact: true }).getAttribute("aria-current")).toBe("page");
