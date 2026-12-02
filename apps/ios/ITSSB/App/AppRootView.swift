@@ -4,7 +4,7 @@ import SwiftUI
 /// Chooses session restoration, sign-in, or the signed-in tabs (docs/06 §3–4).
 /// Tracking exists only while signed in, so signing out ends its subscriptions.
 struct AppRootView: View {
-    let session: SessionStore
+    @Bindable var session: SessionStore
     let source: any LiveRunSource
     let notifications: any NotificationSource
     var registrar: PushRegistrar?
@@ -15,7 +15,6 @@ struct AppRootView: View {
     var showsWelcome = true
     /// Once per launch: "Sign in again" from Track goes straight to sign-in.
     @State private var welcomeDismissed = false
-    @State private var invitation: SchoolInvitation?
 
     var body: some View {
         Group {
@@ -40,7 +39,7 @@ struct AppRootView: View {
                 } else {
                     SignInView(session: session)
                         .safeAreaInset(edge: .top) {
-                            if invitation != nil {
+                            if session.invitation != nil {
                                 Text("Sign in to review your school invitation.")
                                     .font(AppFonts.callout)
                                     .foregroundStyle(AppColors.textSecondary)
@@ -53,7 +52,7 @@ struct AppRootView: View {
                 SignedInTabs(source: source, notifications: notifications, registrar: registrar,
                              session: session, initialTab: initialTab,
                              enrollment: enrollment, enrollmentScreen: enrollmentScreen,
-                             invitation: $invitation) {
+                             invitation: $session.invitation) {
                     Task { await session.signOut() }
                 }
                 .id(session.accountId)
@@ -63,9 +62,6 @@ struct AppRootView: View {
         .background(AppColors.background)
         .onOpenURL { url in
             receiveInvitation(url, allowedHosts: EnrollmentLinks.allowedHosts.subtracting(["example.invalid"]))
-        }
-        .onChange(of: session.state) { previous, current in
-            if previous == .signedIn, current != .signedIn { invitation = nil }
         }
         .task {
             #if DEBUG
@@ -79,7 +75,7 @@ struct AppRootView: View {
     }
     private func receiveInvitation(_ url: URL, allowedHosts: Set<String>) {
         guard let received = SchoolInvitation(url: url, allowedHosts: allowedHosts) else { return }
-        invitation = received
+        session.invitation = received
         welcomeDismissed = true
     }
 }

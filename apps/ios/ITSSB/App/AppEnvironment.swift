@@ -100,9 +100,9 @@ struct AppEnvironment {
             return AppEnvironment(session: session, source: PreviewLiveRunSource(scenario: .live),
                                   notifications: PreviewNotificationSource(scenario: .live),
                                   initialTab: auth == .account ? .account : .track,
+                                  showsWelcome: auth == .welcome,
                                   enrollment: DebugLaunch.value(after: "-ITSSBTestInvitation", in: arguments) == nil
-                                    ? nil : PreviewEnrollmentSource(),
-                                  showsWelcome: auth == .welcome)
+                                    ? nil : PreviewEnrollmentSource())
         }
         if let scenario = scenario(from: arguments) {
             // `-ITSSBTab alerts` opens on the Alerts tab, for screenshots.

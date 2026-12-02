@@ -83,6 +83,7 @@ struct FamilyActionsView: View {
         }
         .onChange(of: requestedScreen, initial: true) { _, screen in
             guard let screen else { return }
+            path.removeAll { $0 == .invitationReview }
             if path.last != screen { path.append(screen) }
             requestedScreen = nil
         }
@@ -90,7 +91,7 @@ struct FamilyActionsView: View {
             if received != nil, path.last != .invitationReview { path.append(.invitationReview) }
         }
         .onChange(of: path) { previous, current in
-            if previous.last == .invitationReview, current.last != .invitationReview { invitation = nil }
+            if previous.contains(.invitationReview), !current.contains(.invitationReview) { invitation = nil }
         }
     }
 
