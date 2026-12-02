@@ -134,7 +134,7 @@ export const FIXTURE_SCREENS: {
     path: "checkin?token=EXPA-BBBB-CCCC-DDDD-EEEE&fixture=family-flows",
     ready: "main section input",
     steps: { click: "text=Check in >> nth=-1" },
-    after: "text=This code has expired",
+    after: "text=This check-in code has expired",
   },
   { name: "family-checkin-done", path: "?fixture=family-flows&v=done#/checkin", ready: "text=your scan" },
   { name: "family-checkin-no-trip", path: "?fixture=family-flows&v=no-trip#/checkin", ready: "text=isn't running" },

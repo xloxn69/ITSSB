@@ -8,7 +8,7 @@ import {
   guardianLinkRequestSubmitted,
 } from "@itssb/contracts/fixtures";
 import { describe, expect, it } from "vitest";
-import { checkInLine, commandView } from "./enrollmentModel";
+import { checkInLine, commandView, tokenProblemText } from "./enrollmentModel";
 
 describe("commandView", () => {
   it("shows a request as sent only when the server says submitted", () => {
@@ -57,5 +57,35 @@ describe("takeLinkedCode", () => {
     expect(takeLinkedCode({ pathname: "/checkin", search: "", hash: "" })).toEqual({ page: "checkin", code: "" });
     expect(takeLinkedCode({ pathname: "/", search: "?token=X", hash: "" })).toBeNull();
     expect(takeLinkedCode({ pathname: "/join", search: `?token=${"A".repeat(500)}`, hash: "" })?.code).toHaveLength(64);
+  });
+});
+
+describe("code problems name the next step for their own kind of code", () => {
+  const text = (purpose: Parameters<typeof tokenProblemText>[0], problem: Parameters<typeof tokenProblemText>[1]) => {
+    const t = tokenProblemText(purpose, problem);
+    return `${t.title} ${t.detail}`;
+  };
+  const problems = ["invalid", "expired", "wrong_purpose", "already_used", "unavailable"] as const;
+
+  it("an expired code points to where that kind of code comes from", () => {
+    expect(text("guardian_link", "expired")).toMatch(/new guardian code/);
+    expect(text("guardian_link", "expired")).not.toMatch(/bus/);
+    expect(text("trip_check_in", "expired")).toMatch(/bus screen/);
+    expect(text("trip_check_in", "expired")).toMatch(/driver to record you/);
+    expect(text("route_enrollment", "expired")).toMatch(/route code/);
+  });
+
+  it("never suggests another kind of code, which could bypass staff approval", () => {
+    for (const problem of problems) {
+      expect(text("guardian_link", problem)).not.toMatch(/route code|check-in/i);
+      expect(text("route_enrollment", problem)).not.toMatch(/guardian|check-in/i);
+      expect(text("trip_check_in", problem)).not.toMatch(/guardian|route code/i);
+    }
+  });
+
+  it("an unavailable code states no specific cause", () => {
+    for (const purpose of ["route_enrollment", "guardian_link", "trip_check_in", undefined] as const) {
+      expect(text(purpose, "unavailable")).not.toMatch(/approv|isn't open|doesn't exist/i);
+    }
   });
 });
