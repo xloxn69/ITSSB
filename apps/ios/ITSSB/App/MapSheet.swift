@@ -83,6 +83,7 @@ struct SheetTabBar: View {
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("tab-\(String(describing: item))")
                 .accessibilityLabel(item.title)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
                 // Like the system tab bar: a fixed size, with the large content viewer for big text.

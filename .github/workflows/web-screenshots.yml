@@ -58,6 +58,9 @@ jobs:
       - name: Family child and trip context
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/tripContext.browser.test.ts
+      - name: Family street-map follow, recovery and visibility
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/streetMap.browser.test.ts
       - name: Invitation sharing and purpose handoff
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationHandoff.browser.test.ts

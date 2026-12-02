@@ -116,6 +116,8 @@ Use unit tests for domain formatting/state transitions, repository tests with fi
 
 Verify all I01-I28 states from [06_IOS_SWIFT_APP.md](06_IOS_SWIFT_APP.md). Include denied camera/notification/optional-location permissions; invalid and expired codes; app backgrounding; foreground refresh; expired sessions; stale timestamps; and alerts opened after a run completed.
 
+The tab-lifecycle model tests count page-subscription cancellation and cover repeated visits, access changes while hidden, unanswered preference identity, and late receipts. Installed tab tests exercise failed-tab return/reselection, retained guardian drafts with keyboard dismissal, retained alert-detail navigation and background restoration using fictional sources. These do not establish VoiceOver speech/focus, physical camera or Settings behavior; accept those separately on an iPhone.
+
 Switch selected students while old subscription results are in flight. The previous student's coordinates must never appear under the newly selected student's name. Cancel old work or guard it with the current selection generation. Reconnect without creating multiple visible subscriptions or duplicate mutations.
 
 Test large text, VoiceOver descriptions, contrast, reduced motion, keyboard coverage, small supported screens, map panning versus Follow bus, and readable non-map summaries. A missing basemap must not erase the textual trip status.
