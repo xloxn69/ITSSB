@@ -54,6 +54,12 @@ struct AssignmentSummaryDTO: Decodable {
     let stopLabel: String
 }
 
+/// Staff route-review contract mirror. Family clients do not submit approvals.
+struct ReviewedAssignmentStopDTO: Codable {
+    let assignmentId: String
+    let stopId: String
+}
+
 // MARK: tracking:myRun
 
 enum MyRunDTO: Decodable {
