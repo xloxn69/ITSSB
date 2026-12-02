@@ -675,7 +675,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
 };
 const coreNav = { go: () => {}, action: () => {} };
 /** The heading buttons main.ts adds on Home: Lock driver once unlocked; tasks are in the plan. */
-const homeControls = (o: ReturnType<typeof observed>): HTMLElement[] => o.snapshot?.session?.unlocked ? [button("Lock driver")] : [];
+const homeControls = (shown: ReturnType<typeof observed>): HTMLElement[] => shown.snapshot?.session?.unlocked ? [button("Lock driver")] : [];
 // Fictional geometry only, exercising the production map renderer.
 const galleryMap: MapObservation = {
   receivedAt: performance.now(), error: null,

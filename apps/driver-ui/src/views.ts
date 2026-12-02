@@ -183,6 +183,10 @@ export function dashboardView(o: Observed, nav: Nav, plan: HomePlan, task: (task
       routePanel(o, live, { stop: !plan.trip })));
 }
 
+function tripCard(eyebrow: string, title: string, detail: string): HTMLElement {
+  return h("section", { class: "trip-context card" }, h("span", { class: "eyebrow" }, eyebrow), h("strong", {}, title), h("span", { class: "muted" }, detail));
+}
+
 /**
  * The trip in progress: route, next stop and how fresh that is. Locked, only what
  * this bus itself reports; route details need a driver who can see them.
@@ -190,25 +194,23 @@ export function dashboardView(o: Observed, nav: Nav, plan: HomePlan, task: (task
  */
 export function tripContext(o: Observed, live?: MapObservation): HTMLElement {
   const s = o.snapshot;
-  const card = (eyebrow: string, title: string, detail: string) =>
-    h("section", { class: "trip-context card" }, h("span", { class: "eyebrow" }, eyebrow), h("strong", {}, title), h("span", { class: "muted" }, detail));
   if (s?.session?.unlocked !== true) {
     const after = shiftEndedTrip(o) ? s?.capabilities?.endAfterShift : undefined;
     const at = after?.shiftEndedAtMs ? ` at ${new Date(after.shiftEndedAtMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
     return after
-      ? card("Trip in progress", `The shift ${after.driverName ? `for ${after.driverName} ` : ""}ended${at}`, "Route details need a current driver shift.")
-      : card("Trip in progress", "This trip is still active", "Unlock when stopped to see its route and next stop.");
+      ? tripCard("Trip in progress", `The shift ${after.driverName ? `for ${after.driverName} ` : ""}ended${at}`, "Route details need a current driver shift.")
+      : tripCard("Trip in progress", "This trip is still active", "Unlock when stopped to see its route and next stop.");
   }
   const data = live?.data;
   if (!data?.routeMap) {
     const shown = mapPlaceholder(o, live);
-    return card("Trip in progress", shown.title, shown.detail);
+    return tripCard("Trip in progress", shown.title, shown.detail);
   }
   const now = performance.now();
   const next = data.stops.find((stop) => stop.stopId === data.routeMap?.nextStopId);
   const stale = live ? mapProgressStale(live, now) : true;
   const age = live ? mapRouteAge(live, now) : null;
-  return card(data.routeMap.routeLabel,
+  return tripCard(data.routeMap.routeLabel,
     next ? `${stale ? "Last known next stop: " : "Next stop: "}${next.label}` : "Next stop unavailable",
     `${age === null ? "Progress age unknown" : `${stale ? "Last updated" : "Progress"} ${formatAge(age)}`} · ${live ? mapEta(live, now) : "ETA unavailable"}`);
 }

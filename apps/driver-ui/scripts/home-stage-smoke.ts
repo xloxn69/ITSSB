@@ -17,6 +17,8 @@ const OFFICE = "The office withdrew this shift. Ask the office to end this trip.
 interface State {
   unlocked: boolean; drivers: (typeof DRIVER)[]; run: boolean; moving: boolean;
   afterShift: Record<string, unknown> | null; lastEnded: Record<string, unknown> | null; fault: string | null;
+  /** The school server's route progress is 30 s old and marked stale. */
+  stale: boolean;
 }
 
 function status(state: State): unknown {
@@ -44,9 +46,9 @@ function routeMap(state: State): unknown {
   const now = Date.now();
   if (!state.run) return { runId: null, generatedAtMs: now, serverNowMs: null, routeMap: null, stops: [], routeAgeMs: null, routeStale: false, position: null };
   return {
-    runId: RUN, generatedAtMs: now, serverNowMs: now, routeAgeMs: 0, routeStale: false,
+    runId: RUN, generatedAtMs: now, serverNowMs: now, routeAgeMs: 0, routeStale: state.stale,
     routeMap: {
-      busLabel: "Example Bus 12", routeLabel: ROUTE, nextStopId: "stop_2", progressCapturedAtMs: now,
+      busLabel: "Example Bus 12", routeLabel: ROUTE, nextStopId: "stop_2", progressCapturedAtMs: state.stale ? now - 30_000 : now,
       path: [{ latitude: 34.1, longitude: -83.98 }, { latitude: 34.105, longitude: -83.975 }],
       eta: { arrivalAtMs: now + 180_000, generatedAtMs: now, validUntilMs: now + 60_000, lowerArrivalAtMs: null, upperArrivalAtMs: null,
         algorithmVersion: "fictional", sourceEventId: "fictional_event" },
@@ -133,7 +135,7 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
     page.setDefaultTimeout(4000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const state: State = { unlocked: false, drivers: [], run: false, moving: false, afterShift: null, lastEnded: null, fault: null };
+    const state: State = { unlocked: false, drivers: [], run: false, moving: false, afterShift: null, lastEnded: null, fault: null, stale: false };
     await page.route("https://tile.openstreetmap.org/**", (route) => route.abort());
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
@@ -182,6 +184,12 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
         await page.locator("[data-screen=D24]").waitFor();
         await page.getByRole("heading", { name: "Run fictional_run_before", exact: true }).waitFor();
       });
+      await stage("last-trip-reviewed", false, async () => {
+        // Read once, the refused trip stays one tap away in the heading; the next trip leads again.
+        if (await page.locator("[data-screen=D24]").count()) await page.locator("main button.back").click();
+        await expectLead(page, "Start Route");
+        await page.getByRole("button", { name: "Last trip", exact: true }).waitFor();
+      });
       await stage("parked-trip", true, async () => {
         state.lastEnded = null; state.run = true;
         if (await page.locator("[data-screen=D24]").count()) await page.locator("main button.back").click();
@@ -196,8 +204,15 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
         for (const name of ["Show QR Code", "Show Students", "End run"]) assert.ok(await page.getByRole("button", { name, exact: true }).isEnabled(), `${name} is offered`);
         assert.equal(await page.getByRole("button", { name: /^Start Route/ }).count(), 0, "no Start Route during a trip");
       });
+      await stage("parked-trip-stale", true, async () => {
+        // Old route progress keeps its age and never reads as the current next stop.
+        state.stale = true;
+        const card = page.locator("[data-screen=D05] .trip-context");
+        await card.getByText(`Last known next stop: ${STOP}`, { exact: true }).waitFor();
+        assert.match(await card.locator(".muted").innerText(), /^Last updated \d+ s ago · ETA unavailable$/);
+      });
       await stage("moving-trip", true, async () => {
-        state.moving = true;
+        state.stale = false; state.moving = true;
         await page.locator("[data-screen=D13]").waitFor();
         await page.waitForFunction(() => document.querySelector("[data-screen=D13] .tile .v, [data-screen=D13] .trip-context") !== null);
         const shown = await page.evaluate(() => {
@@ -208,8 +223,14 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
         await page.locator("[data-screen=D13] .trip-context").getByText(`Next stop: ${STOP}`, { exact: true }).waitFor();
         for (const value of ["Fix", "Online", "Connected"]) await page.locator(".bar").getByText(value, { exact: true }).first().waitFor();
       });
+      await stage("moving-stale", true, async () => {
+        state.stale = true;
+        const card = page.locator("[data-screen=D13] .trip-context");
+        await card.getByText(`Last known next stop: ${STOP}`, { exact: true }).waitFor();
+        assert.match(await card.locator(".muted").innerText(), /^Last updated \d+ s ago · ETA unavailable$/);
+      });
       await stage("moving-failure", true, async () => {
-        state.fault = "disk full";
+        state.stale = false; state.fault = "disk full";
         await page.locator("[data-screen=D13] .glance.promoted .tile").getByText("Not saving", { exact: true }).waitFor();
         assert.equal(await page.locator("[data-screen=D13] button").count(), 0, "still read-only");
       });

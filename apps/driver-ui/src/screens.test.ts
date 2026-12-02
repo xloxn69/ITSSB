@@ -285,6 +285,11 @@ describe("Home follows the driver's stage (audit A2-DRV-05)", () => {
     expect(lastTripNeedsReview(observed(ready({ run: activeRun, lastEndedRun: refused() })))).toBe(false);
   });
 
+  it("once its summary was opened, the refused trip stops leading; a newer refused trip leads again", () => {
+    expect(homePlan(observed(ready({ lastEndedRun: refused() })), 2, "demo_run_000").primary).toBe("startRoute");
+    expect(homePlan(observed(ready({ lastEndedRun: refused({ runId: "demo_run_002" }) })), 2, "demo_run_000").primary).toBe("reviewLastTrip");
+  });
+
   it("shift ended mid-trip: ending that trip leads, or the office must; never unlock or shift setup", () => {
     const s = ready({ run: activeRun, session: locked, capabilities: afterShift() });
     expect(plan(s)).toEqual({ primary: "endAfterShift", info: null, trip: true, secondary: ["showQr", "showStudents"] });

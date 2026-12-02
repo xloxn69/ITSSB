@@ -216,11 +216,13 @@ export function lastTripNeedsReview(o: Observed): boolean {
 /**
  * What Home leads with for the driver's stage. `drivers` is how many drivers the
  * session lists, or null before the first answer (never read as "no shift").
+ * `reviewedRunId` is the refused trip whose summary the driver already opened: it
+ * stops leading, and Last trip stays in the heading.
  * Never a disabled primary: when no task is permitted, `info` says what is true.
  * Motion, GPS freshness, session and server gates stay where they are; this only
  * chooses which permitted task comes first.
  */
-export function homePlan(o: Observed, drivers: number | null): HomePlan {
+export function homePlan(o: Observed, drivers: number | null, reviewedRunId: string | null = null): HomePlan {
   const s = o.snapshot;
   const trip = runActive(o);
   const motion = s?.motion?.state;
@@ -253,7 +255,7 @@ export function homePlan(o: Observed, drivers: number | null): HomePlan {
       : plan(null, tiles, { title: "Stop safely", detail: "The stop screen opens once the bus is parked." });
   }
   if (recordingActive(o) && actionAvailability(o, "recordRoute").enabled) return plan("continueRecording", idleTiles);
-  if (lastTripNeedsReview(o)) return plan("reviewLastTrip", idleTiles);
+  if (lastTripNeedsReview(o) && s?.lastEndedRun?.runId !== reviewedRunId) return plan("reviewLastTrip", idleTiles);
   const start = actionAvailability(o, "startRoute");
   if (start.enabled) return plan("startRoute", tripTiles);
   if (s?.capabilities?.startRoute?.available === true && !parked(o)) {

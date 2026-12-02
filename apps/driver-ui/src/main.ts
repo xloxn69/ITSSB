@@ -901,9 +901,12 @@ function homeTask(task: HomeTask | "endRun"): void {
   }
 }
 
+/** The refused trip whose summary the driver opened: Home stops leading with it. */
+let reviewedEndedRun: string | null = null;
+
 function homePlanNow(o: Observed): HomePlan {
   // Before the first session answer the driver count is unknown, never "no shift".
-  return homePlan(o, currentSession()?.drivers.length ?? null);
+  return homePlan(o, currentSession()?.drivers.length ?? null, reviewedEndedRun);
 }
 
 function dashboardControls(o: Observed, plan: HomePlan): (HTMLElement | null)[] {
@@ -943,6 +946,7 @@ function render(): void {
   guardPressTargets(app);
   const o = observed();
   const screen = selectScreen(o, requested);
+  if (screen === "D24" && o.snapshot?.lastEndedRun) reviewedEndedRun = o.snapshot.lastEndedRun.runId;
   if (screen !== shown) {
     if (shown === "D26") shiftFlow.leave();
     // A forced change (the bus moved, the service restarted) drops half-typed input.
