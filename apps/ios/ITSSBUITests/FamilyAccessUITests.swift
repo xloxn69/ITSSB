@@ -23,7 +23,7 @@ final class FamilyAccessUITests: ITSSBUITestCase {
 
     func testRelaunchWhilePendingKeepsSchoolDecisionAndHistoryReachable() {
         let app = launch(variant: "normal", scenario: "accessUnavailable").app
-        let setup = app.scrollViews["persistent-map-sheet"].firstMatch
+        let setup = app.scrollViews["family-access-setup"].firstMatch
         XCTAssertTrue(setup.staticTexts["Waiting for the school"].firstMatch.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
