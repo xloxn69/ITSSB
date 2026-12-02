@@ -27,6 +27,7 @@ import { childTrips, directionTitle, tripTitle } from "../tracking/assignmentCho
 import type { FamilySource } from "./familySource";
 import { FamilyTripRecords } from "./FamilyTripRecords";
 import { FamilyTrackDestination } from "./FamilyTrackDestination";
+import { FamilyFirstUse } from "./FamilyFirstUse";
 
 function useStore(store: TrackStore) {
   // The store replaces `state` on every change, so its identity is the snapshot.
@@ -117,6 +118,10 @@ export function TrackPage({ store, onSignIn, familySource }: {
           case "no_active_run":
             return <NoTrip childLabel={selectedChild?.label ?? state.context.assignment.studentDisplayName} context={state.context} clock={state.clock} connectionLost={store.connectionLost} />;
           case "access_unavailable":
+            if (familySource && !settings && store.assignmentsConfirmed && store.assignments.length === 0
+                && !store.requestedTripUnavailable) {
+              return <FamilyFirstUse source={familySource} />;
+            }
             return (
               <Message
                 title={store.requestedTripUnavailable ? "Trip no longer available" : "Tracking not available"}

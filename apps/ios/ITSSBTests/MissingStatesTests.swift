@@ -219,7 +219,9 @@ final class MissingStatesTests: XCTestCase {
         _ = await eventually { source.routeContinuation(id) != nil }
         source.routeContinuation(id)?.yield(.ready(PreviewFixtures.route))
         let screen = StopDetailsView.destination(model: model, stop: PreviewFixtures.route.assignedStop)
-        let shown = await eventually { screen.content != .noLongerAvailable }
+        let shown = await eventually {
+            screen.content == .available(PreviewFixtures.stop, routeLabel: PreviewFixtures.route.routeLabel)
+        }
         XCTAssertTrue(shown)
         source.assignmentsContinuation?.yield(.ready([]))
         let removed = await eventually { screen.content == .noLongerAvailable }

@@ -89,6 +89,8 @@ export const FIXTURE_SCREENS: {
     steps: { open: ['input[name="relationship"][value="guardian"]'], fill: [["form input >> nth=0", "Jordan Guardian"], ["form input >> nth=1", "Alex Fictional"], ["form input >> nth=2", "12 Fictional Lane"]], check: ["input[value=demo_stop_001]"], click: "button[type=submit]" },
     after: "text=Not confirmed yet",
   },
+  { name: "family-first-use-empty", path: "?fixture=family-first-use&v=empty", ready: '[aria-labelledby="family-setup"][aria-busy="false"]' },
+  { name: "family-first-use-pending", path: "?fixture=family-first-use", ready: '[aria-labelledby="family-setup"][aria-busy="false"] a.btn-primary' },
   { name: "family-requests", path: "?fixture=family-flows#/requests", ready: "main section .badge" },
   { name: "family-requests-empty", path: "?fixture=family-flows&v=empty#/requests", ready: "main section h2" },
   { name: "family-link", path: "link?token=MMMM-NNNN-PPPP-QQQQ-RRRR&fixture=family-flows", ready: "main input" },

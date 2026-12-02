@@ -201,6 +201,7 @@ private struct SheetMessage<Content: View>: View {
                     .sheetHeader()
                     .frame(minHeight: space.size.height, alignment: collapsed ? .top : .center)
             }
+            .accessibilityIdentifier("track-state-message")
             .scrollBounceBehavior(.basedOnSize)
         }
     }
