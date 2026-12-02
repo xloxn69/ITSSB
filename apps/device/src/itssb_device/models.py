@@ -15,6 +15,15 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class SchoolTransportContact(TypedDict):
+    """Family contact contract mirror. The device does not make this read."""
+
+    officeName: str
+    phone: str | None
+    email: str | None
+    hours: str | None
+
+
 class EnrollmentRequestDirection(TypedDict):
     """Family request direction fields. The Pi does not use these to authorize a roster."""
 

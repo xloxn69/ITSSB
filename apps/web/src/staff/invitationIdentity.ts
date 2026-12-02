@@ -69,9 +69,15 @@ export interface LookAlikeNote {
 /**
  * Notes for matches that share a name. For students the server counts other
  * records with the name wherever they fall in the matches, so one on another
- * page is never missed.
+ * page is never missed. `elsewhere` says where the rest are when not all of
+ * them are listed here.
  */
-export function lookAlikeNotes(scopes: InvitationScope[], purpose: InvitationListPurpose, paged: boolean): LookAlikeNote[] {
+export function lookAlikeNotes(
+  scopes: InvitationScope[],
+  purpose: InvitationListPurpose,
+  paged: boolean,
+  elsewhere = "not all on this page of matches",
+): LookAlikeNote[] {
   const groups = new Map<string, InvitationScope[]>();
   for (const scope of scopes) {
     const name = scope.label.trim().toLocaleLowerCase();
@@ -96,7 +102,7 @@ export function lookAlikeNotes(scopes: InvitationScope[], purpose: InvitationLis
     const total = Math.max(group.length, ...known.map((identity) => identity.namesakes + 1));
     const complete = known.every((identity) => identity.namesakesComplete);
     if (total < 2 && complete) continue;
-    const count = `${complete ? total : `At least ${total}`} records are named ${name}${total > group.length || !complete ? ", not all on this page of matches" : ""}.`;
+    const count = `${complete ? total : `At least ${total}`} records are named ${name}${total > group.length || !complete ? `, ${elsewhere}` : ""}.`;
     notes.push({
       name,
       text: known.length < group.length

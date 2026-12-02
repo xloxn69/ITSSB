@@ -98,6 +98,11 @@ export const FIXTURE_SCREENS: {
   { name: "family-requests", path: "?fixture=family-flows#/requests", ready: "main section .badge" },
   { name: "family-requests-legacy-direction", path: "?fixture=family-flows&v=requests-legacy-direction#/requests",
     ready: "text=Direction unavailable" },
+  { name: "school-contact-family", path: "?fixture=family-flows#/help", ready: "main a[href^='tel:']" },
+  { name: "school-contact-unavailable", path: "?fixture=family-flows&v=offline#/help", ready: "main button:text-is('Try again')" },
+  { name: "school-contact-fallback", path: "?fixture=family-flows&v=empty#/help", ready: "main a[href='#/requests']" },
+  { name: "school-contact-request", path: "?fixture=family-flows#/requests", ready: "main section .badge",
+    click: ["main details summary"], after: "main details[open] a[href^='tel:']" },
   { name: "family-requests-empty", path: "?fixture=family-flows&v=empty#/requests", ready: "main section h2" },
   { name: "family-link", path: "link?token=MMMM-NNNN-PPPP-QQQQ-RRRR&fixture=family-flows", ready: "main input" },
   {
@@ -184,10 +189,12 @@ export const FIXTURE_SCREENS: {
   },
   { name: "staff-diagnostics", path: "?fixture=staff#/staff/diagnostics", ready: "article" },
   { name: "staff-empty-diagnostics", path: "?fixture=staff-empty#/staff/diagnostics", ready: "main section p" },
+  { name: "school-contact-staff", path: "?fixture=staff#/staff/calendar", ready: "main details summary",
+    click: ["summary:text-is('Family transport contact')"], after: "main details[open] input[name='officeName']" },
   { name: "staff-calendar", path: "?fixture=staff#/staff/calendar", ready: "article" },
   // A city typed into the school zone picker resolves to its zone and previews the school's time.
   { name: "staff-calendar-zone-picker", path: "?fixture=staff#/staff/calendar", ready: "article",
-    steps: { open: ["details > summary"], fill: [['input[list="school-time-zones"]', "Chicago"]] }, after: "text=At the school (America/Chicago)" },
+    steps: { open: ["summary:text-is('School time zone settings')"], fill: [['input[list="school-time-zones"]', "Chicago"]] }, after: "text=At the school (America/Chicago)" },
   // A date that has passed at the school is labelled before anything is sent.
   { name: "staff-calendar-past-date", path: "?fixture=staff#/staff/calendar", ready: "article",
     steps: { fill: [['input[type="date"]', "2020-01-06"]] }, after: "text=has already passed at the school" },

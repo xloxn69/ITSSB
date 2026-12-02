@@ -485,7 +485,7 @@ function EnrollmentRequestCard({ source, request: r, draft, onDraft, departed, n
     const stop = r.eligibleStops.find((s) => s.stopId === stopId);
     if (!stop || !canApprove || !relationship) return;
     const child = recordChoice === "existing" ? selectedStudent!.displayName : r.studentName;
-    if (window.confirm(`Approve ${relationship === "guardian" ? "guardian access" : "the student's own account"} for ${child} on ${r.routeLabel} at ${stop.label}? ${recordChoice === "new" ? "This creates a separate school child record." : "This uses the school record you selected."}`)) {
+    if (window.confirm(`Approve ${relationship === "guardian" ? "guardian access" : "the student's own account"} for ${child} on ${r.routeLabel} at ${stop.label}? ${recordChoice === "new" ? "This creates a separate school child record." : `This uses the school record you selected: ${studentRecordLabel(selectedStudent!.studentId)}.`}`)) {
       void run("enrollment:approve", { enrollmentRequestId: r.enrollmentRequestId, stopId, relationship,
         ...(recordChoice === "existing" ? { existingStudentId: selectedStudent!.studentId } : {}) }, "Approved. The verified relationship can now track this route.");
     }

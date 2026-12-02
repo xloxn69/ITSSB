@@ -22,6 +22,8 @@ import type { FamilyArgs, FamilySource } from "./familySource";
 import { currentCheckInRecord } from "./checkInModel";
 import { useEnrollmentCommand } from "./useEnrollmentCommand";
 import { useFamilyQuery } from "./useFamilyQuery";
+import type { SchoolTransportContact } from "@itssb/contracts";
+import { SchoolContactDetails, useSchoolContact } from "./SchoolHelp";
 
 /**
  * Family enrollment, guardian linking and trip check-in on the web
@@ -326,10 +328,16 @@ const STATUS_TEXT: Record<RequestStatus, string> = {
 
 export function RequestsPage({ source }: { source: FamilySource }) {
   const [attempt, setAttempt] = useState(0);
-  return <RequestsContent key={attempt} source={source} retry={() => setAttempt(value => value + 1)} />;
+  const school = useSchoolContact(source);
+  const contact = school.kind === "ready" && school.value.status === "ready" ? school.value.contact : null;
+  return <RequestsContent key={attempt} source={source} contact={contact} retry={() => setAttempt(value => value + 1)} />;
 }
 
-function RequestsContent({ source, retry }: { source: FamilySource; retry: () => void }) {
+function RequestsContent({ source, contact, retry }: {
+  source: FamilySource;
+  contact: SchoolTransportContact | null;
+  retry: () => void;
+}) {
   const enrollment = useFamilyQuery<MyEnrollmentRequestsResult>(source, "enrollment:myRequests", {});
   const links = useFamilyQuery<MyGuardianLinkRequestsResult>(source, "guardianLinks:myRequests", {});
   if (enrollment.kind === "failed" || links.kind === "failed") {
@@ -373,7 +381,7 @@ function RequestsContent({ source, retry }: { source: FamilySource; retry: () =>
               </a>
             )}
             {r.decisionReason && <p className="small">School's reason: {r.decisionReason}</p>}
-            <RequestHelp status={r.status} details={`Route request for ${r.studentName}, ${r.routeLabel} (${direction}). Submitted ${dateTime(r.submittedAtMs)}. Status: ${STATUS_TEXT[r.status]}. ${r.decisionReason ?? ""}`} />
+            <RequestHelp status={r.status} contact={contact} details={`Route request for ${r.studentName}, ${r.routeLabel} (${direction}). Submitted ${dateTime(r.submittedAtMs)}. Status: ${STATUS_TEXT[r.status]}. ${r.decisionReason ?? ""}`} />
           </section>
         );
       })}
@@ -387,19 +395,19 @@ function RequestsContent({ source, retry }: { source: FamilySource; retry: () =>
           {r.status === "pending" && <p className="small">The school checks its records before approving.</p>}
           {r.decisionReason && <p className="small">School's reason: {r.decisionReason}</p>}
           {r.status === "approved" && <a className="btn" href="#/">Choose an approved trip</a>}
-          <RequestHelp status={r.status} details={`Guardian link request${r.studentDisplayName ? ` for ${r.studentDisplayName}` : ""}. Submitted ${dateTime(r.submittedAtMs)}. Status: ${STATUS_TEXT[r.status]}. ${r.decisionReason ?? ""}`} />
+          <RequestHelp status={r.status} contact={contact} details={`Guardian link request${r.studentDisplayName ? ` for ${r.studentDisplayName}` : ""}. Submitted ${dateTime(r.submittedAtMs)}. Status: ${STATUS_TEXT[r.status]}. ${r.decisionReason ?? ""}`} />
         </section>
       ))}
     </div>
   );
 }
 
-function RequestHelp({ status, details }: { status: RequestStatus; details: string }) {
+function RequestHelp({ status, contact, details }: { status: RequestStatus; contact: SchoolTransportContact | null; details: string }) {
   const [feedback, setFeedback] = useState("");
   return <details>
     <summary>Ask the school for help</summary>
     {status === "rejected" && <p>Ask the school to review the reason and tell you which details or invitation to use next.</p>}
-    <p>Contact your school's office using its usual phone number, email or family portal. ITSSB doesn't have the school's contact details.</p>
+    {contact ? <SchoolContactDetails contact={contact} /> : <p><a href="#/help">Find the transport office</a> or use the school's usual phone number, email or family portal.</p>}
     <p className="small">{details}</p>
     <button type="button" className="btn" onClick={async () => {
       try { await navigator.clipboard.writeText(details); setFeedback("Request details copied."); }
@@ -776,6 +784,7 @@ export function FamilyActions({ currentPage = null, canCheckIn }: { currentPage?
       <a className="chip" href="#/requests" aria-current={currentPage === "requests" ? "page" : undefined}>
         My requests
       </a>
+      <a className="chip" href="#/help" aria-current={currentPage === "help" ? "page" : undefined}>Help</a>
     </nav>
   );
 }
