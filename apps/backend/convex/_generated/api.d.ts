@@ -17,6 +17,7 @@ import type * as deviceDrafts from "../deviceDrafts.js";
 import type * as deviceRoster from "../deviceRoster.js";
 import type * as devices from "../devices.js";
 import type * as driverGrants from "../driverGrants.js";
+import type * as driverSessions from "../driverSessions.js";
 import type * as enrollment from "../enrollment.js";
 import type * as fleet from "../fleet.js";
 import type * as guardianLinks from "../guardianLinks.js";
@@ -73,6 +74,7 @@ declare const fullApi: ApiFromModules<{
   deviceRoster: typeof deviceRoster;
   devices: typeof devices;
   driverGrants: typeof driverGrants;
+  driverSessions: typeof driverSessions;
   enrollment: typeof enrollment;
   fleet: typeof fleet;
   guardianLinks: typeof guardianLinks;

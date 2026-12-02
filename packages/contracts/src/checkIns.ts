@@ -93,6 +93,32 @@ export type AssignmentCheckInResult =
     })
   | AccessUnavailable;
 
+/** One immutable expected-roster membership and its latest recorded boarding outcome.
+ * A null check-in means no record, never absence or current custody.
+ */
+export interface FamilyTripReceipt {
+  runId: string;
+  routeLabel: string;
+  studentDisplayName: string;
+  stopLabel: string;
+  state: "scheduled" | "active" | "completed" | "cancelled";
+  /** Accepted roster time; pages are newest accepted start first, not capture-time sorted. */
+  rosterCapturedAtMs: number;
+  startedAtMs: number | null;
+  endedAtMs: number | null;
+  checkIn: CheckInRecord | null;
+}
+
+/** checkIns:receiptsForAssignment; ten historical memberships per indexed page. */
+export type FamilyTripReceiptsResult =
+  | (Envelope & {
+      status: "ready";
+      assignmentId: string;
+      receipts: FamilyTripReceipt[];
+      nextCursor: string | null;
+    })
+  | AccessUnavailable;
+
 // MARK: Device endpoints (driver operating grant required)
 
 /** `POST /device/v1/qr-codes`. */
@@ -207,6 +233,8 @@ export interface CorrectAttendanceAction extends RosterActionBase {
   status: AttendanceStatus;
   /** The record being corrected; kept, never erased. */
   correctsCheckInId: string;
+  /** Optional compare-before-correct guard for a quick correction of a specific tap. */
+  expectedCurrentCheckInId?: string;
   reason: string;
 }
 
@@ -310,6 +338,10 @@ export function validateRosterAction(body: unknown): Checked<RosterAction> {
       if (!runOk || !status(b.status)) return { ok: false, message: "Bad runId or status." };
       if (typeof b.correctsCheckInId !== "string" || !ID.test(b.correctsCheckInId)) {
         return { ok: false, message: "Bad correctsCheckInId." };
+      }
+      if (b.expectedCurrentCheckInId !== undefined &&
+          (typeof b.expectedCurrentCheckInId !== "string" || !ID.test(b.expectedCurrentCheckInId) || b.expectedCurrentCheckInId !== b.correctsCheckInId)) {
+        return { ok: false, message: "Bad expectedCurrentCheckInId." };
       }
       if (!optText(b.reason, MAX_DRIVER_NOTE_LENGTH) || b.reason === null) return { ok: false, message: "A reason is required." };
       break;

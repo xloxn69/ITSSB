@@ -7,7 +7,7 @@ const buildTitle = `Release ${build.release ?? "unstamped"}, commit ${build.revi
 
 /** Top bar and page frame shared by every screen. */
 export function Shell({ right, children }: { right?: ReactNode; children: ReactNode }) {
-  const destination = () => location.hash.startsWith("#/staff") ? "#/staff/routes" : "#/";
+  const destination = () => location.hash.startsWith("#/staff") ? "#/staff/overview" : "#/";
   const [home, setHome] = useState(destination);
   useEffect(() => {
     const onChange = () => setHome(destination());

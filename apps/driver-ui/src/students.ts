@@ -125,7 +125,7 @@ export interface RosterResponse {
 }
 
 export const SOURCE_LABELS: Record<CheckInSource, string> = {
-  student_qr_claim: "Student QR claim",
+  student_qr_claim: "Student checked in",
   staff_recorded: "Staff recorded",
   staff_correction: "Staff correction",
 };
@@ -195,6 +195,7 @@ export function studentChangeLines(
 export interface RosterRow {
   assignmentId: string;
   name: string;
+  stopId: string | null;
   stopLabel: string | null;
   stopSequence: number | null;
   seatLabel: string | null;
@@ -238,6 +239,7 @@ export function rosterRows(r: RosterResponse): RosterRow[] {
   const rows = students.map((s) =>
     rowFor(s.assignmentId, {
       name: s.studentDisplayName,
+      stopId: s.stopId,
       stopLabel: s.stopLabel,
       stopSequence: s.stopSequence,
       seatLabel: s.seatLabel,
@@ -252,6 +254,7 @@ export function rosterRows(r: RosterResponse): RosterRow[] {
     rows.push(
       rowFor(id, {
         name: actions[0].studentDisplayName,
+        stopId: null,
         stopLabel: null,
         stopSequence: null,
         seatLabel: null,
@@ -262,4 +265,20 @@ export function rosterRows(r: RosterResponse): RosterRow[] {
     );
   }
   return rows;
+}
+
+export type RosterFilter = "all" | "needs_record" | "needs_attention";
+export interface RosterQuery { stopId: string | null; search: string; filter: RosterFilter }
+
+export function needsAttention(row: RosterRow): boolean {
+  return !row.onRoster || row.actions.some(a => a.sync === "pending" || a.sync === "rejected");
+}
+
+/** Filters keep assignment identity and stop order; a missing record never means absent. */
+export function filteredRoster(rows: RosterRow[], query: RosterQuery): RosterRow[] {
+  const words = query.search.trim().normalize("NFKC").toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter(row => (query.stopId === null || row.stopId === query.stopId)
+    && words.every(word => row.name.normalize("NFKC").toLocaleLowerCase().includes(word))
+    && (query.filter === "all" || (query.filter === "needs_attention" ? needsAttention(row)
+      : row.onRoster && row.checkIn === null && !row.attendancePending && row.removal !== "Removal pending sync")));
 }

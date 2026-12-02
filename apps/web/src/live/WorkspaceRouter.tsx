@@ -1,6 +1,7 @@
 import type { ListRoutesResult } from "@itssb/contracts";
 import { type ReactNode, useEffect, useState } from "react";
 import { takeLinkedCode } from "../family/FamilyApp";
+import { FamilyTrackingVisibility } from "../family/FamilyTrackingVisibility";
 import { type QueryState, queryState, type StaffSource } from "../staff/source";
 import type { Ready } from "../staff/ui";
 
@@ -33,7 +34,7 @@ export function WorkspaceRouter({ source, family, staff }: {
   }, [source, attempt]);
   useEffect(() => {
     if (!chooseDefault) return;
-    if (access.kind === "ready") location.replace("#/staff/routes");
+    if (access.kind === "ready") location.replace("#/staff/overview");
     else if (access.kind === "access_unavailable") setChooseDefault(false);
   }, [chooseDefault, access]);
   useEffect(() => { if (familyActive) setVisitedFamily(true); }, [familyActive]);
@@ -43,7 +44,7 @@ export function WorkspaceRouter({ source, family, staff }: {
   const needsCheck = chooseDefault || (staffPage && access.kind !== "ready");
   return <div className="stack">
     {access.kind === "ready" && !chooseDefault && <nav className="row" aria-label="Workspaces">
-      <a className="chip" href="#/staff/routes" aria-current={staffPage ? "page" : undefined}>Staff workspace</a>
+      <a className="chip" href="#/staff/overview" aria-current={staffPage ? "page" : undefined}>Staff workspace</a>
       <a className="chip" href="#/track" aria-current={familyActive ? "page" : undefined}>Family trips</a>
     </nav>}
     {needsCheck && <section className="card message" aria-busy={access.kind === "loading" || undefined}>
@@ -59,7 +60,9 @@ export function WorkspaceRouter({ source, family, staff }: {
         </>}
       <a className="btn" href="#/track">Family trips</a>
     </section>}
-    {(visitedFamily || familyActive) && <div hidden={!familyActive}>{family}</div>}
+    {(visitedFamily || familyActive) && <div hidden={!familyActive}>
+      <FamilyTrackingVisibility value={familyActive}>{family}</FamilyTrackingVisibility>
+    </div>}
     {access.kind === "ready" && (visitedStaff || staffActive) && <div hidden={!staffActive}>{staff}</div>}
   </div>;
 }

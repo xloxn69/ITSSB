@@ -1,5 +1,6 @@
 import type {
   AssignmentCheckInResult,
+  FamilyTripReceiptsResult,
   StaffAttendanceCorrection,
   StaffAttendanceCorrectionResult,
   RecentRunsResult,
@@ -64,6 +65,22 @@ export const assignmentCheckInReady: AssignmentCheckInResult = {
   runId: "demo_run_001",
   checkIn: checkInAccepted.status === "accepted" ? checkInAccepted.checkIn : null,
 };
+
+export const familyTripReceipts = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795612000000,
+  assignmentId: "demo_assignment_001", nextCursor: null,
+  receipts: [{
+    runId: "demo_run_001", routeLabel: "Route 17 Morning", studentDisplayName: "Sam Example",
+    stopLabel: "Maple Court", state: "completed", rosterCapturedAtMs: 1795608001000,
+    startedAtMs: 1795608000000, endedAtMs: 1795611600000,
+    checkIn: { checkInId: "demo_correction_001", status: "not_boarded", source: "staff_correction",
+      recordedAtMs: 1795608300000, receivedAtMs: 1795608900000 },
+  }, {
+    runId: "demo_run_older", routeLabel: "Route 17 Morning", studentDisplayName: "Sam Example",
+    stopLabel: "Oak & Pine", state: "cancelled", rosterCapturedAtMs: 1795521601000,
+    startedAtMs: 1795521600000, endedAtMs: 1795525200000, checkIn: null,
+  }],
+} satisfies FamilyTripReceiptsResult;
 
 export const qrCodeRequest: QrCodeRequest = {
   schemaVersion: 1,
@@ -238,8 +255,19 @@ export const routeRosterResponse: RouteRosterResponse = {
   stops: rosterResponse.stops ?? [],
 };
 
+/** A quick correction compares against the exact record the driver just saw. */
+export const guardedDriverCorrection = {
+  schemaVersion: 1, type: "correctAttendance", requestId: "fictional-quick-correction-0001",
+  driverOperatingGrant: "fictional_driver_grant_not_a_credential", capturedAtMs: 1795608900000,
+  runId: "demo_run_001", assignmentId: "demo_assignment_001", status: "not_boarded",
+  correctsCheckInId: "demo_check_in_001", expectedCurrentCheckInId: "demo_check_in_001",
+  reason: "Recorded the wrong attendance",
+} satisfies import("./checkIns.js").CorrectAttendanceAction;
+
 export const checkInFixtureFiles = {
+  "checkIns.receiptsForAssignment.ready": familyTripReceipts,
   "routeRoster.response": routeRosterResponse,
+  "rosterAction.guardedCorrection.request": guardedDriverCorrection,
   "checkIns.tripPage.ready": staffTripHistoryPage,
   "checkIns.staffCorrect.request": staffCorrectionCommand,
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,

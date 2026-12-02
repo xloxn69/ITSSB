@@ -42,9 +42,12 @@ jobs:
       - name: Replacement planning and trip context
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/replacement.browser.test.ts
-      - name: Staff root entry and workspace access
+      - name: Staff inventory search and retained commands
         working-directory: apps/web
-        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts
+        run: STAFF_INVENTORY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/inventory.browser.test.ts
+      - name: Staff root entry, task navigation and workspace access
+        working-directory: apps/web
+        run: STAFF_NAV_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts src/staff/navigation.browser.test.ts
       - name: Invitation expiry and clock recovery
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationExpiry.browser.test.ts
@@ -63,9 +66,15 @@ jobs:
       - name: Check-in retries, corrections and camera cleanup
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/checkin.browser.test.ts
+      - name: Family read-only trip records and paging
+        working-directory: apps/web
+        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/receipts.browser.test.ts
+      - name: Family trip priority and dedicated alert settings
+        working-directory: apps/web
+        run: TRACK_PRIORITY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/trackPriority.browser.test.ts
       - name: Alert preference retries and subscription recovery
         working-directory: apps/web
-        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertPreferences.browser.test.ts
+        run: TRACK_PRIORITY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertPreferences.browser.test.ts
       - name: Alert inbox dates
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/alertInbox.browser.test.ts
@@ -90,6 +99,28 @@ jobs:
       - name: Staff access confirmation transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/staffAccess.browser.test.ts
+      - name: Staff shift approval and installation receipts
+        working-directory: apps/web
+        run: SHIFT_STAFF_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/driverShifts.browser.test.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-screenshots
+          path: apps/web/build/screenshots/*.png
+          retention-days: 30
+
+  driver-screenshots:
+    name: Capture driver screen states
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Headless Chromium
+        working-directory: apps/web
+        run: bun x playwright-core install --with-deps chromium-headless-shell
       - name: Driver screen-fit check and screenshots
         working-directory: apps/driver-ui
         run: bun run screenshots build/screenshots
@@ -102,6 +133,9 @@ jobs:
       - name: Driver roster polling and press targets
         working-directory: apps/driver-ui
         run: ROSTER_SCREENSHOTS=build/screenshots bun scripts/roster-interaction-smoke.ts
+      - name: Driver roster workload and guarded corrections
+        working-directory: apps/driver-ui
+        run: ROSTER_WORKLOAD_SCREENSHOTS=build/screenshots-roster bun scripts/roster-workload-smoke.ts
       - name: Driver text entry and polling safety
         working-directory: apps/driver-ui
         run: TEXT_ENTRY_SCREENSHOTS=build/screenshots bun scripts/text-entry-smoke.ts
@@ -111,6 +145,9 @@ jobs:
       - name: Read-only route preparation and immediate offline roster
         working-directory: apps/driver-ui
         run: PREPARATION_CAPTURES=build/screenshots-preparation bun scripts/predeparture-smoke.ts
+      - name: Driver shift pairing and recording recovery
+        working-directory: apps/driver-ui
+        run: SHIFT_CAPTURES=build/screenshots-shifts bun scripts/shift-smoke.ts
       - name: Driver text entry with wider fallback fonts
         working-directory: apps/driver-ui
         run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' TEXT_ENTRY_SCREENSHOTS=build/screenshots-wide bun scripts/text-entry-smoke.ts
@@ -125,16 +162,13 @@ jobs:
         run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' DRAFT_LIBRARY_SCREENSHOTS=build/screenshots-wide bun scripts/draft-library-smoke.ts
       - uses: actions/upload-artifact@v4
         with:
-          name: web-screenshots
-          path: apps/web/build/screenshots/*.png
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        with:
           name: driver-screenshots
           path: |
             apps/driver-ui/build/screenshots/*.png
             apps/driver-ui/build/screenshots-wide/*.png
             apps/driver-ui/build/screenshots-navigation/*.png
             apps/driver-ui/build/screenshots-preparation/*.png
+            apps/driver-ui/build/screenshots-roster/*.png
             apps/driver-ui/build/screenshots-revisions/*.png
+            apps/driver-ui/build/screenshots-shifts/*.png
           retention-days: 30

@@ -13,7 +13,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalAction, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
+import { generateDeviceSecret, sha256Hex, stillAuthorized } from "./lib/deviceAuth";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
 import { type AuditActor, type AuditExtra, audit, denied, insertAudit, staffCaller } from "./lib/staff";
 import { okResult, refusedResult } from "./lib/staffResults";
@@ -23,10 +23,10 @@ import { okResult, refusedResult } from "./lib/staffResults";
  *
  * Staff issue one in the console (`issueForDriver`) for one driver, one
  * device and approved route versions, and install it in the Pi's drivers
- * file. The internal `issue` stays for the command line, and the dev seed
- * issues one too. The planned `POST /device/v1/driver-session` (docs/08 §7)
- * will issue them after driver sign-in on the Pi. Either way the grant is
- * server-issued, short-lived, scoped, revocable, and stored only as a hash.
+ * file for legacy provisioning. Routine shifts use staff approval of a saved
+ * bus request and explicit download/install receipts (`driverSessions`, docs/08 §7).
+ * The internal `issue` remains for the command line and development seed.
+ * Authority is short-lived, scoped, revocable, and stored only as a hash.
  */
 
 /** Longest grant this function will issue: one long school day. */
@@ -101,7 +101,7 @@ export async function insertGrant(
 const sourceOf = (actor: AuditActor): AuditExtra => (actor.kind === "user" ? { source: "staff_web" } : {});
 
 /** Inserts an already checked grant and its audit row. */
-async function writeGrant(
+export async function writeGrant(
   ctx: MutationCtx,
   g: {
     tokenHash: string;
@@ -162,6 +162,9 @@ export async function grantForDevice(
     .withIndex("by_token_hash", (q) => q.eq("tokenHash", tokenHash))
     .unique();
   if (!grant || grant.revoked || grant.deviceId !== device._id) return null;
+  const delivery = await ctx.db.query("driverSessions")
+    .withIndex("by_grant", q => q.eq("grantId", grant._id)).unique();
+  if (delivery && (delivery.installedAtMs === undefined || !stillAuthorized(device, delivery.credentialHash))) return null;
   const driver = await ctx.db.get(grant.driverUserId);
   if (!driver || driver.role !== "driver") return null;
   return grant;

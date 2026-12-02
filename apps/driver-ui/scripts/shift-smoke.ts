@@ -1,0 +1,119 @@
+/** Fictional API responses exercise actual driver setup, PIN controls, motion and screen fit. */
+import { mkdirSync } from "node:fs";
+import { chromium, type Page } from "playwright-core";
+import { createServer } from "vite";
+import { snapshot } from "../src/testing";
+import type { ShiftStatus } from "../src/shifts";
+
+const out = process.env.SHIFT_CAPTURES;
+if (out) mkdirSync(out, { recursive: true });
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 } });
+await server.listen();
+const browser = await chromium.launch();
+let checks = 0;
+async function fit(page: Page, name: string): Promise<void> {
+  const problems = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".page, button, h1, h2, p, .pin")]
+    .filter(el => el.getBoundingClientRect().height && getComputedStyle(el).visibility !== "hidden")
+    .filter(el => { const r = el.getBoundingClientRect(); return r.bottom > innerHeight + 1 || r.right > innerWidth + 1 || r.top < 0 || r.left < 0 || el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1; })
+    .map(el => ({ text: el.textContent?.slice(0, 100), rect: el.getBoundingClientRect().toJSON(), size: [el.scrollWidth, el.scrollHeight, el.clientWidth, el.clientHeight] })));
+  if (problems.length) throw Error(`Clipped ${name}: ${JSON.stringify(problems)}`);
+  const small = await page.locator("[data-screen=D26] button").evaluateAll(buttons => buttons.filter(button => { const r = button.getBoundingClientRect(); return r.width < (button.classList.contains("key") ? 72 : 96) || r.height < (button.classList.contains("key") ? 72 : 96); }).map(button => button.textContent));
+  if (small.length) throw Error(`Small shift touch targets ${name}: ${small}`);
+  if (out) await page.screenshot({ path: `${out}/${name}.png` });
+  checks++;
+}
+try {
+  for (const theme of ["light", "dark"] as const) for (const wide of [false, true]) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme: theme });
+    page.setDefaultTimeout(4000);
+    const prefix = `${theme}-${wide ? "wide" : "normal"}`;
+    let moving = false, active = false, locked = true;
+    let status: ShiftStatus = { status: "none", available: true };
+    const writes: { requestId: string; pin: string; recordingToSave: string | null }[] = [];
+    let shiftReads = 0;
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const driver = { driverId: "fictional_driver", displayName: "Dana Example" };
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      let body: unknown = {};
+      if (path === "/api/status") body = snapshot({ generatedAtMs: Date.now(), session: { unlocked: !locked, driverName: locked ? null : driver.displayName }, run: active ? { runId: "fictional_run", state: "active" } : null,
+        motion: { state: moving ? "moving" : "stopped", parked: !moving }, capabilities: { manageShift: { available: !active } } });
+      else if (path === "/api/session") body = { csrfToken: "fictional_csrf", driver: locked ? null : driver, drivers: status.status === "installed" ? [driver] : [], routes: [], lockoutRemainingS: 0 };
+      else if (path === "/api/shift" && route.request().method() === "POST") {
+        const payload = route.request().postDataJSON(); writes.push(payload);
+        status = { status: "saved", available: true, requestId: payload.requestId, pairingCode: "ABCD234567", offline: true };
+        body = status;
+      } else if (path === "/api/shift") { shiftReads++; body = status; }
+      else if (path === "/api/session/unlock") { locked = false; body = { driver }; }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    try {
+      await page.goto(server.resolvedUrls!.local[0]!);
+      if (wide) await page.addStyleTag({ content: ":root{--font-sans:Verdana,sans-serif;}" });
+      await page.getByRole("button", { name: "Unlock driver", exact: true }).click();
+      await page.getByRole("button", { name: "Set up shift", exact: true }).click();
+      await page.locator("[data-screen=D26]").waitFor();
+      await page.getByRole("heading", { name: "No managed shift", exact: true }).waitFor();
+      await fit(page, `${prefix}-none`);
+      await page.getByRole("button", { name: "Set up shift", exact: true }).click();
+      for (const digit of ["4", "8", "2", "9", "1", "6"]) await page.getByRole("button", { name: digit, exact: true }).click();
+      await fit(page, `${prefix}-pin`);
+      await page.getByRole("button", { name: "Confirm PIN", exact: true }).click();
+      for (const digit of ["4", "8", "2", "9", "1", "6"]) await page.getByRole("button", { name: digit, exact: true }).click();
+      await fit(page, `${prefix}-confirm`);
+      await page.getByRole("button", { name: "Save pairing request", exact: true }).click();
+      await page.getByRole("heading", { name: "Saved; waiting to contact school" }).waitFor();
+      if (writes.length !== 1 || writes[0]?.pin !== "482916") throw Error("Wrong saved PIN command");
+      await fit(page, `${prefix}-saved`);
+      const grant = { grantId: "fictional_grant", driverUserId: driver.driverId, driverName: driver.displayName, deviceId: "fictional_bus", issuedAtMs: Date.now(), expiresAtMs: Date.now() + 3600_000,
+        routeVersions: Array.from({ length: 20 }, (_, index) => ({ routeVersionId: `route_${index}`, label: `Fictional morning route ${index + 1}` })) };
+      for (const state of ["pending", "approved", "downloaded", "installed", "expired", "revoked", "superseded", "refused", "clock_check_required"] as const) {
+        status = { status: state, available: true, requestId: writes[0]!.requestId, offline: state === "pending", lastCheckedAgeMs: 12000, remainingMs: 3600_000,
+          ...(state === "refused" ? { problem: "Finish the current trip before changing shifts." } : {}),
+          ...(state === "pending" ? { pairingCode: "ABCD234567" } : {}), ...(["approved", "downloaded", "installed"].includes(state) ? { grant } : {}) };
+        await page.getByRole("button", { name: "Check shift", exact: true }).click();
+        await page.waitForFunction(expected => document.querySelector("[data-screen=D26]")?.textContent?.includes(expected), state === "pending" ? "ABCD2 34567" : state === "installed" ? "Shift installed" : state === "downloaded" ? "Downloaded; installation pending" : state === "approved" ? "Approved; waiting for download" : state === "expired" ? "Shift expired" : state === "revoked" ? "Access withdrawn" : state === "superseded" ? "A newer request replaced" : state === "refused" ? "Finish the current trip before changing shifts." : "Clock check needed");
+        await fit(page, `${prefix}-${state}`);
+        if (state === "installed") {
+          for (let index = 0; index < 6; index++) await page.getByRole("button", { name: "Next routes", exact: true }).click();
+          if (!await page.getByText("Fictional morning route 20", { exact: true }).isVisible()) throw Error("Last authorized route unreachable");
+          await fit(page, `${prefix}-last-routes`);
+        }
+      }
+      status = { status: "expired", available: true, recordingToSave: "fictional_recording_A" };
+      await page.getByRole("button", { name: "Check shift", exact: true }).click();
+      await page.getByRole("heading", { name: "Shift expired", exact: true }).waitFor();
+      await page.getByRole("button", { name: "New shift / PIN", exact: true }).click();
+      await page.getByText(/Office approval will save the current recording/).waitFor();
+      await fit(page, `${prefix}-recovery-pin`);
+      const previousReads = shiftReads;
+      status = { ...status, recordingToSave: "fictional_recording_B" };
+      // The real shell polls while PIN entry remains open. Wait for its response,
+      // then prove the chosen recording did not silently change with that poll.
+      await page.waitForResponse(response => new URL(response.url()).pathname === "/api/shift" && shiftReads > previousReads);
+      for (const digit of "482916482916") await page.getByRole("button", { name: digit, exact: true }).click();
+      await page.getByRole("button", { name: "Confirm PIN", exact: true }).click();
+      for (const digit of "482916482916") await page.getByRole("button", { name: digit, exact: true }).click();
+      await fit(page, `${prefix}-recovery-confirm`);
+      await page.getByRole("button", { name: "Save recording and pair", exact: true }).click();
+      await page.getByRole("heading", { name: "Saved; waiting to contact school", exact: true }).waitFor();
+      if (writes.length !== 2 || writes[1]?.recordingToSave !== "fictional_recording_A" || writes[1]?.pin !== "482916482916") throw Error("Recording recovery retargeted after PIN entry");
+      await fit(page, `${prefix}-recovery-saved`);
+      status = { ...status, status: "saved", offline: false, problem: "Finish the current trip before changing shifts." };
+      await page.getByRole("button", { name: "Check shift", exact: true }).click();
+      await page.getByRole("heading", { name: "Saved request needs attention", exact: true }).waitFor();
+      await page.getByText("Finish the current trip before changing shifts.", { exact: true }).waitFor();
+      await fit(page, `${prefix}-saved-refusal`);
+      await page.route("**/api/shift", route => route.abort("timedout"));
+      await page.getByRole("button", { name: "Check shift", exact: true }).click();
+      await page.getByText(/Cannot check the saved shift/).waitFor();
+      await fit(page, `${prefix}-service-error`);
+      moving = true; active = true;
+      await page.locator("[data-screen=D13]").waitFor();
+      if (await page.getByRole("button", { name: "Save pairing request", exact: true }).count()) throw Error("Shift entry retained while moving");
+      if (errors.length) throw Error(errors.join("\n"));
+    } finally { await page.close(); }
+  }
+  console.log(`${checks} mounted shift states passed; fictional browser responses only.`);
+} finally { await browser.close(); await server.close(); }

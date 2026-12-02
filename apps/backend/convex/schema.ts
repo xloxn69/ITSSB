@@ -117,7 +117,9 @@ export default defineSchema({
     stopLabel: v.string(),
     seatLabel: v.optional(v.string()),
     driverNote: v.optional(v.string()),
-  }).index("by_run", ["runId"]),
+  })
+    .index("by_run", ["runId"])
+    .index("by_assignment_student", ["assignmentId", "studentId"]),
 
   /**
    * A driver's delay or issue report on a run (docs/08 §9.4, docs/05 D20),
@@ -165,6 +167,28 @@ export default defineSchema({
   })
     .index("by_token_hash", ["tokenHash"])
     .index("by_expires", ["expiresAtMs"]),
+
+  /** Bus-created request material contains hashes only; approval still requires staff. */
+  driverSessions: defineTable({
+    deviceId: v.id("devices"),
+    credentialHash: v.string(),
+    requestId: v.string(),
+    candidateHash: v.string(),
+    pairingHash: v.string(),
+    createdAtMs: v.number(),
+    pairingExpiresAtMs: v.number(),
+    grantId: v.optional(v.id("driverGrants")),
+    approvalIntent: v.optional(v.string()),
+    downloadedAtMs: v.optional(v.number()),
+    installedAtMs: v.optional(v.number()),
+    lastCheckedAtMs: v.optional(v.number()),
+  })
+    .index("by_device_request", ["deviceId", "requestId"])
+    .index("by_pairing_hash", ["pairingHash"])
+    .index("by_candidate_hash", ["candidateHash"])
+    .index("by_grant", ["grantId"])
+    .index("by_device_created", ["deviceId", "createdAtMs"])
+    .index("by_device_installed", ["deviceId", "installedAtMs"]),
 
   /** Accepted telemetry history. `eventId` makes delivery idempotent. */
   telemetryEvents: defineTable({
@@ -468,6 +492,8 @@ export default defineSchema({
     receivedAtMs: v.number(),
   })
     .index("by_run_student_phase", ["runId", "studentId", "phase"])
+    .index("by_run_assignment_phase", ["runId", "assignmentId", "phase"])
+    .index("by_run_assignment_phase_source", ["runId", "assignmentId", "phase", "source"])
     .index("by_run", ["runId"]),
 
   /**

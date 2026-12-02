@@ -83,6 +83,10 @@ Reject a wrong-run, expired, wrong-purpose, removed-assignment, or unauthorized 
 
 Test correction with a reason, correction queued offline, and correction by an unauthorized driver. Preserve provenance and audit history. Keep the non-phone student workflow functional.
 
+### Driver roster workload
+
+From `apps/driver-ui`, run `bun scripts/roster-workload-smoke.ts` after installing Chromium. The screenshots workflow runs it explicitly with seventy fictional students across light/dark and normal/wider fonts. It exercises current-stop entry, all-student recovery, name/stop/status filtering, page resets, duplicate first names, long names, no-phone driver recording, provenance in Details, guarded correction confirmation, unchanged retry after a lost local answer, refusal, expiry, saved-cache age and motion/lock gates. It checks mounted bounds without scrolling. `roster-interaction-smoke.ts` separately holds real pointer presses across polling, insertion/removal, run/session changes and motion/lock. These use simulated local API responses, not a physical Pi, touchscreen, GPS receiver or deployment.
+
 ### Mounted web transitions
 
 Static screenshots do not establish retry identity, event ordering or state cleanup. The Web screenshots workflow also runs these browser suites against mounted application components:
@@ -103,6 +107,8 @@ ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/checkin.browser.test.ts
 ```
 
 Without `ITSSB_BROWSER_TESTS=1`, the ordinary repository test command skips these browser cases. CI enables them explicitly after installing Chromium. The store unit test `tracking/tracking.test.ts` separately delivers a previous student's callback after selection changes and checks that it is discarded; the mounted trip-selection suite does not deliver that delayed callback. Backend suites such as `historicalRoster.test.ts` separately exercise immutable trip rosters and authorization through local mutations. Browser sources and authentication are simulated; camera cleanup uses synthetic streams. Live sign-in, real camera permissions, screen-reader speech and deployed cross-client/device behavior need their own acceptance evidence.
+
+The read-only family trip-record suite, `family/receipts.browser.test.ts`, adds twelve mounted cases in the Web screenshots workflow. It covers guardian provenance and corrections, tracking advancing before receipt delivery, missing records, ten-row paging, delayed page/child answers, revocation and assignment removal, failed-read retry without commands, and hiding/returning to Track. A production workspace-router case also switches to Staff, requires both current and historical reads to stop, delivers their delayed callbacks, and checks fresh reads and reset paging on return. Phone and desktop empty states are checked in both themes. `family/familyReceipts.test.ts` separately checks malformed responses, assignment identity and bounded/nonadvancing pages. These cases use fictional subscriptions and simulated authentication; they do not establish deployed authorization or live cross-client acceptance. The ordinary test command skips the browser cases unless `ITSSB_BROWSER_TESTS=1` is set.
 
 ## 7. iPhone-specific acceptance
 

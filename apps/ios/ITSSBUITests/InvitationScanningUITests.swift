@@ -5,9 +5,11 @@ import XCTest
 final class InvitationScanningUITests: XCTestCase {
     func testRouteScanFillsDraftAndRequiresReview() {
         let app = launch("joinScan", variant: "cameraRouteInvitation")
-        defer { app.terminate() }
         app.buttons["Scan route invitation"].tap()
         let field = app.textFields["Route invitation code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
+        capture("invitation-route-after-scan", app: app)
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
@@ -19,9 +21,10 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testGuardianScanFillsDraftWithoutSending() {
         let app = launch("linkScan", variant: "cameraGuardianInvitation")
-        defer { app.terminate() }
-        app.buttons["Scan guardian invitation"].tap()
-        let field = app.textFields["Guardian invitation code"]
+        app.buttons["Scan guardian invitation"].firstMatch.tap()
+        let field = app.textFields["invitation.manual.guardian"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
         expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
@@ -31,24 +34,26 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testGuardianScanKeepsRouteDraftUnchanged() {
         assertRejectedScan("joinScan", variant: "cameraGuardianInvitation",
-                           title: "Scan route invitation", fieldName: "Route invitation code")
+                           title: "Scan route invitation", fieldId: "invitation.manual.route")
     }
 
     func testRouteScanKeepsGuardianDraftUnchanged() {
         assertRejectedScan("linkScan", variant: "cameraRouteInvitation",
-                           title: "Scan guardian invitation", fieldName: "Guardian invitation code")
+                           title: "Scan guardian invitation", fieldId: "invitation.manual.guardian")
     }
 
     func testMalformedScanKeepsRouteDraftUnchanged() {
         assertRejectedScan("joinScan", variant: "cameraMalformedInvitation",
-                           title: "Scan route invitation", fieldName: "Route invitation code")
+                           title: "Scan route invitation", fieldId: "invitation.manual.route")
     }
 
-    private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldName: String) {
+    private func assertRejectedScan(_ screen: String, variant: String, title: String, fieldId: String) {
         let app = launch(screen, variant: variant)
-        defer { app.terminate() }
-        let field = app.textFields[fieldName]
+        let field = app.textFields[fieldId].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
         field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         app.buttons[title].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
@@ -61,11 +66,15 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testDeniedCameraKeepsManualGuardianEntryAvailable() {
         let app = launch("linkScan", variant: "cameraDenied")
-        defer { app.terminate() }
         XCTAssertTrue(app.buttons["Open Settings"].exists)
         XCTAssertFalse(app.buttons["Scan guardian invitation"].exists)
-        let field = app.textFields["Guardian invitation code"]
+        let field = app.textFields["invitation.manual.guardian"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
+        capture("invitation-denied-before-entry", app: app)
         field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("invitation-denied-keyboard-ready", app: app)
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
         capture("invitation-denied-manual", app: app)
@@ -73,28 +82,28 @@ final class InvitationScanningUITests: XCTestCase {
 
     func testScannerKeepsManualEscapeAtLargestText() {
         let app = launch("linkScan", variant: "cameraReady", largeText: true)
-        defer { app.terminate() }
-        app.buttons["Scan guardian invitation"].tap()
-        let manual = app.buttons["Enter code"]
+        app.buttons["Scan guardian invitation"].firstMatch.tap()
+        let manual = app.buttons["Enter code"].firstMatch
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
         if !manual.isHittable { app.swipeUp() }
         XCTAssertTrue(manual.isHittable)
         capture("invitation-scanner-large-text", app: app)
         manual.tap()
-        XCTAssertTrue(app.textFields["Guardian invitation code"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["invitation.manual.guardian"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
 
     private func launch(_ screen: String, variant: String, largeText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBEnrollmentScreen", screen, "-ITSSBEnrollmentVariant", variant]
         if largeText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
         let title = screen == "joinScan" ? "Join a route" : "Link a student"
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 15))
         return app
     }
 
