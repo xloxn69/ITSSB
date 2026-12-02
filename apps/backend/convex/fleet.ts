@@ -17,18 +17,35 @@ import {
   type CredentialRefusalCode,
   type DeviceSummary,
   type FleetMutationResult,
+  type DevicePageResult,
+  type DriverInventoryRow,
+  type DriverPageResult,
+  inventorySearchRunnable,
+  type InventorySearchRefused,
+  MAX_INVENTORY_SEARCH_TERMS,
   type ListDevicesResult,
   type ListDriversResult,
   MAX_BUS_LABEL_LENGTH,
   MAX_DEVICE_LABEL_LENGTH,
+  MAX_INVENTORY_SEARCH_LENGTH,
   MAX_PERSON_NAME_LENGTH,
   SCHEMA_VERSION,
+  STAFF_INVENTORY_PAGE_SIZE,
+  STAFF_SNAPSHOT_LIMIT,
 } from "@itssb/contracts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
-import { END_AFTER_GRANT_EXPIRY_MS, grantUsable } from "./driverGrants";
+import {
+  driverGrantSummaryValidator,
+  driverRowGrants,
+  END_AFTER_GRANT_EXPIRY_MS,
+  grantUsable,
+  readDriverRowGrants,
+  readTripLabels,
+  routeLabelReader,
+} from "./driverGrants";
 import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
 import { accessUnavailable, audit, denied, staffCaller } from "./lib/staff";
 import { boundedText, okResult, refusedResult, staffActionResult } from "./lib/staffResults";
@@ -70,6 +87,53 @@ const refused = (code: "not_found" | "invalid_label", message: string): FleetMut
   message,
 });
 
+const deviceSummaryValidator = v.object({
+  deviceId: v.string(),
+  label: v.string(),
+  busLabel: nullable(v.string()),
+  revoked: v.boolean(),
+  activeRun: nullable(
+    v.object({ runId: v.string(), routeLabel: nullable(v.string()), startedAtMs: nullable(v.number()),
+      startShift: v.optional(v.object({ expiresAtMs: v.number(), withdrawn: v.boolean(), endableUntilMs: v.optional(v.number()) })) }),
+  ),
+  lastContactAtMs: nullable(v.number()),
+});
+
+/** One device as the staff pages show it: never its credential or hash. */
+async function deviceSummary(ctx: QueryCtx, device: Doc<"devices">): Promise<DeviceSummary> {
+  const run = await ctx.db
+    .query("runs")
+    .withIndex("by_device_state", (q) => q.eq("deviceId", device._id).eq("state", "active"))
+    .first();
+  const live = run
+    ? await ctx.db
+        .query("liveState")
+        .withIndex("by_run", (q) => q.eq("runId", run._id))
+        .unique()
+    : null;
+  const versionId = run ? ctx.db.normalizeId("routeVersions", run.routeVersionId) : null;
+  const version = versionId ? await ctx.db.get(versionId) : null;
+  // The grant that started the run, so the office can see a trip whose
+  // driver shift has ended or was withdrawn before the trip did.
+  const startGrant = run?.startGrantId ? await ctx.db.get(run.startGrantId) : null;
+  // The end deadline only while the bus could really end this trip with
+  // that shift, under the same checks as the device's end request.
+  const busCanEnd = startGrant !== null && !device.revoked && (await grantUsable(ctx, startGrant, device));
+  return {
+    deviceId: device._id,
+    label: device.label,
+    busLabel: device.busLabel ?? null,
+    revoked: device.revoked,
+    activeRun: run
+      ? { runId: run._id, routeLabel: version?.label ?? null, startedAtMs: run.startedAtMs ?? null,
+        ...(startGrant ? { startShift: { expiresAtMs: startGrant.expiresAtMs, withdrawn: startGrant.revoked,
+          ...(busCanEnd ? { endableUntilMs: startGrant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS } : {}) } } : {}) }
+      : null,
+    lastContactAtMs: await lastContactAtMs(ctx, device._id, live?.receivedAtMs),
+  };
+}
+
+/** Older unpaged read, kept for staff pages already open and for device choice lists. At most 500 devices. */
 export const listDevices = query({
   args: {},
   returns: v.union(
@@ -77,19 +141,7 @@ export const listDevices = query({
       schemaVersion: v.literal(SCHEMA_VERSION),
       status: v.literal("ready"),
       serverNowMs: v.number(),
-      devices: v.array(
-        v.object({
-          deviceId: v.string(),
-          label: v.string(),
-          busLabel: nullable(v.string()),
-          revoked: v.boolean(),
-          activeRun: nullable(
-            v.object({ runId: v.string(), routeLabel: nullable(v.string()), startedAtMs: nullable(v.number()),
-              startShift: v.optional(v.object({ expiresAtMs: v.number(), withdrawn: v.boolean(), endableUntilMs: v.optional(v.number()) })) }),
-          ),
-          lastContactAtMs: nullable(v.number()),
-        }),
-      ),
+      devices: v.array(deviceSummaryValidator),
     }),
     accessUnavailable,
   ),
@@ -97,40 +149,73 @@ export const listDevices = query({
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
     const devices: DeviceSummary[] = [];
-    for (const device of await ctx.db.query("devices").take(500)) {
-      const run = await ctx.db
-        .query("runs")
-        .withIndex("by_device_state", (q) => q.eq("deviceId", device._id).eq("state", "active"))
-        .first();
-      const live = run
-        ? await ctx.db
-            .query("liveState")
-            .withIndex("by_run", (q) => q.eq("runId", run._id))
-            .unique()
-        : null;
-      const versionId = run ? ctx.db.normalizeId("routeVersions", run.routeVersionId) : null;
-      const version = versionId ? await ctx.db.get(versionId) : null;
-      // The grant that started the run, so the office can see a trip whose
-      // driver shift has ended or was withdrawn before the trip did.
-      const startGrant = run?.startGrantId ? await ctx.db.get(run.startGrantId) : null;
-      // The end deadline only while the bus could really end this trip with
-      // that shift, under the same checks as the device's end request.
-      const busCanEnd = startGrant !== null && !device.revoked && (await grantUsable(ctx, startGrant, device));
-      devices.push({
-        deviceId: device._id,
-        label: device.label,
-        busLabel: device.busLabel ?? null,
-        revoked: device.revoked,
-        activeRun: run
-          ? { runId: run._id, routeLabel: version?.label ?? null, startedAtMs: run.startedAtMs ?? null,
-            ...(startGrant ? { startShift: { expiresAtMs: startGrant.expiresAtMs, withdrawn: startGrant.revoked,
-              ...(busCanEnd ? { endableUntilMs: startGrant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS } : {}) } } : {}) }
-          : null,
-        lastContactAtMs: await lastContactAtMs(ctx, device._id, live?.receivedAtMs),
-      });
-    }
+    for (const device of await ctx.db.query("devices").take(STAFF_SNAPSHOT_LIMIT)) devices.push(await deviceSummary(ctx, device));
     devices.sort((a, b) => a.label.localeCompare(b.label));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), devices };
+  },
+});
+
+/**
+ * A search the server cannot run (over 80 characters or 16 terms, or no
+ * letters or digits) is answered with a refusal, never thrown, so the page
+ * can say what to change. Checked after the staff check, so a non-staff
+ * caller is denied before anything about the request is judged.
+ */
+const searchRefused = (): InventorySearchRefused => ({
+  schemaVersion: SCHEMA_VERSION,
+  status: "refused",
+  serverNowMs: Date.now(),
+  code: "invalid_search",
+  message: `Use at most ${MAX_INVENTORY_SEARCH_TERMS} words and ${MAX_INVENTORY_SEARCH_LENGTH} characters, with letters or numbers.`,
+});
+
+const searchRefusedValidator = v.object({
+  schemaVersion: v.literal(SCHEMA_VERSION),
+  status: v.literal("refused"),
+  serverNowMs: v.number(),
+  code: v.literal("invalid_search"),
+  message: v.string(),
+});
+
+const inventoryPage = { numItems: STAFF_INVENTORY_PAGE_SIZE };
+
+/**
+ * Every device, a page at a time (docs/08 §11): device-name order, or with
+ * `text` the devices whose device name (`field: "label"`, the default) or
+ * bus name (`"busLabel"`) matches, closest match first.
+ */
+export const pageDevices = query({
+  args: {
+    cursor: v.optional(v.string()),
+    text: v.optional(v.string()),
+    field: v.optional(v.union(v.literal("label"), v.literal("busLabel"))),
+  },
+  returns: v.union(
+    v.object({
+      schemaVersion: v.literal(SCHEMA_VERSION),
+      status: v.literal("ready"),
+      serverNowMs: v.number(),
+      devices: v.array(deviceSummaryValidator),
+      nextCursor: nullable(v.string()),
+    }),
+    searchRefusedValidator,
+    accessUnavailable,
+  ),
+  handler: async (ctx, { cursor, text, field }): Promise<DevicePageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) return searchRefused();
+    const options = { ...inventoryPage, cursor: cursor ?? null };
+    const result = !term
+      ? await ctx.db.query("devices").withIndex("by_label").paginate(options)
+      : field === "busLabel"
+        ? await ctx.db.query("devices").withSearchIndex("search_bus_label", (q) => q.search("busLabel", term)).paginate(options)
+        : await ctx.db.query("devices").withSearchIndex("search_label", (q) => q.search("label", term)).paginate(options);
+    const devices: DeviceSummary[] = [];
+    for (const device of result.page) devices.push(await deviceSummary(ctx, device));
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), devices,
+      nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
 
@@ -199,11 +284,66 @@ export const listDrivers = query({
       await ctx.db
         .query("users")
         .withIndex("by_role", (q) => q.eq("role", "driver"))
-        .take(500)
+        .take(STAFF_SNAPSHOT_LIMIT)
     )
       .map((u) => ({ userId: u._id as string, displayName: u.displayName }))
       .toSorted((a, b) => a.displayName.localeCompare(b.displayName));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), drivers };
+  },
+});
+
+/**
+ * Every driver, a page at a time (docs/08 §11): name order, or with `text`
+ * the drivers whose name matches, closest match first. Each row carries the
+ * driver's current grants from a lookup scoped to that driver, so a row says
+ * "no current grant" only when that lookup is complete and empty.
+ */
+export const pageDrivers = query({
+  args: { cursor: v.optional(v.string()), text: v.optional(v.string()) },
+  returns: v.union(
+    v.object({
+      schemaVersion: v.literal(SCHEMA_VERSION),
+      status: v.literal("ready"),
+      serverNowMs: v.number(),
+      drivers: v.array(
+        v.object({
+          userId: v.string(),
+          displayName: v.string(),
+          currentGrants: v.object({ grants: v.array(driverGrantSummaryValidator), complete: v.boolean() }),
+        }),
+      ),
+      nextCursor: nullable(v.string()),
+    }),
+    searchRefusedValidator,
+    accessUnavailable,
+  ),
+  handler: async (ctx, { cursor, text }): Promise<DriverPageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) return searchRefused();
+    const options = { ...inventoryPage, cursor: cursor ?? null };
+    const result = term
+      ? await ctx.db
+          .query("users")
+          .withSearchIndex("search_display_name", (q) => q.search("displayName", term).eq("role", "driver"))
+          .paginate(options)
+      : await ctx.db
+          .query("users")
+          .withIndex("by_role_display_name", (q) => q.eq("role", "driver"))
+          .paginate(options);
+    const nowMs = Date.now();
+    const rows = [];
+    for (const user of result.page) rows.push({ user, grants: await readDriverRowGrants(ctx, user._id, nowMs) });
+    // One budget of route names for the whole page; finishing trips' names are read first.
+    const labels = routeLabelReader(ctx);
+    await readTripLabels(ctx, labels, rows.flatMap((row) => row.grants.finishing.found));
+    const drivers: DriverInventoryRow[] = [];
+    for (const { user, grants } of rows) {
+      drivers.push({ userId: user._id, displayName: user.displayName, currentGrants: await driverRowGrants(ctx, grants, labels) });
+    }
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: nowMs, drivers,
+      nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
 

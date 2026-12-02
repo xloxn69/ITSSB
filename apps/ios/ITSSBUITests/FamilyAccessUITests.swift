@@ -2,7 +2,7 @@ import XCTest
 
 /// Fictional subscriptions exercise first-use navigation through the real signed-in shell.
 @MainActor
-final class FamilyAccessUITests: XCTestCase {
+final class FamilyAccessUITests: ITSSBUITestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
         let (app, joinRoute) = launch(variant: "empty")
         joinRoute.tap()
@@ -79,7 +79,7 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testUnprovisionedAccountCanReachInvitationsAtLargestText() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "accessDenied", "-ITSSBEnrollmentVariant", "empty",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -99,7 +99,7 @@ final class FamilyAccessUITests: XCTestCase {
     private func launch(variant: String, scenario: String = "accessDenied")
         -> (app: XCUIApplication, joinRoute: XCUIElement) {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", scenario, "-ITSSBEnrollmentVariant", variant]
         app.launch()
