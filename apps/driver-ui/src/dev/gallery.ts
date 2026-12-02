@@ -601,6 +601,16 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "dashboard-long-stale": () => coreObserved["dashboard-active"]!(),
   "dashboard-long-labels": () => coreObserved["dashboard-active"]!(),
   "dashboard-active": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: driver, capabilities: { ...allActions, startRoute: { available: false, reason: "A run is already active." }, recordRoute: { available: false, reason: "End this run before recording a route." } } }),
+  // Map placeholders (A2-DRV-06): trip identity from the run, GPS wording from the fix only.
+  "dashboard-map-no-trip": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "dashboard-map-no-trip-no-gps": () => coreSnap({ gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null },
+    ...online, motion: { state: "unknown", parked: false }, session: driver, capabilities: allActions }),
+  "dashboard-map-loading": () => coreObserved["dashboard-active"]!(),
+  "dashboard-map-no-gps": () => ({ ...coreObserved["dashboard-active"]!(), snapshot: { ...coreObserved["dashboard-active"]!().snapshot!,
+    gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: 95_000, lastValidFixCapturedAtMs: NOW - 95_000 } } }),
+  "dashboard-map-denied": () => coreObserved["dashboard-active"]!(),
+  "dashboard-map-shift-ended": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: false }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000 } } }),
   "dashboard-locked": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false }, capabilities: allActions }),
   "record-new": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions, recording: recordingDraft }),
@@ -688,6 +698,15 @@ const coreScreen = (): HTMLElement => {
       return withBar(unlockView(co, { ...coreSession, drivers: [] }, { ...du, pin: "1234" }, draftCtl));
     case "unlock-shift-ended-confirmed":
       return withBar(unlockView(co, { ...coreSession, drivers: [] }, { ...du, endingRunId: RUN }, draftCtl));
+    case "dashboard-map-no-trip":
+    case "dashboard-map-no-trip-no-gps":
+    case "dashboard-map-loading":
+    case "dashboard-map-no-gps":
+    case "dashboard-map-shift-ended":
+      // No map answer yet: the placeholder, not a drawn map.
+      return withBar(dashboardView(co, coreNav, [], { data: null, receivedAt: 0, error: null }));
+    case "dashboard-map-denied":
+      return withBar(dashboardView(co, coreNav, [], { data: null, receivedAt: 0, error: "Driver access is unavailable. Unlock again.", denied: true }));
     case "dashboard":
     case "dashboard-recording":
     case "dashboard-locked":
@@ -762,7 +781,8 @@ function renderGallery(): void {
   }
   paginateLists(shell, name, renderGallery);
   document.getElementById("app")?.replaceChildren(shell);
-  if (name in coreObserved) mountLiveMap(shell, co, galleryMap, performance.now());
+  // The map-placeholder states have no map answer yet; every other core state draws the sample map.
+  if (name in coreObserved && !name.startsWith("dashboard-map-")) mountLiveMap(shell, co, galleryMap, performance.now());
   document.body.dataset.ready = "true";
 }
 renderGallery();

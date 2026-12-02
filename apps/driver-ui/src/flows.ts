@@ -5,6 +5,7 @@ import { cloudIndicator, gpsIndicator, type Indicator, networkIndicator, queueIn
 import { routeSvg } from "./routeMap.js";
 import { editBlocked, parked, type ScreenId, unlockOfferedWhileStopped, recordingActive } from "./screens.js";
 import { serviceAnswering, type CapabilitiesPart, type DraftDetail, type DraftSummary, type EndedRun, type Observed } from "./snapshot.js";
+import { choicesPaged } from "./pagination.js";
 import { h } from "./views.js";
 import { textKeyboard } from "./textEntry.js";
 
@@ -791,6 +792,8 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
   const routes = session?.routes ?? [];
   const pending = o.snapshot?.runStart?.pending === true;
   const blockers = startBlockers(o, ui.routeVersionId, session);
+  const selected = routes.find((r) => r.routeVersionId === ui.routeVersionId);
+  const bus = o.snapshot?.operatingHelp?.busLabel;
   return h(
     "main",
     { class: "page" },
@@ -815,6 +818,13 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
                 r.label,
               ),
             ))),
+        // Paged one route at a time, the selection can be off the visible page:
+        // name the route Prepare and Start use on every page. Paging never changes it.
+        choicesPaged(routes.length)
+          ? h("p", { class: "selected-route" }, ...(selected
+            ? ["Selected: ", h("strong", {}, selected.label), bus ? ` · ${bus}` : ""]
+            : ["No route selected. Choose one above."]))
+          : null,
         h("div", { class: "row" },
           button("Prepare route", () => c.go("D25"), { disabled: ui.routeVersionId === null || ui.busy || o.snapshot?.capabilities?.prepareRoute?.available !== true }),
           button(pending ? "Resend start" : "Start run", () => c.startRun(), { primary: true, disabled: ui.busy || blockers.length > 0 })),
