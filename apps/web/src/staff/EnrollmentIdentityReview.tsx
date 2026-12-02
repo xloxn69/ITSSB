@@ -66,14 +66,25 @@ export function accountLabel(account: EnrollmentApplicantAccount | undefined): s
   return account?.displayName ? `${account.displayName} (no verified email)` : "this sign-in (no verified details)";
 }
 
-/** What a match shows about a school record, so same-name records can be told apart: sign-in, routes and stops, guardians. */
+/**
+ * What a match shows about a school record, so same-name records can be told
+ * apart: sign-in, routes and stops, guardians. A route the child has left is
+ * marked Removed, as on the Students page, so it never reads as current.
+ */
 function matchDetails(student: StudentSummary): string {
   const guardians = student.guardians.filter((g) => g.status === "approved").map((g) => g.guardianName);
   return [
     student.hasOwnAccount ? "Student sign-in" : "No student sign-in",
-    student.assignments.map(a => `${a.routeLabel}, ${a.stopLabel}`).join("; ") || "No assignments",
+    student.assignments.map(a => `${a.routeLabel}, ${a.stopLabel}${a.status === "revoked" ? " (Removed)" : ""}`).join("; ") || "No assignments",
     guardians.length > 0 ? `guardians: ${guardians.join(", ")}` : "no linked guardians",
   ].join(" · ");
+}
+
+/** A count of current rows, with the removed ones named apart. */
+function currentCount(rows: { status: "approved" | "revoked" }[], one: string, many: string): string {
+  const current = rows.filter((row) => row.status === "approved").length;
+  const removed = rows.length - current;
+  return `${current} current ${current === 1 ? one : many}${removed > 0 ? ` (${removed} removed)` : ""}`;
 }
 
 /**
@@ -88,7 +99,7 @@ function matchIdentity(student: StudentSummary, loaded: StudentSummary[], hasMor
   return {
     studentId: student.studentId,
     reference: studentRecordReference(student.studentId),
-    routes: student.assignments.map((a) => ({ routeLabel: a.routeLabel, stopLabel: a.stopLabel })),
+    routes: student.assignments.filter((a) => a.status === "approved").map((a) => ({ routeLabel: a.routeLabel, stopLabel: a.stopLabel })),
     guardians: student.guardians.filter((g) => g.status === "approved").map((g) => g.guardianName),
     hasOwnAccount: student.hasOwnAccount,
     more: false,
@@ -115,7 +126,7 @@ function ExistingChild({ source, anchor, selected, onSelect, recordId }: {
     {selected ? <div className="stack">
       <strong>Selected school child: {selected.displayName}</strong>
       <p id={recordId} className="small flush">{studentRecordLabel(selected.studentId)}</p>
-      <p className="small">{selected.hasOwnAccount ? "Has a student sign-in" : "No student sign-in"} · {selected.assignments.length} route assignments · {selected.guardians.length} guardian relationships</p>
+      <p className="small">{selected.hasOwnAccount ? "Has a student sign-in" : "No student sign-in"} · {currentCount(selected.assignments, "route assignment", "route assignments")} · {currentCount(selected.guardians, "guardian relationship", "guardian relationships")}</p>
       <a className="btn" href={`#/staff/students/${encodeURIComponent(selected.studentId)}`}>Review this child's school record</a>
       <button type="button" className="btn" onClick={() => onSelect(null)}>Choose a different child</button>
     </div> : text.trim().length >= 2 ? <Loaded state={shown}>{({ students, hasMore }) => {

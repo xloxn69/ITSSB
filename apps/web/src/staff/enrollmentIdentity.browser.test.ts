@@ -26,7 +26,12 @@ const request = { enrollmentRequestId:'requestA',routeId:'routeA',routeLabel:'Fi
   ...(legacy ? {} : {relationship:'guardian',applicantName:'Jordan Guardian',applicantAccount:{displayName:'Jordan Account',verifiedEmail:'jordan@example.invalid'}})};
 // With twins=1, two school records share a name and every detail but their record ID.
 const twin=(studentId,assignmentId)=>({studentId,displayName:'Sam Fictional',hasOwnAccount:false,assignments:[{assignmentId,routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]});
-const students=params.has('twins')?[twin('twin-first','t1'),twin('twin-second','t2')]:[{studentId:'beyond-cap',displayName:'Alex Fictional',hasOwnAccount:false,assignments:[{assignmentId:'a',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]},
+// With left=1, a child who left one route and whose one guardian link was removed.
+const left={studentId:'left-route',displayName:'Casey Fictional',hasOwnAccount:false,assignments:[
+  {assignmentId:'c1',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'},
+  {assignmentId:'c2',routeLabel:'Fictional evening route',direction:'from_school',stopLabel:'Willow Lane',status:'revoked'}],
+  guardians:[{guardianLinkId:'g1',guardianName:'Pat Fictional',status:'revoked'}]};
+const students=params.has('left')?[left]:params.has('twins')?[twin('twin-first','t1'),twin('twin-second','t2')]:[{studentId:'beyond-cap',displayName:'Alex Fictional',hasOwnAccount:false,assignments:[{assignmentId:'a',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]},
   {studentId:'other-child',displayName:'Alex Other',hasOwnAccount:true,assignments:[],guardians:[]}];
 const calls=[];
 const confirms=[];
@@ -190,6 +195,30 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment app
       await page.waitForFunction(() => window.enrollmentIdentityTest.calls.length === 1);
       expect(await page.evaluate(() => window.enrollmentIdentityTest.calls[0]))
         .toEqual({ name: "enrollment:approve", args: { enrollmentRequestId: "requestA", stopId: "stopA", relationship: "guardian", existingStudentId: "twin-second" } });
+      // The last step before staff commit names the exact record, never only the child's name.
+      expect(await page.evaluate(() => window.enrollmentIdentityTest.confirms)).toEqual([
+        `Approve guardian access for Sam Fictional on Fictional morning route at Oak stop? This uses the school record you selected: Record ${second} (full ID twin-second).`,
+      ]);
+    } finally { await page.close(); }
+  });
+
+  it("marks a route the child has left as removed, and counts only current routes and guardians", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}identity-test?guardian=1&left=1`);
+      await page.getByRole("heading", { name: "Alex Fictional", exact: true }).waitFor();
+      await page.getByLabel("School child record", { exact: true }).selectOption("existing");
+      await page.getByLabel("Search school children by name", { exact: true }).fill("Casey");
+      const match = page.getByRole("button", { name: /^Casey Fictional ·/ });
+      await match.waitFor();
+      expect(await match.innerText()).toContain("Fictional evening route, Willow Lane (Removed)");
+      expect(await match.innerText()).toBe(
+        `Casey Fictional · No student sign-in · Fictional morning route, Oak stop; Fictional evening route, Willow Lane (Removed) · no linked guardians · Record ${studentRecordReference("left-route")}`,
+      );
+      await capture(page, "removed-route");
+      await match.click();
+      await page.getByText("No student sign-in · 1 current route assignment (1 removed) · 0 current guardian relationships (1 removed)", { exact: true }).waitFor();
     } finally { await page.close(); }
   });
 
