@@ -8,6 +8,7 @@ import {
   type EnrollmentRequestResult,
   INVITATION_SCOPE_PAGE_SIZE,
   type InvitationListRow,
+  NAMESAKE_LIMIT,
   type InvitationPageResult,
   type InvitationScope,
   type InvitationScopesResult,
@@ -29,6 +30,7 @@ import {
   STAFF_INVENTORY_PAGE_SIZE,
   STUDENT_IDENTITY_LIMIT,
   type StudentIdentity,
+  studentRecordReference,
 } from "@itssb/contracts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -520,42 +522,94 @@ const invitationPurpose = v.union(v.literal("route_enrollment"), v.literal("guar
 const nullable = <T extends Parameters<typeof v.union>[0]>(x: T) => v.union(x, v.null());
 const routeDirectionValidator = v.union(v.literal("to_school"), v.literal("from_school"));
 
+type VisibleDetails = Pick<StudentIdentity, "routes" | "guardians" | "hasOwnAccount" | "more">;
+
+/** Visible details read once per student per query. */
+type Identities = Map<Id<"students">, Promise<VisibleDetails>>;
+
 /**
- * How staff tell this student from others with the same name, from what the
- * staff Students page already shows: approved routes and stops, approved
- * guardians' names, and whether they have their own account. Only approved
- * rows are read, so ended ones never crowd out a current route or guardian.
- * Route names come from the small route document whose current version the
- * stop is on, never from the version itself, which carries its recorded path.
+ * What the staff Students page already shows about a student: approved routes
+ * and stops, approved guardians' names, and whether they have their own
+ * account. Only approved rows are read, so ended ones never crowd out a
+ * current route or guardian. Route names come from the small route document
+ * whose current version the stop is on, never from the version itself, which
+ * carries its recorded path.
  */
-async function studentIdentity(ctx: QueryCtx, student: Doc<"students">): Promise<StudentIdentity> {
-  const assignments = await ctx.db.query("assignments")
-    .withIndex("by_student_status", (q) => q.eq("studentId", student._id).eq("status", "approved"))
-    .take(STUDENT_IDENTITY_LIMIT + 1);
-  const routes: StudentIdentity["routes"] = [];
-  for (const a of assignments.slice(0, STUDENT_IDENTITY_LIMIT)) {
-    const stop = await ctx.db.get(a.stopId);
-    const route = await ctx.db.query("routes").withIndex("by_current_version", (q) => q.eq("currentVersionId", a.routeVersionId)).first();
-    routes.push({ routeLabel: route?.label ?? null, stopLabel: stop?.label ?? "Stop" });
+function visibleDetails(ctx: QueryCtx, student: Doc<"students">, cache: Identities): Promise<VisibleDetails> {
+  const known = cache.get(student._id);
+  if (known) return known;
+  const read = (async () => {
+    const assignments = await ctx.db.query("assignments")
+      .withIndex("by_student_status", (q) => q.eq("studentId", student._id).eq("status", "approved"))
+      .take(STUDENT_IDENTITY_LIMIT + 1);
+    const routes: StudentIdentity["routes"] = [];
+    for (const a of assignments.slice(0, STUDENT_IDENTITY_LIMIT)) {
+      const stop = await ctx.db.get(a.stopId);
+      const route = await ctx.db.query("routes").withIndex("by_current_version", (q) => q.eq("currentVersionId", a.routeVersionId)).first();
+      routes.push({ routeLabel: route?.label ?? null, stopLabel: stop?.label ?? "Stop" });
+    }
+    const links = await ctx.db.query("guardianLinks")
+      .withIndex("by_student_status", (q) => q.eq("studentId", student._id).eq("status", "approved"))
+      .take(STUDENT_IDENTITY_LIMIT + 1);
+    const guardians: string[] = [];
+    for (const link of links.slice(0, STUDENT_IDENTITY_LIMIT)) guardians.push((await ctx.db.get(link.guardianUserId))?.displayName ?? "Guardian");
+    return {
+      routes,
+      guardians,
+      hasOwnAccount: student.userId !== undefined,
+      more: assignments.length > STUDENT_IDENTITY_LIMIT || links.length > STUDENT_IDENTITY_LIMIT,
+    };
+  })();
+  cache.set(student._id, read);
+  return read;
+}
+
+/** Whether two students' visible details read the same, in any order. */
+function sameDetails(a: VisibleDetails, b: VisibleDetails): boolean {
+  const key = (d: VisibleDetails) => JSON.stringify([
+    d.routes.map((r) => JSON.stringify([r.routeLabel, r.stopLabel])).toSorted(), d.guardians.toSorted(), d.hasOwnAccount, d.more,
+  ]);
+  return key(a) === key(b);
+}
+
+/**
+ * How staff tell this student from others with the same name: their record
+ * reference and visible details, plus the other records named exactly the
+ * same and, of those, the ones that also look the same, wherever they fall in
+ * a list. Reads at most `NAMESAKE_LIMIT + 1` records of a name.
+ */
+async function studentIdentity(ctx: QueryCtx, student: Doc<"students">, cache: Identities): Promise<StudentIdentity> {
+  const details = await visibleDetails(ctx, student, cache);
+  const named = await ctx.db.query("students")
+    .withIndex("by_display_name", (q) => q.eq("displayName", student.displayName))
+    .take(NAMESAKE_LIMIT + 1);
+  const others = named.filter((other) => other._id !== student._id);
+  const lookalikes: StudentIdentity["lookalikes"] = [];
+  for (const other of others) {
+    if (sameDetails(details, await visibleDetails(ctx, other, cache))) {
+      lookalikes.push({ studentId: other._id, reference: studentRecordReference(other._id) });
+    }
   }
-  const links = await ctx.db.query("guardianLinks")
-    .withIndex("by_student_status", (q) => q.eq("studentId", student._id).eq("status", "approved"))
-    .take(STUDENT_IDENTITY_LIMIT + 1);
-  const guardians: string[] = [];
-  for (const link of links.slice(0, STUDENT_IDENTITY_LIMIT)) guardians.push((await ctx.db.get(link.guardianUserId))?.displayName ?? "Guardian");
   return {
-    routes,
-    guardians,
-    hasOwnAccount: student.userId !== undefined,
-    more: assignments.length > STUDENT_IDENTITY_LIMIT || links.length > STUDENT_IDENTITY_LIMIT,
+    studentId: student._id,
+    reference: studentRecordReference(student._id),
+    ...details,
+    namesakes: others.length,
+    namesakesComplete: named.length <= NAMESAKE_LIMIT,
+    lookalikes,
   };
 }
 
 const studentIdentityValidator = v.object({
+  studentId: v.string(),
+  reference: v.string(),
   routes: v.array(v.object({ routeLabel: nullable(v.string()), stopLabel: v.string() })),
   guardians: v.array(v.string()),
   hasOwnAccount: v.boolean(),
   more: v.boolean(),
+  namesakes: v.number(),
+  namesakesComplete: v.boolean(),
+  lookalikes: v.array(v.object({ studentId: v.string(), reference: v.string() })),
 });
 
 /** One invitation in a paged list, with its route's direction or its student's details, each student's read once per page. */
@@ -563,11 +617,12 @@ async function invitationListRow(
   ctx: QueryCtx,
   row: Doc<"scopedTokens">,
   identities: Map<Id<"students">, Promise<StudentIdentity>>,
+  cache: Identities,
 ): Promise<InvitationListRow> {
   const route = row.routeId ? await ctx.db.get(row.routeId) : null;
   const student = row.studentId ? await ctx.db.get(row.studentId) : null;
   const issuer = row.issuedByUserId ? await ctx.db.get(row.issuedByUserId) : null;
-  if (student && !identities.has(student._id)) identities.set(student._id, studentIdentity(ctx, student));
+  if (student && !identities.has(student._id)) identities.set(student._id, studentIdentity(ctx, student, cache));
   return {
     invitationId: row._id,
     purpose: row.purpose as "route_enrollment" | "guardian_link",
@@ -635,7 +690,8 @@ export const invitationScopes = query({
       return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, nextCursor: result.isDone ? null : result.continueCursor };
     }
     const result = await ctx.db.query("students").withSearchIndex("search_display_name", (q) => q.search("displayName", term)).paginate(options);
-    for (const st of result.page) scopes.push({ scopeId: st._id, label: st.displayName, direction: null, student: await studentIdentity(ctx, st) });
+    const cache: Identities = new Map();
+    for (const st of result.page) scopes.push({ scopeId: st._id, label: st.displayName, direction: null, student: await studentIdentity(ctx, st, cache) });
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
@@ -677,8 +733,9 @@ export const pageInvitations = query({
     }
     const invitations: InvitationListRow[] = [];
     const identities = new Map<Id<"students">, Promise<StudentIdentity>>();
+    const cache: Identities = new Map();
     // Only this kind: a route or student range never holds another, but check rather than assume.
-    for (const row of result.page) if (row.purpose === purpose) invitations.push(await invitationListRow(ctx, row, identities));
+    for (const row of result.page) if (row.purpose === purpose) invitations.push(await invitationListRow(ctx, row, identities, cache));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), invitations,
       nextCursor: result.isDone ? null : result.continueCursor };
   },

@@ -1,4 +1,4 @@
-import { INVITATION_SCOPE_PAGE_SIZE, STAFF_INVENTORY_PAGE_SIZE } from "@itssb/contracts";
+import { INVITATION_SCOPE_PAGE_SIZE, NAMESAKE_LIMIT, STAFF_INVENTORY_PAGE_SIZE, studentRecordReference } from "@itssb/contracts";
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api } from "./_generated/api";
@@ -161,8 +161,15 @@ describe("family invitation pages", () => {
       await ctx.db.insert("guardianLinks", { guardianUserId: pat, studentId: a, status: "approved" });
       return { a, b, morning };
     });
-    const forA = { routes: [{ routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" }], guardians: ["Pat Example"], hasOwnAccount: false, more: false };
-    const forB = { routes: [{ routeLabel: "Route 4 Afternoon", stopLabel: "Maple Court" }], guardians: [], hasOwnAccount: false, more: false };
+    // Each names the other as a namesake, but neither looks the same; the reference is the Students page's.
+    const forA = {
+      studentId: ids.a, reference: studentRecordReference(ids.a), routes: [{ routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" }],
+      guardians: ["Pat Example"], hasOwnAccount: false, more: false, namesakes: 1, namesakesComplete: true, lookalikes: [],
+    };
+    const forB = {
+      studentId: ids.b, reference: studentRecordReference(ids.b), routes: [{ routeLabel: "Route 4 Afternoon", stopLabel: "Maple Court" }],
+      guardians: [], hasOwnAccount: false, more: false, namesakes: 1, namesakesComplete: true, lookalikes: [],
+    };
     const found = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "sam" });
     if (found.status !== "ready") throw Error("search failed");
     expect(found.scopes.map((x) => [x.scopeId, x.label, x.student]).toSorted()).toEqual([[ids.a, "Sam Example", forA], [ids.b, "Sam Example", forB]].toSorted());
@@ -176,6 +183,40 @@ describe("family invitation pages", () => {
     expect(await staff.query(api.enrollment.pageInvitations, { purpose: "route_enrollment" })).toMatchObject({
       status: "ready", invitations: [{ invitationId: invRoute, routeLabel: "Route 17 Morning", routeDirection: "to_school" }],
     });
+  });
+
+  it("names a look-alike record wherever it falls in the matches, by the reference the Students page shows", async () => {
+    const { t, staff } = await setup();
+    const ids = await t.run(async (ctx) => {
+      const routeId = await ctx.db.insert("routes", { label: "Route 9 Morning", direction: "to_school", createdAtMs: 1 });
+      const versionId = await ctx.db.insert("routeVersions", { label: "Route 9 Morning", path: [], routeId, versionNumber: 1 });
+      await ctx.db.patch(routeId, { currentVersionId: versionId });
+      // 12 records named Sam Example, each at its own stop, except the 1st and the 11th, which look the same.
+      const made: Id<"students">[] = [];
+      for (let i = 0; i <= NAMESAKE_LIMIT + 1; i++) {
+        const stopId = await ctx.db.insert("stops", { routeVersionId: versionId, label: `Stop ${pad(i === NAMESAKE_LIMIT ? 0 : i)}`, latitude: 0, longitude: 0, sequence: i });
+        const studentId = await ctx.db.insert("students", { displayName: "Sam Example" });
+        await ctx.db.insert("assignments", { studentId, routeVersionId: versionId, stopId, status: "approved" });
+        made.push(studentId);
+      }
+      return made;
+    });
+    const first = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "sam" });
+    if (first.status !== "ready" || !first.nextCursor) throw Error("expected a second page of matches");
+    const second = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "sam", cursor: first.nextCursor });
+    if (second.status !== "ready") throw Error("second page failed");
+    const pages = [first.scopes, second.scopes];
+    const pageOf = (id: Id<"students">) => pages.findIndex((page) => page.some((x) => x.scopeId === id));
+    const identity = (id: Id<"students">) => pages.flat().find((x) => x.scopeId === id)?.student;
+    const [one, eleven, six] = [ids[0]!, ids[NAMESAKE_LIMIT]!, ids[5]!];
+    // The look-alikes are on different pages of matches, and each still names the other.
+    expect(pageOf(one)).not.toBe(pageOf(eleven));
+    expect(identity(one)).toMatchObject({
+      reference: studentRecordReference(one), namesakes: NAMESAKE_LIMIT, namesakesComplete: false,
+      lookalikes: [{ studentId: eleven, reference: studentRecordReference(eleven) }],
+    });
+    expect(identity(eleven)?.lookalikes).toEqual([{ studentId: one, reference: studentRecordReference(one) }]);
+    expect(identity(six)?.lookalikes).toEqual([]);
   });
 
   it("names a student's current route and guardian however many ended before them, and says when there are more", async () => {

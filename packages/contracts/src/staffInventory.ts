@@ -136,17 +136,53 @@ export const INVITATION_SCOPE_PAGE_SIZE = 10;
 /** Approved routes and guardians listed per student; `more` says when a student has others. */
 export const STUDENT_IDENTITY_LIMIT = 3;
 
+/** Other records with exactly the same name read per student; past this the count is a lower bound. */
+export const NAMESAKE_LIMIT = 10;
+
+/** Crockford base32: no I, L, O or U, so a reference reads back without confusion. */
+const REFERENCE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/**
+ * A student record's short reference, such as `7K2-QX9`: the same one on the
+ * staff Students page and on invitation lists, so staff can check one against
+ * the other. Derived from the record ID (32-bit FNV-1a, 30 bits shown), so it
+ * never changes. Changing this function would relabel every record.
+ */
+export function studentRecordReference(studentId: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < studentId.length; i++) {
+    hash ^= studentId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  let reference = "";
+  for (let i = 0; i < 6; i++) {
+    reference += REFERENCE_ALPHABET[hash & 31];
+    hash >>>= 5;
+  }
+  return `${reference.slice(0, 3)}-${reference.slice(3)}`;
+}
+
 /**
  * How staff tell students apart, from what the staff Students page already
- * shows and nothing more: approved routes and stops, approved guardians'
- * names, and whether the student has their own account. `routeLabel` is null
- * when the stop's route version is no longer any route's current one.
+ * shows and nothing more: the record reference, approved routes and stops,
+ * approved guardians' names, and whether the student has their own account.
+ * `routeLabel` is null when the stop's route version is no longer any
+ * route's current one.
  */
 export interface StudentIdentity {
+  studentId: string;
+  /** `studentRecordReference(studentId)`. */
+  reference: string;
   routes: { routeLabel: string | null; stopLabel: string }[];
   guardians: string[];
   hasOwnAccount: boolean;
   more: boolean;
+  /** Other records named exactly the same, wherever they fall in a list: at most `NAMESAKE_LIMIT + 1`. */
+  namesakes: number;
+  /** False when not every record with this name was read: `namesakes` is then a lower bound. */
+  namesakesComplete: boolean;
+  /** Of those, the ones whose routes, stops, guardians and own account also look the same. */
+  lookalikes: { studentId: string; reference: string }[];
 }
 
 /** A route (route invitations) or a student (guardian invitations) whose invitations staff can list. */

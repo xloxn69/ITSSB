@@ -410,7 +410,9 @@ export default defineSchema({
   students: defineTable({
     displayName: v.string(),
     userId: v.optional(v.id("users")),
-  }).index("by_user", ["userId"]).searchIndex("search_display_name", { searchField: "displayName" }),
+  }).index("by_user", ["userId"]).searchIndex("search_display_name", { searchField: "displayName" })
+    // Other records named exactly the same, so staff are warned wherever they fall in a list.
+    .index("by_display_name", ["displayName"]),
 
   /** A staff-approved student → route version → stop relationship (docs/07). */
   assignments: defineTable({
