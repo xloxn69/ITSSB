@@ -83,9 +83,9 @@ final class FamilyAccessUITests: ITSSBUITestCase {
         app.launchArguments = ["-ITSSBScenario", "accessDenied", "-ITSSBEnrollmentVariant", "empty",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Tracking not available"].firstMatch.waitForExistence(timeout: 15))
-        let scroll = app.scrollViews["persistent-map-sheet"].firstMatch
-        let link = app.buttons.matching(identifier: "family-invitation-link").firstMatch
+        let scroll = app.scrollViews["track-state-message"].firstMatch
+        XCTAssertTrue(scroll.staticTexts["Tracking not available"].firstMatch.waitForExistence(timeout: 15))
+        let link = scroll.buttons.matching(identifier: "family-invitation-link").firstMatch
         for _ in 0..<4 where !link.isHittable { scroll.swipeUp() }
         // Dismiss only the system setup banner observed during this installed flow.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
