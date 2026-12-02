@@ -8,6 +8,9 @@ import type { StaffArgs, StaffSource } from "./source";
 export function convexStaffSource(client: LiveClient & Pick<ConvexReactClient, "action">): StaffSource {
   return {
     serverTime: convexSource(client).serverTime,
+    connection(onChange) {
+      return convexSource(client).connection?.(onChange) ?? (() => {});
+    },
     watch(name, args, onValue, onError) {
       const query = makeFunctionReference<"query", Record<string, string>, unknown>(name);
       const watcher = client.watchQuery(query as Parameters<LiveClient["watchQuery"]>[0], args);

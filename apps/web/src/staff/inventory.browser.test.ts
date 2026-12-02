@@ -7,9 +7,9 @@ import { createServer, type ViteDevServer } from "vite";
 const harness = `
 import React from'react';import{createRoot}from'react-dom/client';import{StaffApp}from'/src/staff/StaffApp.tsx';import{Shell}from'/src/Shell.tsx';
 import{staffFixtureSource}from'/src/dev/staffFixtures.ts';import{installStyles}from'/src/styles.ts';installStyles();
-const base=staffFixtureSource('staff'),callbacks=new Map(),values=new Map(),calls=[];let deferGrant=false,finishGrant;
+const base=staffFixtureSource('staff'),callbacks=new Map(),values=new Map(),calls=[];let deferGrant=false,finishGrant;const connectionListeners=new Set();
 const mode=new URLSearchParams(location.search).get('mode');
-const source={...base,watch(name,args,value,error){callbacks.set(name,{value,error});return base.watch(name,args,raw=>{
+const source={...base,connection(onChange){connectionListeners.add(onChange);onChange(true);return()=>connectionListeners.delete(onChange);},watch(name,args,value,error){callbacks.set(name,{value,error});return base.watch(name,args,raw=>{
  values.set(name,raw);
  if(mode==='failed')error(Error('Fictional failure'));
  else if(mode==='denied')value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});
@@ -22,7 +22,7 @@ const source={...base,watch(name,args,value,error){callbacks.set(name,{value,err
   finishingTrip:{runId:'demo_run_002',routeLabel:'Route 4 Afternoon',endableUntilMs:expiresAtMs+6*3600000}},...raw.grants]});}
  else if(mode!=='loading')value(raw);
 },error);},mutate(name,args){calls.push({name,args});return base.mutate(name,args);},act(name,args){calls.push({name,args});if(deferGrant)return new Promise(resolve=>{finishGrant=()=>resolve(base.act(name,args));});return base.act(name,args);}};
-window.staffInventoryTest={calls,deferGrant(){deferGrant=true;},finishGrant(){finishGrant();},deny(){for(const {value}of callbacks.values())value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});},
+window.staffInventoryTest={calls,disconnect(){for(const listener of connectionListeners)listener(false);},deferGrant(){deferGrant=true;},finishGrant(){finishGrant();},deny(){for(const {value}of callbacks.values())value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});},
 removeSelected(){const name='fleet:listDevices',old=values.get(name);callbacks.get(name).value({...old,devices:old.devices.slice(1)});},
 refresh(){for(const [name,raw]of values)callbacks.get(name).value({...raw});}};
 createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional data</span>}><StaffApp source={source}/></Shell>);
@@ -30,7 +30,7 @@ createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional
 declare global {
   interface Window { staffInventoryTest: {
     calls: { name: string; args: Record<string, unknown> }[];
-    deny(): void; removeSelected(): void; refresh(): void; deferGrant(): void; finishGrant(): void;
+    deny(): void; removeSelected(): void; refresh(): void; deferGrant(): void; finishGrant(): void; disconnect(): void;
   } }
 }
 const detail = (page: Page) => page.locator(".staff-inventory-detail");
@@ -163,6 +163,12 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       await options(page).filter({ hasText: "Pi in Bus 7" }).click();
       expect(await panel(page).innerText()).toContain("Driver shift withdrawn: the driver can't end this trip on the bus. When it's over, end it here with Cancel run; families then see the trip as cancelled.");
       await capture(page, "device-trip-shift-withdrawn-phone");
+      // Disconnected: the cached shift answer may be out of date, so nothing is claimed.
+      await options(page).filter({ hasText: "Bench Pi" }).click();
+      await page.evaluate(() => window.staffInventoryTest.disconnect());
+      await panel(page).getByText(/^Driver shift can't be confirmed/).waitFor();
+      expect(await panel(page).innerText()).not.toMatch(/can still end this trip/);
+      await capture(page, "device-trip-shift-disconnected-phone");
     } finally { await page.close(); }
   });
   it("keeps an expired shift that can still end its trip listed and revocable", async () => {

@@ -10,7 +10,11 @@ const OFFICE_ONLY = "When it's over, end it here with Cancel run; families then 
  * §6). The server sends `endableUntilMs` only while the bus could end the trip
  * with that shift, so without it, or after it, only the office can.
  */
-export function tripShiftNote(shift: StartShift, nowMs: number): { tone: "aging" | "stale" | null; text: string } {
+export function tripShiftNote(shift: StartShift, nowMs: number, connected = true): { tone: "aging" | "stale" | "unknown" | null; text: string } {
+  // A cached answer may no longer hold (another office may have revoked the bus meanwhile).
+  if (!connected) {
+    return { tone: "unknown", text: "Driver shift can't be confirmed: this page isn't connected to the school server. Check again once it reconnects before telling the driver anything." };
+  }
   if (shift.withdrawn) {
     return { tone: "stale", text: `Driver shift withdrawn: the driver can't end this trip on the bus. ${OFFICE_ONLY}` };
   }
