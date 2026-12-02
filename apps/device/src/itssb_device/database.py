@@ -569,7 +569,13 @@ class Database:
         )
 
     def resolve_shift_end(
-        self, request_id: str, status: str | None, code: str | None, now_ms: int
+        self,
+        request_id: str,
+        status: str | None,
+        code: str | None,
+        now_ms: int,
+        *,
+        denied_grant: str | None = None,
     ) -> None:
         """The school's answer to one send, other than acceptance. `status` None =
         no answer: it stays pending, and only these exact bytes may be sent for
@@ -587,6 +593,8 @@ class Database:
                     "resolved_at_ms=? WHERE request_id=? AND status='pending'",
                     (status, code, now_ms, request_id),
                 )
+                if denied_grant is not None:
+                    self.remember_trip_grant_denial(tx, denied_grant)
 
     def complete_shift_end(self, request_id: str, now_ms: int) -> bool:
         """The school accepted this saved end. In ONE transaction: complete the run
@@ -634,7 +642,13 @@ class Database:
         return [json.loads(r["payload"]) for r in rows]
 
     def resolve_end_request(
-        self, request_id: str, status: str | None, error: str | None, now_ms: int
+        self,
+        request_id: str,
+        status: str | None,
+        error: str | None,
+        now_ms: int,
+        *,
+        denied_grant: str | None = None,
     ) -> None:
         """`status` None = no answer: count the attempt and keep it pending."""
         with self.transaction() as tx:
@@ -650,6 +664,8 @@ class Database:
                     "attempts=attempts+1 WHERE request_id=? AND status='pending'",
                     (status, error, now_ms, request_id),
                 )
+                if denied_grant is not None:
+                    self.remember_trip_grant_denial(tx, denied_grant)
 
     def cancel_run_locally(
         self, run_id: str, cancelled_at_ms: int | None, noted_at_ms: int, source: str

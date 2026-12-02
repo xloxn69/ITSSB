@@ -51,6 +51,7 @@ const STATES = [
   "driving-offline",
   "driving-no-gps",
   "end-confirm",
+  "end-long-trip-identity",
   "end-confirm-refused",
   "end-confirm-waiting",
   "end-confirm-details",
@@ -58,6 +59,7 @@ const STATES = [
   "summary-unknown",
   "offline",
   "qr-check-in",
+  "qr-long-trip-identity",
   "qr-join",
   "qr-refresh-failed",
   "qr-expired",
@@ -153,6 +155,13 @@ try {
           return !content || !map || !caption?.textContent?.includes("W".repeat(100)) ||
             content.top < map.bottom - 1 || content.bottom > bounds.bottom || content.right > bounds.right;
         })) overflow.push("long trip identity is missing or clipped");
+        if (["qr-long-trip-identity", "end-long-trip-identity"].includes(state) && await page.locator(".page").evaluate(panel => {
+          const caption = panel.querySelector(".trip-identity");
+          const bounds = panel.getBoundingClientRect();
+          const content = caption?.getBoundingClientRect();
+          return !content || !caption?.textContent?.includes("W".repeat(100)) ||
+            content.right > bounds.right || content.bottom > bounds.bottom;
+        })) overflow.push("long trip caption is missing or clipped");
         if (state === "dashboard-active" && await page.locator(".trip-context .eyebrow").textContent() !== "Route 17 Morning (demo)") {
           overflow.push("Home's trip card disagrees with the accepted route");
         }

@@ -187,6 +187,7 @@ svg.route .stop-n { fill: var(--color-on-brand); font-size: var(--font-size-capt
 /* D15-D19: QR codes and the roster */
 .qr-page { display: flex; flex-direction: column; }
 .qr-page > .row { flex-shrink: 0; }
+.qr-page .trip-identity { flex: 1; }
 .qr-page .qr-wrap { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .qr-page .qr-box { height: 100%; max-height: calc(var(--touch-driver-action) * 3); }
 .qr-wrap { display: grid; grid-template-columns: auto 1fr; gap: var(--space-xl); align-items: start; }
@@ -361,7 +362,9 @@ button.field.active { border-color: var(--color-brand); }
 .report-reasons { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-lg); }
 .report-page, .report-delay { gap: var(--space-sm); }
 .report-heading { flex: 1; min-width: 0; }
-.report-heading .trip-identity { font-size: var(--driver-font-min); overflow-wrap: anywhere; }
+.trip-identity { min-width: 0; overflow-wrap: anywhere; }
+h2.trip-identity { font-size: var(--driver-font-body); }
+.report-heading .trip-identity { font-size: var(--driver-font-min); }
 .report-delay { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: var(--space-lg); }
 .report-delay > h2 { grid-column: 1 / -1; }
 .report-delay > .card { padding: var(--space-sm) var(--space-lg); gap: var(--space-xs); }

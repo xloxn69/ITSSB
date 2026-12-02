@@ -39,6 +39,10 @@ const RUN = "demo_run_001";
 const tripIdentity = preparedStartRun.tripIdentity;
 const activeTrip = { runId: RUN, state: "active" as const, tripIdentity };
 const NOW = 1_795_608_600_000;
+const longTrip = { ...activeTrip, tripIdentity: {
+  ...tripIdentity, busLabel: "車".repeat(60), routeLabel: "W".repeat(100),
+  serviceDate: "2026-11-25", startedAtMs: Date.UTC(2026, 10, 26, 5, 1),
+} };
 const o = observed(snapshot({ run: activeTrip, session: { unlocked: true, driverName: "Dana Driver" } }));
 
 const checkInCode: DeviceQrCode = {
@@ -157,6 +161,7 @@ const rejected = action({
 
 const states: Record<string, Partial<StudentUi>> = {
   "qr-check-in": { qrPurpose: "trip_check_in", qr: checkInCode, qrAt: NOW },
+  "qr-long-trip-identity": { qrPurpose: "trip_check_in", qr: checkInCode, qrAt: NOW },
   "qr-join": { qrPurpose: "route_enrollment", qr: joinCode, qrAt: NOW },
   "qr-refresh-failed": { qrPurpose: "trip_check_in", qr: { ...checkInCode, refreshFailed: true, remainingMs: 70_000 }, qrAt: NOW },
   "qr-expired": { qrPurpose: "trip_check_in", qr: { ...checkInCode, remainingMs: 0 }, qrAt: NOW },
@@ -615,9 +620,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
     ...online, motion: { state: "unknown", parked: false }, session: driver, capabilities: allActions }),
   "dashboard-long-trip-identity": () => {
     const base = coreObserved["dashboard-active"]!();
-    return { ...base, snapshot: { ...base.snapshot!, run: {
-      ...activeTrip, tripIdentity: { ...tripIdentity, busLabel: "車".repeat(60), routeLabel: "W".repeat(100) },
-    } } };
+    return { ...base, snapshot: { ...base.snapshot!, run: longTrip } };
   },
   "dashboard-map-loading": () => coreObserved["dashboard-active"]!(),
   "dashboard-map-no-gps": () => ({ ...coreObserved["dashboard-active"]!(), snapshot: { ...coreObserved["dashboard-active"]!().snapshot!,
@@ -667,6 +670,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "driving-gps-office": () => ({ ...coreObserved["driving-no-gps"]!(), snapshot: { ...coreObserved["driving-no-gps"]!().snapshot!, operatingHelp: { busLabel: "Example Bus 12", officeContact: "Example transport office: radio dispatch channel 2" } } }),
   "driving-gps-restarted": () => ({ ...coreObserved["driving-gps-office"]!(), snapshot: { ...coreObserved["driving-gps-office"]!().snapshot!, gps: { status: "receiver_missing", gpsd: "connected", receivers: 0, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null }, network: { status: "offline" }, backend: { status: "unreachable" } } }),
   "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: activeTrip, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "end-long-trip-identity": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, run: longTrip } }),
   "end-confirm-refused": () => coreSnap({
     ...coreObserved["end-confirm"]!().snapshot!,
     outbox: { pending: 8, acknowledged: 20, rejected: 5 },
@@ -785,6 +789,7 @@ const coreScreen = (): HTMLElement => {
     case "end-confirm-refused":
     case "end-confirm-waiting":
     case "end-confirm":
+    case "end-long-trip-identity":
     case "end-confirm-details":
       return withBar(endConfirmView(co, { ...du, reviewTripDelivery: name === "end-confirm-details" }, draftCtl));
     case "summary-unknown":
@@ -816,7 +821,7 @@ const buildView = (): HTMLElement => name in coreObserved
   : name.startsWith("storage-")
   ? storageScreen(name.includes("warning") ? "warning" : "critical", name.includes("unknown-disk"))
   : name.startsWith("qr")
-  ? qrView(o, ui, noop, NOW, "Route 17 Morning")
+  ? qrView(name === "qr-long-trip-identity" ? { ...o, snapshot: { ...o.snapshot!, run: longTrip } } : o, ui, noop, NOW, "Route 17 Morning")
   : name.startsWith("roster")
     ? rosterView(ui, noop, NOW)
     : name === "correction"

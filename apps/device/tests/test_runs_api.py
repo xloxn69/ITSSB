@@ -191,6 +191,25 @@ def test_map_grant_denial_hides_saved_trip_name_even_after_restart(tmp_path, pin
     assert "tripIdentity" not in restarted.status()["run"]
 
 
+def test_end_grant_denial_hides_saved_trip_name_even_after_restart(tmp_path, pin_hash, backend):
+    backend.trip_identity_on_start = True
+    env = Env(tmp_path, pin_hash, events_for(backend), relief_routes=(ROUTE,))
+    _, result = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    run_id = result["runId"]
+    assert "tripIdentity" in env.status()["run"]
+    backend.grants.clear()
+    code, body = env.post(f"/api/runs/{run_id}/end", {"requestId": rid()})
+    assert (code, body["endSync"]) == (200, "rejected")
+    assert body["summary"]["endError"] == "GRANT_NOT_AUTHORIZED"
+    assert "tripIdentity" not in env.status()["lastEndedRun"]
+
+    offline = Env(tmp_path, pin_hash, None, relief_routes=(ROUTE,))
+    assert offline.status()["lastEndedRun"]["endError"] == "GRANT_NOT_AUTHORIZED"
+    assert "tripIdentity" not in offline.status()["lastEndedRun"]
+    sign_in_relief(offline)
+    assert "tripIdentity" in offline.status()["lastEndedRun"]
+
+
 def test_rejected_grant_records_nothing(tmp_path, pin_hash, backend):
     backend.grants.clear()
     env = Env(tmp_path, pin_hash, events_for(backend))

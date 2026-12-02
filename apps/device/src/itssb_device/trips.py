@@ -348,7 +348,15 @@ def send_end(
         log.info("run end accepted: runId=%s", payload["runId"])
     elif r.status == "rejected":
         # Kept with its reason for review; the local completion stands.
-        db.resolve_end_request(payload["requestId"], "rejected", r.code, now_ms)
+        db.resolve_end_request(
+            payload["requestId"],
+            "rejected",
+            r.code,
+            now_ms,
+            denied_grant=payload["driverOperatingGrant"]
+            if r.code == "GRANT_NOT_AUTHORIZED"
+            else None,
+        )
         log.error("run end rejected: runId=%s code=%s", payload["runId"], r.code)
         if r.run_state == "cancelled":
             # Staff cancelled it before the driver's end arrived (docs/13 D14).
@@ -377,7 +385,15 @@ def send_shift_end(
         db.complete_shift_end(request_id, now_ms)
         log.info("end after shift accepted: runId=%s", payload["runId"])
     elif r.status == "rejected":
-        db.resolve_shift_end(request_id, "rejected", r.code, now_ms)
+        db.resolve_shift_end(
+            request_id,
+            "rejected",
+            r.code,
+            now_ms,
+            denied_grant=payload["driverOperatingGrant"]
+            if r.code == "GRANT_NOT_AUTHORIZED"
+            else None,
+        )
         log.error("end after shift rejected: runId=%s code=%s", payload["runId"], r.code)
         if r.run_state == "cancelled":
             # Staff cancelled it before this end arrived (docs/13 D14).

@@ -228,7 +228,7 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
       ),
     ),
     message(ui),
-    h("div", { class: "row" }, h("h2", {}, mode.label), h("span", { class: "muted" }, scope)),
+    h("div", { class: "row" }, h("h2", {}, mode.label), h("span", { class: "muted trip-identity" }, scope)),
     panel,
   );
 }
