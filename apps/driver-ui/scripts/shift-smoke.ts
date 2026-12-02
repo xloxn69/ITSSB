@@ -128,6 +128,7 @@ try {
     page.setDefaultTimeout(4000);
     let active = true, behaviour: "silent" | "device-timeout" | "ended-lost" = "silent";
     let end: { status: "pending" | "rejected"; message: string; sent?: boolean; attempts?: number } | undefined;
+    let notSent: { count: number; latest: boolean; message: string } | undefined;
     let lastEnded: EndedRun | null = null;
     const ends: { path: string; requestId: string; pin: string }[] = [];
     const errors: string[] = [];
@@ -138,7 +139,7 @@ try {
       if (path === "/api/status") body = snapshot({ generatedAtMs: Date.now(), session: { unlocked: false, driverName: null }, gps: fix(),
         run: active ? { runId: "fictional_run", state: "active" } : null, motion: { state: "stopped", parked: true }, lastEndedRun: lastEnded,
         capabilities: { manageShift: { available: false }, ...(active ? { endAfterShift: { available: true, runId: "fictional_run", driverName: "Dana Example",
-          shiftEndedAtMs: Date.now() - 600_000, ...(end ? { end } : {}) } } : {}) } });
+          shiftEndedAtMs: Date.now() - 600_000, ...(end ? { end } : {}), ...(notSent ? { notSent } : {}) } } : {}) } });
       else if (path === "/api/session") body = { csrfToken: "fictional_csrf", driver: null, drivers: [], routes: [], lockoutRemainingS: 0 };
       else if (path.endsWith("/end-after-shift")) {
         const payload = route.request().postDataJSON(); ends.push({ path, ...payload });
@@ -193,6 +194,17 @@ try {
         if (await page.getByText(/^No answer from the device/).count()) throw Error("The timeout still shows beside the school's answer");
       });
       await fit(page, `${theme}-trip-after-shift-timeout-answered`);
+      // Again the screen times out, but this time the bus refused the end before sending it
+      // (it moved during a slow reconnect): the send count stays, and the reason must show.
+      for (const digit of "482916") await page.getByRole("button", { name: digit, exact: true }).click();
+      await page.getByRole("button", { name: "End this trip", exact: true }).click();
+      await page.getByText(/^No answer from the device/).waitFor();
+      await finding("P2b: a refusal before sending replaces this screen's timeout", async () => {
+        notSent = { count: 1, latest: true, message: "Not sent: the bus moved or GPS went stale before the end could leave. Nothing reached the school. Stop safely and end again." };
+        await page.getByText(/^Not sent: the bus moved or GPS went stale/).waitFor();
+        if (await page.getByText(/^No answer from the device/).count()) throw Error("The timeout still shows beside the refusal");
+      });
+      await fit(page, `${theme}-trip-after-shift-not-sent`);
       behaviour = "ended-lost";
       for (const digit of "482916") await page.getByRole("button", { name: digit, exact: true }).click();
       await page.getByRole("button", { name: "End this trip", exact: true }).click();
@@ -202,7 +214,7 @@ try {
       });
       await fit(page, `${theme}-trip-after-shift-ended`);
       // A definite refusal starts a new command; an unanswered one is retried with the same requestId.
-      if (ends.length !== 4 || ends[0]!.requestId === ends[1]!.requestId || ends.slice(2).some(end => end.requestId !== ends[1]!.requestId)
+      if (ends.length !== 5 || ends[0]!.requestId === ends[1]!.requestId || ends.slice(2).some(end => end.requestId !== ends[1]!.requestId)
         || ends.some(end => end.path !== "/api/runs/fictional_run/end-after-shift"))
         findings.push(`End after shift request identity: ${JSON.stringify(ends)}`);
       if (await page.getByRole("button", { name: "Unlock", exact: true }).count()) throw Error("No driver session may appear after ending");

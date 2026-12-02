@@ -348,10 +348,13 @@ class SchoolTrips:
         self.on_end = None
         self.accepted = {}  # requestId -> the exact end the school accepted
         self.withdrawn = False
+        self.on_connect = None  # runs while the connection is being made
 
     def post(self, path, body, headers, ready=None):
         from itssb_device.uploader import HttpResponse
 
+        if self.on_connect is not None:
+            self.on_connect()
         if ready is not None:
             ready()  # the connection is up; a refusal here writes nothing
         data = json.loads(body)
@@ -801,6 +804,42 @@ def test_after_a_withdrawal_only_the_saved_end_goes_again(env, school_had_accept
     assert trips.ends() == [saved, saved]
     with closing(Database(env.db_path)) as db:
         assert db.conn.execute("SELECT COUNT(*) FROM run_shift_ends").fetchone()[0] == 1
+
+
+def test_an_end_refused_before_sending_is_reported_in_polling(env):
+    """Review finding: when the screen timed out before the bus refused the end
+    (it moved during a slow reconnect), polling still said "no answer" because
+    the send count did not change. The refusal is now in the polled status, and
+    never reads as a send or a school answer."""
+    _desk, school, kiosk, trips, _candidate = started_then_expired(env)
+    trips.on_connect = lambda: env.gps(6.0)  # the bus moves while connecting
+    env.gps(0.0)
+    command = {"requestId": rid_(), "pin": PIN}
+    assert kiosk.post(END, command, expect=409)["error"] == "NOT_STOPPED"
+    assert trips.ends() == []
+    shown = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert shown["notSent"]["count"] == 1 and shown["notSent"]["latest"] is True
+    assert shown["notSent"]["message"].startswith("Not sent:")
+    assert "Stop safely and end again" in shown["notSent"]["message"]
+    assert shown["end"]["sent"] is False and shown["end"]["attempts"] == 0
+    # Refused at the door too (still moving): counted the same way.
+    env.gps(6.0)
+    assert kiosk.post(END, command, expect=409)["error"] == "NOT_STOPPED"
+    assert kiosk.get("/api/status")["capabilities"]["endAfterShift"]["notSent"]["count"] == 2
+    # Saved: a restart keeps it.
+    restarted = ShiftDesk(
+        env.db_path, env.api.sessions, school, lambda: True, now_ms=lambda: T0, monotonic=env.clock
+    )
+    env.api.shifts, env.api._start_lock = restarted, restarted.operation_lock
+    assert kiosk.get("/api/status")["capabilities"]["endAfterShift"]["notSent"]["latest"] is True
+    # Once an end is sent, the refusal is no longer the latest outcome.
+    trips.on_connect = None
+    trips.end = "lost"
+    env.gps(0.0)
+    kiosk.post(END, command, expect=202)
+    shown = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
+    assert shown["notSent"] == {**shown["notSent"], "count": 2, "latest": False}
+    assert shown["end"]["sent"] is True and shown["end"]["attempts"] == 1
 
 
 def test_a_retried_end_reports_its_own_trip_not_a_later_one(env):

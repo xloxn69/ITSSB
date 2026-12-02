@@ -17,6 +17,7 @@ const STATES = [
   "unlock-shift-ended",
   "unlock-shift-ended-unanswered",
   "unlock-shift-ended-unsent",
+  "unlock-shift-ended-not-sent",
   "unlock-shift-ended-resend",
   "unlock-shift-ended-refused",
   "unlock-shift-ended-confirmed",

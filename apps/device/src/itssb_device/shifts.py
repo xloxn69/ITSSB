@@ -270,6 +270,11 @@ class ShiftDesk:
                 "sent": bool(last["attempts"]),
                 "attempts": db.shift_end_sends(run_id),
             }
+        not_sent = db.shift_end_not_sent(run_id)
+        if not_sent is not None:
+            # An end refused here before anything was sent: never a send, never
+            # a school answer. `latest` while no end has been sent since.
+            view["notSent"] = not_sent
         pending = db.pending_shift_end(run_id) is not None
         if row["denied"] or answer.get("status") == "revoked":
             stopped = "The office withdrew this shift."

@@ -4,6 +4,7 @@ import { clearLiveMap, mountLiveMap, type LiveMapResponse, type MapObservation }
 import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, refreshExpiredLockout, RequestIds, sessionLockout } from "./api.js";
 import {
   afterShiftAnswered,
+  afterShiftCounts,
   cancelledBanner,
   awaitingView,
   type Controller,
@@ -19,6 +20,7 @@ import {
   shiftEndingNotice,
   preflightView,
   summaryView,
+  type EndCounts,
   type UiState,
   unlockView,
 } from "./flows.js";
@@ -58,10 +60,11 @@ let shown: ScreenId = "D01";
 const ids = new RequestIds();
 /**
  * An end after the shift that this screen sent but got no answer for (the
- * device may still be waiting on the school): the trip's send count then, and
- * the message shown. A poll that shows that attempt's answer clears it.
+ * device may still be waiting on the school or the connection): the trip's end
+ * counts then, and the message shown. A poll that shows that attempt's outcome
+ * (an answer, or a refusal before sending) clears it.
  */
-let endWatch: { runId: string; attempts: number; message: UiState["message"] } | null = null;
+let endWatch: { runId: string; since: EndCounts; message: UiState["message"] } | null = null;
 
 const library = new DraftLibrary(() => render());
 
@@ -440,7 +443,7 @@ const ctl: Controller & Nav = {
     // One requestId per trip until the device answers, so a retry never ends twice.
     const key = `endAfterShift:${after.runId}`;
     ui.endingRunId = after.runId;
-    const attempts = after.end?.attempts ?? 0;
+    const since = afterShiftCounts(observed(), after.runId);
     endWatch = null;
     let schoolAnswered = false, deviceSilent = false;
     void run(key, async () => {
@@ -461,7 +464,7 @@ const ctl: Controller & Nav = {
       if (schoolAnswered) ui.message = null;
       // The device may still be waiting on the school: its answer replaces this
       // timeout as soon as a poll shows it.
-      else if (deviceSilent) endWatch = { runId: after.runId, attempts, message: ui.message };
+      else if (deviceSilent) endWatch = { runId: after.runId, since, message: ui.message };
       render();
     });
   },
@@ -995,7 +998,7 @@ async function poll(): Promise<void> {
     }
     receivedAt = performance.now();
     pollFailed = false;
-    if (endWatch && (ui.message !== endWatch.message || afterShiftAnswered(observed(), endWatch.runId, endWatch.attempts))) {
+    if (endWatch && (ui.message !== endWatch.message || afterShiftAnswered(observed(), endWatch.runId, endWatch.since))) {
       if (ui.message === endWatch.message) ui.message = null;
       endWatch = null;
     }

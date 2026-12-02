@@ -26,6 +26,7 @@ import json
 import logging
 import mimetypes
 import re
+import sqlite3
 import threading
 import time
 import uuid
@@ -107,6 +108,10 @@ AFTER_SHIFT_UNAVAILABLE = "This trip can't be ended on the bus. Ask the office t
 AFTER_SHIFT_UNANSWERED = (
     "No answer from the school. The trip is still active on this bus and keeps reporting. "
     "Stop safely and try again."
+)
+AFTER_SHIFT_NOT_SENT = (
+    "Not sent: the bus moved or GPS went stale before the end could leave. Nothing reached "
+    "the school. Stop safely and end again."
 )
 AFTER_SHIFT_UNSENT = (
     "The end is saved on this bus but has not reached the school. The trip is still active; "
@@ -384,6 +389,8 @@ class DriverApi:
         after = self.shifts.trip_after_expiry() if self.shifts is not None else None
         if after is not None and "end" in after:
             after["end"]["message"] = after_shift_end_words(after["end"])
+        if after is not None and "notSent" in after:
+            after["notSent"]["message"] = AFTER_SHIFT_NOT_SENT
         with self._db() as db:
             local_recording = Drafts(db).recording()
             recording = local_recording if unlocked else None
@@ -1020,6 +1027,7 @@ class DriverApi:
                 "This bus has no school server set up, so the school cannot confirm the end.",
             )
         if not self.judge.confirm_parked(self.now_ms()):
+            self._note_end_not_sent(run_id)
             return _error(
                 HTTPStatus.CONFLICT,
                 "NOT_STOPPED",
@@ -1048,7 +1056,22 @@ class DriverApi:
             # Nothing may have changed during the PIN check: same shift, same run.
             if self.shifts.trip_after_expiry_grant(run_id) != allowed:
                 return _error(HTTPStatus.FORBIDDEN, "END_UNAVAILABLE", AFTER_SHIFT_UNAVAILABLE)
-            return self._send_end_after_shift(run_id, rid, allowed[1], resend_only=allowed[2])
+            try:
+                return self._send_end_after_shift(run_id, rid, allowed[1], resend_only=allowed[2])
+            except GuardRefused as refused:
+                if refused.code == "NOT_STOPPED":
+                    self._note_end_not_sent(run_id)
+                raise
+
+    def _note_end_not_sent(self, run_id: str) -> None:
+        """Saved for the polled status: a screen whose request timed out while
+        this end waited (for example on a slow reconnect) still learns that
+        nothing was sent, and why. Failing to save it never changes the refusal."""
+        try:
+            with self._db() as db:
+                db.note_shift_end_not_sent(run_id, self.now_ms())
+        except sqlite3.Error as exc:
+            log.warning("could not save a blocked end for %s (%s)", run_id, type(exc).__name__)
 
     def _require_stopped_for_end(self) -> None:
         """Parked with a fresh fix. Runs after every wait: once the SQLite write

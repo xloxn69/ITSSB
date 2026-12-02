@@ -251,8 +251,11 @@ export function afterShiftOutcome(o: Observed, runId: string | null): UiState["m
   const s = o.snapshot;
   if (!s || runId === null) return null;
   if (s.run?.runId === runId && s.run.state === "active") {
-    const after = s.capabilities?.endAfterShift;
-    const end = after?.runId === runId ? after.end : undefined;
+    const after = s.capabilities?.endAfterShift?.runId === runId ? s.capabilities.endAfterShift : undefined;
+    // Refused on the bus before anything was sent, and nothing sent since.
+    if (after?.notSent?.latest) return { kind: "problem", text: after.notSent.message
+      ?? "Not sent: the bus moved or GPS went stale before the end could leave. Stop safely and end again." };
+    const end = after?.end;
     if (!end) return null;
     if (end.status === "rejected") return { kind: "problem", text: end.message ?? "The school did not accept this end. The trip is still active on this bus." };
     return { kind: "pending", text: end.message ?? (end.sent === false
@@ -266,18 +269,29 @@ export function afterShiftOutcome(o: Observed, runId: string | null): UiState["m
   return { kind: "pending", text: "Trip ended on this bus. The school has not confirmed it." };
 }
 
+/** The trip's end counts when the screen sent an end: sends, and ends refused before sending. */
+export interface EndCounts { attempts: number; notSent: number }
+
+/** Both end counts for the trip, from the polled state (0 when absent). */
+export function afterShiftCounts(o: Observed, runId: string): EndCounts {
+  const after = o.snapshot?.capabilities?.endAfterShift;
+  const mine = after?.runId === runId ? after : undefined;
+  return { attempts: mine?.end?.attempts ?? 0, notSent: mine?.notSent?.count ?? 0 };
+}
+
 /**
- * Whether the device has recorded an answer for the trip's end since the screen
- * sent one (`attempts` was the trip's send count then), or the trip is over. A
- * "no answer from the device" message gives way once this is true, so a later
- * school answer is never masked by a timeout on this screen.
+ * Whether the device has recorded an outcome for the trip's end since the
+ * screen sent one (`since` were the counts then): a send with the school's
+ * answer, a refusal on the bus before sending, or the trip is over. A "no
+ * answer from the device" message gives way once this is true, so the reason
+ * is never masked by a timeout on this screen.
  */
-export function afterShiftAnswered(o: Observed, runId: string, attempts: number): boolean {
+export function afterShiftAnswered(o: Observed, runId: string, since: EndCounts): boolean {
   const s = o.snapshot;
   if (!s) return false;
   if (s.run?.runId !== runId || s.run.state !== "active") return true;
-  const end = s.capabilities?.endAfterShift?.runId === runId ? s.capabilities.endAfterShift.end : undefined;
-  return (end?.attempts ?? 0) > attempts;
+  const now = afterShiftCounts(o, runId);
+  return now.attempts > since.attempts || now.notSent > since.notSent;
 }
 
 /**

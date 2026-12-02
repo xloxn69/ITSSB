@@ -129,7 +129,10 @@ MIGRATIONS: list[str] = [
 # command stops recording. At most one live (unanswered or accepted) end per
 # run; a refused one stays as the record of that attempt. The shift desk creates
 # it with IF NOT EXISTS, like its own table, so the numbered schema (and a
-# rollback to the previous release) is unchanged.
+# rollback to the previous release) is unchanged. `run_shift_end_blocks` counts
+# ends for a trip that the bus refused before sending anything (the bus moved
+# or its fix went stale), with the trip's send count at that moment, so a
+# screen that timed out still learns why nothing went.
 SHIFT_ENDS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS run_shift_ends (
     request_id TEXT PRIMARY KEY,
@@ -144,6 +147,12 @@ CREATE TABLE IF NOT EXISTS run_shift_ends (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS run_shift_ends_live ON run_shift_ends(run_id)
     WHERE status IN ('pending','accepted');
+CREATE TABLE IF NOT EXISTS run_shift_end_blocks (
+    run_id TEXT PRIMARY KEY REFERENCES local_runs(run_id),
+    blocked INTEGER NOT NULL,
+    sends_then INTEGER NOT NULL,
+    at_ms INTEGER NOT NULL
+);
 """
 
 # The most recently ended run, by driver end or school cancellation. Runs are
@@ -464,6 +473,34 @@ class Database:
         return self.conn.execute(
             "SELECT COALESCE(SUM(attempts), 0) FROM run_shift_ends WHERE run_id=?", (run_id,)
         ).fetchone()[0]
+
+    def note_shift_end_not_sent(self, run_id: str, now_ms: int) -> None:
+        """An end for this trip was refused on the bus before anything was sent.
+        Counted (never down) with the trip's send count now: while no end has
+        been sent since, this refusal is the trip's latest end outcome."""
+        with self.transaction() as tx:
+            sends = tx.execute(
+                "SELECT COALESCE(SUM(attempts), 0) FROM run_shift_ends WHERE run_id=?", (run_id,)
+            ).fetchone()[0]
+            tx.execute(
+                "INSERT INTO run_shift_end_blocks(run_id, blocked, sends_then, at_ms) "
+                "VALUES(?, 1, ?, ?) ON CONFLICT(run_id) DO UPDATE SET "
+                "blocked=blocked+1, sends_then=excluded.sends_then, at_ms=excluded.at_ms",
+                (run_id, sends, now_ms),
+            )
+
+    def shift_end_not_sent(self, run_id: str) -> dict | None:
+        """How many ends for this trip were refused before sending, and whether
+        the latest of them is still the trip's latest end outcome."""
+        row = self.conn.execute(
+            "SELECT blocked, sends_then FROM run_shift_end_blocks WHERE run_id=?", (run_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "count": row["blocked"],
+            "latest": row["sends_then"] == self.shift_end_sends(run_id),
+        }
 
     def latest_shift_end(self, run_id: str) -> dict | None:
         return _shift_end(

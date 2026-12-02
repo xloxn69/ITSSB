@@ -146,6 +146,12 @@ export interface CapabilitiesPart {
      * `attempts` counts every send for this trip and never goes down.
      */
     end?: { status: "pending" | "rejected"; code?: string | null; message?: string; sent?: boolean; attempts?: number };
+    /**
+     * Ends for this trip the bus refused before sending anything (the bus moved or its fix went
+     * stale): never a send, never a school answer. `count` never goes down; `latest` while no end
+     * has been sent since, so it is the trip's latest end outcome.
+     */
+    notSent?: { count: number; latest: boolean; message?: string };
   };
 }
 
