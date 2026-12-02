@@ -113,27 +113,41 @@ struct MyRouteView: View {
                     }
                 }
             }
-            Section("Your stop") {
-                Label(route.assignedStop.label, systemImage: AppSymbols.stop)
-                    .font(AppFonts.headline)
-                Button {
-                    WalkingDirections.open(to: route.assignedStop)
-                } label: {
-                    Label("Walking directions", systemImage: "figure.walk")
-                }
-            }
+            assignedStopSection(route)
             checkInSection(assignment)
             Section("Help") {
                 DisclosureGroup("About your route") {
                     Text("The blue line is the route your school approved. The live bus is on Track.")
                     Text("Walking directions open Apple Maps, which plans the walk. "
                          + "ITSSB doesn't check the walking path or its timing.")
+                    Text("Trip records follow each school approval. "
+                         + "Ask the school for records from an earlier approval.")
                 }
                 .font(AppFonts.callout)
             }
         }
         .font(AppFonts.body)
         .crosswalkList()
+    }
+
+    private func assignedStopSection(_ route: RouteGeometry) -> some View {
+        Section("Your stop") {
+            Label(route.assignedStop.label, systemImage: AppSymbols.stop)
+                .font(AppFonts.headline)
+            if let change = route.stopChange {
+                Text("School changed this stop from \(change.previousStopLabel) on "
+                     + "\(change.effectiveAt.formatted(date: .abbreviated, time: .shortened)). "
+                     + "Earlier trip records keep their original stop.")
+                    .font(AppFonts.callout)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .accessibilityIdentifier("approved-stop-change")
+            }
+            Button {
+                WalkingDirections.open(to: route.assignedStop)
+            } label: {
+                Label("Walking directions", systemImage: "figure.walk")
+            }
+        }
     }
 
     private func checkInSection(_ assignment: AssignmentSummary) -> some View {

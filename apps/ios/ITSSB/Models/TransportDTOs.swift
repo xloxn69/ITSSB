@@ -187,6 +187,7 @@ enum MyRouteDTO: Decodable {
         let routeLabel: String
         let path: [RoutePointDTO]
         let assignedStop: StopDTO
+        let stopChange: StopChangeDTO?
     }
 
     init(from decoder: Decoder) throws {
@@ -196,6 +197,11 @@ enum MyRouteDTO: Decodable {
         case let other: throw WireStatus.unknown(other, decoder: decoder)
         }
     }
+}
+
+struct StopChangeDTO: Decodable {
+    let previousStopLabel: String
+    @ConvexFloat var effectiveAtMs: Double
 }
 
 struct RoutePointDTO: Decodable {

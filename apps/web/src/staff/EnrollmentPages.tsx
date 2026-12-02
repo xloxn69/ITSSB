@@ -23,6 +23,7 @@ import {
 import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StudentRecordEntry } from "./StudentRecordForm";
+import { StudentStopChange } from "./StudentStopChange";
 import type { StudentRecordCommands } from "./studentRecordCommand";
 import { EnrollmentIdentityReview, SignInIdentity, accountLabel } from "./EnrollmentIdentityReview";
 import { AttendanceCorrection } from "./AttendanceCorrection";
@@ -829,7 +830,7 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
       {s.assignments.length === 0 ? (
         <Empty text="Not on any route." />
       ) : (
-        s.assignments.map((a) => <AssignmentRow key={a.assignmentId} source={source} studentName={s.displayName} assignment={a} />)
+        s.assignments.map((a) => <AssignmentRow key={a.assignmentId} source={source} studentName={s.displayName} assignment={a} commands={commands} />)
       )}
       <StudentRecordEntry source={source} commands={commands} student={s} />
       <h3 className="small">Guardians</h3>
@@ -856,10 +857,12 @@ function AssignmentRow({
   source,
   studentName,
   assignment: a,
+  commands,
 }: {
   source: StaffSource;
   studentName: string;
   assignment: StudentSummary["assignments"][number];
+  commands: StudentRecordCommands;
 }) {
   const { busy, outcome, run } = useMutation(source);
   const [requestId] = useRequestId();
@@ -873,6 +876,7 @@ function AssignmentRow({
         {a.status === "revoked" && <span className="badge">Removed</span>}
       </p>
       <a className="small" href={`#/staff/audit/assignments/${encodeURIComponent(a.assignmentId)}`}>Assignment actions</a>
+      <StudentStopChange source={source} commands={commands} studentName={studentName} assignment={a} />
       {a.status === "approved" && !open && (
         <button type="button" className="btn" onClick={() => setOpen(true)}>
           Remove from this route…
@@ -956,8 +960,40 @@ export function AttendancePage({ source }: { source: StaffSource }) {
       <p className="muted small">
         A check-in records a student's QR claim or a staff action. It does not prove a child boarded.
       </p>
-      <p className="muted small">Newest server-created trips first; start times are shown separately.</p>
+      <form className="row" onSubmit={event => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const from = String(data.get("from") ?? "");
+        const through = String(data.get("through") ?? "");
+        const end = event.currentTarget.elements.namedItem("through") as HTMLInputElement;
+        end.setCustomValidity(from && through && from > through ? "Choose an end date on or after the start date." : "");
+        if (end.reportValidity()) history.changeDates(from, through);
+      }} onReset={event => {
+        const end = event.currentTarget.elements.namedItem("through") as HTMLInputElement;
+        end.setCustomValidity("");
+        history.changeDates("", "");
+      }}>
+        <label>From school date<input type="date" name="from" onInput={event => {
+          const end = event.currentTarget.form?.elements.namedItem("through") as HTMLInputElement | null;
+          end?.setCustomValidity("");
+        }} /></label>
+        <label>Through school date<input type="date" name="through" onInput={event => event.currentTarget.setCustomValidity("")} /></label>
+        <button className="btn" type="submit">Find trips</button>
+        <button className="btn" type="reset">Clear dates</button>
+      </form>
+      <p className="muted small">
+        {history.dates.from && `From ${history.dates.from}. `}{history.dates.through && `Through ${history.dates.through}. `}
+        {history.order === "service" || history.dates.from || history.dates.through
+          ? "Trips without a recorded school date are excluded. Clear dates and choose Server receipt to see them."
+          : "Newest server receipts first. School dates and start times are shown separately."}
+      </p>
       <div className="row">
+        <label>Order
+          <select value={history.order} onChange={event => history.changeOrder(event.target.value === "service" ? "service" : "receipt")}>
+            <option value="receipt">Server receipt</option>
+            <option value="service">School service date</option>
+          </select>
+        </label>
         <label>
           Trip state
           <select aria-label="Trip state" value={history.filter} onChange={e => history.setFilter(e.target.value as RecentRun["state"] | "")}>
@@ -969,6 +1005,7 @@ export function AttendancePage({ source }: { source: StaffSource }) {
           </select>
         </label>
       </div>
+      <p className="muted small">Start and receipt times use this device’s time zone.</p>
       <div className="row" aria-label="Trip history pages">
         <button type="button" className="btn" disabled={history.page === 1} onClick={history.first}>Newest trips</button>
         <button type="button" className="btn" disabled={history.page === 1} onClick={history.previous}>Newer trips</button>
@@ -978,14 +1015,16 @@ export function AttendancePage({ source }: { source: StaffSource }) {
         {({ runs, nextCursor }) => <>
           <p className="muted small">Page {history.page} · {runs.length} trips on this page · {nextCursor ? "Older trips available." : "End of matching history."} This is not a total count.</p>
           {runs.length === 0 ? (
-            <Empty text="No matching trips." />
+            <Empty text={nextCursor ? "No matches on this page. Older trips are available." : "No matching trips."} />
           ) : (
             <table className="responsive-table">
               <thead>
                 <tr>
                   <th>Trip</th>
                   <th>State</th>
+                  <th>School date</th>
                   <th>Started</th>
+                  <th>Server receipt</th>
                   <th>Recorded boarded</th>
                 </tr>
               </thead>
@@ -999,7 +1038,9 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                     <td data-label="State">
                       <span className="badge">{r.state === "active" ? "Running" : r.state === "completed" ? "Finished" : r.state}</span>
                     </td>
-                    <td data-label="Started">{dateTime(r.startedAtMs)}</td>
+                    <td data-label="School date">{r.serviceDate ?? "Not recorded"}</td>
+                    <td data-label="Started">{r.startCapturedAtMs === undefined ? "Start time unrecorded" : dateTime(r.startCapturedAtMs)}</td>
+                    <td data-label="Server receipt">{dateTime(r.receivedAtMs ?? null)}</td>
                     <td data-label="Recorded boarded">
                       {r.expectedRosterAvailable === true
                         ? `${r.boardedCount} of ${r.assignedCount}`

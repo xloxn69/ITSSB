@@ -31,6 +31,14 @@ class SchoolTransportContact(TypedDict):
     hours: str | None
 
 
+class StaffTripHistoryTiming(TypedDict, total=False):
+    """Additive staff history timing fields; the Pi does not make this read."""
+
+    serviceDate: str
+    startCapturedAtMs: int
+    receivedAtMs: float
+
+
 @dataclass(frozen=True, slots=True)
 class Fix:
     """A usable GPS fix, not yet tied to a run."""
@@ -72,6 +80,13 @@ class TelemetryEvent:
             "horizontalAccuracyM": f["horizontal_accuracy_m"],
             "fixMode": f["fix_mode"],
         }
+
+
+class AssignedStopChange(TypedDict):
+    """Optional stop-change detail on the family route wire response."""
+
+    previousStopLabel: str
+    effectiveAtMs: int
 
 
 class ServiceNotice(TypedDict):
