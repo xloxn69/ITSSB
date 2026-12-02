@@ -96,6 +96,8 @@ final class InvitationScanningUITests: XCTestCase {
     private func launch(_ screen: String, variant: String, largeText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // Keep accessibility queries from blocking on duplicate stderr logging.
+        app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBEnrollmentScreen", screen, "-ITSSBEnrollmentVariant", variant]
         if largeText {
