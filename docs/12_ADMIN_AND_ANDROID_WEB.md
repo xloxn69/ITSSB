@@ -161,3 +161,9 @@ Every page shows a **Development** or **Staging** badge unless built with `VITE_
 
 Fictional screens for every state are under `?fixture=` in development only. `bun run screenshots` in `apps/web` captures them.
 
+
+### Family transport help
+
+Staff open **Family transport contact** on the Service calendar to publish the school's office name, phone, email and hours. Verify that each channel belongs to the school and is intended for signed-in families. A phone number or email is required; hours are optional. Families can open **Help** from any family destination or find the office inside a pending or rejected request. When the contact is unconfigured or unavailable the app points to the school's usual channels.
+
+For a sign-in email change or an account closure, families should contact the school before making a second account. Staff should verify the person's identity and explain which sign-in access will end, which approved relationships are affected, and which school records remain under the school's retention policy. The help surface does not send a request or change access.
