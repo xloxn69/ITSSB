@@ -1,0 +1,251 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createServer, type ViteDevServer } from "vite";
+
+// A mounted trip page with 60 fictional riders; the test pushes live updates. No backend is contacted.
+const harness = `
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { RunAttendancePage } from '/src/staff/EnrollmentPages.tsx';
+import { installStyles } from '/src/styles.ts';
+installStyles();
+const FIRST = ['Avery','Blake','Cameron','Dakota','Emerson','Finley','Harper','Indigo','Jules','Kendall','Logan','Morgan','Parker','Quinn','Rowan'];
+const LAST = ['Example','Fictional','Placeholder','Sample'];
+const STOPS = ['Oak & Pine','Maple Court','Cedar Park','Willow Lane'];
+const record = (checkInId, status, source, at) => ({ checkInId, status, source, recordedAtMs: at, receivedAtMs: at });
+const names = LAST.flatMap(last => FIRST.map(first => first + ' ' + last)).sort((a, b) => a.localeCompare(b));
+const rider = (name, i, stopLabel) => {
+  const n = String(i + 1).padStart(2, '0');
+  const current = i % 3 === 2 ? record('check-in-' + n, 'boarded', 'student_qr_claim', 1000 + i) : null;
+  return { assignmentId: 'assignment-' + n, studentDisplayName: name, stopLabel: stopLabel ?? STOPS[i % 4], seatLabel: null, driverNote: null,
+    current, history: current ? [{ ...current, recordedByName: name, reason: null }] : [] };
+};
+const trip = { schemaVersion: 1, status: 'ready', serverNowMs: 5000, runId: 'fictional-run', routeLabel: 'Fictional Route 22', runState: 'active',
+  startedAtMs: 1000, expectedRosterAvailable: true, students: names.map((name, i) => rider(name, i)) };
+const listeners = new Set();
+const calls = [];
+let stamp = 6000;
+async function update(change) {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  try { await act(async () => { change(); for (const emit of listeners) emit(); }); }
+  finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
+}
+const find = (name) => trip.students.find(s => s.studentDisplayName === name);
+function recordFor(s, status, source, byName, reason = null) {
+  const row = record('live-' + (stamp++), status, source, stamp);
+  s.current = row;
+  s.history.push({ ...row, recordedByName: byName, reason });
+  return row;
+}
+const source = {
+  watch(name, args, onValue) { const emit = () => onValue(structuredClone(trip)); listeners.add(emit); emit(); return () => listeners.delete(emit); },
+  async mutate(name, args) {
+    calls.push({ name, args });
+    const s = trip.students.find(x => x.assignmentId === args.assignmentId);
+    // As on the server: the live update lands before the command's answer.
+    let row = null;
+    await update(() => { row = name === 'checkIns:staffCorrect'
+      ? recordFor(s, args.status, 'staff_correction', 'Riley Staff', args.reason)
+      : recordFor(s, args.status, 'staff_recorded', 'Riley Staff'); });
+    return name === 'checkIns:staffCorrect'
+      ? { schemaVersion: 1, status: 'accepted', serverNowMs: stamp, requestId: args.requestId, checkIn: row }
+      : { schemaVersion: 1, status: 'accepted', serverNowMs: stamp, checkIn: row };
+  },
+  act: async () => { throw Error('Unexpected action'); },
+};
+window.rosterTest = {
+  calls,
+  /** The driver records a rider on the bus. */
+  driverRecords(name, status) { return update(() => { recordFor(find(name), status, 'staff_recorded', 'Dana Driver'); }); },
+  /** A rider recorded after the trip started joins the loaded roster in name order. */
+  insert(name) { return update(() => { trip.students.push(rider(name, 99, 'Oak & Pine')); trip.students.sort((a, b) => a.studentDisplayName.localeCompare(b.studentDisplayName)); }); },
+  note(name, text) { return update(() => { find(name).driverNote = text; }); },
+};
+await update(() => createRoot(document.getElementById('root')).render(<main className="shell"><RunAttendancePage source={source} runId="fictional-run" /></main>));
+`;
+
+declare global {
+  interface Window {
+    rosterTest: {
+      calls: { name: string; args: Record<string, unknown> }[];
+      driverRecords(name: string, status: "boarded" | "not_boarded"): Promise<void>;
+      insert(name: string): Promise<void>;
+      note(name: string, text: string): Promise<void>;
+    };
+  }
+}
+
+const rows = (page: Page) => page.locator("article");
+const row = (page: Page, name: string) => rows(page).filter({ has: page.getByRole("heading", { name, exact: true }) });
+const visibleRows = (page: Page) => rows(page).evaluateAll(all => all.filter(el => el.getClientRects().length > 0).length);
+
+async function tabTo(page: Page, control: ReturnType<Page["locator"]>) {
+  await control.waitFor();
+  for (let presses = 0; presses < 12; presses++) {
+    if (await control.evaluate(el => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error("The control was not reached with Tab.");
+}
+
+async function capture(page: Page, name: string) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (process.env.STAFF_ROSTER_CAPTURES) {
+    mkdirSync(process.env.STAFF_ROSTER_CAPTURES, { recursive: true });
+    await page.screenshot({ path: join(process.env.STAFF_ROSTER_CAPTURES, `staff-roster-${name}.png`), fullPage: true });
+  }
+}
+
+describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () => {
+  let server: ViteDevServer;
+  let browser: Browser;
+  let url: string;
+  beforeAll(async () => {
+    server = await createServer({
+      configFile: new URL("../../vite.config.ts", import.meta.url).pathname,
+      cacheDir: "node_modules/.vite-attendance-roster", server: { host: "127.0.0.1", port: 0 },
+      plugins: [{ name: "attendance-roster-test", resolveId: id => id === "/roster-test.tsx" ? id : undefined,
+        load: id => id === "/roster-test.tsx" ? harness : undefined,
+        configureServer(vite) { vite.middlewares.use(async (req, res, next) => {
+          if (req.url !== "/roster-test") return next();
+          res.setHeader("Content-Type", "text/html");
+          res.end(await vite.transformIndexHtml(req.url, '<div id="root"></div><script type="module" src="/roster-test.tsx"></script>'));
+        }); } }],
+    });
+    await server.listen();
+    url = server.resolvedUrls!.local[0]!;
+    browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  }, 30_000);
+  afterAll(async () => { await browser?.close(); await server?.close(); });
+
+  async function withPage(viewport: { width: number; height: number }, test: (page: Page) => Promise<void>) {
+    const page = await browser.newPage({ viewport, hasTouch: true });
+    page.setDefaultTimeout(4000);
+    try {
+      // The first load compiles the page; the shorter limit is for interactions.
+      await page.goto(`${url}roster-test`, { timeout: 15_000 });
+      await page.getByRole("heading", { name: "Fictional Route 22", exact: true }).waitFor({ timeout: 15_000 });
+      await test(page);
+    } finally { await page.close(); }
+  }
+
+  for (const input of ["keyboard", "touch"] as const) {
+    it(`finds and corrects one of 60 riders by ${input} without scrolling the whole manifest`, () => withPage({ width: 390, height: 844 }, async (page) => {
+      expect(await visibleRows(page)).toBe(60);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight > 10 * innerHeight)).toBe(true);
+      const search = page.getByLabel("Find a rider by name", { exact: true });
+      if (input === "keyboard") await search.focus(); else await search.tap();
+      await page.keyboard.type("quinn fic");
+      await row(page, "Quinn Fictional").waitFor();
+      expect(await visibleRows(page)).toBe(1);
+      expect(await page.getByText("Showing 1 of 60 riders.", { exact: true }).count()).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight < 1.5 * innerHeight)).toBe(true);
+      const target = row(page, "Quinn Fictional");
+      if (input === "keyboard") {
+        // Tab from the search field to the rider's correction and complete it with the keyboard alone.
+        await tabTo(page, target.getByRole("button", { name: "Correct attendance", exact: true }));
+        await page.keyboard.press("Enter");
+        await tabTo(page, target.getByLabel("Reason for correction"));
+        await page.keyboard.type("Stayed home today.");
+        await tabTo(page, target.getByRole("button", { name: "Preview correction", exact: true }));
+        await page.keyboard.press("Enter");
+        await tabTo(page, target.getByRole("button", { name: "Confirm correction", exact: true }));
+        await page.keyboard.press("Enter");
+      } else {
+        await target.getByRole("button", { name: "Correct attendance", exact: true }).tap();
+        await target.getByLabel("Reason for correction").tap();
+        await page.keyboard.type("Stayed home today.");
+        await target.getByRole("button", { name: "Preview correction", exact: true }).tap();
+        await target.getByRole("button", { name: "Confirm correction", exact: true }).tap();
+      }
+      await target.getByText("Correction recorded. The original remains in history.", { exact: true }).waitFor();
+      expect(await page.evaluate(() => window.rosterTest.calls)).toEqual([{ name: "checkIns:staffCorrect", args: expect.objectContaining({
+        runId: "fictional-run", assignmentId: "assignment-54", correctsCheckInId: "check-in-54", status: "not_boarded", reason: "Stayed home today.",
+      }) }]);
+      await capture(page, `find-correct-${input}`);
+    }));
+  }
+
+  it("keeps an open correction and its draft through live updates and filter changes", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    const avery = row(page, "Avery Placeholder");
+    await avery.getByRole("button", { name: "Correct attendance", exact: true }).click();
+    await avery.getByLabel("Reason for correction").fill("Wrong student scanned.");
+    await page.evaluate(() => window.rosterTest.note("Avery Placeholder", "Sits behind the driver."));
+    await page.evaluate(() => window.rosterTest.driverRecords("Avery Example", "boarded"));
+    await avery.getByText("Driver note: Sits behind the driver.", { exact: true }).waitFor();
+    expect(await avery.getByLabel("Reason for correction").inputValue()).toBe("Wrong student scanned.");
+    // Filters that exclude the rider keep the open correction in view and say why.
+    await page.getByLabel("Find a rider by name", { exact: true }).fill("Quinn");
+    await page.getByLabel("Attendance record", { exact: true }).selectOption("none");
+    expect(await avery.isVisible()).toBe(true);
+    await avery.getByText("Kept in view for its correction; it does not match the filters.", { exact: true }).waitFor();
+    expect(await avery.getByLabel("Reason for correction").inputValue()).toBe("Wrong student scanned.");
+    expect(await visibleRows(page)).toBe(4);
+    await capture(page, "kept-correction");
+    await avery.getByRole("button", { name: "Preview correction", exact: true }).click();
+    await avery.getByRole("button", { name: "Confirm correction", exact: true }).click();
+    await avery.getByText("Correction recorded. The original remains in history.", { exact: true }).waitFor();
+    expect(await page.evaluate(() => window.rosterTest.calls.map(c => c.args.assignmentId))).toEqual(["assignment-03"]);
+    // The accepted correction and its receipt stay in place until the filters change.
+    expect(await avery.isVisible()).toBe(true);
+    await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+    await page.getByLabel("Attendance record", { exact: true }).selectOption("none");
+    expect(await avery.isVisible()).toBe(false);
+  }));
+
+  it("filters by stop and record, counting the loaded roster, and keeps rows in place as records change", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    await page.getByText("Loaded roster: 60 riders · 20 recorded boarded · 0 recorded not boarded · 40 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
+    await page.getByLabel("Assigned stop", { exact: true }).selectOption("Maple Court");
+    await page.getByLabel("Attendance record", { exact: true }).selectOption("none");
+    expect(await visibleRows(page)).toBe(10);
+    expect(await page.getByText("Showing 10 of 60 riders.", { exact: true }).count()).toBe(1);
+    // Recording a rider, by staff or the driver, changes the row in place and never removes it under the pointer.
+    const cameron = row(page, "Cameron Fictional");
+    await cameron.getByRole("button", { name: "Record boarded", exact: true }).click();
+    await cameron.getByText(/^Boarding recorded · Staff recorded/).first().waitFor();
+    await page.evaluate(() => window.rosterTest.driverRecords("Dakota Fictional", "not_boarded"));
+    await row(page, "Dakota Fictional").getByText(/^Recorded as not boarded · Staff recorded/).first().waitFor();
+    expect(await visibleRows(page)).toBe(10);
+    // The counts follow the loaded roster, not the filtered view.
+    await page.getByText("Loaded roster: 60 riders · 21 recorded boarded · 1 recorded not boarded · 38 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
+    await page.getByText("Records changed after you filtered. Rows stay in place until you update the matches.", { exact: true }).waitFor();
+    await capture(page, "changed-after-filter");
+    await page.getByRole("button", { name: "Update matches", exact: true }).click();
+    expect(await visibleRows(page)).toBe(8);
+    expect(await cameron.isVisible()).toBe(false);
+    await page.getByLabel("Find a rider by name", { exact: true }).fill("Nobody Example");
+    await page.getByText("No riders match these filters. Clear filters to see the whole roster.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+    expect(await visibleRows(page)).toBe(60);
+    expect(await page.evaluate(() => window.rosterTest.calls.map(c => [c.name, c.args.assignmentId]))).toEqual([["checkIns:staffRecord", "assignment-10"]]);
+  }));
+
+  for (const input of ["mouse", "touch"] as const) for (const change of ["insert-before", "record-before"] as const) {
+    it(`keeps the pressed control still through a live update (${input}, ${change})`, () => withPage({ width: 1280, height: 900 }, async (page) => {
+      const target = row(page, "Avery Fictional").getByRole("button", { name: "Record boarded", exact: true });
+      const before = await target.boundingBox();
+      expect(before).not.toBeNull();
+      // The changed row sits above the target, inside the viewport, at the top of the page.
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      expect(before!.y + before!.height).toBeLessThan(900);
+      const x = before!.x + before!.width / 2, y = before!.y + before!.height / 2;
+      const touch = await page.context().newCDPSession(page);
+      if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      else { await page.mouse.move(x, y); await page.mouse.down(); }
+      if (change === "insert-before") await page.evaluate(() => window.rosterTest.insert("Aaron Example"));
+      else await page.evaluate(() => window.rosterTest.driverRecords("Avery Example", "boarded"));
+      expect(await target.boundingBox()).toEqual(before);
+      if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      else await page.mouse.up();
+      await touch.detach();
+      await page.waitForFunction(() => window.rosterTest.calls.length === 1);
+      expect(await page.evaluate(() => window.rosterTest.calls)).toEqual([{ name: "checkIns:staffRecord", args: { runId: "fictional-run", assignmentId: "assignment-02", status: "boarded" } }]);
+      // The held update shows once the press ends.
+      if (change === "insert-before") await row(page, "Aaron Example").waitFor();
+      else await row(page, "Avery Example").getByText(/^Boarding recorded · Staff recorded/).first().waitFor();
+      await row(page, "Avery Fictional").getByText(/^Boarding recorded · Staff recorded/).first().waitFor();
+    }));
+  }
+});
