@@ -2,6 +2,7 @@ import {
   type ApproveRevisionArgs,
   type ApproveRevisionResult,
   endOfLocalDayMs,
+  isValidTimeZone,
   localDate,
   MAX_REASON_LENGTH,
   type MigrationRefusalCode,
@@ -16,6 +17,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, type MutationCtx, query, type QueryCtx } from "./_generated/server";
 import { isCalendarDate } from "./calendar";
+import { MAX_START_AGE_MS } from "./driverGrants";
 import { revokeAssignment } from "./lib/attendance";
 import { hasActiveStaffAccess } from "./lib/authz";
 import { boundedText } from "./lib/family";
@@ -476,9 +478,25 @@ async function markNeedsReview(ctx: MutationCtx, schedule: Schedule, message: st
   const route = await ctx.db.get(schedule.routeId);
   if (route?.scheduledRevisionId === schedule._id) await ctx.db.patch(route._id, { scheduledRevisionId: undefined });
   await ctx.db.patch(schedule._id, { state: "needs_review", reviewMessage: message });
+  return undefined;
 }
 
-async function activateDueSchedule(ctx: MutationCtx, schedule: Schedule, atMs: number): Promise<void> {
+/** An unlinked staff replacement can keep this version only while a start could still be uploaded. */
+async function pendingReplacement(ctx: MutationCtx, versionId: Id<"routeVersions">, atMs: number) {
+  const run = await ctx.db.query("runs")
+    .withIndex("by_route_version_state_cancelled_at", q => q.eq("routeVersionId", versionId)
+      .eq("state", "cancelled").gt("cancelledAtMs", atMs - MAX_START_AGE_MS))
+    .filter(q => q.and(q.neq(q.field("replacementDeviceId"), undefined), q.eq(q.field("replacedByRunId"), undefined)))
+    .order("desc").first();
+  if (!run?.replacementDeviceId || !run.serviceDate || !isCalendarDate(run.serviceDate) ||
+    !isValidTimeZone(run.serviceTimezone) || endOfLocalDayMs(run.serviceDate, run.serviceTimezone) + MAX_START_AGE_MS <= atMs) {
+    return null;
+  }
+  const device = await ctx.db.get(run.replacementDeviceId);
+  return device && !device.revoked ? run : null;
+}
+
+async function activateDueSchedule(ctx: MutationCtx, schedule: Schedule, atMs: number): Promise<Doc<"runs"> | undefined> {
   if (schedule.effectiveAtMs > atMs || (schedule.state !== "scheduled" && schedule.state !== "waiting_for_trip")) return;
   const [draft, reviewer, zone] = await Promise.all([
     ctx.db.get(schedule.draftId), ctx.db.get(schedule.reviewedByUserId), schoolZone(ctx),
@@ -504,9 +522,10 @@ async function activateDueSchedule(ctx: MutationCtx, schedule: Schedule, atMs: n
     reviewedAssignmentIds: schedule.reviewedAssignmentStops.map(entry => entry.assignmentId),
   });
   if (!review.ok) return await markNeedsReview(ctx, schedule, review.result.message);
-  if (state.activeRun) {
+  const replacement = state.activeRun ? null : await pendingReplacement(ctx, state.currentId, atMs);
+  if (state.activeRun || replacement) {
     if (schedule.state === "scheduled") await ctx.db.patch(schedule._id, { state: "waiting_for_trip" });
-    return;
+    return replacement ?? undefined;
   }
   const applied = await applyMigration(ctx, state, draft, reviewer, review, schedule.reviewReason, atMs);
   if (applied.status !== "approved") throw new Error("a validated scheduled migration did not apply");
@@ -517,13 +536,12 @@ async function activateDueSchedule(ctx: MutationCtx, schedule: Schedule, atMs: n
 }
 
 /** Start requests reconcile the due revision before checking their route version. */
-export async function reconcileDueRouteRevision(ctx: MutationCtx, version: Doc<"routeVersions">): Promise<boolean> {
+export async function reconcileDueRouteRevision(ctx: MutationCtx, version: Doc<"routeVersions">) {
   const route = version.routeId ? await ctx.db.get(version.routeId) : null;
   const schedule = route?.scheduledRevisionId ? await ctx.db.get(route.scheduledRevisionId) : null;
   const atMs = now();
-  if (!schedule || schedule.effectiveAtMs > atMs) return false;
-  await activateDueSchedule(ctx, schedule, atMs);
-  return true;
+  if (!schedule || schedule.effectiveAtMs > atMs) return null;
+  return { replacement: await activateDueSchedule(ctx, schedule, atMs) };
 }
 
 export const activateScheduledRevision = internalMutation({

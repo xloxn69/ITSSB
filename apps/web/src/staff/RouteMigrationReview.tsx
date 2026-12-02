@@ -158,13 +158,13 @@ export function ScheduleStatus({ schedule, connected }: { schedule: RouteRevisio
   }).format(new Date(schedule.effectiveAtMs));
   const details = {
     scheduled: "The current route and stops stay in use until the scheduled review takes effect.",
-    waiting_for_trip: "An active trip keeps its original route and roster. This revision waits for it to end.",
+    waiting_for_trip: "An active trip or planned replacement keeps its original route. This revision waits for the trip or handoff to finish.",
     needs_review: schedule.reviewMessage ?? "The current version stays in use. Review the revision again.",
     applied: "The revision is in effect. New trips use the approved version.",
     cancelled: "This schedule was cancelled. It will not change the route.",
   };
   const title = {
-    scheduled: "Revision scheduled", waiting_for_trip: "Waiting for the active trip",
+    scheduled: "Revision scheduled", waiting_for_trip: "Waiting for the trip or replacement",
     needs_review: "Schedule needs review", applied: "Scheduled revision applied", cancelled: "Schedule cancelled",
   };
   return <div className="stack flush" role="status">

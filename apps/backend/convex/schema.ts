@@ -117,6 +117,7 @@ export default defineSchema({
     .index("by_state", ["state"])
     .index("by_device_state", ["deviceId", "state"])
     .index("by_route_version_state", ["routeVersionId", "state"])
+    .index("by_route_version_state_cancelled_at", ["routeVersionId", "state", "cancelledAtMs"])
     .index("by_device_start_request", ["deviceId", "startRequestId"])
     .index("by_device_end_request", ["deviceId", "endRequestId"])
     .index("by_replacement_device", ["replacementDeviceId"]),

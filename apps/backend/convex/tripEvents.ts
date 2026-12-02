@@ -170,8 +170,11 @@ async function startRun(
   }
 
   // A due revision and a new trip must agree on which version owns the roster.
-  if (await reconcileDueRouteRevision(ctx, version) && !(await isApprovedForNewRuns(ctx, routeVersionId))) {
-    return GRANT_DENIED;
+  const reconciled = await reconcileDueRouteRevision(ctx, version);
+  if (reconciled && !(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
+  const replacement = reconciled?.replacement;
+  if (replacement && (replacement.replacementDeviceId !== device._id || replacement.serviceDate !== r.serviceDate)) {
+    return fail(409, "ACTIVE_RUN_CONFLICT", "The school has a replacement planned for this route. Contact the office before starting.");
   }
 
   const [deviceActive, routeActive] = await Promise.all([
@@ -214,7 +217,7 @@ async function startRun(
   const run = await ctx.db.get(runId);
   if (!run) throw new Error("run vanished inside its own transaction");
   // Staff sent this bus to replace a cancelled run on this route today.
-  await linkReplacement(ctx, run);
+  await linkReplacement(ctx, run, replacement);
   const result = accepted(run, "startRun", r.requestId, nowMs);
   if (result.ok) result.body.preparedRoster = await rosterForRun(ctx, device, run, nowMs);
   return result;
