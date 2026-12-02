@@ -132,13 +132,13 @@ describe("published contact confirmation", () => {
     const name = "schoolContact:get";
     const previous = { status: "ready", contact: { email: "old@example.invalid" } };
     push(name, {}, { value: previous });
-    const value = vi.fn();
-    const error = vi.fn();
+    const value = vi.fn<(raw: unknown) => void>();
+    const error = vi.fn<(error: unknown) => void>();
     const stop = source.watch(name, {}, value, error);
-    const activeKey = () => [...listeners].find(([key, callbacks]) =>
-      key.startsWith(`${name}:`) && callbacks.size > 0)?.[0];
+    const activeKey = () => [...listeners].find(([readKey, callbacks]) =>
+      readKey.startsWith(`${name}:`) && callbacks.size > 0)?.[0];
     const first = activeKey()!;
-    const args = (key: string) => JSON.parse(key.slice(name.length + 1)) as Record<string, string>;
+    const args = (readKey: string) => JSON.parse(readKey.slice(name.length + 1)) as Record<string, string>;
     expect(value).not.toHaveBeenCalled();
     push(name, args(first), { value: previous });
     expect(value).toHaveBeenCalledWith(previous);
