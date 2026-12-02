@@ -30,6 +30,7 @@ export const FIXTURE_SCREENS: {
     path: `?fixture=${s}`,
     ready: s === "loading" ? "[aria-busy=true]" : "main h2",
   })),
+  { name: "family-alert-settings", path: "?fixture=eta#/alert-settings", ready: 'input[type="checkbox"]' },
   // I13/I14 and I21 on the web: the collapsed details, opened.
   { name: "family-route-details", path: "?fixture=live", ready: "main h2", steps: { open: ["details.card > summary"] } },
   { name: "family-alert-details", path: "?fixture=eta", ready: "main ul details", steps: { open: ["main ul details > summary"] } },
@@ -211,7 +212,7 @@ export const FIXTURE_SCREENS: {
     path: "?fixture=staff#/staff/drivers",
     ready: "main li",
     steps: {
-      open: [".driver .issue-grant summary >> nth=1"],
+      open: [".staff-inventory-options button:has-text('Morgan Driver')", ".staff-inventory-panel:not([hidden]) .issue-grant summary"],
       select: [[".issue-grant[open] select >> nth=0", "demo_device_003"]],
       check: [".issue-grant[open] input[type=checkbox] >> nth=0"],
       click: ".issue-grant[open] button[type=submit]",
