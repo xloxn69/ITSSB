@@ -726,18 +726,7 @@ class StudentDesk:
             if kind in ("recordAttendance", "correctAttendance"):
                 fields += [("runId", run_id), ("status", intent["status"])]
             if kind == "correctAttendance":
-                # The newest record, by when the server received it: the
-                # roster's (which includes staff changes), or one the server
-                # accepted from this device since the roster was fetched.
-                candidates = [
-                    c
-                    for c in (
-                        student.get("checkIn"),
-                        self._latest_check_in(db, run_id, intent["assignmentId"]),
-                    )
-                    if c
-                ]
-                current = max(candidates, key=lambda c: c.get("receivedAtMs", 0), default=None)
+                current = self._current_check_in(db, run_id, intent["assignmentId"])
                 if not current:
                     return _error(
                         HTTPStatus.CONFLICT,
@@ -799,6 +788,16 @@ class StudentDesk:
                             "CORRECTION_PENDING",
                             "A correction for this student is already waiting to sync.",
                         )
+                    # Read again under the write lock: an earlier correction may have
+                    # synced, or the roster refreshed, since the record was read above.
+                    if kind == "correctAttendance":
+                        latest = self._current_check_in(db, run_id, intent["assignmentId"])
+                        if not latest or latest["checkInId"] != intent["expectedCurrentCheckInId"]:
+                            return _error(
+                                HTTPStatus.CONFLICT,
+                                "CORRECTION_CHANGED",
+                                "The attendance record changed. Review it before correcting.",
+                            )
                     tx.execute(
                         "INSERT INTO roster_actions(request_id, run_id, assignment_id, "
                         "student_display_name, type, intent, payload, captured_at_ms) "
@@ -831,6 +830,24 @@ class StudentDesk:
         if self.wake is not None:
             self.wake.set()
         return HTTPStatus.OK, {"action": _action_view(row)}
+
+    def _current_check_in(
+        self, db: Database, run_id: str, assignment_id: str
+    ) -> dict[str, Any] | None:
+        """The newest record, by when the server received it: the cached roster's
+        (which includes staff changes), or one the server accepted from this
+        device since the roster was fetched."""
+        cached = db.conn.execute(
+            "SELECT body FROM roster_cache WHERE run_id=?", (run_id,)
+        ).fetchone()
+        students = json.loads(cached["body"]).get("students", []) if cached else []
+        student = next((s for s in students if s.get("assignmentId") == assignment_id), {})
+        candidates = [
+            c
+            for c in (student.get("checkIn"), self._latest_check_in(db, run_id, assignment_id))
+            if c
+        ]
+        return max(candidates, key=lambda c: c.get("receivedAtMs", 0), default=None)
 
     @staticmethod
     def _seen(db: Database, request_id: str, intent: dict[str, Any], run_id: str) -> Reply | None:

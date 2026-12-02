@@ -609,6 +609,48 @@ def test_a_second_correction_waits_for_the_first_to_sync(tmp_path, pin_hash, bac
     assert sent == [first]
 
 
+def test_a_correction_rechecks_the_record_under_the_write_lock(
+    tmp_path, pin_hash, backend, monkeypatch
+):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    env.advance(ROSTER_REUSE_MS + 1)
+    roster = env.roster()[1]
+    reviewed = next(s for s in roster["students"] if s["assignmentId"] == "demo_assignment_002")
+    correction = {
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "not_boarded",
+        "reason": "Stayed home today",
+        "expectedCurrentCheckInId": reviewed["checkIn"]["checkInId"],
+    }
+    backend.mode = "down"
+    first = rid()
+    assert env.action(requestId=first, **correction)[0] == 200
+    env.tick()
+    backend.mode = "ok"
+    # The first correction syncs after a second save read the record, just before
+    # that save takes the write lock.
+    original = Database.transaction
+    synced: list[bool] = []
+
+    def sync_first(self):
+        if self.write_guard is not None and not synced:
+            synced.append(True)
+            env.advance(120_000)
+            env.tick()
+        return original(self)
+
+    monkeypatch.setattr(Database, "transaction", sync_first)
+    code, body = env.action(requestId=rid(), **correction)
+    assert synced and env.actions()[first]["sync"] == "synced"
+    assert (code, body["error"]) == (409, "CORRECTION_CHANGED")
+    corrections = [a for a in env.actions().values() if a["type"] == "correctAttendance"]
+    assert [a["requestId"] for a in corrections] == [first]
+
+
 def test_a_correction_needs_an_existing_record(tmp_path, pin_hash, backend):
     env = Env(tmp_path, pin_hash, backend)
     env.roster()

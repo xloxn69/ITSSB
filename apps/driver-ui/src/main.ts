@@ -741,23 +741,27 @@ const sctl: StudentController = {
   },
   undoTap() {
     const tap = sui.lastTap;
-    if (!tap || sui.busy) return;
-    if (!tap.correction) {
+    const runId = snapshot?.run?.runId;
+    if (!tap || sui.busy || !runId || sui.roster?.runId !== runId) return;
+    // Held with the student's corrections: another student's tap replaces this
+    // shortcut, but the unanswered command keeps its exact retry in Details.
+    const key = correctionKey(runId, tap.assignmentId);
+    let held = sui.corrections.get(key);
+    if (!held) {
       const row = undoRecord(sui, performance.now());
       if (!row?.checkIn) return;
-      tap.correction = { requestId: crypto.randomUUID(), expectedCurrentCheckInId: row.checkIn.checkInId,
-        status: tap.status === "boarded" ? "not_boarded" : "boarded" };
+      held = { command: { requestId: crypto.randomUUID(), assignmentId: tap.assignmentId, expectedCurrentCheckInId: row.checkIn.checkInId,
+        status: tap.status === "boarded" ? "not_boarded" : "boarded", reason: "Recorded the wrong attendance" }, reviewed: row.checkIn };
+      sui.corrections.set(key, held);
     }
-    const command = tap.correction;
-    studentAction(`undo:${command.requestId}`, { requestId: command.requestId, type: "correctAttendance",
-      assignmentId: tap.assignmentId, status: command.status, reason: "Recorded the wrong attendance",
-      expectedCurrentCheckInId: command.expectedCurrentCheckInId }, () => {
+    const pending = held, command = held.command;
+    tap.correction = { requestId: command.requestId, expectedCurrentCheckInId: command.expectedCurrentCheckInId, status: command.status };
+    const settle = () => {
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
       sui.lastTap = null;
       sui.rosterPanel = "list";
-    }, () => {
-      sui.lastTap = null;
-      sui.rosterPanel = "list";
-    });
+    };
+    studentAction(`undo:${command.requestId}`, { ...command, type: "correctAttendance" }, settle, settle);
   },
   saveSeatNote() {
     const id = sui.assignmentId;
@@ -785,7 +789,10 @@ const sctl: StudentController = {
     }
     const { command: sent, reviewed } = pending;
     const stillEditing = () => requested === "D19" && sui.assignmentId === id;
+    // An answered command also retires the quick-undo shortcut that sent it.
+    const retireTap = () => { if (sui.lastTap?.correction?.requestId === sent.requestId) sui.lastTap = null; };
     studentAction(`correct:${sent.requestId}`, { ...sent, type: "correctAttendance" }, () => {
+      retireTap();
       if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
       if (stillEditing()) {
         sui.reason = "";
@@ -793,6 +800,7 @@ const sctl: StudentController = {
       }
     }, () => {
       // A definite refusal ends this command; the typed reason stays for a reviewed retry.
+      retireTap();
       if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
       if (stillEditing()) {
         sui.correctionBaseline = reviewed;

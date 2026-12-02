@@ -205,6 +205,21 @@ try {
       await button("Retry same correction").click(); await button("Correct attendance").waitFor();
       assert.deepEqual(writes.slice(frozenAt), [writes[frozenAt], writes[frozenAt], writes[frozenAt]]);
       await page.getByRole("button", { name: /Back$/ }).click();
+      // An unanswered undo keeps its exact retry after another student's tap replaces the shortcut.
+      await filters(); await button("Clear all filters").click(); await search("Example 039");
+      await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").click();
+      loseCorrection = true; await button("Record not boarded").click();
+      await page.getByText("No answer from the device. Tap again to retry the same change.", { exact: true }).waitFor();
+      const undoAt = writes.length - 1;
+      await page.getByRole("button", { name: /Back$/ }).click();
+      await filters(); await button("Clear all filters").click(); await search("Example 041");
+      await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").waitFor();
+      await openCorrectionFor("Example 039");
+      assert.equal(await reasonBox().count(), 0); assert.match(await page.locator(".student-form").innerText(), /Reason: Recorded the wrong attendance/);
+      await fit(page, `${prefix}-undo-retry-in-details`);
+      await button("Retry same correction").click(); await button("Correct attendance").waitFor();
+      assert.deepEqual(writes[writes.length - 1], writes[undoAt]);
+      await page.getByRole("button", { name: /Back$/ }).click();
       await filters(); await button("Clear all filters").click(); await search("Example 035");
       await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").click();
       refuseCorrection = true; await button("Record not boarded").click();
