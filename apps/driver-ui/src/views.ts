@@ -3,8 +3,8 @@ import { gpsRecovery } from "./gpsRecovery.js";
 import { mapEta, mapPlaceholder, mapRouteAge, mapProgressStale, type MapObservation } from "./mapState.js";
 import { icon, type IconName } from "./icons.js";
 import { formatAge } from "./format.js";
-import { allIndicators, environmentLabel, formatBytes, type Indicator } from "./indicators.js";
-import { ACTIONS, type ActionId, actionAvailability, parked, type ScreenId } from "./screens.js";
+import { allIndicators, environmentLabel, formatBytes, type Indicator, promotedFailures } from "./indicators.js";
+import { ACTIONS, type ActionId, actionAvailability, type HomePlan, type HomeSecondary, type HomeTask, parked, type ScreenId, shiftEndedTrip } from "./screens.js";
 import { ageNow, ageOfTimestamp, type Observed, serviceAnswering } from "./snapshot.js";
 
 /** Tiny DOM helper: every string goes in as text, never as HTML. */
@@ -126,33 +126,97 @@ export function startupView(o: Observed): HTMLElement {
   );
 }
 
-/** D05: daily trip actions beside an honest, local trip overview. */
-export function dashboardView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = [], live?: MapObservation, onNotices?: () => void): HTMLElement {
+/** What each lead task says. The four original action names stay exact (docs/05 §2). */
+const HOME_TASKS: Record<HomeTask, { name: string; detail: string; icon: IconName }> = {
+  setupShift: { name: "Set up shift", detail: "Save a PIN; the office approves the pairing code.", icon: "driver" },
+  unlock: { name: "Unlock driver", detail: "Your driver PIN opens your trips.", icon: "driver" },
+  endAfterShift: { name: "Shift ended · End trip", detail: "End this trip with your shift PIN while stopped.", icon: "route" },
+  confirmParked: { name: "Confirm parked", detail: "Starting a trip and the stop screen need the bus parked.", icon: "pin" },
+  continueRecording: { name: "Continue recording", detail: "Finish the route recording before the next trip.", icon: "pin" },
+  reviewLastTrip: { name: "Resolve last-trip issue", detail: "The school refused the last trip's end. See what to tell the office.", icon: "messages" },
+  startRoute: { name: "Start Route", detail: "Prepare the route, then start the trip.", icon: "play" },
+  atStop: { name: "At this stop", detail: "The stop you are at, with its students.", icon: "pin" },
+};
+
+/**
+ * D05: the driver's next permitted task first, then the trip in progress, then the
+ * smaller actions (audit A2-DRV-05). The lead follows `plan`; it is never disabled.
+ */
+export function dashboardView(o: Observed, nav: Nav, plan: HomePlan, task: (task: HomeTask | "endRun") => void,
+  extra: (HTMLElement | null)[] = [], live?: MapObservation, onNotices?: () => void): HTMLElement {
   const notices = extra.filter((x): x is HTMLElement => x !== null && x.tagName !== "BUTTON");
   const motion = parked(o) ? "Parked" : o.snapshot?.motion?.state === "stopped" ? "Stopped · confirm parked" : "Motion unknown";
-  const actionOrder: ActionId[] = ["startRoute", "showQr", "showStudents"];
   const icons: Record<ActionId, IconName> = { startRoute: "play", recordRoute: "pin", showQr: "qr", showStudents: "students" };
+  const lead = plan.primary ? HOME_TASKS[plan.primary] : null;
+  const tile = (id: HomeSecondary): HTMLElement => {
+    if (id === "endRun") {
+      const ready = parked(o);
+      return h("button", { class: "action action-endRun", disabled: !ready, onclick: () => task("endRun"),
+        label: ready ? "End run" : "End run, unavailable: Stop safely and confirm the bus is parked." },
+      icon("route"), h("span", { class: "name" }, "End run"), ready ? null : h("span", { class: "why" }, "Stop safely and confirm the bus is parked."));
+    }
+    const a = ACTIONS.find((candidate) => candidate.id === id)!;
+    const av = actionAvailability(o, a.id);
+    return h("button", {
+      class: `action action-${a.id}`, disabled: !av.enabled,
+      onclick: () => nav.action(a.id), label: av.enabled ? a.label : `${a.label}, unavailable: ${av.reason}`,
+    }, icon(icons[a.id]), h("span", { class: "name" }, a.label),
+    av.reason ? h("span", { class: "why" }, av.reason) : null);
+  };
   return h("main", { class: "page cockpit" },
     h("div", { class: "cockpit-heading" },
-      h("h1", {}, (serviceAnswering(o) ? o.snapshot?.run?.tripIdentity?.busLabel : null) ?? live?.data?.routeMap?.busLabel ?? "School bus"),
+      h("h1", {}, acceptedTripIdentity(o, live)?.busLabel ?? live?.data?.routeMap?.busLabel ?? "School bus"),
       h("span", { class: `motion-badge ${parked(o) ? "lv-ok" : ""}` }, icon("pin"), motion), ...extra.filter((x) => x?.tagName === "BUTTON"),
-      o.snapshot?.recording ? h("button", { class: "btn", onclick: () => nav.action("recordRoute"),
+      o.snapshot?.recording && plan.primary !== "continueRecording" ? h("button", { class: "btn", onclick: () => nav.action("recordRoute"),
         disabled: !actionAvailability(o, "recordRoute").enabled }, "Continue recording") : null,
       notices.length ? h("button", { class: "btn", onclick: onNotices ?? (() => {}) }, notices.some((n) => n.textContent?.includes("cancelled")) ? "Run cancelled · Details" : `Notices (${notices.length})`) : null),
     h("div", { class: "cockpit-grid" },
-      h("div", { class: "actions" }, ...actionOrder.map((id) => {
-        const a = ACTIONS.find((candidate) => candidate.id === id)!;
-        const av = actionAvailability(o, id);
-        return h("button", {
-          class: `action action-${id}`, disabled: !av.enabled,
-          onclick: () => nav.action(id), label: av.enabled ? a.label : `${a.label}, unavailable: ${av.reason}`,
-        }, icon(icons[id]), h("span", { class: "name" }, a.label),
-        av.reason ? h("span", { class: "why" }, av.reason) : null);
-      })),
-      routePanel(o, live)));
+      h("div", { class: plan.trip ? "actions with-trip" : "actions" },
+        // The stage's one permitted task, or what is true when there is none.
+        lead
+          ? h("button", { class: `action action-primary action-${plan.primary}`, onclick: () => task(plan.primary!), label: lead.name },
+            icon(lead.icon), h("span", { class: "name" }, lead.name), h("span", { class: "why" }, lead.detail))
+          : h("div", { class: "home-info" }, h("h2", {}, plan.info?.title ?? ""), h("p", { class: "muted" }, plan.info?.detail ?? "")),
+        plan.trip ? tripContext(o, live) : null,
+        h("div", { class: "secondary" }, ...plan.secondary.map(tile))),
+      // During a trip its route and next stop lead on the left; the map keeps the map.
+      routePanel(o, live, { stop: !plan.trip })));
 }
 
-export function routePanel(o: Observed, live?: MapObservation): HTMLElement {
+function tripCard(eyebrow: string, title: string, detail: string): HTMLElement {
+  return h("section", { class: "trip-context card" }, h("span", { class: "eyebrow" }, eyebrow), h("strong", {}, title), h("span", { class: "muted" }, detail));
+}
+
+function acceptedTripIdentity(o: Observed, live?: MapObservation) {
+  return serviceAnswering(o) && !live?.denied && o.snapshot?.session?.unlocked === true
+    ? o.snapshot.run?.tripIdentity : undefined;
+}
+
+/** The current stop and its freshness, when an unlocked driver has route details. */
+export function tripContext(o: Observed, live?: MapObservation): HTMLElement {
+  const s = o.snapshot;
+  if (s?.session?.unlocked !== true) {
+    const after = shiftEndedTrip(o) ? s?.capabilities?.endAfterShift : undefined;
+    const at = after?.shiftEndedAtMs ? ` at ${new Date(after.shiftEndedAtMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
+    return after
+      ? tripCard("Trip in progress", `The shift ${after.driverName ? `for ${after.driverName} ` : ""}ended${at}`, "Route details need a current driver shift.")
+      : tripCard("Trip in progress", "This trip is still active", "Unlock when stopped to see its route and next stop.");
+  }
+  const data = live?.data;
+  if (!data?.routeMap) {
+    const shown = mapPlaceholder(o, live);
+    return tripCard("Trip in progress", shown.title, shown.detail);
+  }
+  const now = performance.now();
+  const next = data.stops.find((stop) => stop.stopId === data.routeMap?.nextStopId);
+  const stale = live ? mapProgressStale(live, now) : true;
+  const age = live ? mapRouteAge(live, now) : null;
+  return tripCard(data.routeMap.routeLabel,
+    next ? `${stale ? "Last known next stop: " : "Next stop: "}${next.label}` : "Next stop unavailable",
+    `${age === null ? "Progress age unknown" : `${stale ? "Last updated" : "Progress"} ${formatAge(age)}`} · ${live ? mapEta(live, now) : "ETA unavailable"}`);
+}
+
+export function routePanel(o: Observed, live?: MapObservation, opts: { stop?: boolean } = {}): HTMLElement {
   const data = live?.data;
   const next = data?.stops.find((s) => s.stopId === data.routeMap?.nextStopId);
   const unlocked = o.snapshot?.session?.unlocked === true;
@@ -164,26 +228,31 @@ export function routePanel(o: Observed, live?: MapObservation): HTMLElement {
       h("h2", {}, placeholder.title),
       h("p", { class: "muted" }, placeholder.detail)));
   slot.dataset.mapReady = String(unlocked && !!data && (!!data.position || !!data.routeMap?.path.length));
+  // Home and driving put next stop and freshness in the trip card. Keep the
+  // accepted trip name below the map, including when map data is unavailable.
+  if (opts.stop === false) {
+    const tripIdentity = acceptedTripIdentity(o, live);
+    return h("aside", { class: "journey-panel" }, slot,
+      tripIdentity ? h("p", { class: "muted trip-identity-wide" }, tripCaption({ tripIdentity })) : null);
+  }
   const now = performance.now();
   const stale = live ? mapProgressStale(live, now) : true;
   const progressAge = live ? mapRouteAge(live, now) : null;
-  const identity = unlocked && serviceAnswering(o) && o.snapshot?.run?.tripIdentity ? tripCaption(o.snapshot.run) : null;
   const routeContext = data?.routeMap
-    ? `${identity ?? data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}`
-    : identity ?? (shiftEnded ? "They need a current driver shift" : !unlocked ? "Driver access required"
-      : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops");
+    ? `${data.routeMap.routeLabel} · ${stale ? "last updated" : "progress"} ${formatAge(progressAge)}`
+    : shiftEnded ? "They need a current driver shift" : !unlocked ? "Driver access required"
+      : o.snapshot?.run ? "Waiting for approved route details" : "Start a route to see its stops";
   return h("aside", { class: "journey-panel" }, slot,
     h("div", { class: "map-stop" }, h("div", {},
       h("strong", {}, next ? `${stale ? "Last known next stop: " : ""}${next.label}` : (shiftEnded ? "Route details unavailable" : !unlocked ? "Unlock to see route details" : o.snapshot?.run ? "Next stop unavailable" : "No active route")),
-      identity ? null : h("p", { class: "muted" }, routeContext)),
-      h("span", { class: "eta" }, live ? mapEta(live, performance.now()) : "ETA unavailable"),
-      identity ? h("p", { class: "muted trip-identity-wide" }, routeContext) : null));
+      h("p", { class: "muted" }, routeContext)),
+      h("span", { class: "eta" }, live ? mapEta(live, now) : "ETA unavailable")));
 }
 
 /** Navigation changes views only; the existing state machine still enforces motion and access. */
 export function navigation(o: Observed, screen: ScreenId, nav: Nav): HTMLElement {
   const unlocked = o.snapshot?.session?.unlocked === true;
-  const reportReason = !unlocked ? "Unlock first" : !parked(o) ? "Park safely first"
+  const reportReason = shiftEndedTrip(o) ? "Shift ended: ask the office" : !unlocked ? "Unlock first" : !parked(o) ? "Park safely first"
     : o.snapshot?.run?.state !== "active" ? "Start a trip first" : null;
   const items: { label: string; icon: IconName; active: boolean; click: () => void }[] = [
     { label: "Home", icon: "home", active: screen === "D05" || screen === "D13", click: () => nav.go(null) },
@@ -216,14 +285,12 @@ export const NEXT_STOP = {
 
 /** D13: driving view. Read-only; no complex control is rendered at all. */
 export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[] = [], live?: MapObservation): HTMLElement {
-  const inds = allIndicators(o);
-  const pick = (k: Indicator["key"]) => inds.find((i) => i.key === k);
   const motion = o.snapshot?.motion?.state ?? "unknown";
   const recovery = gpsRecovery(o);
   const offline = o.snapshot?.network.status === "offline";
-  const shown = [pick("gps"), pick("network"), pick("cloud"), pick("queue"), pick("storage")].filter(
-    (i): i is Indicator => i !== undefined && (i.key !== "storage" || storageAlert(i)),
-  );
+  // Normal health stays in the compact status bar above; only a failure the
+  // driver must act on is promoted here (audit A2-DRV-05).
+  const failures = promotedFailures(o);
   return h(
     "main",
     { class: "page" },
@@ -235,21 +302,14 @@ export function drivingView(o: Observed, nav: Nav, extra: (HTMLElement | null)[]
       h("h3", {}, "Contact the transport office"),
       h("p", {}, recovery.office, recovery.supportId ? ` · Trip support ID: ${recovery.supportId}` : null),
       h("p", { class: "muted" }, recovery.next),
-    ) : live ? routePanel(o, live) : null,
-    // First and largest: GPS, internet, school server and sync, each with its value and its age.
-    h(
-      "div",
-      { class: "glance" },
-      ...shown.map((i) =>
-        h(
-          "div",
-          { class: `tile lv-${i.level}` },
-          h("span", { class: "head" }, dot(i.level), i.label),
-          h("span", { class: "v" }, i.value),
-          h("span", { class: "d" }, i.detail),
-        ),
-      ),
-    ),
+    ) : live ? routePanel(o, live, { stop: false }) : null,
+    failures.length ? h("div", { class: "glance promoted" }, ...failures.map((i) =>
+      h("div", { class: `tile lv-${i.level}` },
+        h("span", { class: "head" }, dot(i.level), i.label),
+        h("span", { class: "v" }, i.value),
+        h("span", { class: "d" }, i.detail)))) : null,
+    // First on the road: where this trip goes next, and how fresh that is.
+    live ? tripContext(o, live) : null,
     h(
       "div",
       { class: "drive-notes" },

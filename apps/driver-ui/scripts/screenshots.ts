@@ -24,6 +24,10 @@ const STATES = [
   "unlock-shift-withdrawn",
   "dashboard",
   "dashboard-recording",
+  "dashboard-no-shift",
+  "dashboard-last-trip-issue",
+  "dashboard-shift-ended",
+  "dashboard-shift-withdrawn",
   "dashboard-locked",
   "dashboard-map-no-trip",
   "dashboard-map-no-trip-no-gps",
@@ -42,6 +46,7 @@ const STATES = [
   "preflight-shift-short",
   "preflight-recording",
   "driving-live",
+  "driving-failure",
   "driving-shift-ending",
   "driving-offline",
   "driving-no-gps",
@@ -141,9 +146,16 @@ try {
           return results;
         });
         if (state === "dashboard-long-trip-identity" && await page.locator(".journey-panel").evaluate(panel => {
-          const content = panel.querySelector(".trip-identity-wide")?.getBoundingClientRect();
-          return !content || content.bottom > panel.getBoundingClientRect().bottom;
-        })) overflow.push("long trip identity is clipped");
+          const caption = panel.querySelector(".trip-identity-wide");
+          const bounds = panel.getBoundingClientRect();
+          const content = caption?.getBoundingClientRect();
+          const map = panel.querySelector(".live-map-slot")?.getBoundingClientRect();
+          return !content || !map || !caption?.textContent?.includes("W".repeat(100)) ||
+            content.top < map.bottom - 1 || content.bottom > bounds.bottom || content.right > bounds.right;
+        })) overflow.push("long trip identity is missing or clipped");
+        if (state === "dashboard-map-denied" && await page.locator(".trip-identity-wide").count()) {
+          overflow.push("trip identity remains visible after access was refused");
+        }
         if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
       }
       await capture();

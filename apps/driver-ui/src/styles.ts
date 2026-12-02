@@ -242,12 +242,11 @@ button.field.active { border-color: var(--color-brand); }
 .action .icon { width: var(--driver-action-icon); height: var(--driver-action-icon); }
 .cockpit .action .name { font-size: var(--driver-font-headline); line-height: 1.15; }
 .cockpit .action .why { font-size: var(--driver-font-min); line-height: 1.2; }
-.action-startRoute, .action-startRoute:disabled { background: var(--driver-color-action); color: var(--driver-color-on-action); }
-.action-startRoute .why { color: inherit; }
+.action-primary { background: var(--driver-color-action); color: var(--driver-color-on-action); }
+.action-primary .why { color: inherit; }
 .action-recordRoute, .action-recordRoute:disabled { background: var(--color-brand); color: var(--color-on-brand); }
 .action-recordRoute .why { color: inherit; }
 .action:disabled { cursor: not-allowed; }
-.action-startRoute:disabled .icon, .action-startRoute:disabled .why { color: var(--driver-color-on-action); }
 .action-recordRoute:disabled .icon, .action-recordRoute:disabled .why { color: var(--color-on-brand); }
 
 
@@ -280,8 +279,8 @@ button.field.active { border-color: var(--color-brand); }
 .map-placeholder .icon { width: var(--driver-panel-icon); height: var(--driver-panel-icon); }
 .map-placeholder h2 { font-size: var(--driver-font-headline); }
 .map-stop { min-height: var(--touch-driver-control); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-md); padding: var(--space-lg); }
-.map-stop p, .eta { font-size: var(--driver-font-min); overflow-wrap: anywhere; }
-.map-stop .trip-identity-wide { grid-column: 1 / -1; }
+.map-stop p, .eta, .trip-identity-wide { font-size: var(--driver-font-min); overflow-wrap: anywhere; }
+.journey-panel > .trip-identity-wide { padding: var(--space-md) var(--space-lg); }
 .map-stop .eta { max-width: calc(var(--touch-driver-control) * 2); text-align: right; }
 .map-bus { position: relative; width: var(--driver-brand-icon); height: var(--driver-brand-icon); }
 .map-bus img { width: 100%; height: 100%; border: var(--stroke-ring) solid var(--color-marker-outline); border-radius: var(--radius-sm); }
@@ -294,8 +293,10 @@ button.field.active { border-color: var(--color-brand); }
 .tile-note { position: absolute; z-index: 500; top: var(--space-sm); left: var(--space-sm); max-width: calc(100% - var(--space-lg));
   background: var(--color-surface); color: var(--color-text-secondary); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm); font-size: var(--driver-font-min); pointer-events: none; }
 .page:has(> .journey-panel) { grid-template-columns: 1fr 1fr; }
-.page:has(> .journey-panel) > .journey-panel { grid-column: 2; grid-row: 1 / span 3; align-self: stretch; }
+.page:has(> .journey-panel) > .journey-panel { grid-column: 2; grid-row: 1 / span 4; align-self: stretch; }
+.page:has(> .journey-panel) > .trip-context { grid-column: 1; }
 .page:has(> .journey-panel) .glance { grid-column: 1; grid-template-columns: 1fr 1fr; grid-auto-flow: row; }
+.page:has(> .journey-panel) .glance.promoted { grid-template-columns: 1fr; }
 .page:has(> .journey-panel) .tile .v { font-size: var(--driver-font-headline); }
 .page:has(> .journey-panel) .drive-notes { grid-column: 1; grid-template-columns: 1fr; }
 .page:has(> .journey-panel) .drive-notes > :last-child { display: none; }
@@ -309,11 +310,31 @@ button.field.active { border-color: var(--color-brand); }
   box-shadow: var(--driver-shadow-panel); padding: var(--space-md) var(--space-lg); grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
 .cockpit-heading { gap: var(--space-sm); }
 .cockpit-heading > .btn { font-size: var(--driver-font-min); padding-inline: var(--space-md); }
-.cockpit-grid { min-height: 0; grid-template-columns: 1.4fr 1fr; gap: var(--space-lg); }
-.cockpit .actions { min-height: 0; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.cockpit-grid { min-height: 0; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-lg); }
+/* Home: the stage's lead task, the trip in progress, then the smaller actions. */
+.cockpit .actions { min-height: 0; display: flex; flex-direction: column; gap: var(--space-lg); }
+.cockpit .actions > .action-primary, .cockpit .actions > .home-info { flex: 1 1 0; min-height: var(--touch-driver-action); }
+/* The smaller actions take the height their reasons need; the lead keeps the rest. */
+.cockpit .actions > .secondary { flex: 0 0 auto; min-height: var(--touch-driver-action); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-lg); }
+.home-info { display: grid; align-content: center; justify-items: center; text-align: center; gap: var(--space-xs); padding: var(--space-md);
+  border-radius: var(--radius-sheet); border: var(--stroke-hairline) solid var(--color-border-strong); background: var(--color-surface-muted); }
+.home-info h2 { font-size: var(--driver-font-headline); }
+/* During a trip the trip card joins them, so the lead and tiles lay their icon beside the words. */
+.cockpit .actions.with-trip { gap: var(--space-sm); }
+.cockpit .actions.with-trip > .action-primary { flex: 1 1 auto; }
+.cockpit .actions.with-trip .action { grid-template-columns: auto minmax(0, 1fr); justify-items: start; text-align: left;
+  column-gap: var(--space-md); row-gap: var(--space-xxs); }
+.cockpit .actions.with-trip .action .icon { grid-row: span 2; }
+.cockpit .actions.with-trip > .secondary { min-height: var(--touch-driver-control); }
+.cockpit .actions.with-trip > .secondary > .action { min-height: var(--touch-driver-control); padding: var(--space-sm) var(--space-md); }
+.cockpit .actions.with-trip > .secondary > .action .name { font-size: var(--driver-font-body); }
+.cockpit .actions.with-trip > .secondary > .action .icon { width: var(--space-xxl); height: var(--space-xxl); }
+.trip-context { display: grid; gap: var(--space-xxs); padding: var(--space-sm) var(--space-lg); overflow-wrap: anywhere; }
+.trip-context strong { font-size: var(--driver-font-body); line-height: 1.2; }
+.trip-context .muted, .trip-context .eyebrow { font-size: var(--driver-font-min); }
 .cockpit .action { min-height: var(--touch-driver-action); padding: var(--space-md); border-radius: var(--radius-sheet); border-width: var(--stroke-hairline);
   background: linear-gradient(var(--color-surface), var(--driver-color-paper-end)); box-shadow: var(--driver-shadow-tile); }
-.cockpit .action-startRoute { grid-column: 1 / -1; background: linear-gradient(var(--driver-color-action-top), var(--driver-color-action)); border-color: var(--driver-color-action); }
+.cockpit .action-primary { background: linear-gradient(var(--driver-color-action-top), var(--driver-color-action)); border-color: var(--driver-color-action); color: var(--driver-color-on-action); }
 .cockpit .action-recordRoute { background: linear-gradient(var(--driver-color-record-top), var(--driver-color-record)); color: var(--driver-color-on-record); border-color: var(--driver-color-record); }
 .cockpit .action .name { font-weight: var(--font-weight-semibold); }
 .cockpit .action .why { font-size: var(--driver-font-min); }

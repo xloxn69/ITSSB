@@ -174,7 +174,8 @@ struct LinkStudentView: View {
                                 .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
                         }
                         if let outcome = model.outcome {
-                            OutcomeNotice(outcome: outcome, retryTitle: "Retry sending this request",
+                            OutcomeNotice(outcome: outcome, purpose: .guardianLink,
+                                          retryTitle: "Retry sending this request",
                                           retryEnabled: model.canRetry) {
                                 Task { await model.retryPendingSubmission() }
                             }

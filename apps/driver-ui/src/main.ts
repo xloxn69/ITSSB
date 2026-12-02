@@ -24,7 +24,9 @@ import {
   type UiState,
   unlockView,
 } from "./flows.js";
-import { type ActionId, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed } from "./screens.js";
+import {
+  type ActionId, homePlan, type HomePlan, type HomeTask, lastTripNeedsReview, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed,
+} from "./screens.js";
 import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
 import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, selectedCorrection, undoRecord, type StudentController, type StudentUi } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
@@ -903,32 +905,41 @@ const sctl: StudentController = {
   },
 };
 
-function dashboardControls(o: Observed): (HTMLElement | null)[] {
+/** Home's lead tasks open the screens and actions that already enforce their gates. */
+function homeTask(task: HomeTask | "endRun"): void {
+  switch (task) {
+    case "setupShift": return ctl.go("D26");
+    case "unlock":
+    case "endAfterShift": return ctl.go("D04");
+    case "confirmParked": return ctl.confirmParked();
+    case "continueRecording": return ctl.action("recordRoute");
+    case "reviewLastTrip": return ctl.go("D24");
+    case "startRoute": return ctl.action("startRoute");
+    case "atStop": return openStop();
+    case "endRun": return ctl.go("D23");
+  }
+}
+
+/** The refused trip whose summary the driver opened while it showed the refusal: Home stops leading with it. */
+let reviewedEndedRun: string | null = null;
+
+function homePlanNow(o: Observed): HomePlan {
+  // Before the first session answer the driver count is unknown, never "no shift".
+  return homePlan(o, currentSession()?.drivers.length ?? null, reviewedEndedRun);
+}
+
+function dashboardControls(o: Observed, plan: HomePlan): (HTMLElement | null)[] {
   const s = o.snapshot?.session;
   if (!s) return [];
-  const driver = document.createElement("button"); driver.className = "btn driver-control";
-  const afterShift = !s.unlocked && o.snapshot?.run?.state === "active" && o.snapshot.capabilities?.endAfterShift;
-  driver.textContent = s.unlocked ? "Lock driver" : afterShift ? "Shift ended · End trip" : "Unlock driver";
-  driver.onclick = () => s.unlocked ? ctl.lock() : ctl.go("D04");
-  const extra: (HTMLElement | null)[] = [driver, !parkedNow(o) ? parkedControl(o, ctl, ui) : null];
-  if (s.unlocked && o.snapshot?.run?.state === "active") {
-    // The stop screen and delay reports need the bus parked (the device checks too).
-    for (const [label, open] of [
-      ["At this stop", () => openStop()],
-    ] as const) {
-      const b = document.createElement("button");
-      b.className = "btn";
-      b.textContent = label;
-      b.disabled = !parkedNow(o);
-      b.onclick = open;
-      extra.push(b);
-    }
-    const end = document.createElement("button");
-    end.className = "btn";
-    end.textContent = "End run";
-    end.disabled = !parkedNow(o);
-    end.onclick = () => ctl.go("D23");
-    extra.push(end);
+  // Unlock, Set up shift, Confirm parked, At this stop and End run live in the
+  // plan's lead and tiles now; the heading keeps Lock driver and notices.
+  const extra: (HTMLElement | null)[] = [];
+  if (s.unlocked) {
+    const driver = document.createElement("button"); driver.className = "btn driver-control";
+    driver.textContent = "Lock driver";
+    driver.onclick = () => ctl.lock();
+    extra.push(driver);
+    if (!parkedNow(o) && plan.primary !== "confirmParked") extra.push(parkedControl(o, ctl, ui));
   }
   // Student changes still waiting, and any rejection, even after the run ended.
   for (const line of [cancelledBanner(o), shiftEndingLine(o), ...studentChangeLines(o.snapshot?.studentChanges), ...reportLines(o.snapshot?.runReports)]) {
@@ -938,7 +949,7 @@ function dashboardControls(o: Observed): (HTMLElement | null)[] {
     note.textContent = line.text;
     extra.push(note);
   }
-  if (s.unlocked && o.snapshot?.lastEndedRun && !o.snapshot.run) {
+  if (s.unlocked && o.snapshot?.lastEndedRun && !o.snapshot.run && plan.primary !== "reviewLastTrip") {
     const last = document.createElement("button");
     last.className = "btn";
     last.textContent = "Last trip";
@@ -954,6 +965,9 @@ function render(): void {
   guardPressTargets(app);
   const o = observed();
   const screen = selectScreen(o, requested);
+  // Reviewed only once the summary on screen shows the refusal: the summary also opens right
+  // after ending a trip, before the school has answered.
+  if (screen === "D24" && lastTripNeedsReview(o) && o.snapshot?.lastEndedRun) reviewedEndedRun = o.snapshot.lastEndedRun.runId;
   if (screen !== shown) {
     if (shown === "D26") shiftFlow.leave();
     if (screen === "D23" || shown === "D23") {
@@ -1031,10 +1045,12 @@ function render(): void {
         return diagnosticsView(o, ctl);
       case "D22":
         return offlineView(o, ctl);
-      default:
+      default: {
+        const plan = homePlanNow(o);
         return showingNotices
-          ? noticesView(dashboardControls(o).filter((x): x is HTMLElement => x !== null && x.tagName !== "BUTTON"), () => { showingNotices = false; render(); })
-          : dashboardView(o, ctl, dashboardControls(o), live, () => { showingNotices = true; render(); });
+          ? noticesView(dashboardControls(o, plan).filter((x): x is HTMLElement => x !== null && x.tagName !== "BUTTON"), () => { showingNotices = false; render(); })
+          : dashboardView(o, ctl, plan, homeTask, dashboardControls(o, plan), live, () => { showingNotices = true; render(); });
+      }
     }
   })();
   view.dataset["screen"] = screen;
@@ -1084,6 +1100,7 @@ async function loadLiveMap(): Promise<void> {
 
 let polling = false;
 let polls = 0;
+let lockedSessionPolls = 0;
 let reviewPolls = 0;
 
 async function poll(): Promise<void> {
@@ -1129,6 +1146,9 @@ async function poll(): Promise<void> {
       ui.tripCloseoutReady = true;
     }
     if (shown === "D26" && ++polls % 3 === 0) void shiftFlow.refresh();
+    // Locked Home leads with Set up shift or Unlock from the session's drivers,
+    // which a background shift installation changes: read it again.
+    if (shown === "D05" && snapshot.session?.unlocked !== true && ++lockedSessionPolls % 3 === 0) void fetchSession().then(render, () => undefined);
     void loadLiveMap();
     // Keep the open draft current while recording (every few seconds).
     if (DETAIL_SCREENS.has(shown) && ++polls % 3 === 0) await refreshDetail();
