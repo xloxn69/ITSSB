@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
-    "@types/node": "22",
+    "@types/node": "26",
     "convex-test": "^0.0.73",
     "vite": "^8.3.8"
   }
