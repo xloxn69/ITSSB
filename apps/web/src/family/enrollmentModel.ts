@@ -1,4 +1,4 @@
-import type { CheckInRecord, CheckInSource, TokenProblem } from "@itssb/contracts";
+import type { CheckInRecord, CheckInSource, TokenProblem, TokenPurpose } from "@itssb/contracts";
 
 /**
  * What a family command's answer means on screen. Only an answer the server
@@ -6,13 +6,50 @@ import type { CheckInRecord, CheckInSource, TokenProblem } from "@itssb/contract
  * "not confirmed", and the retry reuses the same request identity.
  */
 
-export const TOKEN_PROBLEM_TEXT: Record<TokenProblem, { title: string; detail: string }> = {
-  invalid: { title: "That code didn't work", detail: "Check the code and try again, or scan it again." },
-  expired: { title: "This code has expired", detail: "Ask for a new code, or scan the one on the bus again." },
-  wrong_purpose: { title: "That's a different kind of code", detail: "This code is for something else. Use the code meant for this step." },
-  already_used: { title: "This code was already used", detail: "Guardian codes work once. Ask the school for a new one." },
-  unavailable: { title: "This route isn't open yet", detail: "The school hasn't approved this route. Try again later." },
+type ProblemText = { title: string; detail: string };
+
+/**
+ * What a code problem means on the step the family is on (docs/09). Each
+ * names that step's own next action and never suggests another kind of code,
+ * which could read as a way around staff approval. `unavailable` states no
+ * cause: the server keeps the reason private.
+ */
+export const TOKEN_PROBLEM_TEXT: Record<TokenPurpose, Record<TokenProblem, ProblemText>> = {
+  route_enrollment: {
+    invalid: { title: "That code didn't work", detail: "Check the route code and try again." },
+    expired: { title: "This route code has expired", detail: "Ask the school or the driver for a current route code." },
+    wrong_purpose: { title: "That isn't a route code", detail: "Joining a route needs a route code from the school or the driver." },
+    already_used: { title: "This route code can't be used again", detail: "Ask the school or the driver for a current route code." },
+    unavailable: { title: "This code can't be used right now", detail: "Try again later, or ask the school." },
+  },
+  guardian_link: {
+    invalid: { title: "That code didn't work", detail: "Check the guardian code from the school and try again." },
+    expired: { title: "This guardian code has expired", detail: "Ask the school for a new guardian code for your child." },
+    wrong_purpose: { title: "That isn't a guardian code", detail: "Connecting to your child needs the guardian code the school gave you for that child." },
+    already_used: { title: "This guardian code was already used", detail: "Guardian codes work once. Ask the school for a new one." },
+    unavailable: { title: "This code can't be used right now", detail: "Ask the school for help." },
+  },
+  trip_check_in: {
+    invalid: { title: "That code didn't work", detail: "Scan the check-in code on the bus screen again, or ask the driver to record you." },
+    expired: { title: "This check-in code has expired", detail: "Scan the current code on the bus screen, or ask the driver to record you." },
+    wrong_purpose: { title: "That isn't a check-in code", detail: "Checking in needs the code on the bus screen. You can also ask the driver to record you." },
+    already_used: { title: "This check-in code was already used", detail: "Scan the current code on the bus screen, or ask the driver to record you." },
+    unavailable: { title: "Check-in isn't available right now", detail: "Ask the driver to record you." },
+  },
 };
+
+/** Without a known step, no step-specific advice. */
+const ANY_CODE_PROBLEM: Record<TokenProblem, ProblemText> = {
+  invalid: { title: "That code didn't work", detail: "Check the code and try again." },
+  expired: { title: "This code has expired", detail: "Ask whoever gave you the code for a new one." },
+  wrong_purpose: { title: "That's a different kind of code", detail: "This code is for something else." },
+  already_used: { title: "This code was already used", detail: "Ask whoever gave you the code for a new one." },
+  unavailable: { title: "This code can't be used right now", detail: "Try again later." },
+};
+
+export function tokenProblemText(purpose: TokenPurpose | undefined, problem: TokenProblem): ProblemText {
+  return purpose ? TOKEN_PROBLEM_TEXT[purpose][problem] : ANY_CODE_PROBLEM[problem];
+}
 
 export type CommandView =
   | { kind: "sent"; status: string; id: string | null; checkIn: CheckInRecord | null }
