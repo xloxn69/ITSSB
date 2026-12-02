@@ -7,6 +7,7 @@ device.env
 *.p12
 *.mobileprovision
 apps/ios/Config/Secrets.xcconfig
+apps/ios/Config/Secrets.entitlements
 
 # ── JavaScript / Bun / Turbo ──
 node_modules/
