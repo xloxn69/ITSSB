@@ -805,7 +805,8 @@ function GrantItem({ grant: g, driver, revoke }: { grant: InventoryGrantSummary;
       </span>{" "}
       {g.finishingTrip ? (
         <span className="small" style={{ display: "block" }}>
-          Can still end its active trip{g.finishingTrip.routeLabel ? ` on ${g.finishingTrip.routeLabel}` : ""} until{" "}
+          Can still end its active trip
+          {g.finishingTrip.routeLabelOmitted ? " (route name not loaded)" : g.finishingTrip.routeLabel ? ` on ${g.finishingTrip.routeLabel}` : ""} until{" "}
           {dateTime(g.finishingTrip.endableUntilMs)}. Revoke the grant to stop that.
         </span>
       ) : null}

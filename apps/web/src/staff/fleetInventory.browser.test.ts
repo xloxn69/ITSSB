@@ -18,7 +18,9 @@ const drivers=empty?[]:Array.from({length:530},(_,i)=>({userId:'fictional-driver
 if(!empty)drivers[515].displayName='Zuri Harbor';
 const routeVersions=[{routeVersionId:'fictional-route-17',label:'Route 17 Morning',versionNumber:2}];
 const grantOf=(id,driver,device,hours)=>({grantId:id,driverUserId:driver.userId,deviceId:device.deviceId,deviceLabel:device.label,routeVersions:[{routeVersionId:'fictional-route-17',label:'Route 17 Morning'}],issuedAtMs:now-HOUR,expiresAtMs:now+hours*HOUR,issuedByName:'Riley Staff'});
-let grants=empty?[]:[{...grantOf('fictional-grant-zuri',drivers[515],devices[3],6),moreRouteVersions:2},...[1,2,3,4].map(h=>grantOf('fictional-grant-busy-'+h,drivers[2],devices[h],h)),
+let grants=empty?[]:[{...grantOf('fictional-grant-zuri',drivers[515],devices[3],6),moreRouteVersions:2},
+ // An expired shift that can still end its trip, whose route name the server did not read.
+ {...grantOf('fictional-grant-finishing',drivers[5],devices[6],-1),finishingTrip:{runId:'fictional-run-006',routeLabel:null,routeLabelOmitted:true,endableUntilMs:now+5*HOUR}},...[1,2,3,4].map(h=>grantOf('fictional-grant-busy-'+h,drivers[2],devices[h],h)),
  ...Array.from({length:30},(_,h)=>grantOf('fictional-grant-long-'+h,drivers[4],devices[5],h+1))];
 const held=new Set(params.getAll('hold')),failing=new Set(params.getAll('fail')),listeners=new Set(),calls=[],searched=[];let denied=params.has('deny'),refuseSearches=false;
 // Drivers whose finishing check stopped at its bound on the server; 004 also has 30 current grants.
@@ -343,6 +345,17 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged staff devices, dr
       await panel(page).getByText(/^Not every recently expired grant of Driver Example 003 was checked/).waitFor();
       expect(await panel(page).getByText(/^No current grant/).count()).toBe(0);
       await capture(page, "drivers-finishing-check-incomplete");
+    } finally { await page.close(); }
+  });
+
+  it("says a finishing trip's route name was not loaded instead of leaving it out", async () => {
+    const page = await open("page=drivers");
+    try {
+      await options(page).filter({ hasText: "Driver Example 005" }).click();
+      const item = panel(page).getByRole("listitem").filter({ hasText: "Example device 006" });
+      await item.waitFor();
+      expect(await item.innerText()).toContain("Can still end its active trip (route name not loaded) until");
+      await capture(page, "drivers-trip-route-name-not-loaded");
     } finally { await page.close(); }
   });
 
