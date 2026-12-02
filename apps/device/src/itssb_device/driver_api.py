@@ -390,7 +390,7 @@ class DriverApi:
 
     def status(self, session: KioskSession, *, include_closeout: bool = False) -> dict[str, Any]:
         snap = self.board.snapshot()
-        unlocked = session.driver is not None
+        driver, unlocked_at = session.driver, session.unlocked_mono
         # A trip that outlived the shift that started it (docs/08 §6).
         after = self.shifts.trip_after_expiry() if self.shifts is not None else None
         if after is not None and "end" in after:
@@ -402,7 +402,7 @@ class DriverApi:
             )
         with self._db() as db:
             local_recording = Drafts(db).recording()
-            recording = local_recording if unlocked else None
+            recording = local_recording if driver is not None else None
             pending = db.pending_start()
             last_start = db.last_start_result()
             last_ended = db.last_ended_run()
@@ -410,8 +410,28 @@ class DriverApi:
             # every publish interval, and a just-ended run must not read as active.
             run = db.active_run()
             outbox = db.outbox_counts()
+            # Driver changes to students (students.py); names only when unlocked.
+            changes = (
+                self.students.summary(
+                    db,
+                    self.now_ms(),
+                    {r.route_version_id for r in driver.route_versions},
+                )
+                if self.students is not None and driver is not None
+                else None
+            )
+            # The driver's own reports, sync state included; only when unlocked.
+            reports = (
+                RunReportDesk.recent(
+                    db,
+                    self.now_ms(),
+                    {r.route_version_id for r in driver.route_versions},
+                )
+                if self.run_reports is not None and driver is not None
+                else None
+            )
             closeout = None
-            if include_closeout and run is not None and self.judge.parked():
+            if include_closeout and driver is not None and run is not None and self.judge.parked():
                 context = StudentDesk.authorized_run_context(session, db, run["runId"])
                 if not isinstance(context, tuple):
                     closeout = {
@@ -420,34 +440,30 @@ class DriverApi:
                         "studentChanges": StudentDesk.trip_delivery_counts(db, context.run_id),
                         "reports": RunReportDesk.trip_delivery_counts(db, context.run_id),
                     }
-            # Driver changes to students (students.py); names only when unlocked.
-            changes = (
-                self.students.summary(
-                    db,
-                    self.now_ms(),
-                    {r.route_version_id for r in session.driver.route_versions},
-                )
-                if self.students is not None and session.driver is not None
-                else None
-            )
-            # The driver's own reports, sync state included; only when unlocked.
-            reports = (
-                RunReportDesk.recent(
-                    db,
-                    self.now_ms(),
-                    {r.route_version_id for r in session.driver.route_versions},
-                )
-                if self.run_reports is not None and session.driver is not None
-                else None
-            )
+                    run = db.active_run()
+            if include_closeout:
+                live = self.sessions.get(session.session_id)
+                if (
+                    live is not session
+                    or live.driver is not driver
+                    or live.unlocked_mono != unlocked_at
+                ):
+                    # Do not return protected data read under a previous unlock.
+                    recording, changes, reports, closeout = None, None, None, None
+                    driver = None
+        motion = self.judge.snapshot()
+        if closeout is not None and (
+            not motion["parked"] or run is None or closeout["runId"] != run["runId"]
+        ):
+            closeout = None
         snap.update(
             {
-                "motion": self.judge.snapshot(),
+                "motion": motion,
                 "session": {
-                    "unlocked": unlocked,
-                    **({"driverId": session.driver.driver_id} if session.driver else {}),
-                    "driverName": session.driver.display_name if session.driver else None,
-                    **self._shift_timing(session),
+                    "unlocked": driver is not None,
+                    **({"driverId": driver.driver_id} if driver else {}),
+                    "driverName": driver.display_name if driver else None,
+                    **(self._shift_timing(session) if driver else {}),
                 },
                 "capabilities": {
                     "manageShift": {

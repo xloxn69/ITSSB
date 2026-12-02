@@ -380,6 +380,37 @@ def test_trip_closeout_counts_only_persisted_rows_for_the_authorized_active_run(
             server.shutdown()
 
 
+@pytest.mark.parametrize("change", ["moving", "locked", "trip ended"])
+def test_closeout_discards_counts_when_authority_changes_during_read(
+    tmp_path, pin_hash, backend, monkeypatch, change
+):
+    env = Env(tmp_path, pin_hash, events_for(backend))
+    code, body = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    assert code == 200
+    run_id = body["runId"]
+    original = Database.run_position_counts
+
+    def change_while_reading(db, requested_run):
+        counts = original(db, requested_run)
+        if change == "moving":
+            env.latest.set(Fix(T0, 34.1, -83.98, 10.0, 0.0, 6.0, 3), env.mono)
+        elif change == "locked":
+            assert env.post("/api/session/lock")[0] == 200
+        else:
+            db.save_run(run_id, "completed")
+        return counts
+
+    monkeypatch.setattr(Database, "run_position_counts", change_while_reading)
+    result = env.api.handle("GET", "/api/status/trip-closeout", {"Cookie": env.cookie}, b"")
+    assert result.status == 200
+    status = json.loads(result.body)
+    assert "tripCloseout" not in status
+    if change == "locked":
+        assert status["session"]["unlocked"] is False
+    if change == "trip ended":
+        assert status["run"] is None
+
+
 def sign_in_relief(env):
     assert env.post("/api/session/lock")[0] == 200
     assert env.post("/api/session/unlock", {"driverId": "drv_relief", "pin": PIN})[0] == 200

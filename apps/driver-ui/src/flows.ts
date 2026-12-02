@@ -33,6 +33,7 @@ export interface UiState {
   /** The trip the driver last tried to end after their shift, so its receipt survives the trip ending. */
   endingRunId: string | null;
   reviewTripDelivery: boolean;
+  tripCloseoutReady: boolean;
 }
 
 export interface Controller {
@@ -852,11 +853,13 @@ function tripDeliveryStatus(counts: TripDeliveryCounts | null | undefined): Pick
 export function endConfirmView(o: Observed, ui: UiState, c: Controller): HTMLElement {
   const run = o.snapshot?.run;
   const answer = o.snapshot?.tripCloseout;
-  const closeout = answer?.runId === run?.runId ? answer : undefined;
+  const closeout = ui.tripCloseoutReady && answer?.runId === run?.runId ? answer : undefined;
   const positions = positionSummary(closeout?.positions ?? null);
   const queue = queueIndicator(o);
   const changes = tripDeliveryStatus(closeout?.studentChanges);
   const reports = tripDeliveryStatus(closeout?.reports);
+  const loading = h("p", { class: "muted" }, "Checking this trip's delivery…");
+  loading.setAttribute("role", "status");
   return h(
     "main",
     { class: "page" },
@@ -866,16 +869,14 @@ export function endConfirmView(o: Observed, ui: UiState, c: Controller): HTMLEle
       "div",
       { class: "card" },
       h("h2", {}, run ? `Run ${run.runId}` : "No active run"),
-      ui.reviewTripDelivery
-        ? h("div", { class: "checks" },
-          checkRow("This trip's locations", positions.level, positions.text),
-          checkRow("All trips on this bus", queue.level, queue.detail),
-          checkRow("Student changes", changes.level, changes.detail),
-          checkRow("Delay reports", reports.level, reports.detail))
+      !ui.tripCloseoutReady
+        ? loading
         : h("div", { class: "checks" },
-          checkRow("Locations", positions.level, closeout
-            ? `${closeout.positions.positionsWaiting} waiting · ${closeout.positions.positionsRejected ?? "unknown"} refused`
-            : "Waiting and refused counts unknown."),
+          checkRow(ui.reviewTripDelivery ? "This trip's locations" : "Locations", positions.level,
+            ui.reviewTripDelivery ? positions.text : closeout
+              ? `${closeout.positions.positionsWaiting} waiting · ${closeout.positions.positionsRejected ?? "unknown"} refused`
+              : "Waiting and refused counts unknown."),
+          ui.reviewTripDelivery ? checkRow("All trips on this bus", queue.level, queue.detail) : null,
           checkRow("Student changes", changes.level, changes.detail),
           checkRow("Delay reports", reports.level, reports.detail)),
       !ui.reviewTripDelivery ? h("p", { class: "muted" }, "End saves on this bus first and waits for the school server. It does not confirm every student left the bus.") : null,
@@ -884,8 +885,8 @@ export function endConfirmView(o: Observed, ui: UiState, c: Controller): HTMLEle
         { class: "row" },
         ui.reviewTripDelivery
           ? button("Back to end trip", () => c.set({ reviewTripDelivery: false }), { primary: true })
-          : button("End run", () => c.endRun(), { primary: true, disabled: ui.busy || run?.state !== "active" }),
-        !ui.reviewTripDelivery ? button("Review delivery", () => c.set({ reviewTripDelivery: true })) : null,
+          : button("End run", () => c.endRun(), { primary: true, disabled: !ui.tripCloseoutReady || ui.busy || run?.state !== "active" }),
+        !ui.reviewTripDelivery ? button("Review delivery", () => c.set({ reviewTripDelivery: true }), { disabled: !ui.tripCloseoutReady }) : null,
         button("Cancel", () => c.go(null)),
       ),
     ),

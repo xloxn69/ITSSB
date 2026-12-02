@@ -383,6 +383,7 @@ const draftUi = (detail: DraftDetail | null): UiState => ({
   routeVersionId: null,
   endingRunId: null,
   reviewTripDelivery: false,
+  tripCloseoutReady: true,
 });
 const draftCtl: Controller = {
   go: () => {},
