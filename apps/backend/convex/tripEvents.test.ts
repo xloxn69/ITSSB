@@ -389,6 +389,21 @@ describe("narrow completion after the driver shift expires (docs/08 §6)", () =>
     expect(after.status === "ready" && after.grants.some((g) => g.grantId === grantA)).toBe(false);
   });
 
+  it("no number of other expired shifts hides one that can still end its trip", async () => {
+    const { t, runId, grantA, deviceA, driver, routeA } = await startedThenExpired();
+    // 500 other shifts expired earlier in the completion window, with no trip left to end.
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 500; i++) {
+        await ctx.db.insert("driverGrants", { tokenHash: `expired-${i}`, deviceId: deviceA, driverUserId: driver, routeVersionIds: [routeA],
+          issuedAtMs: Date.now() - 8 * HOUR, expiresAtMs: Date.now() - 5 * HOUR + i, revoked: false });
+      }
+      await ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" });
+    });
+    const listed = await t.withIdentity({ tokenIdentifier: "test|office" }).query(api.driverGrants.listForStaff, {});
+    if (listed.status !== "ready") throw Error("Grant list failed");
+    expect(listed.grants.filter((g) => g.finishingTrip).map((g) => [g.grantId, g.finishingTrip?.runId])).toEqual([[grantA, runId]]);
+  });
+
   it("an expired shift is not listed once it has no trip left to end", async () => {
     const { t, runId, grantA } = await startedThenExpired();
     await t.run((ctx) => ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" }));

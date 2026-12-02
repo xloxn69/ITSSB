@@ -46,16 +46,21 @@ export const MAX_START_AGE_MS = 6 * 60 * 60 * 1000;
 export const END_AFTER_GRANT_EXPIRY_MS = MAX_START_AGE_MS;
 
 /**
- * The active run an expired, unrevoked grant may still end under narrow
- * completion, or null. Staff keep seeing such a grant so they can revoke it.
+ * Expired grants that may still end the active run they started under narrow
+ * completion, so staff keep seeing (and can revoke) them. Found from the
+ * active runs, so no number of other expired grants can hide one; the
+ * deadline is inclusive, as in `endRun`.
  */
-export async function runEndableAfterExpiry(ctx: QueryCtx, grant: Doc<"driverGrants">, nowMs: number): Promise<Doc<"runs"> | null> {
-  if (grant.revoked || grant.expiresAtMs > nowMs || nowMs > grant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS) return null;
-  const active = await ctx.db
-    .query("runs")
-    .withIndex("by_device_state", (q) => q.eq("deviceId", grant.deviceId).eq("state", "active"))
-    .take(20);
-  return active.find((run) => run.startGrantId === grant._id) ?? null;
+export async function grantsFinishingTrips(ctx: QueryCtx, nowMs: number): Promise<{ grant: Doc<"driverGrants">; run: Doc<"runs"> }[]> {
+  const active = await ctx.db.query("runs").withIndex("by_state", (q) => q.eq("state", "active")).take(500);
+  const found: { grant: Doc<"driverGrants">; run: Doc<"runs"> }[] = [];
+  for (const run of active) {
+    const grant = run.startGrantId ? await ctx.db.get(run.startGrantId) : null;
+    if (!grant || grant.revoked || grant.expiresAtMs > nowMs || nowMs > grant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS) continue;
+    if ((await ctx.db.get(grant.driverUserId))?.role !== "driver") continue;
+    found.push({ grant, run });
+  }
+  return found;
 }
 
 /**
@@ -336,14 +341,7 @@ export const listForStaff = query({
     }
     // An expired shift that can still end the trip it started stays listed,
     // so staff can revoke it, until that completion window closes.
-    const recentlyExpired = await ctx.db
-      .query("driverGrants")
-      .withIndex("by_expires", (q) => q.gt("expiresAtMs", nowMs - END_AFTER_GRANT_EXPIRY_MS).lte("expiresAtMs", nowMs))
-      .take(500);
-    for (const g of recentlyExpired) {
-      const finishing = await runEndableAfterExpiry(ctx, g, nowMs);
-      if (finishing) grants.push(await summary(g, finishing));
-    }
+    for (const { grant, run } of await grantsFinishingTrips(ctx, nowMs)) grants.push(await summary(grant, run));
     grants.sort((a, b) => a.expiresAtMs - b.expiresAtMs);
 
     const routeVersions: GrantableRouteVersion[] = [];
