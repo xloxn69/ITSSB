@@ -41,7 +41,6 @@ struct AppRootView: View {
                     SignInView(session: session)
                 }
             case .signedIn:
-                // "Sign in again" from Track ends the rejected session and returns to sign-in.
                 SignedInTabs(source: source, notifications: notifications, registrar: registrar,
                              session: session, initialTab: initialTab,
                              enrollment: enrollment, enrollmentScreen: enrollmentScreen) {
@@ -54,7 +53,10 @@ struct AppRootView: View {
         }
         .background(AppColors.background)
         .task {
-            // Scenario presets start past restoring; only a real launch restores.
+            #if DEBUG
+            // Hold the fictional restoring state for capture instead of advancing to Track.
+            if AppEnvironment.authScenario(from: ProcessInfo.processInfo.arguments) == .restoring { return }
+            #endif
             if session.state == .restoring { await session.restore() }
         }
     }

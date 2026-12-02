@@ -53,6 +53,7 @@ struct SchoolContactDetails: View {
     @Environment(\.schoolContactSource) private var source
     @Environment(\.tabPageActivity) private var tabActivity
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var active: Bool { scenePhase == .active && (tabActivity?.isActive ?? true) }
 
@@ -109,16 +110,28 @@ struct SchoolContactDetails: View {
             }
             if let phone = contact.phone,
                let url = URL(string: "tel:" + phone.filter({ "0123456789+".contains($0) })) {
-                Link(destination: url) { Label(phone, systemImage: "phone") }
-                    .buttonStyle(.borderless)
+                contactLink(phone, destination: url, icon: "phone")
                     .accessibilityIdentifier("school-contact-phone")
             }
             if let email = contact.email, let url = mailURL(email) {
-                Link(destination: url) { Label(email, systemImage: "envelope") }
-                    .buttonStyle(.borderless)
+                contactLink(email, destination: url, icon: "envelope")
                     .accessibilityIdentifier("school-contact-email")
             }
         }
+    }
+
+    private func contactLink(_ value: String, destination: URL, icon: String) -> some View {
+        Link(destination: destination) {
+            let text = Text(verbatim: value)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+            if dynamicTypeSize.isAccessibilitySize {
+                text
+            } else {
+                Label { text } icon: { Image(systemName: icon) }
+            }
+        }
+        .buttonStyle(.borderless)
     }
 
     private func mailURL(_ email: String) -> URL? {

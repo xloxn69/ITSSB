@@ -7,6 +7,15 @@
   "startedAtMs": 1795608000200,
   "endedAtMs": null,
   "serverNowMs": 1795608000200,
+  "tripIdentity": {
+    "routeVersionId": "demo_route_version_003",
+    "routeLabel": "Route 17 Morning (demo)",
+    "direction": "to_school",
+    "busLabel": "Bus 12 (demo)",
+    "serviceDate": "2026-11-25",
+    "serviceTimezone": "America/New_York",
+    "startedAtMs": 1795608000200
+  },
   "preparedRoster": {
     "routeMap": {
       "busLabel": "Bus 12 (demo)",

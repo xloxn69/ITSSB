@@ -13,12 +13,14 @@ const DRIVER = { driverId: "fictional_driver", displayName: "Dana Example" };
 const ROUTE = "Example Route 17 Morning";
 const STOP = "Example Oak Corner";
 const OFFICE = "The office withdrew this shift. Ask the office to end this trip.";
+const REJECTED_TRIP = "Example previous trip";
 
 interface State {
   unlocked: boolean; drivers: (typeof DRIVER)[]; run: boolean; moving: boolean;
   afterShift: Record<string, unknown> | null; lastEnded: Record<string, unknown> | null; fault: string | null;
   /** The school server's route progress is 30 s old and marked stale. */
   stale: boolean;
+  schoolDetailsUnavailable: boolean;
 }
 
 function status(state: State): unknown {
@@ -26,14 +28,22 @@ function status(state: State): unknown {
   return snapshot({
     generatedAtMs: now,
     gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 100, lastValidFixAgeMs: 100, lastValidFixCapturedAtMs: now - 100 },
-    network: { status: "online", detail: null, lastCheckedAtMs: now - 1_000, lastOnlineAtMs: now - 1_000 },
-    backend: { status: "ok", detail: null, lastOkAtMs: now - 1_000 },
+    network: state.schoolDetailsUnavailable
+      ? { status: "unknown", detail: null, lastCheckedAtMs: null, lastOnlineAtMs: null }
+      : { status: "online", detail: null, lastCheckedAtMs: now - 1_000, lastOnlineAtMs: now - 1_000 },
+    backend: state.schoolDetailsUnavailable
+      ? { status: "unknown", detail: null, lastOkAtMs: null }
+      : { status: "ok", detail: null, lastOkAtMs: now - 1_000 },
     run: state.run ? { runId: RUN, state: "active" } : null,
     motion: state.moving ? { state: "moving", parked: false } : { state: "stopped", parked: true },
     session: state.unlocked ? { unlocked: true, driverId: DRIVER.driverId, driverName: DRIVER.displayName } : { unlocked: false },
     // As the device reports them (driver_api.py): the screen adds the run, unlock and parked checks.
     capabilities: {
-      startRoute: { available: true }, recordRoute: { available: true }, showQr: { available: true }, showStudents: { available: true },
+      startRoute: { available: true }, recordRoute: { available: true },
+      showQr: state.schoolDetailsUnavailable
+        ? { available: false, reason: "QR codes come from the school server, and this device has none set up." } : { available: true },
+      showStudents: state.schoolDetailsUnavailable
+        ? { available: false, reason: "The roster comes from the school server, and this device has none set up." } : { available: true },
       prepareRoute: { available: !state.run }, manageShift: { available: !state.run && !state.moving },
       ...(state.afterShift ? { endAfterShift: state.afterShift as { available: boolean; runId: string } } : {}),
     },
@@ -47,13 +57,13 @@ function routeMap(state: State): unknown {
   if (!state.run) return { runId: null, generatedAtMs: now, serverNowMs: null, routeMap: null, stops: [], routeAgeMs: null, routeStale: false, position: null };
   return {
     runId: RUN, generatedAtMs: now, serverNowMs: now, routeAgeMs: 0, routeStale: state.stale,
-    routeMap: {
+    routeMap: state.schoolDetailsUnavailable ? null : {
       busLabel: "Example Bus 12", routeLabel: ROUTE, nextStopId: "stop_2", progressCapturedAtMs: state.stale ? now - 30_000 : now,
       path: [{ latitude: 34.1, longitude: -83.98 }, { latitude: 34.105, longitude: -83.975 }],
       eta: { arrivalAtMs: now + 180_000, generatedAtMs: now, validUntilMs: now + 60_000, lowerArrivalAtMs: null, upperArrivalAtMs: null,
         algorithmVersion: "fictional", sourceEventId: "fictional_event" },
     },
-    stops: [
+    stops: state.schoolDetailsUnavailable ? [] : [
       { stopId: "stop_1", label: "Example Elm Street", sequence: 0, latitude: 34.1, longitude: -83.98 },
       { stopId: "stop_2", label: STOP, sequence: 1, latitude: 34.105, longitude: -83.975 },
     ],
@@ -65,7 +75,7 @@ function routeMap(state: State): unknown {
 async function leadNow(page: Page): Promise<string> {
   return page.evaluate(() => {
     const first = document.querySelector<HTMLElement>("[data-screen=D05] .actions > *");
-    if (!first) return `no Home actions (screen ${document.querySelector<HTMLElement>("main")?.dataset["screen"] ?? "none"})`;
+    if (!first) return `no Home actions (screen ${document.querySelector<HTMLElement>("main.page")?.dataset["screen"] ?? "none"})`;
     if (first.classList.contains("home-info")) return `the note "${first.querySelector("h2")?.textContent ?? ""}"`;
     return `${first.getAttribute("aria-label") ?? first.textContent ?? ""}${(first as HTMLButtonElement).disabled ? " (disabled)" : ""}`;
   });
@@ -107,9 +117,12 @@ async function expectUnavailable(page: Page, name: string, reason: string): Prom
 async function common(page: Page, step: string, trip: boolean): Promise<void> {
   const problems = await page.evaluate((withTrip) => {
     const found: string[] = [];
-    const main = document.querySelector<HTMLElement>("main");
+    const main = document.querySelector<HTMLElement>("main.page");
     if (!main) return ["no screen"];
     if (main.scrollHeight > main.clientHeight + 1) found.push(`page ${main.scrollHeight}px in ${main.clientHeight}px`);
+    if (document.documentElement.scrollWidth > innerWidth + 1) found.push("screen wider than the kiosk");
+    const clock = document.querySelector(".bar .clock")?.getBoundingClientRect();
+    if (!clock || clock.right > innerWidth) found.push("clock clipped");
     for (const el of document.querySelectorAll<HTMLElement>("button")) {
       const r = el.getBoundingClientRect();
       if (!r.width) continue;
@@ -122,7 +135,7 @@ async function common(page: Page, step: string, trip: boolean): Promise<void> {
     if (withTrip !== (document.querySelector(".trip-context") !== null)) found.push(withTrip ? "the current trip is not shown" : "a trip card with no trip");
     return found;
   }, trip);
-  assert.deepEqual(problems, [], step);
+  assert.deepEqual(problems, [], `${step}: ${problems.join("; ")}`);
 }
 
 export async function checkHomeStages(browser: Browser, url: string, out?: string): Promise<string[]> {
@@ -135,7 +148,7 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
     page.setDefaultTimeout(4000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const state: State = { unlocked: false, drivers: [], run: false, moving: false, afterShift: null, lastEnded: null, fault: null, stale: false };
+    const state: State = { unlocked: false, drivers: [], run: false, moving: false, afterShift: null, lastEnded: null, fault: null, stale: false, schoolDetailsUnavailable: false };
     await page.route("https://tile.openstreetmap.org/**", (route) => route.abort());
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
@@ -193,14 +206,19 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
       await stage("last-trip-issue", false, async () => {
         // Refused after the pending summary was read: the refusal still leads.
         state.lastEnded = { runId: "fictional_run_before", endedBy: "driver", endedAtMs: Date.now() - 20 * 60_000, endSync: "rejected", endError: "RUN_NOT_AUTHORIZED",
-          endAttempts: 2, positionsRecorded: 410, positionsWaiting: 0, positionsAccepted: 410, positionsRejected: 0 };
+          endAttempts: 2, positionsRecorded: 410, positionsWaiting: 0, positionsAccepted: 410, positionsRejected: 0,
+          tripIdentity: { routeVersionId: "example_previous", routeLabel: REJECTED_TRIP,
+            direction: "from_school", busLabel: "Example Bus 7", serviceDate: "2026-11-25",
+            serviceTimezone: "America/New_York", startedAtMs: 1795629600000 } };
         await expectLead(page, "Resolve last-trip issue");
         await page.getByRole("button", { name: "Start Route", exact: true }).waitFor();
       });
       await stage("last-trip-summary", false, async () => {
         await page.getByRole("button", { name: "Resolve last-trip issue", exact: true }).click();
         await page.locator("[data-screen=D24]").waitFor();
-        await page.getByRole("heading", { name: "Run fictional_run_before", exact: true }).waitFor();
+        const summary = page.locator("[data-screen=D24]");
+        await summary.getByRole("heading", { name: /^Example previous trip · From school · Example Bus 7/ }).waitFor();
+        await summary.getByText(/Rejected by the school server \(RUN_NOT_AUTHORIZED\)/).waitFor();
       });
       await stage("last-trip-reviewed", false, async () => {
         // Read once, the refused trip stays one tap away in the heading; the next trip leads again.
@@ -222,7 +240,18 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
         for (const name of ["Show QR Code", "Show Students", "End run"]) assert.ok(await page.getByRole("button", { name, exact: true }).isEnabled(), `${name} is offered`);
         assert.equal(await page.getByRole("button", { name: /^Start Route/ }).count(), 0, "no Start Route during a trip");
       });
+      await stage("parked-trip-school-details-unavailable", true, async () => {
+        state.schoolDetailsUnavailable = true;
+        const card = page.locator("[data-screen=D05] .trip-context");
+        await card.getByText("Approved route unavailable", { exact: true }).waitFor();
+        assert.ok(await page.getByRole("button", { name: /^Show QR Code, unavailable:/ }).isDisabled());
+        assert.ok(await page.getByRole("button", { name: /^Show Students, unavailable:/ }).isDisabled());
+        assert.ok(await page.getByRole("button", { name: "End run", exact: true }).isEnabled());
+        const lead = await page.getByRole("button", { name: "At this stop", exact: true }).boundingBox();
+        assert.ok(lead && lead.height >= 128, "the lead action keeps its driver touch size");
+      });
       await stage("parked-trip-stale", true, async () => {
+        state.schoolDetailsUnavailable = false;
         // Old route progress keeps its age and never reads as the current next stop.
         state.stale = true;
         const card = page.locator("[data-screen=D05] .trip-context");

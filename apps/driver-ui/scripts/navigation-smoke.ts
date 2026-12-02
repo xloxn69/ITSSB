@@ -52,7 +52,12 @@ try {
       if (url.pathname === "/api/status") body = snapshot({ generatedAtMs: Date.now(),
         motion: { state: parked ? "stopped" : "moving", parked },
         gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 0, lastValidFixAgeMs: 0, lastValidFixCapturedAtMs: Date.now() },
-        session: { unlocked, driverName: "Dana Example" }, run: active ? { runId: "fictional_run", state: "active" } : null });
+        session: { unlocked, driverName: "Dana Example" }, run: active ? { runId: "fictional_run", state: "active",
+          ...(wide ? { tripIdentity: {
+            routeVersionId: "fictional_route", routeLabel: "Fictional Route 17", direction: "from_school",
+            busLabel: "Fictional Bus 12", serviceDate: "2026-11-25",
+            serviceTimezone: "America/New_York", startedAtMs: 1795629600000,
+          } } : {}) } : null });
       if (url.pathname === "/api/session") body = { csrfToken: "fictional", driver: unlocked ? { driverId: "fictional_driver", displayName: "Dana Example" } : null, drivers: [], routes: [], lockoutRemainingS: 0 };
       if (url.pathname === "/api/map") body = { runId: active ? "fictional_run" : null, routeMap: null, stops: [], position: null };
       if (url.pathname === "/api/recordings/review-status") body = { drafts: [], checked: true, problem: null };
@@ -107,6 +112,7 @@ try {
       await send.click();
       await page.getByText("No answer from the device. Tap Send again to retry the same report.", { exact: true }).waitFor();
       await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>(".report-delay .primary")?.disabled);
+      await page.getByText(wide ? /Fictional Route 17 · From school · Fictional Bus 12/ : "Trip name unavailable").waitFor();
       await check(page, "D20", "Report delay", `${prefix}-report-timeout-${attempt + 1}`);
       const usable = await send.evaluate(el => {
         const button = el.getBoundingClientRect();
