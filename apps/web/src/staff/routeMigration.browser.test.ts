@@ -1,3 +1,4 @@
+import { MAX_REASON_LENGTH } from "@itssb/contracts";
 import { mkdirSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -23,6 +24,7 @@ const plan = plain ? { schemaVersion:1, status:'not_applicable', serverNowMs:100
   newStops:[{ sequence:0, label:'Oak & Pine' }, { sequence:1, label:'Maple Court' }], activeRunId: trip ? 'run_1' : null, shiftsNamingCurrentVersion:2 };
 const calls = [], confirms = [];
 let emitPlan = null;
+let loseReply = null;
 window.confirm = (message) => { confirms.push(message); return true; };
 const source = { serverTime: async () => 1000,
   watch(name, args, emit) {
@@ -31,9 +33,12 @@ const source = { serverTime: async () => 1000,
     else emit({ schemaVersion:1, status:'ready', serverNowMs:1000, drafts:[], routes:[], devices:[], drivers:[] });
     return () => {};
   },
-  async mutate(name, args) { calls.push({ name, args }); return { schemaVersion:1, status:'approved', serverNowMs:2000, routeId:'route_17', routeVersionId:'version_2', versionNumber:2, moved:1, removed:2 }; },
+  async mutate(name, args) {
+    calls.push({ name, args });
+    if (params.has('lost') && calls.length === 1) await new Promise((_, reject) => { loseReply = reject; });
+    return { schemaVersion:1, status:'approved', serverNowMs:2000, routeId:'route_17', routeVersionId:'version_2', versionNumber:2, moved:1, removed:2 }; },
   async act() { throw Error('Unexpected action'); } };
-window.migrationTest = { calls, confirms, async enroll() {
+window.migrationTest = { calls, confirms, loseReply() { loseReply(Error("Lost answer")); }, async enroll() {
   // A live update: another child enrolls at Elm Court while staff review.
   const next = { ...plan, stops: plan.stops.map((s) => s.stopId === 'elm' ? { ...s, students: [...s.students, { assignmentId:'a4', studentDisplayName:'Casey Fictional' }] } : s) };
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,7 +50,7 @@ await act(async () => createRoot(document.getElementById('root')).render(<main c
 globalThis.IS_REACT_ACT_ENVIRONMENT = false;
 `;
 
-declare global { interface Window { migrationTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[]; enroll(): Promise<void> } } }
+declare global { interface Window { migrationTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[]; loseReply(): void; enroll(): Promise<void> } } }
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enrolled children", () => {
   let server: ViteDevServer;
@@ -100,6 +105,44 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
         reviewReason: "Checked the gap against the school route", reviewedAssignmentIds: ["a1", "a2", "a3"],
         stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: 1 }],
       });
+    } finally { await page.close(); }
+  });
+
+  it("locks competing decisions and retries the reviewed migration after a lost reply", async () => {
+    const page = await open("warning&lost");
+    try {
+      const reject = page.getByRole("button", { name: "Reject with this reason" });
+      const approvalReason = page.getByLabel("Reason for approving (required for warnings)");
+      const removalReason = page.getByLabel("Reason for removing children (kept on their records)");
+      await page.getByLabel("Reason for rejecting").fill("Possible competing decision");
+      await choice(page, "Elm Court").selectOption("remove");
+      await removalReason.fill("Elm Court stop closed");
+      await approvalReason.fill("Checked the GPS gap");
+      await approve(page).click();
+      await page.waitForFunction(() => window.migrationTest.calls.length === 1);
+      expect(await reject.isDisabled()).toBe(true);
+      expect(await removalReason.isDisabled()).toBe(true);
+
+      await page.evaluate(() => window.migrationTest.loseReply());
+      const retry = page.getByRole("button", { name: "Retry the same decision" });
+      await retry.waitFor();
+      expect(await reject.isDisabled()).toBe(true);
+      expect(await approve(page).isDisabled()).toBe(true);
+      expect(await approvalReason.isDisabled()).toBe(true);
+      expect(await choice(page, "Elm Court").isDisabled()).toBe(true);
+      await capture(page, "unanswered");
+      // The live plan changed after send: the server, not a re-created client
+      // payload, must decide whether the original reviewed set is still valid.
+      await page.evaluate(() => window.migrationTest.enroll());
+      await retry.click();
+      await page.waitForFunction(() => window.migrationTest.calls.length === 2);
+      const [original, retryCall] = await page.evaluate(() => window.migrationTest.calls);
+      expect(retryCall).toEqual(original);
+      expect(original?.args).toMatchObject({
+        reviewedAssignmentIds: ["a1", "a2", "a3"], reviewReason: "Checked the GPS gap",
+        removalReason: "Elm Court stop closed",
+      });
+      expect(await page.evaluate(() => window.migrationTest.confirms.length)).toBe(1);
     } finally { await page.close(); }
   });
 
@@ -158,6 +201,9 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
     try {
       await page.getByRole("button", { name: "Approve this route", exact: true }).waitFor();
       expect(await page.getByRole("heading", { name: "Enrolled children" }).count()).toBe(0);
+      const reason = page.getByRole("textbox", { name: /^Reason for approving/ });
+      await reason.fill("x".repeat(MAX_REASON_LENGTH + 1));
+      expect((await reason.inputValue()).length).toBe(MAX_REASON_LENGTH);
     } finally { await page.close(); }
   });
   it("clears a stop's choice when its children change, so nobody is moved or removed unseen", async () => {

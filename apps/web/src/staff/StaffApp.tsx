@@ -1,3 +1,4 @@
+import { MAX_REASON_LENGTH } from "@itssb/contracts";
 import type {
   DeviceSummary,
   DriverGrantSummary,
@@ -37,10 +38,11 @@ import {
   type GrantOutcome,
   grantOutcome,
   type StaffActionName,
+  type StaffArgs,
   type StaffSource,
 } from "./source";
 import type { StudentRecordCommands } from "./studentRecordCommand";
-import { RevisionApproval } from "./RouteMigrationReview";
+import { RevisionApproval, type MigrationApproval } from "./RouteMigrationReview";
 import { RunActions } from "./RunActions";
 import { type StartShift, tripShiftNote } from "./tripShift";
 import { StaffNavigation } from "./StaffNavigation";
@@ -203,13 +205,20 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
   const { busy, outcome, run } = useMutation(source);
   const [reason, setReason] = useState("");
   const [approvalReason, setApprovalReason] = useState("");
-  const [decision, setDecision] = useState<{ name: "routes:approveDraft" | "routes:rejectDraft"; args: { draftId: string; reason?: string }; message: string } | null>(null);
+  const [decision, setDecision] = useState<{
+    name: "routes:approveDraft" | "routes:rejectDraft" | "routeMigrations:approveRevision";
+    args: StaffArgs;
+    message: string;
+  } | null>(null);
   const uncertain = outcome?.kind === "failed";
   const locked = busy || uncertain;
   const needsApprovalReason = draft.checks.some(check => check.severity === "warning");
   const send = (choice: NonNullable<typeof decision>) => {
     setDecision(choice);
     void run(choice.name, choice.args, choice.message);
+  };
+  const approveMigration: MigrationApproval = (args, message) => {
+    if (!locked) send({ name: "routeMigrations:approveRevision", args, message });
   };
   const blocker = approvalBlocker(draft);
   const approve = () => {
@@ -218,15 +227,15 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
   };
   const reject = () => send({ name: "routes:rejectDraft", args: { draftId: draft.draftId, reason }, message: "Rejected. The reason is saved." });
   const plainApproval = <>
-              <label>
-                Reason for approving{needsApprovalReason ? " (required for warnings)" : " (optional)"}
-                <textarea rows={3} value={approvalReason} disabled={locked} onChange={e => setApprovalReason(e.target.value)} maxLength={500} />
-              </label>
-              {needsApprovalReason && <p className="muted small">Locate the warning and explain why the proposed road or stop is acceptable. A missing GPS stretch remains unknown after approval.</p>}
-              <button type="button" className="btn btn-primary" disabled={locked || blocker !== null || (needsApprovalReason && !approvalReason.trim())} onClick={approve}>
-                Approve this route
-              </button>
-              {blocker && <p className="muted small">{blocker}</p>}
+    <label>
+      Reason for approving{needsApprovalReason ? " (required for warnings)" : " (optional)"}
+      <textarea rows={3} value={approvalReason} disabled={locked} onChange={e => setApprovalReason(e.target.value)} maxLength={MAX_REASON_LENGTH} />
+    </label>
+    {needsApprovalReason && <p className="muted small">Locate the warning and explain why the proposed road or stop is acceptable. A missing GPS stretch remains unknown after approval.</p>}
+    <button type="button" className="btn btn-primary" disabled={locked || blocker !== null || (needsApprovalReason && !approvalReason.trim())} onClick={approve}>
+      Approve this route
+    </button>
+    {blocker && <p className="muted small">{blocker}</p>}
   </>;
   return (
     <>
@@ -265,7 +274,8 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
             <section className="card stack" aria-labelledby="decision">
               <h2 id="decision">Decision</h2>
               {/* A revision of a route with enrolled children needs a stop decision for them (docs/08 §11). */}
-              {draft.routeId ? <RevisionApproval source={source} draft={draft} blocker={blocker} plain={plainApproval} /> : plainApproval}
+              {draft.routeId ? <RevisionApproval source={source} draft={draft} blocker={blocker}
+                plain={plainApproval} locked={locked} onApprove={approveMigration} /> : plainApproval}
               <label>
                 Reason for rejecting
                 <textarea rows={2} value={reason} disabled={locked} onChange={(e) => setReason(e.target.value)} maxLength={500} />
@@ -274,7 +284,12 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
                 Reject with this reason
               </button>
               <Outcome outcome={outcome} />
-              {uncertain && decision && <button type="button" className="btn" disabled={busy} onClick={() => send(decision)}>Retry the same decision</button>}
+              {uncertain && decision && <>
+                {decision.name === "routeMigrations:approveRevision" && <p className="muted small">
+                  Retry sends the original stop choices and reasons, even if the enrollment list has changed.
+                </p>}
+                <button type="button" className="btn" disabled={busy} onClick={() => send(decision)}>Retry the same decision</button>
+              </>}
             </section>
           ) : (
             <section className="card stack">
