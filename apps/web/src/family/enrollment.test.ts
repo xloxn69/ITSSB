@@ -47,6 +47,18 @@ describe("commandView", () => {
     expect(line).toBe("Checked in at 7:42, your scan");
     expect(line.toLowerCase()).not.toContain("verified");
   });
+
+  it("a check-in line records an event and never claims where the student is now", () => {
+    const at = (status: "boarded" | "not_boarded", source: "student_qr_claim" | "staff_recorded" | "staff_correction") =>
+      checkInLine({ checkInId: "c1", status, source, recordedAtMs: 1000, receivedAtMs: 1000 }, () => "7:42");
+    expect(at("boarded", "staff_recorded")).toBe("Boarding recorded at 7:42, recorded by staff");
+    expect(at("not_boarded", "staff_correction")).toBe("Recorded as not boarded at 7:42, corrected by staff");
+    for (const status of ["boarded", "not_boarded"] as const) {
+      for (const source of ["student_qr_claim", "staff_recorded", "staff_correction"] as const) {
+        expect(at(status, source)).not.toMatch(/on the bus|off the bus|aboard|onboard/i);
+      }
+    }
+  });
 });
 
 describe("takeLinkedCode", () => {
