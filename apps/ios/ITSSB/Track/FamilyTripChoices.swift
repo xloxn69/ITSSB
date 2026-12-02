@@ -11,7 +11,7 @@ struct ChildTrips: Identifiable {
         var groups: [String: ChildTrips] = [:]
         for assignment in assignments {
             let key = assignment.studentId.map { "student:\($0)" } ?? "assignment:\(assignment.assignmentId)"
-            var group = groups[key] ?? ChildTrips(id: key, label: assignment.studentDisplayName, trips: [])
+            var group = groups[key] ?? ChildTrips(id: key, label: assignment.familyStudentTitle, trips: [])
             group.trips.append(assignment)
             groups[key] = group
         }
@@ -30,7 +30,7 @@ struct ChildTrips: Identifiable {
     static func label(for assignment: AssignmentSummary, in assignments: [AssignmentSummary]) -> String {
         groups(assignments).first { child in
             child.trips.contains { $0.assignmentId == assignment.assignmentId }
-        }?.label ?? assignment.studentDisplayName
+        }?.label ?? assignment.familyStudentTitle
     }
 
     func tripTitle(_ assignment: AssignmentSummary) -> String {
@@ -44,6 +44,9 @@ struct ChildTrips: Identifiable {
 }
 
 extension AssignmentSummary {
+    var familyStudentTitle: String {
+        familyLabel.map { "\(studentDisplayName) · \($0)" } ?? studentDisplayName
+    }
     var directionTitle: String { direction?.title ?? "Direction unavailable" }
     var tripTitle: String { "\(directionTitle) · \(routeLabel) · \(stopLabel)" }
 }

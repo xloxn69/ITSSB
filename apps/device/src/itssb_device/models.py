@@ -15,6 +15,13 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class FamilyAssignmentLabels(TypedDict):
+    """Family tracking display fields. The Pi does not use this response."""
+
+    studentDisplayName: str
+    familyLabel: NotRequired[str]
+
+
 class SchoolTransportContact(TypedDict):
     """Family contact contract mirror. The device does not make this read."""
 

@@ -65,6 +65,21 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
     browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
   },30_000);
   afterAll(async()=>{await browser?.close();await server?.close();});
+  it("sets and clears a label from the mounted school student record", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto(url + "?fixture=staff#/staff/students/demo_student_001");
+      await page.locator("summary").filter({ hasText: "Family display label" }).press("Enter");
+      const label = page.getByRole("textbox", { name: "Family display label", exact: true });
+      await label.fill("Sam A");
+      const save = page.getByRole("button", { name: "Save family display label", exact: true });
+      await save.press("Enter");
+      await page.locator("summary").and(page.getByText("Family display label · Sam A", { exact: true })).waitFor();
+      await label.fill("");
+      await save.press("Enter");
+      await page.locator("summary").and(page.getByText("Family display label", { exact: true })).waitFor();
+    } finally { await page.close(); }
+  });
   for(const width of [390,1280])for(const colorScheme of ['light','dark'] as const){
     it(`creates and assigns a no-account child with exact retries and retained navigation ${width} ${colorScheme}`,async()=>{
       const page=await browser.newPage({viewport:{width,height:844},colorScheme});page.setDefaultTimeout(5000);

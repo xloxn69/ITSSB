@@ -281,6 +281,9 @@ export const FIXTURE_SCREENS: {
   { name: "staff-guardian-links", path: "?fixture=staff#/staff/guardians", ready: "article" },
   { name: "staff-invitations", path: "?fixture=staff#/staff/invitations", ready: "table" },
   { name: "staff-students", path: "?fixture=staff#/staff/students", ready: "article" },
+  { name: "staff-student-family-label", path: "?fixture=staff#/staff/students/demo_student_001",
+    ready: "summary:text-is('Family display label')", click: ["summary:text-is('Family display label')"],
+    after: "input[name=familyLabel]" },
   { name: "staff-attendance", path: "?fixture=staff#/staff/attendance", ready: "table" },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
   {

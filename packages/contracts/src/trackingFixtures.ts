@@ -34,6 +34,16 @@ export const myAssignmentsReady: MyAssignmentsResult = {
   ],
 };
 
+export const myAssignmentsFamilyLabels = {
+  ...myAssignmentsReady,
+  assignments: [
+    { assignmentId: "demo_assignment_001", studentId: "demo_student_001", direction: "to_school", relationship: "guardian",
+      studentDisplayName: "Sam Example", familyLabel: "Sam A", routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" },
+    { assignmentId: "demo_assignment_002", studentId: "demo_student_002", direction: "to_school", relationship: "guardian",
+      studentDisplayName: "Sam Example", familyLabel: "Sam B", routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" },
+  ],
+} satisfies MyAssignmentsResult;
+
 export const myRunReady: MyRunResult = {
   schemaVersion: 1,
   status: "ready",
@@ -265,6 +275,7 @@ export const freshnessPolicy = {
 /** File name (without `.json`) → fixture. The Swift tests load these names. */
 export const trackingFixtureFiles = {
   "myAssignments.ready": myAssignmentsReady,
+  "myAssignments.familyLabels": myAssignmentsFamilyLabels,
   "myRun.ready": myRunReady,
   "myRun.readyNoPosition": myRunReadyNoPosition,
   "myRun.stale": myRunStale,

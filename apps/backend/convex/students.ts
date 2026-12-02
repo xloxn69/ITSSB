@@ -1,4 +1,4 @@
-import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, type SearchStudentsResult, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary, type StudentDirectoryResult } from "@itssb/contracts";
+import { type AssignStudentArgs, type CreateStudentArgs, type GetStudentResult, type ListStudentsResult, type SearchStudentsResult, MAX_STUDENT_FAMILY_LABEL_LENGTH, MAX_STUDENT_NAME_LENGTH, SCHEMA_VERSION, type SetStudentFamilyLabelResult, type StudentAssignmentOptionsResult, type StudentAssignmentResult, type StudentSummary, type StudentDirectoryResult } from "@itssb/contracts";
 import { v } from "convex/values";
 import { eligibleStops } from "./enrollment";
 import { boundedText, isRequestId } from "./lib/family";
@@ -78,7 +78,10 @@ async function summarizeStudent(ctx: QueryCtx, student: Doc<"students">): Promis
     const guardian = await ctx.db.get(link.guardianUserId);
     guardians.push({ guardianLinkId: link._id, guardianName: guardian?.displayName ?? "Guardian", status: link.status });
   }
-  return { studentId: student._id, displayName: student.displayName, hasOwnAccount: student.userId !== undefined, assignments, guardians };
+  return {
+    studentId: student._id, displayName: student.displayName, hasOwnAccount: student.userId !== undefined, assignments, guardians,
+    ...(student.familyLabel ? { familyLabel: student.familyLabel } : {}),
+  };
 }
 
 /** A saved record remains reachable independently of the bounded directory. */
@@ -91,6 +94,31 @@ export const get = query({
     const student = id ? await ctx.db.get(id) : null;
     if (!student) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: Date.now() };
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), student: await summarizeStudent(ctx, student) };
+  },
+});
+
+/** Staff set a recognizable label without changing the student's name or access. */
+export const setFamilyLabel = mutation({
+  args: { studentId: v.string(), expectedFamilyLabel: v.string(), familyLabel: v.string() },
+  handler: async (ctx, args): Promise<SetStudentFamilyLabelResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const envelope = { schemaVersion: SCHEMA_VERSION, serverNowMs: Date.now() };
+    const id = ctx.db.normalizeId("students", args.studentId);
+    const student = id ? await ctx.db.get(id) : null;
+    if (!student) return { ...envelope, status: "refused", code: "not_found", message: "That student record is no longer available." };
+    const label = args.familyLabel.trim();
+    if (label.length > MAX_STUDENT_FAMILY_LABEL_LENGTH || /[\r\n]/.test(label)) {
+      return { ...envelope, status: "refused", code: "invalid_details", message: "Enter a family label on one line." };
+    }
+    const current = student.familyLabel ?? "";
+    if (label === current) return { ...envelope, status: "accepted" };
+    if (args.expectedFamilyLabel !== current) {
+      return { ...envelope, status: "refused", code: "label_changed", message: "The saved label changed. Review it before saving again." };
+    }
+    await ctx.db.patch(student._id, { familyLabel: label || undefined });
+    await audit(ctx, caller.user, "student.setFamilyLabel", "students", student._id, "allowed", { source: "staff_web" });
+    return { ...envelope, status: "accepted" };
   },
 });
 

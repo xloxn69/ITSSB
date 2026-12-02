@@ -409,6 +409,7 @@ export default defineSchema({
   /** A student record. `userId` is the student's own account, if they have one. */
   students: defineTable({
     displayName: v.string(),
+    familyLabel: v.optional(v.string()),
     userId: v.optional(v.id("users")),
   }).index("by_user", ["userId"]).searchIndex("search_display_name", { searchField: "displayName" })
     // Other records named exactly the same, so staff are warned wherever they fall in a list.

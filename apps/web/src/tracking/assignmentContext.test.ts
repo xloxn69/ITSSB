@@ -1,4 +1,4 @@
-import { myAssignmentsReady } from "@itssb/contracts/fixtures";
+import { myAssignmentsFamilyLabels, myAssignmentsReady } from "@itssb/contracts/fixtures";
 import { TrackStore, type TrackingSource } from "./store";
 import { describe, expect, it } from "vitest";
 import { assignmentsSnapshot } from "./mapping";
@@ -16,6 +16,13 @@ describe("authorized child and trip context", () => {
       { studentId: "child-one", direction: "to_school" }, { studentId: "child-one", direction: "from_school" },
       { studentId: "child-two", direction: "to_school" },
     ] });
+  });
+
+  it("keeps school labels with their child after another same-name record is removed", () => {
+    const snapshot = assignmentsSnapshot(myAssignmentsFamilyLabels);
+    if (snapshot.kind !== "ready") throw new Error("Expected ready assignments");
+    expect(childTrips(snapshot.assignments).map(child => child.label)).toEqual(["Sam Example · Sam A", "Sam Example · Sam B"]);
+    expect(childTrips(snapshot.assignments.slice(1)).map(child => child.label)).toEqual(["Sam Example · Sam B"]);
   });
 
   it("groups directions by child identity and distinguishes equal names and equal trips", () => {

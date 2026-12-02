@@ -166,6 +166,15 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(list.first?.studentDisplayName, "Sam Example")
     }
 
+    func testSchoolFamilyLabelsStayWithTheirAuthorizedChild() throws {
+        let result = try DomainMapping.assignments(
+            from: ContractFixture.decode(MyAssignmentsDTO.self, "myAssignments.familyLabels"))
+        guard case let .ready(list) = result else { return XCTFail("expected ready") }
+        XCTAssertEqual(ChildTrips.groups(list).map(\.label), ["Sam Example · Sam A", "Sam Example · Sam B"])
+        let remaining = try XCTUnwrap(list.last)
+        XCTAssertEqual(ChildTrips.label(for: remaining, in: [remaining]), "Sam Example · Sam B")
+    }
+
     // MARK: Validation
 
     func testInvalidCoordinatesDropThePositionButKeepTheRun() throws {

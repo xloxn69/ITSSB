@@ -46,6 +46,7 @@ export type StaffQueryName =
 export type StaffMutationName =
   | "students:createAndAssign"
   | "students:assign"
+  | "students:setFamilyLabel"
   | "routes:approveDraft"
   | "routes:rejectDraft"
   | "fleet:setBusLabel"

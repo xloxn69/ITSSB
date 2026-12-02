@@ -1,3 +1,4 @@
+import { familyStudentTitle } from "../tracking/assignmentChoices";
 import type { TrackContext } from "../tracking/store";
 import { RouteMap } from "./RouteMap";
 import { walkingDirectionsUrl } from "./routeLinks";
@@ -19,7 +20,7 @@ export function RouteDetails({ context }: { context: TrackContext }) {
       <dl className="stack" style={{ gap: "var(--space-xs)", margin: 0 }}>
         <div>
           <dt className="muted small">Student</dt>
-          <dd>{context.assignment.studentDisplayName}</dd>
+          <dd>{familyStudentTitle(context.assignment)}</dd>
         </div>
         <div>
           <dt className="muted small">Route</dt>

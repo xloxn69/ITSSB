@@ -6,21 +6,25 @@ export interface ChildTrips {
   trips: AssignmentSummary[];
 }
 
+export function familyStudentTitle(assignment: AssignmentSummary): string {
+  return assignment.familyLabel ? `${assignment.studentDisplayName} · ${assignment.familyLabel}` : assignment.studentDisplayName;
+}
+
 /** Missing identity stays separate: names and route labels never establish a child. */
 export function childTrips(assignments: readonly AssignmentSummary[]): ChildTrips[] {
   const groups = new Map<string, ChildTrips>();
   for (const assignment of assignments) {
     const key = assignment.studentId ? `student:${assignment.studentId}` : `assignment:${assignment.assignmentId}`;
-    const group = groups.get(key) ?? { key, label: assignment.studentDisplayName, trips: [] };
+    const label = familyStudentTitle(assignment);
+    const group = groups.get(key) ?? { key, label, trips: [] };
     group.trips.push(assignment);
     groups.set(key, group);
   }
-  const result = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
-  for (const group of result) {
-    const sameName = result.filter(other => other.trips[0]!.studentDisplayName === group.trips[0]!.studentDisplayName);
-    if (sameName.length > 1) group.label += ` · School record ${sameName.indexOf(group) + 1}`;
-  }
-  return result;
+  const ordered = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+  return ordered.map(group => {
+    const sameName = ordered.filter(other => other.label === group.label);
+    return sameName.length > 1 ? { ...group, label: `${group.label} · School record ${sameName.indexOf(group) + 1}` } : group;
+  });
 }
 
 export function directionTitle(assignment: AssignmentSummary): string {

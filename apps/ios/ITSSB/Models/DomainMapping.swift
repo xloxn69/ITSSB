@@ -167,7 +167,8 @@ enum DomainMapping {
                                          studentDisplayName: item.studentDisplayName,
                                          routeLabel: item.routeLabel, stopLabel: item.stopLabel,
                                          studentId: item.studentId,
-                                         direction: item.direction.flatMap(TripDirection.init(rawValue:)))
+                                         direction: item.direction.flatMap(TripDirection.init(rawValue:)),
+                                         familyLabel: item.familyLabel)
             })
         case .accessUnavailable(let denied):
             return .accessUnavailable(try reason(denied))

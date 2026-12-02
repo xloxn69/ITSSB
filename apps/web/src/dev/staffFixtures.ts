@@ -505,6 +505,18 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
     if (variant === "staff-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
     const d = state.drafts.find((x) => x.draftId === args.draftId);
     switch (name) {
+      case "students:setFamilyLabel": {
+        const student = enrollment.students.find(entry => entry.studentId === args.studentId);
+        if (!student) return refuse("not_found", "Student unavailable.");
+        const familyLabel = args.familyLabel?.trim() ?? "";
+        const saved = student.familyLabel ?? "";
+        if (familyLabel === saved) return env({ status: "accepted" });
+        if (args.expectedFamilyLabel !== saved) return refuse("label_changed", "The saved label changed.");
+        if (familyLabel) student.familyLabel = familyLabel;
+        else delete student.familyLabel;
+        changed();
+        return env({ status: "accepted" });
+      }
       case "students:createAndAssign":
       case "students:assign": {
         const payload = JSON.stringify([name, raw]);

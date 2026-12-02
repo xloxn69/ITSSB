@@ -89,6 +89,7 @@ export type TokenProblem = (typeof TOKEN_PROBLEMS)[number];
 // MARK: Limits
 
 export const MAX_STUDENT_NAME_LENGTH = 80;
+export const MAX_STUDENT_FAMILY_LABEL_LENGTH = 40;
 export const MAX_ADDRESS_LENGTH = 200;
 export const MAX_NOTE_LENGTH = 300;
 export const MAX_REASON_LENGTH = 300;
@@ -332,6 +333,7 @@ export type DecisionResult =
 export interface StudentSummary {
   studentId: string;
   displayName: string;
+  familyLabel?: string;
   hasOwnAccount: boolean;
   assignments: {
     assignmentId: string;
@@ -344,6 +346,19 @@ export interface StudentSummary {
 }
 
 export type GetStudentResult = Ready<{ student: StudentSummary }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
+
+export interface SetStudentFamilyLabelArgs {
+  studentId: string;
+  /** The value staff reviewed. Empty means there was no label. */
+  expectedFamilyLabel: string;
+  /** Empty removes the optional label. */
+  familyLabel: string;
+}
+
+export type SetStudentFamilyLabelResult =
+  | (Envelope & { status: "accepted" })
+  | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "label_changed"; message: string })
+  | AccessUnavailable;
 
 export type ListStudentsResult = Ready<{ students: StudentSummary[] }> | AccessUnavailable;
 /** Staff web directory: bounded pages; null cursor means the filtered result is exhausted. */

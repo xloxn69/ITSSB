@@ -1,7 +1,7 @@
 import type { AssignmentSummary, CheckInRecord } from "@itssb/contracts";
 import { useEffect, useRef, useState } from "react";
 import { dateTime } from "../staff/format";
-import { directionTitle } from "../tracking/assignmentChoices";
+import { directionTitle, familyStudentTitle } from "../tracking/assignmentChoices";
 import type { FamilyArgs, FamilyQueryName, FamilySource } from "./familySource";
 import { useFamilyTrackingForeground } from "./FamilyTrackingVisibility";
 import { currentReceiptState, historyReceiptState, receiptTitle, type ReceiptState } from "./familyReceipts";
@@ -40,7 +40,7 @@ export function FamilyTripRecords(props: FamilyTripRecordsProps) {
     {props.history && <header className="stack-sm">
       <h1>Trip records</h1>
       <p className="muted">
-        {props.assignment.studentDisplayName} · {directionTitle(props.assignment)} · {props.assignment.routeLabel}
+        {familyStudentTitle(props.assignment)} · {directionTitle(props.assignment)} · {props.assignment.routeLabel}
       </p>
     </header>}
     <VisibleRecords key={props.assignment.assignmentId} {...props} />
