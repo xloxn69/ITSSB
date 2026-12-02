@@ -1,5 +1,5 @@
 import { type ListStaffAccessResult } from "@itssb/contracts";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StaffInvitationList } from "./InvitationLists";
 import { StaffAccessDirectory } from "./StaffAccessDirectory";
@@ -48,12 +48,21 @@ export function StaffTeamPage({ source }: { source: StaffSource }) {
   );
 }
 
-/** The invite form and the one-time code it shows, named for the person it was created for. */
+/**
+ * The invite form and the one-time code it shows, kept with the person it was
+ * created for. Only a creation that succeeds replaces it: while another is
+ * pending, or if it fails, the earlier code, still valid, stays on screen.
+ */
 function InviteStaffMember({ source }: { source: StaffSource }) {
   const { busy, outcome, last, act } = useMutation(source);
   const [name, setName] = useState("");
-  const [issuedFor, setIssuedFor] = useState("");
   const [days, setDays] = useState("3");
+  // Who the attempt in flight is for; its code shows, under that name, once the server has created it.
+  const requestedFor = useRef("");
+  const [shown, setShown] = useState<{ raw: unknown; scope: string } | null>(null);
+  useEffect(() => {
+    if ((last as { status?: unknown } | null)?.status === "created") setShown({ raw: last, scope: requestedFor.current });
+  }, [last]);
   return (
     <section className="card stack" aria-labelledby="invite-staff">
       <h2 id="invite-staff">Invite a staff member</h2>
@@ -65,7 +74,7 @@ function InviteStaffMember({ source }: { source: StaffSource }) {
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          setIssuedFor(name.trim());
+          requestedFor.current = name.trim();
           void act("staffInvitations:create", { displayName: name, ttlMs: Number(days) * DAY }, "Invitation created.");
         }}
       >
@@ -85,7 +94,7 @@ function InviteStaffMember({ source }: { source: StaffSource }) {
           Create code
         </button>
       </form>
-      <CreatedInvitationHandoff raw={last} purpose="staff" scope={issuedFor} />
+      <CreatedInvitationHandoff raw={shown?.raw ?? null} purpose="staff" scope={shown?.scope ?? ""} />
       <Outcome outcome={outcome} />
     </section>
   );
