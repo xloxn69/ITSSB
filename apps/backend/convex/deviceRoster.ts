@@ -394,7 +394,10 @@ async function decide(
   if (a.expectedCurrentCheckInId !== undefined && current?._id !== a.expectedCurrentCheckInId) {
     return reject(a, "correction_target_invalid", "The attendance record changed. Review it before correcting.", nowMs);
   }
-  if (current && current.source === "staff_correction" && current.recordedAtMs >= a.capturedAtMs) {
+  // A completed-trip office amendment takes precedence over pre-close
+  // device captures, including a bus clock that was ahead of the server.
+  if (current && current.source === "staff_correction" &&
+    (current.originalRecordedAtMs !== undefined || current.recordedAtMs >= a.capturedAtMs)) {
     return ok("superseded", current);
   }
   const reason = a.reason.trim();

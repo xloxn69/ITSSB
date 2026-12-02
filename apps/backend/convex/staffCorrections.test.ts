@@ -227,10 +227,11 @@ describe("completed-trip attendance amendments", () => {
     if (live.status !== "accepted") throw new Error("Live correction refused");
     await s.t.run((ctx) => ctx.db.patch(s.run, { state: "completed" }));
     expect(await s.office.query(api.checkIns.runAttendance, { runId: s.run })).toMatchObject({
-      students: [{ assignmentId: s.assignment, current: live.checkIn }],
+      students: [{ assignmentId: s.assignment, amendmentAssignmentId: replacement, current: live.checkIn }],
     });
     const command = {
-      ...s.command, requestId: "fictional-replacement-amend", correctsCheckInId: live.checkIn.checkInId,
+      ...s.command, assignmentId: replacement, requestId: "fictional-replacement-amend",
+      correctsCheckInId: live.checkIn.checkInId,
       status: "boarded" as const, historicalAmendment,
     };
     const answer = await s.office.mutation(api.checkIns.staffCorrect, command);
@@ -239,6 +240,33 @@ describe("completed-trip attendance amendments", () => {
     expect(await s.t.run((ctx) => ctx.db.get(answer.checkIn.checkInId as Id<"checkIns">)))
       .toMatchObject({ assignmentId: replacement, correctsCheckInId: live.checkIn.checkInId });
     expect(await s.office.mutation(api.checkIns.staffCorrect, command)).toMatchObject({ checkIn: answer.checkIn });
+  });
+
+  it("amends and replays the historical record after the assignment moves to a route revision", async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.patch(s.run, { state: "completed" }));
+    const command = { ...s.command, historicalAmendment };
+    const first = await s.office.mutation(api.checkIns.staffCorrect, command);
+    if (first.status !== "accepted") throw new Error("Historical amendment refused");
+
+    await s.t.run(async (ctx) => {
+      const newStop = await ctx.db.insert("stops", {
+        routeVersionId: s.otherRoute, label: "Fictional new stop", latitude: 34.101, longitude: -83.9,
+      });
+      await ctx.db.patch(s.assignment, { routeVersionId: s.otherRoute, stopId: newStop });
+      await ctx.db.insert("assignmentMigrations", {
+        assignmentId: s.assignment, studentId: s.student, fromRouteVersionId: s.route, fromStopId: s.stop,
+        newRouteVersionId: s.otherRoute, toStopId: newStop, action: "moved", byUserId: s.staff, atMs: Date.now(),
+      });
+    });
+    expect(await s.office.mutation(api.checkIns.staffCorrect, command)).toMatchObject({ checkIn: first.checkIn });
+    const second = await s.office.mutation(api.checkIns.staffCorrect, {
+      ...command, requestId: "fictional-amend-after-move", correctsCheckInId: first.checkIn.checkInId, status: "boarded",
+    });
+    expect(second).toMatchObject({ status: "accepted" });
+    expect(await s.t.withIdentity({ tokenIdentifier: "test|family" }).query(api.checkIns.receiptsForAssignment, {
+      assignmentId: s.assignment,
+    })).toMatchObject({ receipts: [{ runId: s.run, checkIn: { status: "boarded", originalRecordedAtMs: s.original.recordedAtMs } }] });
   });
 
   it("requires active staff and the record's saved assignment even after reenrollment", async () => {

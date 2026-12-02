@@ -365,6 +365,8 @@ export function validateRosterAction(body: unknown): Checked<RosterAction> {
 
 export interface RunAttendanceStudent {
   assignmentId: string;
+  /** On a completed trip when the recorded event used a different assignment from the roster. */
+  amendmentAssignmentId?: string;
   studentDisplayName: string;
   stopLabel: string;
   seatLabel: string | null;

@@ -534,16 +534,20 @@ replacement approval can target the student's existing record without changing
 frozen roster labels or expected counts.
 
 A completed-trip amendment requires an explicit `historicalAmendment: true`
-and the exact current record for that run and student. The request identifies
-the record's assignment or the student's accepted-start roster assignment.
-Current staff may amend an existing record after that assignment has been
-revoked. The amendment retains the record's exact assignment.
+and the exact current record for that run, student, and recorded assignment.
+When a completed trip's current record used a different assignment, the
+staff-only roster projects its ID as optional `amendmentAssignmentId`. The
+captured roster identity and labels remain unchanged. Current staff can
+amend after the assignment was revoked or moved, provided the run's version
+is in that assignment's recorded route history.
 This creates an audited `checkIn.amend` action and a new `staff_correction`
 row containing optional `originalRecordedAtMs`, the original recorded time
 within the same assignment. `recordedAtMs` is the amendment time. Existing
 source values, family access checks and assignment-scoped history are
-unchanged. Scheduled and cancelled trips cannot be amended; a completed trip
-without an attendance record cannot acquire one through this command.
+unchanged. A queued device correction cannot supersede a completed-trip
+amendment, even if the bus clock was ahead. Scheduled and cancelled trips
+cannot be amended; a completed trip without an attendance record cannot
+acquire one through this command.
 
 The office command has an 8–100 URL-safe character `requestId`, scoped to the
 current staff actor and operation. Its exact run, assignment, target, status,

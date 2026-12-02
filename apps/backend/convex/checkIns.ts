@@ -255,15 +255,18 @@ export const staffCorrect = mutation({
     const assignment = assignmentId ? await ctx.db.get(assignmentId) : null;
     // A live correction requires current approval. For completed trips, current
     // staff authority and the exact stored record establish historical scope.
-    if (!run || !assignment || assignment.routeVersionId !== run.routeVersionId ||
-      (!args.historicalAmendment && assignment.status !== "approved")) {
+    const onTripRoute = run && assignment && (args.historicalAmendment
+      ? (await assignmentVersionIds(ctx, assignment)).has(run.routeVersionId)
+      : assignment.routeVersionId === run.routeVersionId && assignment.status === "approved");
+    if (!run || !assignment || !onTripRoute) {
       const message = args.historicalAmendment ? "That record isn't on this trip." : "That student isn't currently approved for this trip's route.";
       return prior ? refused("not_found", message) : await refuseAndRemember("not_found", message);
     }
     if (prior) {
       if (prior.status === "accepted" && prior.checkInId) {
         const row = await ctx.db.get(prior.checkInId);
-        if (row && row.runId === run._id && row.studentId === assignment.studentId) {
+        if (row && row.runId === run._id && row.studentId === assignment.studentId &&
+          (!args.historicalAmendment || row.assignmentId === assignment._id)) {
           return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: now(), requestId: args.requestId, checkIn: toRecord(row) };
         }
       }
@@ -284,25 +287,13 @@ export const staffCorrect = mutation({
     const current = currentOf(history);
     const invalidTarget = () => refuseAndRemember("correction_target_invalid",
       "Attendance changed or the target doesn't match this student. Review the latest record before starting a new correction.");
-    if (!current || current._id !== args.correctsCheckInId) return await invalidTarget();
-
-    let recordedAssignment = assignment;
-    if (args.historicalAmendment && current.assignmentId !== assignment._id) {
-      // The staff roster preserves its accepted-start assignment even if the
-      // existing record belongs to a later reapproval of the same student.
-      const captured = (await expectedRoster(ctx, run))?.some((entry) =>
-        entry.assignmentId === assignment._id && entry.studentId === assignment.studentId);
-      if (!captured) return await invalidTarget();
-      const targetAssignment = await ctx.db.get(current.assignmentId);
-      if (!targetAssignment || targetAssignment.studentId !== assignment.studentId ||
-        targetAssignment.routeVersionId !== run.routeVersionId) return await invalidTarget();
-      recordedAssignment = targetAssignment;
-    }
+    if (!current || current._id !== args.correctsCheckInId ||
+      (args.historicalAmendment && current.assignmentId !== assignment._id)) return await invalidTarget();
     const original = args.historicalAmendment
-      ? history.find((row) => row.assignmentId === recordedAssignment._id) ?? current
+      ? history.find((row) => row.assignmentId === assignment._id) ?? current
       : null;
     const row = await appendCorrection(ctx, {
-      run, assignment: recordedAssignment, corrects: current, status: args.status, reason,
+      run, assignment, corrects: current, status: args.status, reason,
       ...(original ? { originalRecordedAtMs: original.recordedAtMs } : {}),
       recordedByUserId: caller.user._id, recordedAtMs: now(),
     });
@@ -368,6 +359,9 @@ export const runAttendance = query({
       }
       students.push({
         assignmentId: recordingAssignments.get(studentId) ?? member.assignmentId,
+        ...(run.state === "completed" && current && current.assignmentId !== member.assignmentId
+          ? { amendmentAssignmentId: current.assignmentId }
+          : {}),
         studentDisplayName: member.studentDisplayName,
         stopLabel: member.stopLabel,
         seatLabel: member.seatLabel ?? null,

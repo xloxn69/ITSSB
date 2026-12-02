@@ -32,7 +32,7 @@ const root=createRoot(document.getElementById('root'));
 window.attendanceTest={
   calls,
   render(id){return update(()=>root.render(<main className="shell"><RunAttendancePage source={source} runId={id}/></main>));},
-  complete(){return update(()=>{values.A.runState='completed';for(const emit of listeners)emit();});},
+  complete(){return update(()=>{values.A.runState='completed'; values.A.students[0].amendmentAssignmentId='recorded-approval';for(const emit of listeners)emit();});},
   reapprove(){return update(()=>{values.A.students[0].assignmentId='replacement-approval';for(const emit of listeners)emit();});},
   correct(){return update(()=>{const s=values.A.students[0];const row={...record('newer'),source:'staff_correction',status:'not_boarded',reason:'Earlier correction',recordedByName:'Riley Example'};s.current=row;s.history.push(row);for(const emit of listeners)emit();});},
   lose(index){return update(()=>pending[index].reject(Error('Lost acknowledgement')));},
@@ -120,7 +120,9 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("mounted office correcti
     await page.getByRole("button", { name: "Retry this correction", exact: true }).press("Enter");
     await page.waitForFunction(() => window.attendanceTest.calls.length === 2);
     const [first, replay] = await page.evaluate(() => window.attendanceTest.calls);
-    expect(first).toMatchObject({ historicalAmendment: true, correctsCheckInId: "A-original", runId: "A" });
+    expect(first).toMatchObject({
+      historicalAmendment: true, assignmentId: "recorded-approval", correctsCheckInId: "A-original", runId: "A",
+    });
     expect(replay).toEqual(first);
     await page.evaluate(() => window.attendanceTest.accept(1));
     await page.getByRole("status").filter({ hasText: "Historical amendment recorded" }).waitFor();

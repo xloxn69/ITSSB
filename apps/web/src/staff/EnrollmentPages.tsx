@@ -1414,7 +1414,7 @@ function AttendanceRow({
           </button>
         </div>
       )}
-      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.assignmentId} studentName={s.studentDisplayName} current={s.current} runState={runState} onOpenChange={onCorrection} />}
+      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.amendmentAssignmentId ?? s.assignmentId} studentName={s.studentDisplayName} current={s.current} runState={runState} onOpenChange={onCorrection} />}
       <Outcome outcome={outcome} />
     </article>
   );
