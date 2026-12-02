@@ -85,6 +85,15 @@ struct CheckInRecord: Sendable, Equatable {
     let boarded: Bool
     let source: CheckInSource
     let recordedAt: Date
+
+    /// One recorded event: what was recorded, when and by whom, in the words staff and trip
+    /// records use. It never says where the student is now: a boarding record is not
+    /// occupancy, and "not boarded" is not "off the bus" (matches family web, #161).
+    func familyLine(time: String) -> String {
+        let what = !boarded ? "Recorded as not boarded"
+            : source == .studentQrClaim ? "Checked in" : "Boarding recorded"
+        return "\(what) at \(time), \(source.familyText)"
+    }
     /// Server acceptance time orders corrections, including actions captured offline.
     let receivedAt: Date?
 

@@ -106,6 +106,9 @@ jobs:
       - name: Office correction trip and approval transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/attendance.browser.test.ts
+      - name: Compact review queues, busy roster filters and steady press targets
+        working-directory: apps/web
+        run: STAFF_QUEUE_CAPTURES=build/screenshots STAFF_ROSTER_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/reviewQueues.browser.test.ts src/staff/attendanceRoster.browser.test.ts
       - name: Staff access confirmation transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/staffAccess.browser.test.ts

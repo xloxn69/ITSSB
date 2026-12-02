@@ -15,6 +15,8 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: theme });
   const page = await context.newPage();
   let active=false, ended=false, moved=false, denied=false, selected="route_a", starts=0, attendance=0, empty=false, stale=false, expired=false;
+  let closeoutGate: Promise<void> | undefined;
+  let legacyCloseout=false, endRequests=0;
   let releaseRoster: (() => void) | undefined;
   let rosterGate: Promise<void> | undefined;
   const errors: string[]=[]; page.on("pageerror",e=>errors.push(e.message));
@@ -23,10 +25,19 @@ try {
   await page.route("**/api/**",async route=>{
    const path=new URL(route.request().url()).pathname; let body:unknown={},status=200;
    if(path==="/api/session")body={csrfToken:"fictional",driver:{driverId:"driver",displayName:"Dana Example"},drivers:[{driverId:"driver",displayName:"Dana Example"}],routes:[{routeVersionId:"route_a",label},{routeVersionId:"route_b",label:"Fictional other direction"}],lockoutRemainingS:0};
-   if(path==="/api/status")body=snapshot({generatedAtMs:Date.now(),run:active?{runId:"run",state:"active"}:null,lastEndedRun:ended?{runId:"run",endedAtMs:Date.now(),endSync:"accepted",endError:null,endAttempts:1,positionsRecorded:0,positionsWaiting:0}:null,session:{unlocked:true,driverId:"driver",driverName:"Dana Example"},motion:{state:moved?"moving":"stopped",parked:!moved},capabilities:{startRoute:{available:true},showStudents:{available:active},showQr:{available:active},prepareRoute:{available:!active}}});
+   if(path==="/api/status/trip-closeout"&&closeoutGate)await closeoutGate;
+   if(path==="/api/status/trip-closeout"&&legacyCloseout){
+    await route.fulfill({status:404,body:"Older device"});
+    return;
+   }
+   if(path==="/api/status"||path==="/api/status/trip-closeout")body=snapshot({generatedAtMs:Date.now(),outbox:{pending:8,rejected:5},
+    tripCloseout:path==="/api/status/trip-closeout"&&active&&!moved?{
+      runId:"run",positions:{positionsRecorded:14,positionsWaiting:0,positionsAccepted:11,positionsRejected:3},
+      studentChanges:{waiting:2,refused:1},reports:{waiting:0,refused:1},
+    }:undefined,run:active?{runId:"run",state:"active"}:null,lastEndedRun:ended?{runId:"run",endedAtMs:Date.now(),endSync:"accepted",endError:null,endAttempts:1,positionsRecorded:0,positionsWaiting:0}:null,session:{unlocked:true,driverId:"driver",driverName:"Dana Example"},motion:{state:moved?"moving":"stopped",parked:!moved},capabilities:{startRoute:{available:true},showStudents:{available:active},showQr:{available:active},prepareRoute:{available:!active}}});
    if(path==="/api/route-roster"){if(rosterGate)await rosterGate;selected=route.request().postDataJSON().routeVersionId;status=denied?403:200;body=denied?{error:"REFUSED",message:"The school server refused this route roster."}:{schemaVersion:1,routeVersionId:selected,routeLabel:label,direction:selected==="route_a"?"from_school":"to_school",serverNowMs:Date.now(),authorizedUntilMs:Date.now()+3600000,students:empty?[]:students,stops:[],ageMs:stale?10000:0,remainingMs:expired?0:900000,stale};}
    if(path==="/api/qr-codes"){const data=route.request().postDataJSON();if(data.purpose!=="route_enrollment"||data.routeVersionId!==selected)throw Error("Enrollment scope changed");body={purpose:"route_enrollment",token:"ABCD-EFGH-JKMN-PQRS-TVWX",linkPath:"/join",expiresAtMs:Date.now()+600000,remainingMs:600000,refreshInMs:480000,runId:null,routeVersionId:selected,refreshFailed:false};}
-   if(path==="/api/runs/run/end"){active=false;ended=true;body={completedLocally:true,endSync:"accepted"};}
+   if(path==="/api/runs/run/end"){endRequests++;active=false;ended=true;body={completedLocally:true,endSync:"accepted"};}
    if(path==="/api/runs/start"){active=true;starts++;body={status:"accepted",runId:"run",rosterPrepared:true,message:"Trip started. Its roster is saved on this bus."};}
    if(path==="/api/roster")body={runId:"run",routeVersionId:selected,students:students.map(s=>({...s,checkIn:null})),stops:[],serverNowMs:Date.now(),fetchedAtMs:Date.now()-6000,ageMs:6000,stale:true,staleReason:"School server unavailable. This is the saved roster.",actions:[]};
    if(path==="/api/roster-actions")attendance++;
@@ -88,9 +99,42 @@ try {
   await page.getByText("Trip started. Its roster is saved on this bus.",{exact:true}).waitFor();
   await page.locator(".roster .student").first().waitFor();await capture("start-offline-roster");
   await page.locator("main button.back").click();
-  await page.getByRole("button",{name:"End run",exact:true}).click();
-  await page.locator("[data-screen=D23]").waitFor();
-  await page.getByRole("button",{name:"End run",exact:true}).click();
+  let releaseCloseout!: () => void;
+  closeoutGate=new Promise(resolve=>{releaseCloseout=resolve;});
+  const end=page.locator("[data-screen=D23]");
+  try {
+    await page.getByRole("button",{name:"End run",exact:true}).press("Enter");
+    await end.getByText("Checking this trip's delivery…",{exact:true}).waitFor({timeout:5000});
+  } catch(error) {
+    throw Error(`Closeout did not start checking delivery: ${await page.locator("main").innerText()} ${errors.join(", ")}`,{cause:error});
+  }
+  const confirm=end.getByRole("button",{name:"End run",exact:true});
+  if(!await confirm.isDisabled())throw Error("End can be pressed before closeout returns");
+  await confirm.evaluate((button:HTMLButtonElement)=>button.click());
+  if(endRequests)throw Error("Closing a trip was sent before its delivery check");
+  releaseCloseout();closeoutGate=undefined;
+  try {
+    await end.getByText("0 waiting · 3 refused",{exact:true}).waitFor({timeout:5000});
+  } catch (error) {
+    throw Error(`Closeout did not show persisted counts: ${await page.locator("main").innerText()} ${errors.join(", ")}`,{cause:error});
+  }
+  await end.getByText("2 waiting · 1 refused",{exact:true}).waitFor();
+  await end.getByText("0 waiting · 1 refused",{exact:true}).waitFor();
+  if(await end.getByText("All trips on this bus",{exact:true}).count())throw Error("Bus-wide queue obscures trip totals");
+  await capture("end-trip");
+  await end.getByRole("button",{name:"Review delivery",exact:true}).click();
+  await end.getByText("All trips on this bus",{exact:true}).waitFor();
+  await end.getByText(/11 accepted by the school server/).waitFor();
+  await capture("end-delivery");
+  await end.getByRole("button",{name:"Back to end trip",exact:true}).click();
+  if(theme==="light"&&!wide&&!maximum){
+   await end.getByRole("button",{name:"Cancel",exact:true}).click();
+   legacyCloseout=true;
+   await page.getByRole("button",{name:"End run",exact:true}).press("Enter");
+   await end.getByText("Waiting and refused counts unknown.",{exact:true}).first().waitFor();
+   if(await confirm.isDisabled())throw Error("Older Pi fallback prevents ending the trip");
+  }
+  await confirm.click();
   await page.locator("[data-screen=D24]").waitFor();
   await page.locator("main button.back").click();
   await page.getByRole("button",{name:"Start Route",exact:true}).click();

@@ -57,6 +57,7 @@ let pollFailed = false;
 let requested: ScreenId | null = null;
 let showingNotices = false;
 let shown: ScreenId = "D01";
+let closeoutVisit = 0;
 const ids = new RequestIds();
 /**
  * An end after the shift that this screen sent but got no answer for (the
@@ -86,6 +87,8 @@ const ui: UiState = {
   busy: false,
   routeVersionId: null,
   endingRunId: null,
+  reviewTripDelivery: false,
+  tripCloseoutReady: false,
 };
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
@@ -323,6 +326,9 @@ const ctl: Controller & Nav = {
     });
   },
   lock() {
+    closeoutVisit++;
+    ui.tripCloseoutReady = false;
+    ui.reviewTripDelivery = false;
     driverContextRevision++;
     startNotice = null;
     sui = emptyStudentUi();
@@ -485,6 +491,7 @@ const ctl: Controller & Nav = {
     });
   },
   endRun() {
+    if (!ui.tripCloseoutReady || selectScreen(observed(), requested) !== "D23") return;
     const runId = snapshot?.run?.runId;
     if (!runId) return;
     void run("endRun", async () => {
@@ -939,6 +946,11 @@ function render(): void {
   const screen = selectScreen(o, requested);
   if (screen !== shown) {
     if (shown === "D26") shiftFlow.leave();
+    if (screen === "D23" || shown === "D23") {
+      closeoutVisit++;
+      ui.reviewTripDelivery = false;
+      ui.tripCloseoutReady = false;
+    }
     // A forced change (the bus moved, the service restarted) drops half-typed input.
     if (DETAIL_SCREENS.has(screen) && !DETAIL_SCREENS.has(shown)) void refreshDetail().then(render);
     if (screen === "D04") void fetchSession().then(render, () => undefined);
@@ -1070,7 +1082,9 @@ async function poll(): Promise<void> {
   try {
     const previousBoot = snapshot?.process.bootId;
     const previousDriverContext = driverContext(snapshot);
-    snapshot = await fetchSnapshot();
+    const previousRun = snapshot?.run?.runId;
+    const closeoutRequest = shown === "D23" ? closeoutVisit : null;
+    snapshot = await fetchSnapshot(closeoutRequest !== null);
     if (previousDriverContext !== driverContext(snapshot)) driverContextRevision++;
     if (previousBoot !== undefined && previousBoot !== snapshot.process.bootId) {
       ui.pin = "";
@@ -1085,6 +1099,9 @@ async function poll(): Promise<void> {
     }
     const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverId, snapshot.session?.driverName]);
     if (context !== mapContext) {
+      closeoutVisit++;
+      ui.reviewTripDelivery = false;
+      ui.tripCloseoutReady = false;
       preparationGeneration++;
       preparation = emptyPreparation();
       void fetchSession().then(() => { if (requested === "D25") void loadPreparation(); else render(); }, render);
@@ -1097,6 +1114,9 @@ async function poll(): Promise<void> {
       sui.message = confirmation;
       startNotice = null;
       stop = null; stopAt = null; stopError = null;
+    }
+    if (closeoutRequest === closeoutVisit && snapshot.run?.runId === previousRun) {
+      ui.tripCloseoutReady = true;
     }
     if (shown === "D26" && ++polls % 3 === 0) void shiftFlow.refresh();
     void loadLiveMap();
