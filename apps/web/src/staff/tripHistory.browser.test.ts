@@ -49,6 +49,26 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("bounded staff trip hist
  let server:ViteDevServer,browser:Browser,url:string;
  beforeAll(async()=>{server=await createServer({cacheDir:'node_modules/.vite-trip-history',optimizeDeps:{noDiscovery:true,include:['react','react-dom/client','react/jsx-dev-runtime']},server:{host:'127.0.0.1',port:0},plugins:[{name:'trip-history',resolveId:id=>id==='/trip-test.tsx'?id:undefined,load:id=>id==='/trip-test.tsx'?harness:undefined,configureServer(vite){vite.middlewares.use(async(req,res,next)=>{if(!req.url?.startsWith('/trip-test?'))return next();res.setHeader('Content-Type','text/html');res.end(await vite.transformIndexHtml(req.url,'<div id="root"></div><script type="module" src="/trip-test.tsx"></script>'));});}}]});await server.listen();url=server.resolvedUrls!.local[0]!;browser=await chromium.launch({headless:true});});
  afterAll(async()=>{await browser?.close();await server?.close();});
+ it("keeps trip status words on one line with the student column visible", async () => {
+   const page = await browser.newPage({ viewport: { width: 1280, height: 844 } });
+   try {
+     await page.goto(url + "?fixture=staff#/staff/attendance");
+     await page.getByRole("button", { name: "Choose student", exact: true }).press("Enter");
+     await page.getByRole("button", { name: /Sam Example · Ref/ }).press("Enter");
+     await page.getByRole("columnheader", { name: "Selected student" }).waitFor();
+     const badge = page.locator('tbody td[data-label="State"] .badge').first();
+     await badge.waitFor();
+     const lines = await badge.evaluate(element => {
+       const text = document.createRange();
+       text.selectNodeContents(element);
+       return text.getClientRects().length;
+     });
+     expect(lines).toBe(1);
+     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+   } finally {
+     await page.close();
+   }
+ });
  it("finds an exact student record across empty bounded pages and keeps the filter", async () => {
    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
    page.setDefaultTimeout(3500);

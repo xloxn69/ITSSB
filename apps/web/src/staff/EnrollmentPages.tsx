@@ -1027,7 +1027,7 @@ export function AttendancePage({ source }: { source: StaffSource }) {
           {runs.length === 0 ? (
             <Empty text={nextCursor ? "No matches on this page. Older trips are available." : "No matching trips."} />
           ) : (
-            <table className="responsive-table">
+            <table className="responsive-table attendance-history">
               <thead>
                 <tr>
                   <th>Trip</th>
