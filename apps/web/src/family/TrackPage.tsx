@@ -20,7 +20,7 @@ import { tripNow } from "../tracking/alertDetail";
 import { AlertsStore } from "../tracking/alerts";
 import { AlertsPanel } from "./AlertsPanel";
 import { ServiceNoticeContent } from "./ServiceNoticeContent";
-import { RouteDiagram } from "./RouteDiagram";
+import { RouteMap } from "./RouteMap";
 import { RouteDetails } from "./RouteDetails";
 import { childTrips, directionTitle, tripTitle } from "../tracking/assignmentChoices";
 
@@ -290,7 +290,7 @@ function Tracking({
       <div className="track-grid">
         <section className="card" aria-label="Route map">
           {context.route ? (
-            <RouteDiagram route={context.route} position={marker} dimBus={dimsMarker(presentation)} busLabel={run.busLabel} />
+            <RouteMap route={context.route} position={marker} dimBus={connectionLost || dimsMarker(presentation)} busLabel={run.busLabel} positionAge={copy.age} />
           ) : (
             <p className="muted">The route drawing isn't available. The trip details are shown here.</p>
           )}
