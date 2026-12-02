@@ -52,8 +52,12 @@ p { margin: 0; }
 .text-tone-stale { color: var(--color-status-stale); }
 .text-tone-unknown { color: var(--color-status-unknown); }
 .age { font-variant-numeric: tabular-nums; }
+.alert-settings .check-row { min-height: var(--touch-standard); }
+.trip-estimate { border-top: var(--stroke-hairline) solid var(--color-border); padding-top: var(--space-lg); }
+.trip-estimate h2 { font-size: var(--font-size-title); }
+.trip-summary { scroll-margin-top: var(--space-lg); }
 .track-grid { display: grid; gap: var(--space-lg); grid-template-columns: 1fr; }
-@media (min-width: 52rem) { .track-grid { grid-template-columns: 3fr 2fr; } }
+@media (min-width: 52rem) { .track-grid { grid-template-columns: 3fr 2fr; align-items: start; } }
 .route-map { width: 100%; height: auto; display: block; background: var(--color-surface-muted);
   border-radius: var(--radius-md); }
 .route-line { fill: none; stroke: var(--color-text-secondary); stroke-width: 4; stroke-linecap: round;
