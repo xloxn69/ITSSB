@@ -20,7 +20,7 @@ import { getRunProgress } from "./lib/progressStore";
 import { currentEta } from "./tracking";
 import { grantForDevice } from "./driverGrants";
 import { stillAuthorized } from "./lib/deviceAuth";
-import { isApprovedForNewRuns } from "./lib/routeVersions";
+import { assignmentVersionIds, isApprovedForNewRuns } from "./lib/routeVersions";
 import { appendCorrection, currentCheckIn, receiptFor, recordOnce, revokeAssignment, storeReceipt, toRecord } from "./lib/attendance";
 import { insertAudit } from "./lib/staff";
 
@@ -299,8 +299,17 @@ async function decide(
   }
   const assignmentId = ctx.db.normalizeId("assignments", a.assignmentId);
   const assignment = assignmentId ? await ctx.db.get(assignmentId) : null;
+  // Attendance names one trip. A route revision may since have moved the
+  // assignment to a newer version in place (docs/08 §11), so a trip action
+  // queued on the bus is checked against every version the assignment has
+  // belonged to, and the grant against that trip's version. Other actions
+  // change the assignment now, so they use its current version.
+  const tripRunId = a.type === "recordAttendance" || a.type === "correctAttendance" ? ctx.db.normalizeId("runs", a.runId) : null;
+  const tripRun = tripRunId ? await ctx.db.get(tripRunId) : null;
+  const versions = assignment ? await assignmentVersionIds(ctx, assignment) : new Set<string>();
+  const authorityVersion = tripRun && versions.has(tripRun.routeVersionId) ? tripRun.routeVersionId : assignment?.routeVersionId;
   // Unknown and other routes' assignments get the same answer.
-  if (!assignment || !grant.routeVersionIds.includes(assignment.routeVersionId)) {
+  if (!assignment || !authorityVersion || !grant.routeVersionIds.some((id) => id === authorityVersion)) {
     return reject(a, "assignment_not_authorized", "That student isn't on a route this driver may manage.", nowMs);
   }
   const by = grant.driverUserId;
@@ -336,12 +345,11 @@ async function decide(
 
   // Attendance: the device's own run on the assignment's route, and the
   // action captured while that run was going.
-  const runId = ctx.db.normalizeId("runs", a.runId);
-  const run = runId ? await ctx.db.get(runId) : null;
+  const run = tripRun;
   if (
     !run ||
     run.deviceId !== device._id ||
-    run.routeVersionId !== assignment.routeVersionId ||
+    !versions.has(run.routeVersionId) ||
     run.startedAtMs === undefined ||
     // The start as captured on the same device clock; else the server's, with skew.
     a.capturedAtMs < (run.startCapturedAtMs ?? run.startedAtMs - MAX_FUTURE_SKEW_MS) ||

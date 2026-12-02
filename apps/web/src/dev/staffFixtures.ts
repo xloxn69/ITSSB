@@ -21,7 +21,7 @@ import { myRouteReady } from "@itssb/contracts/fixtures";
 import type { StaffActionName, StaffArgs, StaffMutationName, StaffQueryName, StaffSource } from "../staff/source";
 import { enrollmentAct, enrollmentAnswer, enrollmentFixtureState, enrollmentMutate } from "./enrollmentStaffFixtures";
 
-export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied"] as const;
+export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied", "staff-migration-trip"] as const;
 export type StaffVariant = (typeof STAFF_VARIANTS)[number];
 
 const MIN = 60_000;
@@ -266,6 +266,27 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         const found = state.drafts.find((d) => d.draftId === args.draftId);
         return found ? env({ status: "ready", draft: found }) : env({ status: "not_found" });
       }
+      case "routeMigrations:plan": {
+        // Mirrors apps/backend/convex/routeMigrations.ts: only a submitted revision of a route with enrolled children.
+        const found = state.drafts.find((d) => d.draftId === args.draftId);
+        if (!found) return env({ status: "not_applicable", reason: "not_found" });
+        if (found.status !== "submitted") return env({ status: "not_applicable", reason: "already_decided" });
+        if (!found.routeId || !state.assigned.has(found.routeId)) return env({ status: "not_applicable", reason: found.routeId ? "no_assignments" : "not_a_revision" });
+        const route = state.routes.find((r) => r.routeId === found.routeId);
+        return env({
+          status: "ready", draftId: found.draftId, routeId: found.routeId, routeLabel: route?.label ?? found.label,
+          currentVersionId: route?.currentVersion?.routeVersionId ?? "demo_route_version_003", currentVersionNumber: route?.currentVersion?.versionNumber ?? 3,
+          stops: [
+            { stopId: "demo_stop_001", label: "Oak & Pine", sequence: 0, suggestedSequence: 0,
+              students: [{ assignmentId: "demo_assignment_001", studentDisplayName: "Sam Example" }, { assignmentId: "demo_assignment_005", studentDisplayName: "Jamie Example" }] },
+            { stopId: "demo_stop_002", label: "Maple Court", sequence: 1, suggestedSequence: null,
+              students: [{ assignmentId: "demo_assignment_002", studentDisplayName: "Blake Example" }] },
+          ],
+          newStops: found.stops.map((s) => ({ sequence: s.sequence, label: s.label })),
+          activeRunId: variant === "staff-migration-trip" ? "demo_run_001" : null,
+          shiftsNamingCurrentVersion: 1,
+        });
+      }
       case "fleet:listDevices":
         return env({ status: "ready", devices: state.devices });
       case "fleet:listDrivers":
@@ -422,7 +443,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         if (d.routeId && state.assigned.has(d.routeId)) {
           return refuse(
             "route_has_assignments",
-            "Students are assigned to the current version. Moving them to a new version isn't supported yet.",
+            "Students are assigned to the current version. Choose where they go, then approve with those stop changes.",
           );
         }
         if (d.status === "approved") return env({ status: "approved" });
@@ -442,6 +463,24 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId });
         changed();
         return env({ status: "approved", routeVersionId, versionNumber });
+      }
+      case "routeMigrations:approveRevision": {
+        if (!d) return refuse("not_found", "That draft doesn't exist.");
+        if (d.status !== "submitted") return refuse("already_decided", "This draft has already been decided.");
+        if (variant === "staff-migration-trip") return refuse("route_trip_active", "A trip is running on the current version and keeps it. Approve after that trip ends.");
+        const mapping = Array.isArray(raw.stopMapping) ? (raw.stopMapping as { stopId: string; toSequence: number | null }[]) : [];
+        const removed = mapping.filter((m) => m.toSequence === null).length;
+        if (mapping.length !== 2 || mapping.some((m) => m.toSequence !== null && !d.stops.some((s) => s.sequence === m.toSequence))) {
+          return refuse("assignment_mapping_required", "Choose one of the revision's stops for every enrolled stop.");
+        }
+        if (removed && !args.removalReason?.trim()) return refuse("reason_required", "Give a reason for removing children from this route.");
+        const existing = state.routes.find((r) => r.routeId === d.routeId);
+        const versionNumber = (existing?.currentVersion?.versionNumber ?? 0) + 1;
+        const routeVersionId = `demo_route_version_${d.draftId}`;
+        if (existing) existing.currentVersion = { routeVersionId, versionNumber, approvedAtMs: Date.now(), approvedByName: "Riley Staff", effectiveFromMs: Date.now(), stopCount: d.stops.length };
+        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId });
+        changed();
+        return env({ status: "approved", routeId: d.routeId, routeVersionId, versionNumber, moved: removed ? 2 : 3, removed: removed ? 1 : 0 });
       }
       case "routes:rejectDraft": {
         if (!d) return refuse("not_found", "That draft doesn't exist.");
@@ -597,7 +636,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         if (!driver) return refuse("driver_not_found", "That driver doesn't exist.");
         const device = state.devices.find((x) => x.deviceId === args.deviceId);
         if (!device || device.revoked) return refuse("device_unavailable", "That device doesn't exist or is revoked.");
-        const ids = Array.isArray(args.routeVersionIds) ? args.routeVersionIds : [];
+        const ids = Array.isArray(args.routeVersionIds) ? args.routeVersionIds.filter((x): x is string => typeof x === "string") : [];
         const routeVersions = state.routes
           .filter((r) => r.currentVersion && ids.includes(r.currentVersion.routeVersionId))
           .map((r) => ({ routeVersionId: r.currentVersion!.routeVersionId, label: r.label }));

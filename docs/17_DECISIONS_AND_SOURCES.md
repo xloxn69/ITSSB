@@ -201,6 +201,15 @@ For a material implementation decision, add a short record with: date, decision,
   - Device pytest against the fake backend: queue, retry, restart, refusal, frozen edits.
   - Not run against a deployment or on the Pi.
 
+### Record: revising a route with enrolled children (1 December 2026)
+
+- **Decision:** a route revision whose route has enrolled children is approved together with an explicit plan: every current stop with children maps to one stop of the revision, or its children are removed from the route with a reason. One transaction creates the immutable new version and moves each assignment onto it in place (same assignment ID, approval, seat and note), logging every move and removal in `assignmentMigrations`. Approval waits while a trip runs on the current version. Driver shifts are not extended.
+- **Reason:** approval was refused for any route with enrolled children, so changing a stop after enrollment meant removing and re-enrolling every child. Moving assignments in place keeps family history, alert choices and app selections attached to the same assignment, while versions stay immutable and the log keeps where each child was.
+- **Alternatives considered:** new assignment rows with the old ones revoked (rejected: every family's selection, alert preference and history would break, and clients would need a lineage contract); automatic stop matching (rejected: suggestions only, staff confirm); extending driver shifts to the new version (rejected: silently expands authority); effective dates in the future (deferred: needs a version resolver across tracking, starts and grants; immediate effect is the safe first step).
+- **Affected:** docs/08 §9.2 and §11, `apps/backend/convex/routeMigrations.ts`, `lib/routeVersions.ts` (`assignmentVersionIds`), `checkIns:receiptsForAssignment`, `deviceRoster` attendance authority, and the staff route review's decision panel (`apps/web/src/staff/RouteMigrationReview.tsx`).
+- **Migration:** additive table and contract types; existing data unchanged.
+- **Verification:** convex-test: plan with name and distance suggestions and shift impact; moves in place and removals with reason, logged and idempotent; incomplete or invalid mappings refused with nothing changed; a running trip blocks approval and keeps its roster; earlier trips stay in the guardian's history and late queued attendance for them is accepted, while the old shift cannot change the moved child. Chromium: choosing and removing stops, the required reason and the running-trip block, captured at phone and desktop widths in both themes. Not run against a deployment.
+
 Keep documented plans, executed checks, and measured outcomes separate. A finished Markdown guide is useful implementation work; it is not a substitute for the application and pilot evidence defined in [13_TESTING_AND_ACCEPTANCE.md](13_TESTING_AND_ACCEPTANCE.md).
 
 ### Record: Crosswalk design system (28 November 2026)

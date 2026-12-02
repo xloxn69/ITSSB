@@ -40,6 +40,7 @@ import {
   type StaffSource,
 } from "./source";
 import type { StudentRecordCommands } from "./studentRecordCommand";
+import { RevisionApproval } from "./RouteMigrationReview";
 import { RunActions } from "./RunActions";
 import { StaffNavigation } from "./StaffNavigation";
 import { StaffOverview } from "./StaffOverview";
@@ -206,6 +207,12 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
     if (window.confirm(message)) void run("routes:approveDraft", { draftId: draft.draftId }, "Approved. New runs now use this version.");
   };
   const reject = () => void run("routes:rejectDraft", { draftId: draft.draftId, reason }, "Rejected. The reason is saved.");
+  const plainApproval = <>
+    <button type="button" className="btn btn-primary" disabled={busy || blocker !== null} onClick={approve}>
+      Approve this route
+    </button>
+    {blocker && <p className="muted small">{blocker}</p>}
+  </>;
   return (
     <>
       <header className="stack" style={{ gap: "var(--space-xs)" }}>
@@ -262,10 +269,8 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
           {draft.status === "submitted" ? (
             <section className="card stack" aria-labelledby="decision">
               <h2 id="decision">Decision</h2>
-              <button type="button" className="btn btn-primary" disabled={busy || blocker !== null} onClick={approve}>
-                Approve this route
-              </button>
-              {blocker && <p className="muted small">{blocker}</p>}
+              {/* A revision of a route with enrolled children needs a stop decision for them (docs/08 §11). */}
+              {draft.routeId ? <RevisionApproval source={source} draft={draft} blocker={blocker} plain={plainApproval} /> : plainApproval}
               <label>
                 Reason for rejecting
                 <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />

@@ -32,7 +32,8 @@ export type StaffQueryName =
   | "driverGrants:listForStaff"
   | "driverSessions:forStaff"
   | "staffInvitations:list"
-  | "staffAccess:list";
+  | "staffAccess:list"
+  | "routeMigrations:plan";
 
 export type StaffMutationName =
   | "students:createAndAssign"
@@ -61,9 +62,12 @@ export type StaffMutationName =
   | "driverGrants:revokeForStaff"
   | "driverSessions:approve"
   | "staffInvitations:revoke"
-  | "staffAccess:set";
+  | "staffAccess:set"
+  | "routeMigrations:approveRevision";
 
-export type StaffArgs = Record<string, string | number | string[]>;
+/** One row of a structured argument, such as a route revision's stop mapping. */
+export type StaffArgRecord = Record<string, string | number | null>;
+export type StaffArgs = Record<string, string | number | boolean | string[] | StaffArgRecord[]>;
 
 /** Actions create invitation codes and secrets, which need real randomness on the server. */
 export type StaffActionName =
@@ -116,6 +120,8 @@ export function queryState<T>(raw: unknown, name?: StaffQueryName): QueryState<T
     }
     return { kind: "ready", value: raw as T };
   }
+  // A plan that does not apply (no enrolled children) is an answer, not a failure.
+  if (name === "routeMigrations:plan" && env.status === "not_applicable") return { kind: "ready", value: raw as T };
   if (env.status === "not_found") return { kind: "not_found" };
   if (env.status === "access_unavailable" && (env.reason === "unauthenticated" || env.reason === "not_permitted")) {
     return { kind: "access_unavailable", reason: env.reason };
