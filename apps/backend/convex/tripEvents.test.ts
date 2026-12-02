@@ -3,7 +3,7 @@ import { demoTelemetryEvent } from "@itssb/contracts/fixtures";
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api, internal } from "./_generated/api";
-import { END_AFTER_GRANT_EXPIRY_MS } from "./tripEvents";
+import { END_AFTER_GRANT_EXPIRY_MS } from "./driverGrants";
 import type { Id } from "./_generated/dataModel";
 import { sha256Hex } from "./lib/deviceAuth";
 import schema from "./schema";
@@ -369,6 +369,43 @@ describe("narrow completion after the driver shift expires (docs/08 §6)", () =>
     expect(r.status).toBe(409);
     expect(r.body.error?.code).toBe("RUN_NOT_ACTIVE");
     expect((await runOf(t, runId))?.state).toBe("cancelled");
+  });
+
+  it("staff keep seeing, and can revoke, an expired shift that can still end its trip", async () => {
+    const { t, runId, grantA, expiresAtMs } = await startedThenExpired();
+    await t.run((ctx) => ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" }));
+    const office = t.withIdentity({ tokenIdentifier: "test|office" });
+    const listed = await office.query(api.driverGrants.listForStaff, {});
+    if (listed.status !== "ready") throw Error("Grant list failed");
+    expect(listed.grants.find((g) => g.grantId === grantA)).toMatchObject({ expiresAtMs,
+      finishingTrip: { runId, routeLabel: expect.any(String), endableUntilMs: expiresAtMs + END_AFTER_GRANT_EXPIRY_MS } });
+    expect(await office.mutation(api.driverGrants.revokeForStaff, { grantId: grantA })).toMatchObject({ status: "ok" });
+    // Revoked: the bus can no longer end the trip with it, and the list drops it.
+    const end = await post(t, "/device/v1/trip-events", SECRET_A, endBody(runId));
+    expect(end.status).toBe(403);
+    expect(end.body.error?.code).toBe("GRANT_NOT_AUTHORIZED");
+    expect((await runOf(t, runId))?.state).toBe("active");
+    const after = await office.query(api.driverGrants.listForStaff, {});
+    expect(after.status === "ready" && after.grants.some((g) => g.grantId === grantA)).toBe(false);
+  });
+
+  it("an expired shift is not listed once it has no trip left to end", async () => {
+    const { t, runId, grantA } = await startedThenExpired();
+    await t.run((ctx) => ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" }));
+    const office = t.withIdentity({ tokenIdentifier: "test|office" });
+    const listedIds = async () => {
+      const r = await office.query(api.driverGrants.listForStaff, {});
+      if (r.status !== "ready") throw Error("Grant list failed");
+      return r.grants.map((g) => g.grantId);
+    };
+    // Past the completion window: the server would refuse the end, so nothing to revoke.
+    await t.run((ctx) => ctx.db.patch(grantA, { expiresAtMs: Date.now() - END_AFTER_GRANT_EXPIRY_MS - MIN }));
+    expect(await listedIds()).not.toContain(grantA);
+    // Inside the window but its trip already ended.
+    await t.run((ctx) => ctx.db.patch(grantA, { expiresAtMs: Date.now() - MIN }));
+    expect(await listedIds()).toContain(grantA);
+    expect((await post(t, "/device/v1/trip-events", SECRET_A, endBody(runId))).body).toMatchObject({ status: "accepted", state: "completed" });
+    expect(await listedIds()).not.toContain(grantA);
   });
 
   it("staff see which active trip outlived its driver shift", async () => {

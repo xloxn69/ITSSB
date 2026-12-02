@@ -458,6 +458,12 @@ export interface DriverGrantSummary {
   expiresAtMs: number;
   /** Null for grants issued from the command line or the dev seed. */
   issuedByName: string | null;
+  /**
+   * Present only on an expired grant that may still end the one active trip
+   * it started (narrow completion, docs/08 §6) until `endableUntilMs`.
+   * Revoking the grant stops that; the office can also cancel the trip.
+   */
+  finishingTrip?: { runId: string; routeLabel: string | null; endableUntilMs: number };
 }
 
 /** A route version a new run may start on, so a grant may name it. */

@@ -11,7 +11,7 @@ import {
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { grantForDevice } from "./driverGrants";
+import { END_AFTER_GRANT_EXPIRY_MS, grantForDevice, MAX_START_AGE_MS } from "./driverGrants";
 import { rosterForRun } from "./deviceRoster";
 import { stillAuthorized } from "./lib/deviceAuth";
 import { captureRunRoster } from "./lib/attendance";
@@ -26,19 +26,6 @@ import { cancelledAt } from "./telemetry";
  * parses the body; this mutation rechecks the device, the driver grant, the
  * run scope, and the single-active-run rule against current state.
  */
-
-/** How far before the server clock a start may have been captured. */
-export const MAX_START_AGE_MS = 6 * 60 * 60 * 1000;
-
-/**
- * Narrow completion (docs/08 §6): how long after its driver grant expires the
- * run that grant started may still be ended with it. Equal to the oldest start
- * capture the server accepts, so an end saved offline for a run started just
- * before expiry can still arrive. Only `endRun` of that one run on that device;
- * every other device action keeps refusing the expired grant, and a revoked
- * grant is refused outright.
- */
-export const END_AFTER_GRANT_EXPIRY_MS = MAX_START_AGE_MS;
 
 export type TripEventOutcome =
   | { ok: true; body: TripEventAccepted }

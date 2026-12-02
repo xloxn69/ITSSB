@@ -539,7 +539,9 @@ function DriversPage({ source }: { source: StaffSource }) {
                     const listed = g.grants.filter(x => x.driverUserId === d.userId);
                     return {
                       id: d.userId, label: d.displayName,
-                      summary: listed.length ? listed.map(x => `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ") : "No current grant in this snapshot",
+                      summary: listed.length ? listed.map(x => x.finishingTrip
+                        ? `${x.deviceLabel} · shift ended, can still end its trip until ${dateTime(x.finishingTrip.endableUntilMs)}`
+                        : `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ") : "No current grant in this snapshot",
                       search: `${d.userId} ${listed.flatMap(x => [
                         ...x.routeVersions.map(r => r.label),
                         devices.state.kind === "ready" ? devices.state.value.devices.find(device => device.deviceId === x.deviceId)?.busLabel ?? "" : "",
@@ -614,9 +616,15 @@ function DriverRow({
               <strong>{g.deviceLabel}</strong>: {g.routeVersions.map((r) => r.label).join(", ")}
               <span className="muted small">
                 {" "}
-                · until {dateTime(g.expiresAtMs)}
+                · {g.finishingTrip ? "shift ended" : "until"} {dateTime(g.expiresAtMs)}
                 {g.issuedByName ? ` · issued by ${g.issuedByName}` : ""}
               </span>{" "}
+              {g.finishingTrip ? (
+                <span className="small" style={{ display: "block" }}>
+                  Can still end its active trip{g.finishingTrip.routeLabel ? ` on ${g.finishingTrip.routeLabel}` : ""} until{" "}
+                  {dateTime(g.finishingTrip.endableUntilMs)}. Revoke the grant to stop that.
+                </span>
+              ) : null}
               <button
                 type="button"
                 className="btn"
@@ -624,7 +632,9 @@ function DriverRow({
                 onClick={() => {
                   if (
                     window.confirm(
-                      `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. An offline bus learns this when it reconnects; its original expiry still applies. Saved telemetry continues to upload. Cancel an active run under Buses & devices.`,
+                      g.finishingTrip
+                        ? `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? Its shift has ended; revoking also stops it from ending its active trip. The office can then end that trip only by cancelling it under Buses & devices.`
+                        : `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. An offline bus learns this when it reconnects; its original expiry still applies. Saved telemetry continues to upload. Cancel an active run under Buses & devices.`,
                     )
                   ) {
                     void revoke.run("driverGrants:revokeForStaff", { grantId: g.grantId }, "Grant revoked.");
