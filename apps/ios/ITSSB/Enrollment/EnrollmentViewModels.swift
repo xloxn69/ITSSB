@@ -65,7 +65,10 @@ final class JoinRouteViewModel {
     }
 
     var canSend: Bool {
-        guard case .form = phase, !fieldsLocked, outcome != .sent else { return false }
+        // Send only the invitation on screen: a half-edited or different code blocks it.
+        guard case let .form(token, _) = phase, parsedCode == token, !fieldsLocked, outcome != .sent else {
+            return false
+        }
         return relationship != nil && (relationship != .guardian || !applicantName.trimmed.isEmpty)
             && !studentName.trimmed.isEmpty && !address.trimmed.isEmpty && stop != nil
     }
@@ -151,13 +154,16 @@ final class JoinRouteViewModel {
 
     /// The code text changed. A different invitation invalidates the checked preview and
     /// its stop, so the old route can never be sent under a new code; names, address and
-    /// note stay. Reformatting the same code (case, dashes) changes nothing.
+    /// note stay. Reformatting the same code (case, dashes) keeps the review, including
+    /// the incomplete steps while a character is retyped.
     func codeEdited() {
         edited()
         guard !fieldsLocked else { return }
         switch phase {
         case let .form(token, _):
-            if parsedCode != token {
+            // Mid-edit (not yet a whole code) keeps the review; Send stays blocked until the
+            // code matches again. A whole different code discards the review and its stop.
+            if let code = parsedCode, code != token {
                 phase = .enterCode
                 stop = nil
             }

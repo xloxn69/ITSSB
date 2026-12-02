@@ -41,6 +41,19 @@ final class JoinCodeChangeTests: XCTestCase {
         XCTAssertTrue(model.canSend)
     }
 
+    func testRetypingACharacterKeepsTheReviewButBlocksSendUntilTheCodeMatches() async {
+        let model = await reviewed()
+        model.codeText = "ABCD-EFGH-JKMN-PQRS-TVW"
+        model.codeEdited()
+        guard case .form = model.phase else { return XCTFail("An incomplete edit must not discard the review") }
+        XCTAssertEqual(model.stop, .stop("demo_stop_001"))
+        XCTAssertFalse(model.canSend, "Send must wait until the code on screen is the reviewed one")
+        model.codeText = "ABCD-EFGH-JKMN-PQRS-TVWx"
+        model.codeEdited()
+        XCTAssertEqual(model.stop, .stop("demo_stop_001"))
+        XCTAssertTrue(model.canSend)
+    }
+
     func testAnOldProblemDoesNotStayUnderANewCode() async {
         let model = JoinRouteViewModel(source: PreviewEnrollmentSource(), initialCode: "EXPD-EFGH-JKMN-PQRS-TVWX")
         await model.checkCode()

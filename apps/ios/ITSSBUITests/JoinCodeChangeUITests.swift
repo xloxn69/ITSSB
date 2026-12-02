@@ -13,6 +13,15 @@ final class JoinCodeChangeUITests: ITSSBUITestCase {
         scrollTo(oak, app: app)
         oak.tap()
         XCTAssertTrue(oak.isSelected)
+        // Complete every other field, so only the stop can keep Send disabled after the change.
+        for (label, text) in [("Student's name", "Alex Fictional"), ("Home address", "12 Fictional Lane")] {
+            let field = app.textFields[label].firstMatch
+            scrollTo(field, app: app)
+            enter(text, into: field, app: app)
+        }
+        let sendA = app.buttons["Send request"]
+        scrollTo(sendA, app: app)
+        XCTAssertTrue(sendA.isEnabled, "The reviewed invitation A is ready to send")
 
         // Type a different invitation without checking it: the old route and stop are gone.
         scrollTo(field, app: app)
