@@ -130,8 +130,24 @@ export type GrantRouteChoicesResult = Ready<{ routeVersions: GrantableRouteVersi
 export const INVITATION_LIST_PURPOSES = ["route_enrollment", "guardian_link"] as const;
 export type InvitationListPurpose = (typeof INVITATION_LIST_PURPOSES)[number];
 
-/** Routes or students one invitation search lists; past this the answer says a more specific name is needed. */
-export const INVITATION_SCOPE_MATCH_LIMIT = 10;
+/** Routes or students on one page of matches for an invitation search. */
+export const INVITATION_SCOPE_PAGE_SIZE = 10;
+
+/** Approved routes and guardians listed per student; `more` says when a student has others. */
+export const STUDENT_IDENTITY_LIMIT = 3;
+
+/**
+ * How staff tell students apart, from what the staff Students page already
+ * shows and nothing more: approved routes and stops, approved guardians'
+ * names, and whether the student has their own account. `routeLabel` is null
+ * when the stop's route version is no longer any route's current one.
+ */
+export interface StudentIdentity {
+  routes: { routeLabel: string | null; stopLabel: string }[];
+  guardians: string[];
+  hasOwnAccount: boolean;
+  more: boolean;
+}
 
 /** A route (route invitations) or a student (guardian invitations) whose invitations staff can list. */
 export interface InvitationScope {
@@ -139,17 +155,25 @@ export interface InvitationScope {
   label: string;
   /** The route's direction; null for a student. */
   direction: RouteDirection | null;
+  /** For a student, how to tell them from others with the same name. */
+  student?: StudentIdentity;
 }
 
 /**
  * `enrollment:invitationScopes`: routes (route invitations) or students
- * (guardian invitations) whose name matches `text`, closest match first.
- * `complete` is false when more match than one answer lists.
+ * (guardian invitations) whose name matches `text`, closest match first, a
+ * page at a time; `nextCursor` continues the same matches.
  */
 export type InvitationScopesResult =
-  | Ready<{ scopes: InvitationScope[]; complete: boolean }>
+  | Ready<{ scopes: InvitationScope[]; nextCursor: string | null }>
   | InventorySearchRefused
   | AccessUnavailable;
+
+/** An invitation in a paged staff read, with what tells its route or student apart from others of the same name. */
+export interface InvitationListRow extends InvitationSummary {
+  routeDirection?: RouteDirection | null;
+  student?: StudentIdentity;
+}
 
 /**
  * `enrollment:pageInvitations`: one kind of invitation, newest first, a page
@@ -157,7 +181,7 @@ export type InvitationScopesResult =
  * the scope is not a route (route invitations) or a student (guardian ones).
  */
 export type InvitationPageResult =
-  | Ready<{ invitations: InvitationSummary[]; nextCursor: string | null }>
+  | Ready<{ invitations: InvitationListRow[]; nextCursor: string | null }>
   | { schemaVersion: typeof SCHEMA_VERSION; status: "not_found"; serverNowMs: number }
   | AccessUnavailable;
 

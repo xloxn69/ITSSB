@@ -353,8 +353,9 @@ export default defineSchema({
     currentVersionId: v.optional(v.id("routeVersions")),
     createdAtMs: v.number(),
   })
-    // Staff find a route's invitations by its name.
-    .searchIndex("search_label", { searchField: "label" }),
+    // Staff find a route's invitations by its name, and name a student's route without reading its recorded path.
+    .searchIndex("search_label", { searchField: "label" })
+    .index("by_current_version", ["currentVersionId"]),
 
   /**
    * A driver-recorded route awaiting staff review (docs/12 §4). Approval
@@ -431,6 +432,8 @@ export default defineSchema({
     seatNoteCapturedAtMs: v.optional(v.number()),
   })
     .index("by_student", ["studentId"])
+    // A student's approved routes, read exactly however many ended before them.
+    .index("by_student_status", ["studentId", "status"])
     .index("by_route_version", ["routeVersionId"]),
 
   /**
@@ -469,7 +472,9 @@ export default defineSchema({
   })
     .index("by_guardian", ["guardianUserId"])
     .index("by_guardian_student", ["guardianUserId", "studentId"])
-    .index("by_student", ["studentId"]),
+    .index("by_student", ["studentId"])
+    // A student's approved guardians, read exactly however many links ended before them.
+    .index("by_student_status", ["studentId", "status"]),
 
   /**
    * A scoped opaque token (docs/09 §2–§3): a route enrollment invitation, a

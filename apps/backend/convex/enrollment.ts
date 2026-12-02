@@ -6,7 +6,8 @@ import {
   type EnrollmentRefusalCode,
   type EnrollmentRequestForReview,
   type EnrollmentRequestResult,
-  INVITATION_SCOPE_MATCH_LIMIT,
+  INVITATION_SCOPE_PAGE_SIZE,
+  type InvitationListRow,
   type InvitationPageResult,
   type InvitationScope,
   type InvitationScopesResult,
@@ -26,6 +27,8 @@ import {
   type PreviewInvitationResult,
   SCHEMA_VERSION,
   STAFF_INVENTORY_PAGE_SIZE,
+  STUDENT_IDENTITY_LIMIT,
+  type StudentIdentity,
 } from "@itssb/contracts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -515,8 +518,72 @@ export const listInvitations = query({
 
 const invitationPurpose = v.union(v.literal("route_enrollment"), v.literal("guardian_link"));
 const nullable = <T extends Parameters<typeof v.union>[0]>(x: T) => v.union(x, v.null());
+const routeDirectionValidator = v.union(v.literal("to_school"), v.literal("from_school"));
 
-const invitationSummaryValidator = v.object({
+/**
+ * How staff tell this student from others with the same name, from what the
+ * staff Students page already shows: approved routes and stops, approved
+ * guardians' names, and whether they have their own account. Only approved
+ * rows are read, so ended ones never crowd out a current route or guardian.
+ * Route names come from the small route document whose current version the
+ * stop is on, never from the version itself, which carries its recorded path.
+ */
+async function studentIdentity(ctx: QueryCtx, student: Doc<"students">): Promise<StudentIdentity> {
+  const assignments = await ctx.db.query("assignments")
+    .withIndex("by_student_status", (q) => q.eq("studentId", student._id).eq("status", "approved"))
+    .take(STUDENT_IDENTITY_LIMIT + 1);
+  const routes: StudentIdentity["routes"] = [];
+  for (const a of assignments.slice(0, STUDENT_IDENTITY_LIMIT)) {
+    const stop = await ctx.db.get(a.stopId);
+    const route = await ctx.db.query("routes").withIndex("by_current_version", (q) => q.eq("currentVersionId", a.routeVersionId)).first();
+    routes.push({ routeLabel: route?.label ?? null, stopLabel: stop?.label ?? "Stop" });
+  }
+  const links = await ctx.db.query("guardianLinks")
+    .withIndex("by_student_status", (q) => q.eq("studentId", student._id).eq("status", "approved"))
+    .take(STUDENT_IDENTITY_LIMIT + 1);
+  const guardians: string[] = [];
+  for (const link of links.slice(0, STUDENT_IDENTITY_LIMIT)) guardians.push((await ctx.db.get(link.guardianUserId))?.displayName ?? "Guardian");
+  return {
+    routes,
+    guardians,
+    hasOwnAccount: student.userId !== undefined,
+    more: assignments.length > STUDENT_IDENTITY_LIMIT || links.length > STUDENT_IDENTITY_LIMIT,
+  };
+}
+
+const studentIdentityValidator = v.object({
+  routes: v.array(v.object({ routeLabel: nullable(v.string()), stopLabel: v.string() })),
+  guardians: v.array(v.string()),
+  hasOwnAccount: v.boolean(),
+  more: v.boolean(),
+});
+
+/** One invitation in a paged list, with its route's direction or its student's details, each student's read once per page. */
+async function invitationListRow(
+  ctx: QueryCtx,
+  row: Doc<"scopedTokens">,
+  identities: Map<Id<"students">, Promise<StudentIdentity>>,
+): Promise<InvitationListRow> {
+  const route = row.routeId ? await ctx.db.get(row.routeId) : null;
+  const student = row.studentId ? await ctx.db.get(row.studentId) : null;
+  const issuer = row.issuedByUserId ? await ctx.db.get(row.issuedByUserId) : null;
+  if (student && !identities.has(student._id)) identities.set(student._id, studentIdentity(ctx, student));
+  return {
+    invitationId: row._id,
+    purpose: row.purpose as "route_enrollment" | "guardian_link",
+    routeLabel: route?.label ?? null,
+    studentDisplayName: student?.displayName ?? null,
+    issuedAtMs: row.issuedAtMs,
+    issuedByName: issuer?.displayName ?? null,
+    expiresAtMs: row.expiresAtMs,
+    revoked: row.revoked,
+    usedAtMs: row.usedAtMs ?? null,
+    ...(row.purpose === "route_enrollment" ? { routeDirection: route?.direction ?? null } : {}),
+    ...(student ? { student: await identities.get(student._id)! } : {}),
+  };
+}
+
+const invitationRowValidator = v.object({
   invitationId: v.string(),
   purpose: invitationPurpose,
   routeLabel: nullable(v.string()),
@@ -526,15 +593,19 @@ const invitationSummaryValidator = v.object({
   expiresAtMs: v.number(),
   revoked: v.boolean(),
   usedAtMs: nullable(v.number()),
+  routeDirection: v.optional(nullable(routeDirectionValidator)),
+  student: v.optional(studentIdentityValidator),
 });
 
 /**
  * The routes (route invitations) or students (guardian invitations) whose
- * name matches, closest match first, so staff can list one of them. Reads
- * only route and student documents; `complete` is false when more match.
+ * name matches, closest match first, a page at a time, so staff can list one
+ * of them. A student comes with the details that tell them from another of
+ * the same name. Reads only small route, student, stop, assignment, guardian
+ * link and user documents, never a route version.
  */
 export const invitationScopes = query({
-  args: { purpose: invitationPurpose, text: v.string() },
+  args: { purpose: invitationPurpose, text: v.string(), cursor: v.optional(v.string()) },
   returns: v.union(
     v.object({
       schemaVersion: v.literal(SCHEMA_VERSION),
@@ -543,30 +614,29 @@ export const invitationScopes = query({
       scopes: v.array(v.object({
         scopeId: v.string(),
         label: v.string(),
-        direction: v.union(v.literal("to_school"), v.literal("from_school"), v.null()),
+        direction: nullable(routeDirectionValidator),
+        student: v.optional(studentIdentityValidator),
       })),
-      complete: v.boolean(),
+      nextCursor: nullable(v.string()),
     }),
     searchRefusedValidator,
     accessUnavailable,
   ),
-  handler: async (ctx, { purpose, text }): Promise<InvitationScopesResult> => {
+  handler: async (ctx, { purpose, text, cursor }): Promise<InvitationScopesResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
     const term = text.trim();
     if (!term || !inventorySearchRunnable(term)) return searchRefused();
+    const options = { cursor: cursor ?? null, numItems: INVITATION_SCOPE_PAGE_SIZE };
     const scopes: InvitationScope[] = [];
     if (purpose === "route_enrollment") {
-      const routes = await ctx.db.query("routes").withSearchIndex("search_label", (q) => q.search("label", term)).take(INVITATION_SCOPE_MATCH_LIMIT + 1);
-      for (const r of routes.slice(0, INVITATION_SCOPE_MATCH_LIMIT)) scopes.push({ scopeId: r._id, label: r.label, direction: r.direction });
-      return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, complete: routes.length <= INVITATION_SCOPE_MATCH_LIMIT };
+      const result = await ctx.db.query("routes").withSearchIndex("search_label", (q) => q.search("label", term)).paginate(options);
+      for (const r of result.page) scopes.push({ scopeId: r._id, label: r.label, direction: r.direction });
+      return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, nextCursor: result.isDone ? null : result.continueCursor };
     }
-    const students = await ctx.db
-      .query("students")
-      .withSearchIndex("search_display_name", (q) => q.search("displayName", term))
-      .take(INVITATION_SCOPE_MATCH_LIMIT + 1);
-    for (const st of students.slice(0, INVITATION_SCOPE_MATCH_LIMIT)) scopes.push({ scopeId: st._id, label: st.displayName, direction: null });
-    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, complete: students.length <= INVITATION_SCOPE_MATCH_LIMIT };
+    const result = await ctx.db.query("students").withSearchIndex("search_display_name", (q) => q.search("displayName", term)).paginate(options);
+    for (const st of result.page) scopes.push({ scopeId: st._id, label: st.displayName, direction: null, student: await studentIdentity(ctx, st) });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
 
@@ -583,7 +653,7 @@ export const pageInvitations = query({
       schemaVersion: v.literal(SCHEMA_VERSION),
       status: v.literal("ready"),
       serverNowMs: v.number(),
-      invitations: v.array(invitationSummaryValidator),
+      invitations: v.array(invitationRowValidator),
       nextCursor: nullable(v.string()),
     }),
     v.object({ schemaVersion: v.literal(SCHEMA_VERSION), status: v.literal("not_found"), serverNowMs: v.number() }),
@@ -605,9 +675,10 @@ export const pageInvitations = query({
       if (!studentId || !(await ctx.db.get(studentId))) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: now() };
       result = await ctx.db.query("scopedTokens").withIndex("by_student_issued", (q) => q.eq("studentId", studentId)).order("desc").paginate(options);
     }
-    const invitations: InvitationSummary[] = [];
+    const invitations: InvitationListRow[] = [];
+    const identities = new Map<Id<"students">, Promise<StudentIdentity>>();
     // Only this kind: a route or student range never holds another, but check rather than assume.
-    for (const row of result.page) if (row.purpose === purpose) invitations.push(await invitationSummary(ctx, row));
+    for (const row of result.page) if (row.purpose === purpose) invitations.push(await invitationListRow(ctx, row, identities));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), invitations,
       nextCursor: result.isDone ? null : result.continueCursor };
   },

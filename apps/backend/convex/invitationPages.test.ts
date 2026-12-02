@@ -1,4 +1,4 @@
-import { INVITATION_SCOPE_MATCH_LIMIT, STAFF_INVENTORY_PAGE_SIZE } from "@itssb/contracts";
+import { INVITATION_SCOPE_PAGE_SIZE, STAFF_INVENTORY_PAGE_SIZE } from "@itssb/contracts";
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api } from "./_generated/api";
@@ -106,7 +106,7 @@ describe("family invitation pages", () => {
     expect(first.status === "ready" && first.invitations.some((i) => harbor.includes(i.invitationId as Id<"scopedTokens">))).toBe(false);
 
     expect(await staff.query(api.enrollment.invitationScopes, { purpose: "route_enrollment", text: " harbor " })).toMatchObject({
-      status: "ready", complete: true, scopes: [{ scopeId: ids.harbor, label: "Harbor Loop", direction: "from_school" }],
+      status: "ready", nextCursor: null, scopes: [{ scopeId: ids.harbor, label: "Harbor Loop", direction: "from_school" }],
     });
     const pages = await everyPage((cursor) => staff.query(api.enrollment.pageInvitations, { purpose: "route_enrollment", scopeId: ids.harbor, cursor }));
     expect(pages.map((p) => p.length)).toEqual([25, 5]);
@@ -114,7 +114,7 @@ describe("family invitation pages", () => {
     expect(pages.flat().every((i) => i.routeLabel === "Harbor Loop")).toBe(true);
 
     expect(await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "zuri" })).toMatchObject({
-      status: "ready", complete: true, scopes: [{ scopeId: ids.zuri, label: "Zuri Example", direction: null }],
+      status: "ready", nextCursor: null, scopes: [{ scopeId: ids.zuri, label: "Zuri Example", direction: null }],
     });
     expect(await staff.query(api.enrollment.pageInvitations, { purpose: "guardian_link", scopeId: ids.zuri })).toMatchObject({
       status: "ready", nextCursor: null, invitations: zuri.toReversed().map((invitationId) => ({ invitationId, studentDisplayName: "Zuri Example" })),
@@ -124,15 +124,87 @@ describe("family invitation pages", () => {
     expect(await staff.query(api.enrollment.pageInvitations, { purpose: "route_enrollment", scopeId: "not-an-id" })).toMatchObject({ status: "not_found" });
   });
 
-  it("says when more routes match than one answer lists", async () => {
+  it("pages the matching routes so every one can be reached", async () => {
     const { t, staff } = await setup();
     await t.run(async (ctx) => {
-      for (let i = 0; i <= INVITATION_SCOPE_MATCH_LIMIT; i++) await ctx.db.insert("routes", { label: `Example loop ${pad(i)}`, direction: "to_school", createdAtMs: i });
+      for (let i = 0; i <= INVITATION_SCOPE_PAGE_SIZE; i++) await ctx.db.insert("routes", { label: `Example loop ${pad(i)}`, direction: "to_school", createdAtMs: i });
     });
-    const found = await staff.query(api.enrollment.invitationScopes, { purpose: "route_enrollment", text: "loop" });
+    const first = await staff.query(api.enrollment.invitationScopes, { purpose: "route_enrollment", text: "loop" });
+    if (first.status !== "ready" || !first.nextCursor) throw Error("expected a first page with more");
+    expect(first.scopes).toHaveLength(INVITATION_SCOPE_PAGE_SIZE);
+    const second = await staff.query(api.enrollment.invitationScopes, { purpose: "route_enrollment", text: "loop", cursor: first.nextCursor });
+    if (second.status !== "ready") throw Error("second page failed");
+    expect(second.nextCursor).toBeNull();
+    const labels = [...first.scopes, ...second.scopes].map((x) => x.label).toSorted();
+    expect(labels).toEqual(Array.from({ length: INVITATION_SCOPE_PAGE_SIZE + 1 }, (_, i) => `Example loop ${pad(i)}`));
+  });
+
+  it("tells students with the same name apart by what the Students page shows, in matches and in invitation rows", async () => {
+    const { t, staffId, staff } = await setup();
+    const ids = await t.run(async (ctx) => {
+      const route = async (label: string, direction: "to_school" | "from_school", stop: string) => {
+        const routeId = await ctx.db.insert("routes", { label, direction, createdAtMs: 1 });
+        const versionId = await ctx.db.insert("routeVersions", { label, path: [], routeId, versionNumber: 1 });
+        await ctx.db.patch(routeId, { currentVersionId: versionId });
+        const stopId = await ctx.db.insert("stops", { routeVersionId: versionId, label: stop, latitude: 0, longitude: 0, sequence: 0 });
+        return { routeId, versionId, stopId };
+      };
+      const morning = await route("Route 17 Morning", "to_school", "Oak & Pine");
+      const afternoon = await route("Route 4 Afternoon", "from_school", "Maple Court");
+      const a = await ctx.db.insert("students", { displayName: "Sam Example" });
+      const b = await ctx.db.insert("students", { displayName: "Sam Example" });
+      await ctx.db.insert("assignments", { studentId: a, routeVersionId: morning.versionId, stopId: morning.stopId, status: "approved" });
+      await ctx.db.insert("assignments", { studentId: b, routeVersionId: afternoon.versionId, stopId: afternoon.stopId, status: "approved" });
+      // An ended assignment is not a current route.
+      await ctx.db.insert("assignments", { studentId: b, routeVersionId: morning.versionId, stopId: morning.stopId, status: "revoked" });
+      const pat = await ctx.db.insert("users", { tokenIdentifier: "test|pat", role: "family", displayName: "Pat Example" });
+      await ctx.db.insert("guardianLinks", { guardianUserId: pat, studentId: a, status: "approved" });
+      return { a, b, morning };
+    });
+    const forA = { routes: [{ routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" }], guardians: ["Pat Example"], hasOwnAccount: false, more: false };
+    const forB = { routes: [{ routeLabel: "Route 4 Afternoon", stopLabel: "Maple Court" }], guardians: [], hasOwnAccount: false, more: false };
+    const found = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "sam" });
     if (found.status !== "ready") throw Error("search failed");
-    expect(found.scopes).toHaveLength(INVITATION_SCOPE_MATCH_LIMIT);
-    expect(found.complete).toBe(false);
+    expect(found.scopes.map((x) => [x.scopeId, x.label, x.student]).toSorted()).toEqual([[ids.a, "Sam Example", forA], [ids.b, "Sam Example", forB]].toSorted());
+
+    const [invA] = await insertInvitations(t, staffId, 1, { studentId: ids.a });
+    const [invB] = await insertInvitations(t, staffId, 1, { studentId: ids.b }, 10);
+    const [invRoute] = await insertInvitations(t, staffId, 1, { routeId: ids.morning.routeId }, 20);
+    const guardians = await staff.query(api.enrollment.pageInvitations, { purpose: "guardian_link" });
+    if (guardians.status !== "ready") throw Error("page failed");
+    expect(guardians.invitations.map((i) => [i.invitationId, i.student]).toSorted()).toEqual([[invA, forA], [invB, forB]].toSorted());
+    expect(await staff.query(api.enrollment.pageInvitations, { purpose: "route_enrollment" })).toMatchObject({
+      status: "ready", invitations: [{ invitationId: invRoute, routeLabel: "Route 17 Morning", routeDirection: "to_school" }],
+    });
+  });
+
+  it("names a student's current route and guardian however many ended before them, and says when there are more", async () => {
+    const { t, staff } = await setup();
+    await t.run(async (ctx) => {
+      const routeId = await ctx.db.insert("routes", { label: "Route 9 Morning", direction: "to_school", createdAtMs: 1 });
+      const versionId = await ctx.db.insert("routeVersions", { label: "Route 9 Morning", path: [], routeId, versionNumber: 1 });
+      await ctx.db.patch(routeId, { currentVersionId: versionId });
+      const stopId = await ctx.db.insert("stops", { routeVersionId: versionId, label: "Birch Lane", latitude: 0, longitude: 0, sequence: 0 });
+      const guardian = (name: string) => ctx.db.insert("users", { tokenIdentifier: `test|${name}`, role: "family", displayName: name });
+      const rio = await ctx.db.insert("students", { displayName: "Rio Example" });
+      const ended = await guardian("Ended Guardian");
+      for (let i = 0; i < 12; i++) {
+        await ctx.db.insert("assignments", { studentId: rio, routeVersionId: versionId, stopId, status: "revoked" });
+        await ctx.db.insert("guardianLinks", { guardianUserId: ended, studentId: rio, status: "revoked" });
+      }
+      await ctx.db.insert("assignments", { studentId: rio, routeVersionId: versionId, stopId, status: "approved" });
+      await ctx.db.insert("guardianLinks", { guardianUserId: await guardian("Lee Example"), studentId: rio, status: "approved" });
+      const ray = await ctx.db.insert("students", { displayName: "Ray Example", userId: await guardian("Ray Example") });
+      for (let i = 0; i < 4; i++) await ctx.db.insert("assignments", { studentId: ray, routeVersionId: versionId, stopId, status: "approved" });
+    });
+    const rio = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "rio" });
+    expect(rio).toMatchObject({ status: "ready", scopes: [{ label: "Rio Example", student: {
+      routes: [{ routeLabel: "Route 9 Morning", stopLabel: "Birch Lane" }], guardians: ["Lee Example"], hasOwnAccount: false, more: false,
+    } }] });
+    const ray = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "ray" });
+    if (ray.status !== "ready") throw Error("search failed");
+    expect(ray.scopes[0]?.student).toMatchObject({ guardians: [], hasOwnAccount: true, more: true });
+    expect(ray.scopes[0]?.student?.routes).toHaveLength(3);
   });
 
   it("labels a page from small documents only, however long the routes' recorded paths", async () => {
@@ -153,6 +225,24 @@ describe("family invitation pages", () => {
     const page = await staff.query(api.enrollment.pageInvitations, { purpose: "route_enrollment" });
     expect(page).toMatchObject({ status: "ready", nextCursor: null });
     expect(page.status === "ready" && page.invitations).toHaveLength(25);
+    // Students on those long routes: their details name the route from the light route document too.
+    const studentIds = await t.run(async (ctx) => {
+      const ids: Id<"students">[] = [];
+      for (const [i, routeId] of routeIds.entries()) {
+        const route = await ctx.db.get(routeId);
+        const stopId = await ctx.db.insert("stops", { routeVersionId: route!.currentVersionId!, label: `Example stop ${pad(i)}`, latitude: 0, longitude: 0, sequence: 0 });
+        const studentId = await ctx.db.insert("students", { displayName: `Kai Example ${pad(i)}` });
+        await ctx.db.insert("assignments", { studentId, routeVersionId: route!.currentVersionId!, stopId, status: "approved" });
+        ids.push(studentId);
+      }
+      return ids;
+    });
+    for (const [i, studentId] of studentIds.entries()) await insertInvitations(t, staffId, 5, { studentId }, 100 + i * 10);
+    const kai = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "kai" });
+    if (kai.status !== "ready") throw Error("search failed");
+    expect(kai.scopes.map((x) => x.student?.routes[0]?.routeLabel).toSorted()).toEqual(routeIds.map((_, i) => `Example route ${pad(i)}`));
+    const guardianPage = await staff.query(api.enrollment.pageInvitations, { purpose: "guardian_link" });
+    expect(guardianPage.status === "ready" && guardianPage.invitations.every((i) => i.student?.routes.length === 1)).toBe(true);
   });
 });
 
