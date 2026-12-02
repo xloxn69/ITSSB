@@ -4,6 +4,7 @@ import { createServer } from "vite";
 import { mkdir, writeFile } from "node:fs/promises";
 import { snapshot } from "../src/testing";
 import { checkStartConfirmations } from "./start-confirmation-smoke";
+import { checkRouteChoiceAndMap } from "./route-choice-smoke";
 const out = process.env.PREPARATION_CAPTURES ?? "/tmp/itssb-predeparture-captures";
 await mkdir(out, { recursive: true });
 const server = await createServer({ server: { port: 5197, strictPort: true } }); await server.listen();
@@ -106,5 +107,6 @@ try {
   await context.close();
  }
  await checkStartConfirmations(browser, server.resolvedUrls!.local[0]!);
+ await checkRouteChoiceAndMap(browser, server.resolvedUrls!.local[0]!);
  await writeFile(`${out}/captures.json`,JSON.stringify(captures,null,2));console.log(`${captures.length} mounted predeparture states passed`);
 }finally{await browser.close();await server.close();}

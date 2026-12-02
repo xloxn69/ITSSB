@@ -17,10 +17,11 @@ import {
 } from "@itssb/contracts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DIRECTION_LABEL, dateTime } from "../staff/format";
-import { type CommandView, checkInLine, clearsOnEdit, commandView, enrollmentRequestArgs, TOKEN_PROBLEM_TEXT } from "./enrollmentModel";
-import type { FamilyArgs, FamilyQueryName, FamilySource } from "./familySource";
+import { type CommandView, checkInLine, clearsOnEdit, commandView, enrollmentRequestArgs, tokenProblemText } from "./enrollmentModel";
+import type { FamilyArgs, FamilySource } from "./familySource";
 import { currentCheckInRecord } from "./checkInModel";
 import { useEnrollmentCommand } from "./useEnrollmentCommand";
+import { useFamilyQuery } from "./useFamilyQuery";
 
 /**
  * Family enrollment, guardian linking and trip check-in on the web
@@ -28,24 +29,6 @@ import { useEnrollmentCommand } from "./useEnrollmentCommand";
  * a pending request grants nothing, and nothing is shown as sent until the
  * server says so.
  */
-
-type Loadable<T> = { kind: "loading" } | { kind: "ready"; value: T } | { kind: "failed" };
-
-function useFamilyQuery<T>(source: FamilySource, name: FamilyQueryName, args: FamilyArgs | null): Loadable<T> {
-  const key = args ? JSON.stringify(args) : null;
-  const [state, setState] = useState<Loadable<T>>({ kind: "loading" });
-  useEffect(() => {
-    setState({ kind: "loading" });
-    if (key === null) return;
-    return source.watch(
-      name,
-      JSON.parse(key) as FamilyArgs,
-      (raw) => setState({ kind: "ready", value: raw as T }),
-      () => setState({ kind: "failed" }),
-    );
-  }, [source, name, key]);
-  return state;
-}
 
 function useCommand(source: FamilySource) {
   const [busy, setBusy] = useState(false);
@@ -73,12 +56,12 @@ function Card({ title, children, busy }: { title: string; children?: ReactNode; 
   );
 }
 
-function Problem({ view, onRetry, retryTitle = "Try again", retryDisabled = false }: {
-  view: CommandView; onRetry?: () => void; retryTitle?: string; retryDisabled?: boolean;
+function Problem({ view, purpose, onRetry, retryTitle = "Try again", retryDisabled = false }: {
+  view: CommandView; purpose?: TokenPurpose; onRetry?: () => void; retryTitle?: string; retryDisabled?: boolean;
 }) {
   switch (view.kind) {
     case "token_problem": {
-      const t = TOKEN_PROBLEM_TEXT[view.problem];
+      const t = tokenProblemText(purpose, view.problem);
       return (
         <Card title={t.title}>
           <p className="muted">{t.detail}</p>
@@ -205,7 +188,8 @@ export function JoinPage({ source, initialCode }: { source: FamilySource; initia
       {!command.locked && token && preview.kind === "loading" && <Card title="Checking the code…" busy />}
       {!command.locked && preview.kind === "failed" && (
         <Card title="Couldn't check the code">
-          <p className="muted">Check your connection and try again.</p>
+          <p className="muted">Check your connection, then retry. Your code and answers stay here.</p>
+          <button type="button" className="btn btn-primary" onClick={preview.retry}>Retry checking the code</button>
         </Card>
       )}
       {token && result && <PreviewResult token={token} result={result} command={command} draft={draft} onDraft={setDraft}
@@ -220,7 +204,7 @@ function PreviewResult({ token, result, command, draft, onDraft, onSubmitting, o
   onSubmitting: () => void;
   onStartAnother: () => void;
 }) {
-  if (result.status === "token_problem") return <Problem view={{ kind: "token_problem", problem: result.problem }} />;
+  if (result.status === "token_problem") return <Problem view={{ kind: "token_problem", problem: result.problem }} purpose="route_enrollment" />;
   if (result.status === "access_unavailable") return <Problem view={{ kind: "signed_out" }} />;
   if (!draft.relationship) return null;
   return <RequestForm token={token} preview={result} command={command} draft={draft} onDraft={onDraft}
@@ -327,7 +311,7 @@ function RequestForm({
         {busy ? "Sending…" : "Send request"}
       </button>
       {locked && <p className="muted small">Your submitted details are locked until we confirm the result. Retry sends this exact request.</p>}
-      {view && <Problem view={view} onRetry={() => void command.retry()} retryTitle="Retry sending this request" retryDisabled={busy} />}
+      {view && <Problem view={view} purpose="route_enrollment" onRetry={() => void command.retry()} retryTitle="Retry sending this request" retryDisabled={busy} />}
     </form>
   );
 }
@@ -473,7 +457,7 @@ export function LinkPage({ source, initialCode }: { source: FamilySource; initia
         </button>
       </section>
       {locked && <p className="muted small">Your submitted details are locked until we confirm the result. Retry sends this exact request.</p>}
-      {view && <Problem view={view} onRetry={() => void command.retry()} retryTitle="Retry sending this request" retryDisabled={busy} />}
+      {view && <Problem view={view} purpose="guardian_link" onRetry={() => void command.retry()} retryTitle="Retry sending this request" retryDisabled={busy} />}
     </form>
   );
 }
@@ -543,7 +527,8 @@ export function CheckInPage({ source, initialCode }: { source: FamilySource; ini
   if (assignments.kind === "failed") {
     return (
       <Card title="Couldn't find your trip">
-        <p className="muted">Check your connection. If you can't check in, ask the driver to record you.</p>
+        <p className="muted">Check your connection, then retry. If you still can't check in, ask the driver to record you.</p>
+        <button type="button" className="btn btn-primary" onClick={assignments.retry}>Retry finding your trip</button>
       </Card>
     );
   }
@@ -582,7 +567,15 @@ function AssignmentCheckIn({
   const lastRun = useRef<string | null | undefined>(undefined);
   const seedCode = useRef(initialCode);
   if (trip.kind === "loading") return <Card title={`${routeLabel}: checking your trip…`} busy />;
-  if (trip.kind === "failed" || trip.value.status !== "ready") {
+  if (trip.kind === "failed") {
+    return (
+      <Card title={routeLabel}>
+        <p className="muted">Couldn't load this trip. Check your connection, then retry. If you still can't check in, ask the driver to record you.</p>
+        <button type="button" className="btn btn-primary" onClick={trip.retry}>Retry loading this trip</button>
+      </Card>
+    );
+  }
+  if (trip.value.status !== "ready") {
     return (
       <Card title={routeLabel}>
         <p className="muted">Couldn't load this trip. Ask the driver to record you if you can't check in.</p>
@@ -679,7 +672,7 @@ function RunCheckIn({ source, routeLabel, initialCode, trip }: {
           <button type="button" className="btn btn-primary" disabled={unresolved || !token} onClick={() => submit(token)}>
             {busy ? "Checking in…" : "Check in"}
           </button>
-          {view && view.kind !== "sent" && <Problem view={view} onRetry={() => void retryPendingSubmission()} />}
+          {view && view.kind !== "sent" && <Problem view={view} purpose="trip_check_in" onRetry={() => void retryPendingSubmission()} />}
           <p className="muted small">No phone or no connection? The driver can record you.</p>
         </>
       )}

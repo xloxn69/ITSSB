@@ -7,17 +7,22 @@ import { createServer, type ViteDevServer } from "vite";
 const harness = `
 import React from'react';import{createRoot}from'react-dom/client';import{StaffApp}from'/src/staff/StaffApp.tsx';import{Shell}from'/src/Shell.tsx';
 import{staffFixtureSource}from'/src/dev/staffFixtures.ts';import{installStyles}from'/src/styles.ts';installStyles();
-const base=staffFixtureSource('staff'),callbacks=new Map(),values=new Map(),calls=[];let deferGrant=false,finishGrant;
+const base=staffFixtureSource('staff'),callbacks=new Map(),values=new Map(),calls=[];let deferGrant=false,finishGrant;const connectionListeners=new Set();
 const mode=new URLSearchParams(location.search).get('mode');
-const source={...base,watch(name,args,value,error){callbacks.set(name,{value,error});return base.watch(name,args,raw=>{
+const source={...base,connection(onChange){connectionListeners.add(onChange);onChange(true);return()=>connectionListeners.delete(onChange);},watch(name,args,value,error){callbacks.set(name,{value,error});return base.watch(name,args,raw=>{
  values.set(name,raw);
  if(mode==='failed')error(Error('Fictional failure'));
  else if(mode==='denied')value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});
  else if(mode==='many'&&name==='fleet:listDevices')value({...raw,devices:Array.from({length:500},(_,i)=>({...raw.devices[0],deviceId:'fictional-device-'+i,label:'Example device '+i}))});
  else if(mode==='empty')value({...raw,devices:[],drivers:[],grants:[]});
+ else if(mode==='shift'&&name==='fleet:listDevices'){const ended=Date.now()-10*60000;value({...raw,devices:raw.devices.map(d=>d.deviceId==='demo_device_001'?{...d,activeRun:{...d.activeRun,startShift:{expiresAtMs:ended,withdrawn:false,endableUntilMs:ended+6*3600000}}}
+  :d.deviceId==='demo_device_002'?{...d,activeRun:{...d.activeRun,startShift:{expiresAtMs:Date.now()+3600000,withdrawn:true,endableUntilMs:Date.now()+7*3600000}}}:d)});}
+ else if(mode==='finishing'&&name==='driverGrants:listForStaff'){const expiresAtMs=Date.now()-10*60000;value({...raw,grants:[{grantId:'demo_grant_finishing',driverUserId:'demo_user_022',deviceId:'demo_device_002',deviceLabel:'Pi in Bus 7',
+  routeVersions:[{routeVersionId:'demo_route_version_004',label:'Route 4 Afternoon'}],issuedAtMs:expiresAtMs-8*3600000,expiresAtMs,issuedByName:'Riley Staff',
+  finishingTrip:{runId:'demo_run_002',routeLabel:'Route 4 Afternoon',endableUntilMs:expiresAtMs+6*3600000}},...raw.grants]});}
  else if(mode!=='loading')value(raw);
 },error);},mutate(name,args){calls.push({name,args});return base.mutate(name,args);},act(name,args){calls.push({name,args});if(deferGrant)return new Promise(resolve=>{finishGrant=()=>resolve(base.act(name,args));});return base.act(name,args);}};
-window.staffInventoryTest={calls,deferGrant(){deferGrant=true;},finishGrant(){finishGrant();},deny(){for(const {value}of callbacks.values())value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});},
+window.staffInventoryTest={calls,disconnect(){for(const listener of connectionListeners)listener(false);},deferGrant(){deferGrant=true;},finishGrant(){finishGrant();},deny(){for(const {value}of callbacks.values())value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});},
 removeSelected(){const name='fleet:listDevices',old=values.get(name);callbacks.get(name).value({...old,devices:old.devices.slice(1)});},
 refresh(){for(const [name,raw]of values)callbacks.get(name).value({...raw});}};
 createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional data</span>}><StaffApp source={source}/></Shell>);
@@ -25,7 +30,7 @@ createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional
 declare global {
   interface Window { staffInventoryTest: {
     calls: { name: string; args: Record<string, unknown> }[];
-    deny(): void; removeSelected(): void; refresh(): void; deferGrant(): void; finishGrant(): void;
+    deny(): void; removeSelected(): void; refresh(): void; deferGrant(): void; finishGrant(): void; disconnect(): void;
   } }
 }
 const detail = (page: Page) => page.locator(".staff-inventory-detail");
@@ -146,6 +151,41 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       expect(await panel(page).innerText()).toContain("Revoked");
       expect(await panel(page).getByRole("button", { name: "Replace credential", exact: true }).count()).toBe(0);
       await capture(page, "device-revoked-filter");
+    } finally { await page.close(); }
+  });
+  it("says whether the bus or only the office can end a trip that outlived its shift", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}staff-inventory-test?mode=shift#/staff/devices`);
+      await options(page).filter({ hasText: "Bench Pi" }).click();
+      expect(await panel(page).innerText()).toMatch(/Driver shift ended .+\. The driver can still end this trip on the bus until /);
+      await capture(page, "device-trip-shift-ended-phone");
+      await options(page).filter({ hasText: "Pi in Bus 7" }).click();
+      expect(await panel(page).innerText()).toContain("Driver shift withdrawn: the driver can't end this trip on the bus. When it's over, end it here with Cancel run; families then see the trip as cancelled.");
+      await capture(page, "device-trip-shift-withdrawn-phone");
+      // Disconnected: the cached shift answer may be out of date, so nothing is claimed.
+      await options(page).filter({ hasText: "Bench Pi" }).click();
+      await page.evaluate(() => window.staffInventoryTest.disconnect());
+      await panel(page).getByText(/^Driver shift can't be confirmed/).waitFor();
+      expect(await panel(page).innerText()).not.toMatch(/can still end this trip/);
+      await capture(page, "device-trip-shift-disconnected-phone");
+    } finally { await page.close(); }
+  });
+  it("keeps an expired shift that can still end its trip listed and revocable", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
+    const confirms: string[] = [];
+    page.on("dialog", (dialog) => { confirms.push(dialog.message()); void dialog.accept(); });
+    try {
+      await page.goto(`${url}staff-inventory-test?mode=finishing#/staff/drivers`);
+      const morgan = options(page).filter({ hasText: "Morgan Driver" });
+      expect(await morgan.innerText()).toContain("Pi in Bus 7 · shift ended, can still end its trip until");
+      await morgan.click();
+      expect(await panel(page).innerText()).toContain("Can still end its active trip on Route 4 Afternoon until");
+      await capture(page, "driver-shift-finishing-trip-phone");
+      await panel(page).getByRole("button", { name: "Revoke grant", exact: true }).click();
+      await page.waitForFunction(() => window.staffInventoryTest.calls.length === 1);
+      expect(confirms).toEqual([expect.stringContaining("revoking also stops it from ending its active trip")]);
+      expect(await page.evaluate(() => window.staffInventoryTest.calls[0])).toEqual({ name: "driverGrants:revokeForStaff", args: { grantId: "demo_grant_finishing" } });
     } finally { await page.close(); }
   });
   it("retains a shift approval draft on its named driver across selection", async () => {

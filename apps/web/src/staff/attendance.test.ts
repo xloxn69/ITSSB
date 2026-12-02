@@ -25,7 +25,7 @@ const source: StaffSource = {
 function receive(value: unknown) {
   vi.mocked(useTripHistory).mockReturnValue({ state: { kind: "ready", value: value as Extract<StaffTripPageResult, { status: "ready" }> }, filter: "", page: 1,
     setFilter: () => {}, first: () => {}, previous: () => {}, next: () => {} });
-  vi.mocked(useStaffQuery).mockReturnValue({ state: { kind: "ready", value }, receivedAtWallMs: 0 });
+  vi.mocked(useStaffQuery).mockReturnValue({ state: { kind: "ready", value }, receivedAtWallMs: 0, retry: () => {} });
 }
 
 afterEach(() => vi.clearAllMocks());

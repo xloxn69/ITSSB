@@ -17,19 +17,33 @@ installStyles();
 const params = new URLSearchParams(location.search);
 const base = fixtureSource('two-students');
 const stats = { starts:0, stops:0 };
+const firstUse = params.has('first-use');
+let enableTrips = () => {};
+const baseFlows = familyFlowSource(params.get('variant') ?? 'default');
+const requests = { starts: 0, stops: 0 };
+const flows = { ...baseFlows, watch(name, args, emit, fail) {
+  const stop = baseFlows.watch(name, args, emit, fail);
+  if (name !== 'enrollment:myRequests' && name !== 'guardianLinks:myRequests') return stop;
+  requests.starts++;
+  return () => { requests.stops++; stop(); };
+} };
 const source = { ...base, assignments(emit, fail) {
   stats.starts++;
-  const stop = base.assignments(emit, fail);
+  let stop = () => {};
+  if (firstUse) {
+    emit({ schemaVersion: 1, serverNowMs: Date.now(), status: 'ready', assignments: [] });
+    enableTrips = () => { stop = base.assignments(emit, fail); };
+  } else stop = base.assignments(emit, fail);
   return () => { stats.stops++; stop(); };
 } };
 const store = new TrackStore(source);
-window.familyNavigationTest = { selected: () => store.selectedAssignmentId, stats };
-createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional data</span>}><FamilyApp source={familyFlowSource(params.get('variant') ?? 'default')} track={<TrackPage store={store} onSignIn={()=>{}}/>}/></Shell>);
+window.familyNavigationTest = { selected: () => store.selectedAssignmentId, stats, requests, enableTrips: () => enableTrips() };
+createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional data</span>}><FamilyApp source={flows} track={<TrackPage store={store} familySource={firstUse ? flows : undefined} onSignIn={()=>{}}/>}/></Shell>);
 `;
 
 declare global {
   interface Window {
-    familyNavigationTest: { selected(): string | null; stats: { starts: number; stops: number } };
+    familyNavigationTest: { selected(): string | null; enableTrips(): void; stats: { starts: number; stops: number }; requests: { starts: number; stops: number } };
   }
 }
 
@@ -56,6 +70,71 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family return navigatio
     browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   }, 30_000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
+
+  it("offers the three first-use paths and preserves the typed guardian draft", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(2500);
+    try {
+      await page.goto(`${url}family-navigation-test?first-use&variant=empty#/`);
+      await page.getByRole("heading", { name: "Set up bus access" }).waitFor();
+      expect(await page.getByRole("link", { name: "I have a route code" }).getAttribute("href")).toBe("#/join");
+      expect(await page.getByRole("link", { name: "I already requested access" }).getAttribute("href")).toBe("#/requests");
+      await page.getByRole("link", { name: "I have a guardian code", exact: true }).press("Enter");
+      const name = page.getByLabel("Your name", { exact: true });
+      await name.fill("Pat Fictional");
+      await page.getByRole("link", { name: "Track", exact: true }).press("Enter");
+      await page.getByRole("link", { name: "I have a guardian code", exact: true }).press("Enter");
+      expect(await name.inputValue()).toBe("Pat Fictional");
+    } finally { await page.close(); }
+  });
+
+  it("removes first-use student labels and restarts both request reads after foregrounding", async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(4000);
+    const student = page.getByText("Alex Fictional · Route 17 Morning", { exact: true });
+    try {
+      await page.goto(`${url}family-navigation-test?first-use#/`);
+      await student.waitFor();
+      expect(await page.evaluate(() => window.familyNavigationTest.requests)).toEqual({ starts: 2, stops: 0 });
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.waitForFunction(() => window.familyNavigationTest.requests.stops === 2);
+      expect(await student.count()).toBe(0);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await student.waitFor();
+      expect(await page.evaluate(() => window.familyNavigationTest.requests)).toEqual({ starts: 4, stops: 2 });
+    } finally { await page.close(); }
+  });
+
+  for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) {
+    it(`shows pending requests before approval at ${width} ${colorScheme}`, async () => {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });
+      page.setDefaultTimeout(4000);
+      try {
+        await page.route("https://tile.openstreetmap.org/**", route => route.abort());
+        await page.goto(`${url}family-navigation-test?first-use#/`);
+        const setup = page.getByRole("region", { name: "Waiting for the school" });
+        await setup.getByText("Alex Fictional · Route 17 Morning", { exact: true }).waitFor();
+        expect(await setup.getByText("Guardian link request", { exact: true }).count()).toBe(1);
+        expect(await setup.getByText(/Route 4 Afternoon/).count()).toBe(0);
+        expect(await page.getByRole("region", { name: /^Street map/ }).count()).toBe(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await setup.getByRole("link", { name: "View my requests" }).press("Enter");
+        await page.getByRole("heading", { name: "My requests", exact: true }).waitFor();
+        await page.getByRole("link", { name: "Track", exact: true }).press("Enter");
+        await setup.waitFor();
+        await page.evaluate(() => window.familyNavigationTest.enableTrips());
+        await page.getByRole("heading", { name: "Sam Example", exact: true }).waitFor();
+        expect(await setup.count()).toBe(0);
+        expect(await page.evaluate(() => window.familyNavigationTest.selected())).toBe("demo_assignment_001");
+      } finally { await page.close(); }
+    });
+  }
 
   it("returns from a guardian task to Track without resetting the selected child", async () => {
     const page = await browser.newPage();
@@ -107,7 +186,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family return navigatio
           await page.locator('nav[aria-label="Family actions"]').waitFor();
           if (state === "join-expired") {
             await page.getByLabel("Route code", { exact: true }).fill("EXPAAAAAAAAAAAAAAAAA");
-            await page.getByRole("heading", { name: "This code has expired", exact: true }).waitFor();
+            await page.getByRole("heading", { name: "This route code has expired", exact: true }).waitFor();
           }
           if (state.endsWith("-sent")) {
             await page.getByLabel(route === "join" ? "Route code" : "Guardian code", { exact: true }).fill("AAAABBBBCCCCDDDDEEEE");

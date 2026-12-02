@@ -557,6 +557,7 @@ def test_a_correction_names_the_current_record(tmp_path, pin_hash, backend):
         assignmentId="demo_assignment_002",
         status="not_boarded",
         reason="Stayed home today",
+        expectedCurrentCheckInId=current["checkIn"]["checkInId"],
     )
     assert code == 200
     env.tick()
@@ -564,6 +565,165 @@ def test_a_correction_names_the_current_record(tmp_path, pin_hash, backend):
     assert a["sync"] == "synced" and a["checkIn"]["source"] == "staff_correction"
     sent = json.loads(backend.action_bodies[request_id][0])
     assert sent["correctsCheckInId"] == current["checkIn"]["checkInId"]
+
+
+def test_a_second_correction_waits_for_the_first_to_sync(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    env.advance(ROSTER_REUSE_MS + 1)
+    roster = env.roster()[1]
+    reviewed = next(s for s in roster["students"] if s["assignmentId"] == "demo_assignment_002")
+    correction = {
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "not_boarded",
+        "reason": "Stayed home today",
+        "expectedCurrentCheckInId": reviewed["checkIn"]["checkInId"],
+    }
+    backend.mode = "down"
+    first = rid()
+    assert env.action(requestId=first, **correction)[0] == 200
+    env.tick()
+    assert env.actions()[first]["sync"] == "pending"
+    # The browser lost the reply and the frozen command: a new request ID is refused.
+    code, body = env.action(requestId=rid(), **correction)
+    assert (code, body["error"]) == (409, "CORRECTION_PENDING")
+    # The exact retry still gets the saved answer, and other students are not blocked.
+    code, body = env.action(requestId=first, **correction)
+    assert code == 200 and body["action"]["requestId"] == first
+    code, _ = env.action(
+        type="recordAttendance", assignmentId="demo_assignment_001", status="boarded"
+    )
+    assert code == 200
+    backend.mode = "ok"
+    env.advance(120_000)
+    env.tick()
+    assert env.actions()[first]["sync"] == "synced"
+    sent = [
+        r
+        for r, bodies in backend.action_bodies.items()
+        if json.loads(bodies[0])["type"] == "correctAttendance"
+    ]
+    assert sent == [first]
+
+
+def test_a_correction_rechecks_the_record_under_the_write_lock(
+    tmp_path, pin_hash, backend, monkeypatch
+):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    env.advance(ROSTER_REUSE_MS + 1)
+    roster = env.roster()[1]
+    reviewed = next(s for s in roster["students"] if s["assignmentId"] == "demo_assignment_002")
+    correction = {
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "not_boarded",
+        "reason": "Stayed home today",
+        "expectedCurrentCheckInId": reviewed["checkIn"]["checkInId"],
+    }
+    backend.mode = "down"
+    first = rid()
+    assert env.action(requestId=first, **correction)[0] == 200
+    env.tick()
+    backend.mode = "ok"
+    # The first correction syncs after a second save read the record, just before
+    # that save takes the write lock.
+    original = Database.transaction
+    synced: list[bool] = []
+
+    def sync_first(self):
+        if self.write_guard is not None and not synced:
+            synced.append(True)
+            env.advance(120_000)
+            env.tick()
+        return original(self)
+
+    monkeypatch.setattr(Database, "transaction", sync_first)
+    code, body = env.action(requestId=rid(), **correction)
+    assert synced and env.actions()[first]["sync"] == "synced"
+    assert (code, body["error"]) == (409, "CORRECTION_CHANGED")
+    corrections = [a for a in env.actions().values() if a["type"] == "correctAttendance"]
+    assert [a["requestId"] for a in corrections] == [first]
+
+
+def test_an_overlapping_retry_gets_the_saved_correction(tmp_path, pin_hash, backend, monkeypatch):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    env.advance(ROSTER_REUSE_MS + 1)
+    roster = env.roster()[1]
+    reviewed = next(s for s in roster["students"] if s["assignmentId"] == "demo_assignment_002")
+    correction = {
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "not_boarded",
+        "reason": "Stayed home today",
+        "expectedCurrentCheckInId": reviewed["checkIn"]["checkInId"],
+    }
+    backend.mode = "down"
+    request_id = rid()
+    # The retry has passed the saved-request lookup; the original save commits
+    # just before the retry takes the write lock.
+    original = Database.transaction
+    started: list[bool] = []
+    raced: list[tuple[int, dict]] = []
+
+    def original_commits_first(self):
+        if self.write_guard is not None and not started:
+            started.append(True)
+            raced.append(env.action(requestId=request_id, **correction))
+        return original(self)
+
+    monkeypatch.setattr(Database, "transaction", original_commits_first)
+    code, body = env.action(requestId=request_id, **correction)
+    assert raced and raced[0][0] == 200
+    assert code == 200 and body["action"]["requestId"] == request_id
+    corrections = [a for a in env.actions().values() if a["type"] == "correctAttendance"]
+    assert [a["requestId"] for a in corrections] == [request_id]
+
+
+def test_a_retry_whose_original_synced_meanwhile_gets_the_saved_answer(
+    tmp_path, pin_hash, backend, monkeypatch
+):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    env.advance(ROSTER_REUSE_MS + 1)
+    roster = env.roster()[1]
+    reviewed = next(s for s in roster["students"] if s["assignmentId"] == "demo_assignment_002")
+    correction = {
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "not_boarded",
+        "reason": "Stayed home today",
+        "expectedCurrentCheckInId": reviewed["checkIn"]["checkInId"],
+    }
+    request_id = rid()
+    # The retry's saved-request lookup misses; the original then saves and syncs,
+    # so the record changes before the retry checks it.
+    original_seen = StudentDesk._seen
+    started: list[bool] = []
+
+    def original_saves_and_syncs(db, rid_, intent, run_id):
+        answer = original_seen(db, rid_, intent, run_id)
+        if answer is None and not started:
+            started.append(True)
+            assert env.action(requestId=request_id, **correction)[0] == 200
+            env.advance(120_000)
+            env.tick()
+        return answer
+
+    monkeypatch.setattr(StudentDesk, "_seen", staticmethod(original_saves_and_syncs))
+    code, body = env.action(requestId=request_id, **correction)
+    assert started and env.actions()[request_id]["sync"] == "synced"
+    assert code == 200 and body["action"]["requestId"] == request_id
 
 
 def test_a_correction_needs_an_existing_record(tmp_path, pin_hash, backend):
@@ -574,8 +734,35 @@ def test_a_correction_needs_an_existing_record(tmp_path, pin_hash, backend):
         assignmentId="demo_assignment_002",
         status="boarded",
         reason="Was on board",
+        expectedCurrentCheckInId="fake_unseen_record",
     )
     assert (code, body["error"]) == (409, "NOTHING_TO_CORRECT")
+
+
+def test_a_correction_must_name_the_record_the_driver_reviewed(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    request_id = rid()
+    code, body = env.action(
+        requestId=request_id,
+        type="correctAttendance",
+        assignmentId="demo_assignment_002",
+        status="not_boarded",
+        reason="Stayed home",
+    )
+    assert (code, body["error"]) == (400, "BAD_INPUT")
+    db = Database(env.db_path)
+    try:
+        assert (
+            db.conn.execute(
+                "SELECT 1 FROM roster_actions WHERE request_id=?", (request_id,)
+            ).fetchone()
+            is None
+        )
+    finally:
+        db.close()
 
 
 def test_same_request_id_returns_the_saved_action_and_new_content_conflicts(
@@ -783,12 +970,14 @@ def test_a_record_synced_before_the_roster_refreshed_can_be_corrected(tmp_path, 
     )
     assert code == 200
     env.tick()  # accepted; the cached roster still has no record for this student
+    accepted = backend.check_ins[(env.run_id, "demo_assignment_002")][-1]["checkInId"]
     backend.mode = "down"  # so the roster can't refresh
     code, body = env.action(
         type="correctAttendance",
         assignmentId="demo_assignment_002",
         status="not_boarded",
         reason="Stayed home",
+        expectedCurrentCheckInId=accepted,
     )
     assert code == 200, body
     assert body["action"]["sync"] == "pending"
@@ -812,13 +1001,14 @@ def test_another_routes_driver_sees_no_names_in_the_change_summary(tmp_path, pin
     assert "Example" not in json.dumps(env.status())
 
 
-def test_a_correction_targets_the_newest_record_from_any_source(tmp_path, pin_hash, backend):
+def test_a_newer_record_from_another_source_is_never_corrected_unseen(tmp_path, pin_hash, backend):
     env = Env(tmp_path, pin_hash, backend)
     env.roster()
     env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
-    env.tick()  # the device's record A is accepted
-    # Staff then correct it on the server (record B, received later).
+    env.tick()  # the device's record A is accepted; the driver reviews A
     rows = backend.check_ins[(env.run_id, "demo_assignment_002")]
+    reviewed = rows[-1]["checkInId"]
+    # Staff then correct it on the server (record B, received later).
     newer = {
         **rows[-1],
         "checkInId": "fake_check_in_staff",
@@ -830,17 +1020,23 @@ def test_a_correction_targets_the_newest_record_from_any_source(tmp_path, pin_ha
     env.advance(ROSTER_REUSE_MS + 1)
     assert env.roster()[0] == 200  # the roster now shows B
     request_id = rid()
-    code, body = env.action(
-        requestId=request_id,
-        type="correctAttendance",
-        assignmentId="demo_assignment_002",
-        status="boarded",
-        reason="Was aboard after all",
-    )
+    correction = {
+        "requestId": request_id,
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "boarded",
+        "reason": "Was aboard after all",
+    }
+    # The driver's form still names A: conflict, nothing queued, B untouched.
+    code, body = env.action(**correction, expectedCurrentCheckInId=reviewed)
+    assert (code, body["error"]) == (409, "CORRECTION_CHANGED")
+    assert request_id not in backend.action_bodies
+    # After reviewing B, the same intent targets B.
+    code, body = env.action(**correction, expectedCurrentCheckInId="fake_check_in_staff")
     assert code == 200, body
     env.tick()
     sent = json.loads(backend.action_bodies[request_id][-1])
-    assert sent["correctsCheckInId"] == "fake_check_in_staff"
+    assert sent["correctsCheckInId"] == sent["expectedCurrentCheckInId"] == "fake_check_in_staff"
 
 
 def test_replaying_another_routes_request_id_reveals_nothing(tmp_path, pin_hash, backend):
