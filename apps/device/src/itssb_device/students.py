@@ -642,6 +642,8 @@ class StudentDesk:
         if reply.kind == "refused":
             with db.transaction() as tx:
                 tx.execute("DELETE FROM roster_cache WHERE run_id=?", (run_id,))
+                if reply.http_status in (401, 403):
+                    db.remember_trip_grant_denial(tx, grant)
             code = reply.code or "REFUSED"
             words = SERVER_REFUSAL_WORDS.get(
                 code, f"The school server refused the roster ({code})."

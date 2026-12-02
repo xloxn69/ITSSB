@@ -154,7 +154,7 @@ struct MyRouteView: View {
         Section("Trip check-in") {
             if assignment.relationship == .self, enrollment != nil {
                 Button {
-                    checkInAssignment = OwnAssignment(id: assignment.assignmentId, routeLabel: assignment.routeLabel)
+                    checkInAssignment = OwnAssignment(assignment, in: model.assignments)
                 } label: {
                     Label("Check in on the bus", systemImage: AppSymbols.checkIn)
                 }

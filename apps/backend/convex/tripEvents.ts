@@ -72,6 +72,7 @@ function accepted(
       startedAtMs: run.startedAtMs ?? run._creationTime,
       endedAtMs: operation === "startRun" ? null : (run.endedAtMs ?? null),
       serverNowMs: nowMs,
+      ...(operation === "startRun" && run.tripIdentity ? { tripIdentity: run.tripIdentity } : {}),
     },
   };
 }
@@ -159,7 +160,10 @@ async function startRun(
   const routeVersionId = ctx.db.normalizeId("routeVersions", r.routeVersionId);
   if (!routeVersionId || !grant.routeVersionIds.includes(routeVersionId)) return GRANT_DENIED;
   const version = await ctx.db.get(routeVersionId);
-  if (!version || !(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
+  if (!version) return GRANT_DENIED;
+  // A version superseded by a later approval can't start a new run, even if
+  // an older grant still names it (docs/08 §11).
+  if (!(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
 
   if (r.capturedAtMs > nowMs + MAX_FUTURE_SKEW_MS || r.capturedAtMs < nowMs - MAX_START_AGE_MS) {
     return fail(400, "CLOCK_OUT_OF_RANGE", "capturedAtMs is too far from the server clock.");
@@ -193,6 +197,7 @@ async function startRun(
     return fail(409, "ACTIVE_RUN_CONFLICT", "This bus or route already has an active run.");
   }
 
+  const route = version.routeId ? await ctx.db.get(version.routeId) : null;
   const runId = await ctx.db.insert("runs", {
     deviceId: device._id,
     routeVersionId,
@@ -204,6 +209,15 @@ async function startRun(
     serviceDate: r.serviceDate,
     serviceTimezone: r.serviceTimezone,
     startCapturedAtMs: r.capturedAtMs,
+    tripIdentity: {
+      routeVersionId,
+      routeLabel: version.label,
+      direction: route?.direction ?? null,
+      busLabel: device.busLabel ?? null,
+      serviceDate: r.serviceDate,
+      serviceTimezone: r.serviceTimezone,
+      startedAtMs: nowMs,
+    },
   });
   await captureRunRoster(ctx, runId, routeVersionId, nowMs);
   await ctx.db.insert("auditLog", {

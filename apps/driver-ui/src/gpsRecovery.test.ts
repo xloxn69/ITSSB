@@ -8,7 +8,8 @@ describe("GPS-loss operational handoff", () => {
   it("keeps the active trip identified without granting parked access", () => {
     const o = observed(active());
     expect(gpsRecovery(o)?.title).toContain("Trip still active");
-    expect(gpsRecovery(o)?.identity).toContain("example_trip_12");
+    expect(gpsRecovery(o)?.identity).toContain("Trip name unavailable");
+    expect(gpsRecovery(o)?.identity).not.toContain("example_trip_12");
     for (const screen of ["D14", "D17", "D19", "D20", "D23"] as const) expect(selectScreen(o, screen)).toBe("D13");
   });
   it("ages the original last fix and distinguishes no fix after restart", () => {
@@ -21,7 +22,7 @@ describe("GPS-loss operational handoff", () => {
   it("uses only configured public bus and office details, with an explicit missing fallback", () => {
     const s = active();
     s.operatingHelp = { busLabel: "Example Bus 12", officeContact: "Example dispatch radio channel 2" };
-    expect(gpsRecovery(observed(s))).toMatchObject({ identity: "Example Bus 12 · Trip example_trip_12", office: "Example dispatch radio channel 2" });
+    expect(gpsRecovery(observed(s))).toMatchObject({ identity: "Example Bus 12 · Trip name unavailable", office: "Example dispatch radio channel 2" });
     expect(gpsRecovery(observed(active()))?.office).toContain("not configured");
   });
   it("does not replay active-trip guidance after local status stops answering", () => {

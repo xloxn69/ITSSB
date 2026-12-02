@@ -539,6 +539,8 @@ def test_a_school_refusal_of_the_late_end_keeps_the_trip_active_and_sends_the_dr
     assert refused["completedLocally"] is False and refused["endSync"] == "rejected"
     assert "ask the office" in refused["message"]
     assert ended_here(env) == ("active", None)
+    with closing(Database(env.db_path)) as db:
+        assert db.trip_grant_denied(trips.ends()[0]["driverOperatingGrant"])
     offered = kiosk.get("/api/status")["capabilities"]["endAfterShift"]
     assert offered["available"] is False and "office" in offered["reason"]
     # The refusal is kept: the same request answers from it, a new one is refused here.

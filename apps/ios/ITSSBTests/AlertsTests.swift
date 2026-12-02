@@ -222,6 +222,8 @@ final class AlertsTests: XCTestCase {
     func testNotificationTapCarriesOnlyTheAssignment() {
         XCTAssertEqual(NotificationRouter.assignmentId(from: ["itssb": ["type": "approaching",
                                                                          "assignmentId": "a1"]]), "a1")
+        XCTAssertEqual(NotificationRouter.assignmentId(from: ["itssb": ["type": "trip_update",
+                                                                         "assignmentId": "a2"]]), "a2")
         XCTAssertNil(NotificationRouter.assignmentId(from: ["aps": ["alert": "x"]]))
     }
 

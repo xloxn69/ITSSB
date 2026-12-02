@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from .database import Database
+from .models import StartedTripIdentity
 from .roster_contracts import Roster
 from .uploader import HttpTransport, TransportError
 
@@ -102,6 +103,7 @@ class StartRunResult:
     state: str | None = None
     code: str | None = None
     prepared_roster: dict[str, Any] | None = None
+    trip_identity: StartedTripIdentity | None = None
 
 
 class RunStarter(Protocol):
@@ -137,6 +139,7 @@ def _record_start_result(
             result.run_id,
             prepared_roster=result.prepared_roster,
             fetched_at_ms=now_ms,
+            trip_identity=result.trip_identity,
         )
         log.info("run start accepted: runId=%s requestId=%s", result.run_id, request_id)
     elif result.status in ("rejected", "unavailable"):
@@ -171,6 +174,47 @@ class TripEventResult:
     run_state: str | None = None
     cancelled_at_ms: int | None = None
     prepared_roster: dict[str, Any] | None = None
+    trip_identity: StartedTripIdentity | None = None
+
+
+def _started_trip_identity(data: dict, request: dict) -> StartedTripIdentity | None:
+    """Discard optional display data that does not match the frozen command."""
+    raw = data.get("tripIdentity")
+    if (
+        request.get("type") != "startRun"
+        or data.get("state") != "active"
+        or not isinstance(request.get("requestId"), str)
+        or data.get("requestId") != request["requestId"]
+        or not isinstance(raw, dict)
+    ):
+        return None
+    route = raw.get("routeLabel")
+    bus = raw.get("busLabel")
+    direction = raw.get("direction")
+    start = raw.get("startedAtMs")
+    if (
+        not isinstance(route, str)
+        or not route.strip()
+        or (bus is not None and not isinstance(bus, str))
+        or direction not in (None, "to_school", "from_school")
+        or type(start) is not int
+        or not 0 <= start <= 8_640_000_000_000_000
+        or start != data.get("startedAtMs")
+        or any(
+            not isinstance(request.get(key), str) or raw.get(key) != request[key]
+            for key in ("routeVersionId", "serviceDate", "serviceTimezone")
+        )
+    ):
+        return None
+    return StartedTripIdentity(
+        routeVersionId=request["routeVersionId"],
+        routeLabel=route,
+        direction=direction,
+        busLabel=bus,
+        serviceDate=request["serviceDate"],
+        serviceTimezone=request["serviceTimezone"],
+        startedAtMs=start,
+    )
 
 
 class HttpTripEvents:
@@ -226,6 +270,7 @@ class HttpTripEvents:
                     None,
                     200,
                     prepared_roster=prepared,
+                    trip_identity=_started_trip_identity(data, payload),
                 )
             return TripEventResult("unknown", code="BAD_RESPONSE", http_status=200)
         err = data.get("error")
@@ -255,7 +300,7 @@ class HttpRunStarter:
             prepared = r.prepared_roster
             if prepared is not None and prepared.get("routeVersionId") != request.route_version_id:
                 prepared = None
-            return StartRunResult("accepted", r.run_id, r.state, None, prepared)
+            return StartRunResult("accepted", r.run_id, r.state, None, prepared, r.trip_identity)
         return StartRunResult(r.status, code=r.code)
 
 
@@ -272,7 +317,9 @@ def retry_pending_start(db: Database, events: HttpTripEvents, now_ms: int) -> No
     prepared = reply.prepared_roster
     if prepared is not None and prepared.get("routeVersionId") != payload["routeVersionId"]:
         prepared = None
-    result = StartRunResult(reply.status, reply.run_id, reply.state, reply.code, prepared)
+    result = StartRunResult(
+        reply.status, reply.run_id, reply.state, reply.code, prepared, reply.trip_identity
+    )
     _record_start_result(db, payload["requestId"], result, now_ms)
 
 
@@ -301,7 +348,15 @@ def send_end(
         log.info("run end accepted: runId=%s", payload["runId"])
     elif r.status == "rejected":
         # Kept with its reason for review; the local completion stands.
-        db.resolve_end_request(payload["requestId"], "rejected", r.code, now_ms)
+        db.resolve_end_request(
+            payload["requestId"],
+            "rejected",
+            r.code,
+            now_ms,
+            denied_grant=payload["driverOperatingGrant"]
+            if r.code == "GRANT_NOT_AUTHORIZED"
+            else None,
+        )
         log.error("run end rejected: runId=%s code=%s", payload["runId"], r.code)
         if r.run_state == "cancelled":
             # Staff cancelled it before the driver's end arrived (docs/13 D14).
@@ -330,7 +385,15 @@ def send_shift_end(
         db.complete_shift_end(request_id, now_ms)
         log.info("end after shift accepted: runId=%s", payload["runId"])
     elif r.status == "rejected":
-        db.resolve_shift_end(request_id, "rejected", r.code, now_ms)
+        db.resolve_shift_end(
+            request_id,
+            "rejected",
+            r.code,
+            now_ms,
+            denied_grant=payload["driverOperatingGrant"]
+            if r.code == "GRANT_NOT_AUTHORIZED"
+            else None,
+        )
         log.error("end after shift rejected: runId=%s code=%s", payload["runId"], r.code)
         if r.run_state == "cancelled":
             # Staff cancelled it before this end arrived (docs/13 D14).

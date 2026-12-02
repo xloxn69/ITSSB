@@ -31,6 +31,18 @@ class SchoolTransportContact(TypedDict):
     hours: str | None
 
 
+class StartedTripIdentity(TypedDict):
+    """Driver display context from the school's exact accepted start receipt."""
+
+    routeVersionId: str
+    routeLabel: str
+    direction: Literal["to_school", "from_school"] | None
+    busLabel: str | None
+    serviceDate: str
+    serviceTimezone: str
+    startedAtMs: int
+
+
 class StaffTripHistoryTiming(TypedDict, total=False):
     """Additive staff history timing fields; the Pi does not make this read."""
 
@@ -98,3 +110,32 @@ class ServiceNotice(TypedDict):
     lateStartMinutes: int | None
     notice: str
     validUntilMs: int
+
+
+class TripUpdateSummary(TypedDict):
+    """Family-only historical fact (docs/08 §9.3); never a Pi position or ETA."""
+
+    alertId: str
+    type: Literal["trip_cancelled", "replacement_started"]
+    serviceDate: NotRequired[str]
+    serviceTimezone: NotRequired[str]
+    assignmentId: str
+    runId: str
+    createdAtMs: int
+
+
+class NotificationPreference(TypedDict):
+    """Family-only preference; an older writer omits and preserves trip updates."""
+
+    assignmentId: str
+    approachingEnabled: bool
+    approachingMinutes: int
+    updatedAtMs: int | None
+    tripUpdatesEnabled: NotRequired[bool]
+
+
+class NotificationTapPayload(TypedDict):
+    """Generic APNs routing metadata. The Pi never sends or receives pushes."""
+
+    type: Literal["approaching", "trip_update"]
+    assignmentId: str

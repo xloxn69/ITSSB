@@ -187,6 +187,7 @@ svg.route .stop-n { fill: var(--color-on-brand); font-size: var(--font-size-capt
 /* D15-D19: QR codes and the roster */
 .qr-page { display: flex; flex-direction: column; }
 .qr-page > .row { flex-shrink: 0; }
+.qr-page .trip-identity { flex: 1; }
 .qr-page .qr-wrap { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .qr-page .qr-box { height: 100%; max-height: calc(var(--touch-driver-action) * 3); }
 .qr-wrap { display: grid; grid-template-columns: auto 1fr; gap: var(--space-xl); align-items: start; }
@@ -231,12 +232,12 @@ button.field.active { border-color: var(--color-brand); }
 .cockpit-heading .driver-control { min-height: calc(var(--touch-driver-control) - var(--space-lg)); }
 .cockpit-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); }
 .eyebrow { font-size: var(--driver-font-min); font-weight: var(--font-weight-semibold); color: var(--color-text-secondary); }
-.cockpit-heading h1 { line-height: 1.15; }
+.cockpit-heading h1 { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 .motion-badge { display: inline-flex; gap: var(--space-sm); align-items: center; padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-pill); background: var(--color-surface-muted); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold); }
 .motion-badge.lv-ok { color: var(--color-status-fresh); background: var(--color-status-fresh-wash); }
 .motion-badge .icon { width: var(--space-xl); height: var(--space-xl); }
-.cockpit-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--space-lg); }
+.cockpit-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-lg); }
 .cockpit .action { min-height: calc(var(--touch-driver-action) + var(--space-xl)); padding: var(--space-lg) var(--space-xl);
   align-content: center; justify-items: center; text-align: center; gap: var(--space-sm); border-color: var(--color-border-strong); }
 .action .icon { width: var(--driver-action-icon); height: var(--driver-action-icon); }
@@ -279,7 +280,8 @@ button.field.active { border-color: var(--color-brand); }
 .map-placeholder .icon { width: var(--driver-panel-icon); height: var(--driver-panel-icon); }
 .map-placeholder h2 { font-size: var(--driver-font-headline); }
 .map-stop { min-height: var(--touch-driver-control); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-md); padding: var(--space-lg); }
-.map-stop p, .eta { font-size: var(--driver-font-min); }
+.map-stop p, .eta, .trip-identity-wide { font-size: var(--driver-font-min); overflow-wrap: anywhere; }
+.journey-panel > .trip-identity-wide { padding: var(--space-md) var(--space-lg); }
 .map-stop .eta { max-width: calc(var(--touch-driver-control) * 2); text-align: right; }
 .map-bus { position: relative; width: var(--driver-brand-icon); height: var(--driver-brand-icon); }
 .map-bus img { width: 100%; height: 100%; border: var(--stroke-ring) solid var(--color-marker-outline); border-radius: var(--radius-sm); }
@@ -309,7 +311,7 @@ button.field.active { border-color: var(--color-brand); }
   box-shadow: var(--driver-shadow-panel); padding: var(--space-md) var(--space-lg); grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
 .cockpit-heading { gap: var(--space-sm); }
 .cockpit-heading > .btn { font-size: var(--driver-font-min); padding-inline: var(--space-md); }
-.cockpit-grid { min-height: 0; grid-template-columns: 1.4fr 1fr; gap: var(--space-lg); }
+.cockpit-grid { min-height: 0; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-lg); }
 /* Home: the stage's lead task, the trip in progress, then the smaller actions. */
 .cockpit .actions { min-height: 0; display: flex; flex-direction: column; gap: var(--space-lg); }
 .cockpit .actions > .action-primary, .cockpit .actions > .home-info { flex: 1 1 0; min-height: var(--touch-driver-action); }
@@ -363,6 +365,10 @@ button.field.active { border-color: var(--color-brand); }
 .student-form .confirm .row .btn { padding-inline: var(--space-sm); min-width: 0; white-space: normal; margin-left: 0; }
 .report-reasons { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-lg); }
 .report-page, .report-delay { gap: var(--space-sm); }
+.report-heading { flex: 1; min-width: 0; }
+.trip-identity { min-width: 0; overflow-wrap: anywhere; }
+h2.trip-identity { font-size: var(--driver-font-body); line-height: 1.2; }
+.report-heading .trip-identity { font-size: var(--driver-font-min); }
 .report-delay { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: var(--space-lg); }
 .report-delay > h2 { grid-column: 1 / -1; }
 .report-delay > .card { padding: var(--space-sm) var(--space-lg); gap: var(--space-xs); }

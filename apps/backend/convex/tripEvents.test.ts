@@ -133,6 +133,36 @@ describe("startRun", () => {
     expect(await runCount(t)).toBe(1);
   });
 
+  it("preserves the accepted trip identity on exact recovery after a rename and grant expiry", async () => {
+    const { t, deviceA, grantA, routeA } = await setup();
+    await t.run(async (ctx) => {
+      const route = await ctx.db.insert("routes", {
+        label: "Route 17", direction: "from_school", currentVersionId: routeA, createdAtMs: Date.now(),
+      });
+      await ctx.db.patch(routeA, { routeId: route, label: "Route 17 Afternoon" });
+      await ctx.db.patch(deviceA, { busLabel: "Bus 12" });
+    });
+    const body = startBody(routeA);
+    const first = await post(t, "/device/v1/trip-events", SECRET_A, body);
+    expect(first.status).toBe(200);
+    expect(first.body.tripIdentity).toEqual({
+      routeVersionId: routeA, routeLabel: "Route 17 Afternoon", direction: "from_school", busLabel: "Bus 12",
+      serviceDate: body.serviceDate, serviceTimezone: TZ, startedAtMs: first.body.startedAtMs,
+    });
+    await t.run(async (ctx) => {
+      await ctx.db.patch(deviceA, { busLabel: "Replacement bus" });
+      await ctx.db.patch(grantA, { expiresAtMs: Date.now() - 1 });
+    });
+    const retry = await post(t, "/device/v1/trip-events", SECRET_A, body);
+    expect(retry.status).toBe(200);
+    expect(retry.body.tripIdentity).toEqual(first.body.tripIdentity);
+    expect(retry.body).not.toHaveProperty("preparedRoster");
+    const refused = await post(t, "/device/v1/trip-events", SECRET_B, body);
+    expect(refused.status).toBe(403);
+    expect(refused.body).not.toHaveProperty("tripIdentity");
+    expect(await runCount(t)).toBe(1);
+  });
+
   it("the same requestId with different content is a conflict, not the old run", async () => {
     const { t, routeA } = await setup();
     const body = startBody(routeA);

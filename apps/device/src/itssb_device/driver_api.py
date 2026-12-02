@@ -441,7 +441,20 @@ class DriverApi:
                         "reports": RunReportDesk.trip_delivery_counts(db, context.run_id),
                     }
                     run = db.active_run()
-            if include_closeout:
+            identities = []
+            if (
+                driver is not None
+                and driver.operating_grant
+                and not db.trip_grant_denied(driver.operating_grant)
+            ):
+                route_ids = {route.route_version_id for route in driver.route_versions}
+                for trip in (run, last_ended):
+                    if trip is not None:
+                        identity = db.trip_identity(trip["runId"])
+                        if identity is not None and identity["routeVersionId"] in route_ids:
+                            trip["tripIdentity"] = identity
+                            identities.append(trip)
+            if include_closeout or identities:
                 live = self.sessions.get(session.session_id)
                 if (
                     live is not session
@@ -450,6 +463,8 @@ class DriverApi:
                 ):
                     # Do not return protected data read under a previous unlock.
                     recording, changes, reports, closeout = None, None, None, None
+                    for trip in identities:
+                        del trip["tripIdentity"]
                     driver = None
         motion = self.judge.snapshot()
         if closeout is not None and (
