@@ -131,6 +131,7 @@ struct SignInView: View {
                 .overlay(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
                     .strokeBorder(focused ? AppColors.textPrimary : AppColors.borderStrong,
                                   lineWidth: focused ? AppStroke.ring : AppStroke.hairline))
+                .accessibilityLabel(Text(title))
                 .focused($focused)
                 .disabled(session.isWorking)
         }
