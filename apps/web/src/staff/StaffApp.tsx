@@ -40,12 +40,14 @@ import {
   type StaffSource,
 } from "./source";
 import type { StudentRecordCommands } from "./studentRecordCommand";
+import { RevisionApproval } from "./RouteMigrationReview";
 import { RunActions } from "./RunActions";
+import { type StartShift, tripShiftNote } from "./tripShift";
 import { StaffNavigation } from "./StaffNavigation";
 import { StaffOverview } from "./StaffOverview";
 import { Inventory } from "./Inventory";
 import { StaffTeamPage } from "./StaffTeamPage";
-import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffQuery } from "./ui";
+import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffConnected, useStaffQuery } from "./ui";
 
 /** Staff console (docs/12 §3–4). The server checks the staff role on every call. */
 export function StaffApp({ source, commands }: { source: StaffSource; commands?: StudentRecordCommands }) {
@@ -206,6 +208,12 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
     if (window.confirm(message)) void run("routes:approveDraft", { draftId: draft.draftId }, "Approved. New runs now use this version.");
   };
   const reject = () => void run("routes:rejectDraft", { draftId: draft.draftId, reason }, "Rejected. The reason is saved.");
+  const plainApproval = <>
+    <button type="button" className="btn btn-primary" disabled={busy || blocker !== null} onClick={approve}>
+      Approve this route
+    </button>
+    {blocker && <p className="muted small">{blocker}</p>}
+  </>;
   return (
     <>
       <header className="stack" style={{ gap: "var(--space-xs)" }}>
@@ -262,10 +270,8 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
           {draft.status === "submitted" ? (
             <section className="card stack" aria-labelledby="decision">
               <h2 id="decision">Decision</h2>
-              <button type="button" className="btn btn-primary" disabled={busy || blocker !== null} onClick={approve}>
-                Approve this route
-              </button>
-              {blocker && <p className="muted small">{blocker}</p>}
+              {/* A revision of a route with enrolled children needs a stop decision for them (docs/08 §11). */}
+              {draft.routeId ? <RevisionApproval source={source} draft={draft} blocker={blocker} plain={plainApproval} /> : plainApproval}
               <label>
                 Reason for rejecting
                 <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
@@ -421,6 +427,18 @@ function DevicesPage({ source }: { source: StaffSource }) {
   );
 }
 
+/** The driver shift behind an active trip: whether the bus or only the office can end it. */
+function TripShift({ shift, nowMs, connected }: { shift: StartShift; nowMs: number; connected: boolean }) {
+  const note = tripShiftNote(shift, nowMs, connected);
+  if (note.tone === null) return <p className="muted small">{note.text}</p>;
+  return (
+    <p className="status small">
+      <span className={`dot tone-${note.tone}`} aria-hidden />
+      <span>{note.text}</span>
+    </p>
+  );
+}
+
 function DeviceRow({
   source,
   device,
@@ -435,6 +453,7 @@ function DeviceRow({
   receivedAtWallMs: number;
 }) {
   const now = useNow();
+  const connected = useStaffConnected(source);
   const contact = contactStatus(device.lastContactAtMs, serverNowMs, receivedAtWallMs, now, device.revoked);
   const [label, setLabel] = useState(device.busLabel ?? "");
   const { busy, outcome, run } = useMutation(source);
@@ -475,6 +494,9 @@ function DeviceRow({
           ? `Active run: ${device.activeRun.routeLabel ?? "unknown route"}, started ${dateTime(device.activeRun.startedAtMs)}`
           : "No active run"}
       </p>
+      {device.activeRun?.startShift && (
+        <TripShift shift={device.activeRun.startShift} nowMs={serverNowMs + (now - receivedAtWallMs)} connected={connected} />
+      )}
       {device.activeRun && runActionsAvailable(device) && (
         <RunActions key={device.activeRun.runId} source={source} runId={device.activeRun.runId} spares={spares}
           serverNowMs={serverNowMs} receivedAtWallMs={receivedAtWallMs} wallNowMs={now} />
@@ -539,7 +561,9 @@ function DriversPage({ source }: { source: StaffSource }) {
                     const listed = g.grants.filter(x => x.driverUserId === d.userId);
                     return {
                       id: d.userId, label: d.displayName,
-                      summary: listed.length ? listed.map(x => `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ") : "No current grant in this snapshot",
+                      summary: listed.length ? listed.map(x => x.finishingTrip
+                        ? `${x.deviceLabel} · shift ended, can still end its trip until ${dateTime(x.finishingTrip.endableUntilMs)}`
+                        : `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ") : "No current grant in this snapshot",
                       search: `${d.userId} ${listed.flatMap(x => [
                         ...x.routeVersions.map(r => r.label),
                         devices.state.kind === "ready" ? devices.state.value.devices.find(device => device.deviceId === x.deviceId)?.busLabel ?? "" : "",
@@ -614,9 +638,15 @@ function DriverRow({
               <strong>{g.deviceLabel}</strong>: {g.routeVersions.map((r) => r.label).join(", ")}
               <span className="muted small">
                 {" "}
-                · until {dateTime(g.expiresAtMs)}
+                · {g.finishingTrip ? "shift ended" : "until"} {dateTime(g.expiresAtMs)}
                 {g.issuedByName ? ` · issued by ${g.issuedByName}` : ""}
               </span>{" "}
+              {g.finishingTrip ? (
+                <span className="small" style={{ display: "block" }}>
+                  Can still end its active trip{g.finishingTrip.routeLabel ? ` on ${g.finishingTrip.routeLabel}` : ""} until{" "}
+                  {dateTime(g.finishingTrip.endableUntilMs)}. Revoke the grant to stop that.
+                </span>
+              ) : null}
               <button
                 type="button"
                 className="btn"
@@ -624,7 +654,9 @@ function DriverRow({
                 onClick={() => {
                   if (
                     window.confirm(
-                      `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. An offline bus learns this when it reconnects; its original expiry still applies. Saved telemetry continues to upload. Cancel an active run under Buses & devices.`,
+                      g.finishingTrip
+                        ? `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? Its shift has ended; revoking also stops it from ending its active trip. The office can then end that trip only by cancelling it under Buses & devices.`
+                        : `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. An offline bus learns this when it reconnects; its original expiry still applies. Saved telemetry continues to upload. Cancel an active run under Buses & devices.`,
                     )
                   ) {
                     void revoke.run("driverGrants:revokeForStaff", { grantId: g.grantId }, "Grant revoked.");

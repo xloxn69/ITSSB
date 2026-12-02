@@ -4,7 +4,6 @@ import {
   type DecisionResult,
   type EligibleStop,
   type EnrollmentRefusalCode,
-  type EnrollmentApplicantAccount,
   type EnrollmentRequestForReview,
   type EnrollmentRequestResult,
   type InvitationSummary,
@@ -26,7 +25,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
-import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, stopLabel, tokenProblem } from "./lib/family";
+import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, signedInAccount, stopLabel, tokenProblem } from "./lib/family";
 import { audit, denied, insertAudit, staffCaller } from "./lib/staff";
 import { requestPageArgs, requestDateRange } from "./lib/requestHistory";
 import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
@@ -68,14 +67,6 @@ async function stopInVersion(ctx: QueryCtx, rawStopId: string, versionId: Id<"ro
   return stop && stop.routeVersionId === versionId ? stop : null;
 }
 
-async function applicantAccount(ctx: QueryCtx): Promise<EnrollmentApplicantAccount> {
-  const identity = await ctx.auth.getUserIdentity();
-  return {
-    displayName: typeof identity?.name === "string" ? identity.name : null,
-    verifiedEmail: identity?.emailVerified === true && typeof identity.email === "string" ? identity.email : null,
-  };
-}
-
 export const previewInvitation = query({
   args: { token: v.string() },
   handler: async (ctx, { token }): Promise<PreviewInvitationResult> => {
@@ -88,7 +79,7 @@ export const previewInvitation = query({
       schemaVersion: SCHEMA_VERSION,
       status: "ready",
       serverNowMs: now(),
-      applicantAccount: await applicantAccount(ctx),
+      applicantAccount: await signedInAccount(ctx),
       routeLabel: route.label,
       direction: route.direction,
       expiresAtMs: resolved.token.expiresAtMs,
@@ -171,7 +162,7 @@ export const request = mutation({
       applicantTokenIdentifier: applicant,
       ...(args.relationship ? { relationship: args.relationship } : {}),
       ...(applicantName ? { applicantName } : {}),
-      applicantAccount: await applicantAccount(ctx),
+      applicantAccount: await signedInAccount(ctx),
       requestId: args.requestId,
       invitationId: resolved.token._id,
       routeId: route._id,

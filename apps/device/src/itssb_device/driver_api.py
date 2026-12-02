@@ -26,6 +26,7 @@ import json
 import logging
 import mimetypes
 import re
+import sqlite3
 import threading
 import time
 import uuid
@@ -61,7 +62,14 @@ from .run_reports import RunReportDesk
 from .shifts import ShiftDesk
 from .status import StatusBoard
 from .students import StudentDesk
-from .trips import HttpRunStarter, HttpTripEvents, StartRunRequest, end_run, start_run_online
+from .trips import (
+    HttpRunStarter,
+    HttpTripEvents,
+    StartRunRequest,
+    end_run,
+    send_shift_end,
+    start_run_online,
+)
 
 log = logging.getLogger(__name__)
 
@@ -95,6 +103,52 @@ SERVER_WORDS = {
     "RUN_NOT_AUTHORIZED": "The school server does not recognize this run for this device.",
     "RUN_NOT_ACTIVE": "The school server says this run was already ended.",
 }
+
+AFTER_SHIFT_UNAVAILABLE = "This trip can't be ended on the bus. Ask the office to end it."
+AFTER_SHIFT_UNANSWERED = (
+    "No answer from the school. The trip is still active on this bus and keeps reporting. "
+    "Stop safely and try again."
+)
+AFTER_SHIFT_NOT_SENT = (
+    "Not sent: the bus moved or GPS went stale before this attempt could leave. "
+    "Stop safely and end again."
+)
+# Only this attempt was blocked: an earlier send may have reached the school
+# and its answer been lost, so the school may already have ended the trip.
+AFTER_SHIFT_NOT_SENT_AFTER_SEND = (
+    "Not sent: the bus moved or GPS went stale before this attempt could leave. An earlier "
+    "attempt may already have reached the school. Stop safely and end again to resend it."
+)
+AFTER_SHIFT_UNSENT = (
+    "The end is saved on this bus but has not reached the school. The trip is still active; "
+    "stop safely and end again to send it."
+)
+
+
+def after_shift_refusal(code: str | None) -> str:
+    """The school refused an end after the shift: the trip is still active here."""
+    if code == "GRANT_NOT_AUTHORIZED":
+        return (
+            "The school no longer accepts an end from this shift. The trip is still active "
+            "on this bus; ask the office to end it."
+        )
+    if code == "INVALID_REQUEST":
+        # The bus kept recording while the end waited, so the school holds
+        # positions after its final sequence: a fresh end covers them.
+        return (
+            "The school asked for an updated end because the bus kept reporting. "
+            "The trip is still active; stop safely and end again."
+        )
+    words = SERVER_WORDS.get(code or "", f"The school server refused the end ({code}).")
+    return f"{words} The trip is still active on this bus; ask the office to end it."
+
+
+def after_shift_end_words(end: dict[str, Any]) -> str:
+    """The latest end saved for a trip that is still active on this bus."""
+    if end["status"] == "rejected":
+        return after_shift_refusal(end.get("code"))
+    return AFTER_SHIFT_UNANSWERED if end.get("sent") else AFTER_SHIFT_UNSENT
+
 
 NOT_YET = {
     "showQr": "QR codes come from the school server, and this device has none set up.",
@@ -139,6 +193,8 @@ _DRAFT_ARCHIVE = re.compile(rf"^/api/recordings/({_UUID})/archive$")
 _DRAFT_FINISH = re.compile(rf"^/api/recordings/({_UUID})/finish$")
 _DRAFT_SUBMIT = re.compile(rf"^/api/recordings/({_UUID})/submit$")
 _RUN_END = re.compile(r"^/api/runs/([A-Za-z0-9_-]{1,128})/end$")
+# Ends the one trip a just-expired managed shift started (docs/08 §6).
+_RUN_END_AFTER_SHIFT = re.compile(r"^/api/runs/([A-Za-z0-9_-]{1,128})/end-after-shift$")
 
 
 class DriverApi:
@@ -239,10 +295,13 @@ class DriverApi:
         try:
             # Lock must stay immediate even behind a queued database write;
             # installation itself clears sessions under SessionManager's locks.
+            # PIN checks (unlock, end after shift) hash outside the operation
+            # lock and take it themselves only for the state change.
             operation = (
                 self._start_lock
                 if self.shifts is not None
                 and path not in {"/api/session/lock", "/api/session/unlock"}
+                and not _RUN_END_AFTER_SHIFT.match(path)
                 else nullcontext()
             )
             with operation:
@@ -315,6 +374,15 @@ class DriverApi:
             headers,
         )
 
+    def _shift_timing(self, session: KioskSession) -> dict[str, Any]:
+        """When an unlocked managed shift ends: server time for display, and
+        this device's monotonic remaining time for warnings."""
+        d = session.driver
+        remaining = self.sessions.shift_remaining_ms(d) if d is not None else None
+        if d is None or remaining is None:
+            return {}
+        return {"shiftEndsAtMs": d.authorized_until_ms, "shiftRemainingMs": remaining}
+
     @staticmethod
     def _driver_public(session: KioskSession) -> dict[str, str] | None:
         d = session.driver
@@ -323,6 +391,15 @@ class DriverApi:
     def status(self, session: KioskSession) -> dict[str, Any]:
         snap = self.board.snapshot()
         unlocked = session.driver is not None
+        # A trip that outlived the shift that started it (docs/08 §6).
+        after = self.shifts.trip_after_expiry() if self.shifts is not None else None
+        if after is not None and "end" in after:
+            after["end"]["message"] = after_shift_end_words(after["end"])
+        if after is not None and "notSent" in after:
+            sent_before = bool(after.get("end", {}).get("attempts"))
+            after["notSent"]["message"] = (
+                AFTER_SHIFT_NOT_SENT_AFTER_SEND if sent_before else AFTER_SHIFT_NOT_SENT
+            )
         with self._db() as db:
             local_recording = Drafts(db).recording()
             recording = local_recording if unlocked else None
@@ -360,6 +437,7 @@ class DriverApi:
                     "unlocked": unlocked,
                     **({"driverId": session.driver.driver_id} if session.driver else {}),
                     "driverName": session.driver.display_name if session.driver else None,
+                    **self._shift_timing(session),
                 },
                 "capabilities": {
                     "manageShift": {
@@ -384,6 +462,7 @@ class DriverApi:
                     "reportDelay": StudentDesk.capability(session, run)
                     if self.run_reports is not None
                     else {"available": False, "reason": NOT_YET["reportDelay"]},
+                    **({"endAfterShift": after} if after is not None else {}),
                 },
                 # Only for an unlocked driver: route drafts are protected.
                 "recording": recording,
@@ -582,6 +661,9 @@ class DriverApi:
         if path == "/api/session/lock":
             self.sessions.lock(session)
             return _json(HTTPStatus.OK, {"driver": None})
+        finish = _RUN_END_AFTER_SHIFT.match(path)
+        if finish and self.shifts is not None:
+            return self._end_after_shift(finish.group(1), data)
 
         driver = session.driver
         if driver is None:
@@ -921,6 +1003,210 @@ class DriverApi:
                 result.code or "", f"The school server refused the end ({result.code})."
             )
         return _json(HTTPStatus.OK, body)
+
+    def _end_after_shift(self, run_id: str, data: dict[str, Any]) -> Response:
+        """Ends the one trip an expired managed shift started (docs/08 §6).
+
+        Server first: the end is saved, then sent, and the trip completes on
+        this bus only once the school accepts that exact command. Until then it
+        stays active and keeps recording, so families never see a trip whose
+        position stopped because the bus gave up on its own. Once the school
+        accepts, the trip completes here even if the bus has moved since: the
+        school already ended it. Needs that shift's PIN and a fresh fix showing
+        the bus parked, checked again once the connection is up, right before
+        the request bytes are written. It unlocks nothing: the expired shift
+        can do nothing else on this bus. After a withdrawal only the end
+        already saved may be sent again, never a new one.
+        """
+        assert self.shifts is not None  # noqa: S101 - routed only with a shift desk
+        try:
+            rid = str(uuid.UUID(str(data.get("requestId"))))
+        except ValueError:
+            return _error(HTTPStatus.BAD_REQUEST, "BAD_REQUEST_ID", "requestId must be a UUID.")
+        saved = self._shift_end_receipt(run_id, rid)
+        if saved is not None:
+            return saved
+        allowed = self.shifts.trip_after_expiry_grant(run_id)
+        if allowed is None:
+            return _error(HTTPStatus.FORBIDDEN, "END_UNAVAILABLE", AFTER_SHIFT_UNAVAILABLE)
+        if self.trip_events is None:
+            return _error(
+                HTTPStatus.CONFLICT,
+                "NO_SERVER",
+                "This bus has no school server set up, so the school cannot confirm the end.",
+            )
+        if not self.judge.confirm_parked(self.now_ms()):
+            self._note_end_not_sent(run_id)
+            return _error(
+                HTTPStatus.CONFLICT,
+                "NOT_STOPPED",
+                "Stop safely first. Ending needs a current GPS fix showing the bus is stopped.",
+                motion=self.judge.snapshot(),
+            )
+        checked = self.sessions.check_pin(allowed[0], data.get("pin"))
+        if checked == UnlockResult.BAD_INPUT:
+            return _error(HTTPStatus.BAD_REQUEST, "BAD_INPUT", "Enter your shift PIN.")
+        wait = round(self.sessions.lockout_remaining_s())
+        if checked == UnlockResult.LOCKED_OUT or (checked != UnlockResult.OK and wait > 0):
+            return _error(
+                HTTPStatus.TOO_MANY_REQUESTS,
+                "LOCKED_OUT",
+                f"Too many wrong PINs. Try again in {wait} s.",
+                lockoutRemainingS=wait,
+            )
+        if checked != UnlockResult.OK:
+            return _error(HTTPStatus.FORBIDDEN, "WRONG_PIN", "That PIN is not right.")
+        with self._start_lock:
+            # An overlapping retry of this same end may have finished it while
+            # this request checked the PIN: answer with its saved outcome.
+            saved = self._shift_end_receipt(run_id, rid)
+            if saved is not None:
+                return saved
+            # Nothing may have changed during the PIN check: same shift, same run.
+            if self.shifts.trip_after_expiry_grant(run_id) != allowed:
+                return _error(HTTPStatus.FORBIDDEN, "END_UNAVAILABLE", AFTER_SHIFT_UNAVAILABLE)
+            try:
+                return self._send_end_after_shift(run_id, rid, allowed[1], resend_only=allowed[2])
+            except GuardRefused as refused:
+                if refused.code == "NOT_STOPPED":
+                    self._note_end_not_sent(run_id)
+                raise
+
+    def _note_end_not_sent(self, run_id: str) -> None:
+        """Saved for the polled status: a screen whose request timed out while
+        this end waited (for example on a slow reconnect) still learns that
+        nothing was sent, and why. Failing to save it never changes the refusal."""
+        try:
+            with self._db() as db:
+                db.note_shift_end_not_sent(run_id, self.now_ms())
+        except sqlite3.Error as exc:
+            log.warning("could not save a blocked end for %s (%s)", run_id, type(exc).__name__)
+
+    def _require_stopped_for_end(self) -> None:
+        """Parked with a fresh fix. Runs after every wait: once the SQLite write
+        lock is held, and again once the connection (TLS included) is up,
+        immediately before the request bytes are written."""
+        if not self.judge.parked():
+            raise GuardRefused(
+                "NOT_STOPPED",
+                "The bus moved or GPS went stale. Stop safely and end again; "
+                "nothing was sent to the school.",
+            )
+
+    def _send_end_after_shift(
+        self, run_id: str, rid: str, grant: str, *, resend_only: bool
+    ) -> Response:
+        """Caller holds the operation lock. At most one unanswered end per run: it
+        is resent byte for byte, whatever requestId this tap carries, so the
+        school can never receive two different ends for one trip. With
+        `resend_only` (the shift was withdrawn) nothing new is ever built."""
+        assert self.trip_events is not None  # noqa: S101 - checked by the caller
+        with self._db() as db:
+            pending = db.pending_shift_end(run_id)
+            if pending is None and resend_only:
+                return _error(HTTPStatus.FORBIDDEN, "END_UNAVAILABLE", AFTER_SHIFT_UNAVAILABLE)
+            if pending is None:
+                # Saved before sending, so a crash cannot lose or change it.
+                db.write_guard = self._require_stopped_for_end
+                try:
+                    payload = db.save_shift_end(run_id, rid, grant, self.now_ms())
+                except RunNotActive:
+                    return _error(
+                        HTTPStatus.CONFLICT,
+                        "RUN_NOT_ACTIVE",
+                        "That run is not active on this device.",
+                    )
+                finally:
+                    db.write_guard = None
+                request_id = rid
+            else:
+                payload, request_id = pending["payload"], pending["requestId"]
+            # Parked, with a fresh fix, once the connection is up and right
+            # before the bytes are written: after every wait for the operation
+            # lock, SQLite, this connection and its (TLS) handshake.
+            result = send_shift_end(
+                db,
+                self.trip_events,
+                request_id,
+                payload,
+                self.now_ms(),
+                ready=self._require_stopped_for_end,
+            )
+            if result.status == "unknown":
+                return _json(
+                    HTTPStatus.ACCEPTED,
+                    {
+                        "completedLocally": False,
+                        "runId": run_id,
+                        "endSync": "unknown",
+                        "message": AFTER_SHIFT_UNANSWERED,
+                    },
+                )
+            if result.status == "rejected":
+                body: dict[str, Any] = {
+                    "completedLocally": False,
+                    "runId": run_id,
+                    "endSync": "rejected",
+                    "code": result.code,
+                    "message": after_shift_refusal(result.code),
+                }
+                if result.run_state == "cancelled":
+                    body.update(
+                        runState="cancelled", message="The school had already cancelled this run."
+                    )
+                return _json(HTTPStatus.OK, body)
+            # Accepted: completed here in the same step, with exactly that command.
+            completed = db.conn.execute(
+                "SELECT 1 FROM run_end_requests WHERE request_id=?", (request_id,)
+            ).fetchone()
+            if completed is None:  # the run had already stopped here, for example cancelled
+                return _error(
+                    HTTPStatus.CONFLICT, "RUN_NOT_ACTIVE", "That run is not active on this device."
+                )
+            return _json(HTTPStatus.OK, self._shift_end_done(db, run_id))
+
+    def _shift_end_receipt(self, run_id: str, rid: str) -> Response | None:
+        """The saved outcome when this end was already decided, read from this
+        run's own records, never from whichever trip ended last."""
+        with self._db() as db:
+            mine = db.shift_end(rid)
+            if mine is not None and mine["runId"] != run_id:
+                return _error(
+                    HTTPStatus.CONFLICT,
+                    "REQUEST_ID_CONFLICT",
+                    "This request already names another trip.",
+                )
+            done = db.conn.execute(
+                "SELECT 1 FROM run_end_requests e JOIN run_shift_ends s "
+                "ON s.request_id=e.request_id WHERE e.run_id=? AND s.status='accepted'",
+                (run_id,),
+            ).fetchone()
+            if done is not None:
+                return _json(HTTPStatus.OK, self._shift_end_done(db, run_id))
+            if mine is not None and mine["status"] == "rejected":
+                body: dict[str, Any] = {
+                    "completedLocally": False,
+                    "runId": run_id,
+                    "endSync": "rejected",
+                    "code": mine["code"],
+                    "message": after_shift_refusal(mine["code"]),
+                }
+                summary = db.ended_run(run_id)
+                if summary is not None and summary["endedBy"] == "school":
+                    body.update(
+                        runState="cancelled", message="The school had already cancelled this run."
+                    )
+                return _json(HTTPStatus.OK, body)
+        return None
+
+    @staticmethod
+    def _shift_end_done(db: Database, run_id: str) -> dict[str, Any]:
+        return {
+            "completedLocally": True,
+            "runId": run_id,
+            "endSync": "accepted",
+            "summary": db.ended_run(run_id),
+        }
 
     def _db(self) -> _DbContext:
         return _DbContext(self.database_path)

@@ -1,0 +1,228 @@
+import {
+  type ApproveRevisionResult,
+  MAX_REASON_LENGTH,
+  type MigrationRefusalCode,
+  type MigrationStopPlan,
+  type RouteMigrationPlanResult,
+  SCHEMA_VERSION,
+} from "@itssb/contracts";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, type MutationCtx, query, type QueryCtx } from "./_generated/server";
+import { revokeAssignment } from "./lib/attendance";
+import { boundedText } from "./lib/family";
+import { distanceM, routeChecks } from "./lib/routeChecks";
+import { audit, denied, staffCaller } from "./lib/staff";
+
+/**
+ * Revising a route that already has enrolled children (docs/08 §11).
+ *
+ * `routes:approveDraft` still refuses a revision while approved assignments
+ * point at the route's current version. Here staff review where each of those
+ * children goes: every current stop with children maps to one stop of the
+ * revision, or its children are removed from the route with a reason. One
+ * transaction then creates the immutable new version, moves each assignment
+ * onto it in place (same ID, so family history, alert choices and app
+ * selections continue), and records every change in `assignmentMigrations`.
+ *
+ * A trip running on the current version keeps it: approval waits until it
+ * ends. Driver shifts are never extended: one that names only the old version
+ * needs a new office approval to drive the new one (the plan counts them).
+ */
+
+/** A revision stop this close to an old stop is suggested when no name matches. */
+const SUGGEST_WITHIN_M = 75;
+
+const now = () => Date.now();
+
+function refuse(code: MigrationRefusalCode, message: string): ApproveRevisionResult {
+  return { schemaVersion: SCHEMA_VERSION, status: "refused", serverNowMs: now(), code, message };
+}
+
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLocaleLowerCase() === b.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+
+/** What a submitted revision would change for the children enrolled on its route. */
+async function revisionState(ctx: QueryCtx, draft: Doc<"routeDrafts">) {
+  const route = draft.routeId ? await ctx.db.get(draft.routeId) : null;
+  const currentId = route?.currentVersionId;
+  if (!route || !currentId) return null;
+  const [current, stops, assignments, activeRun] = await Promise.all([
+    ctx.db.get(currentId),
+    ctx.db.query("stops").withIndex("by_route_version", (q) => q.eq("routeVersionId", currentId)).collect(),
+    ctx.db.query("assignments").withIndex("by_route_version", (q) => q.eq("routeVersionId", currentId)).collect(),
+    ctx.db.query("runs").withIndex("by_route_version_state", (q) => q.eq("routeVersionId", currentId).eq("state", "active")).first(),
+  ]);
+  const approved = assignments.filter((a) => a.status === "approved");
+  return { route, currentId, current, stops, approved, activeRun };
+}
+
+export const plan = query({
+  args: { draftId: v.string() },
+  handler: async (ctx, { draftId }): Promise<RouteMigrationPlanResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const notApplicable = (reason: "not_found" | "already_decided" | "not_a_revision" | "no_assignments"): RouteMigrationPlanResult =>
+      ({ schemaVersion: SCHEMA_VERSION, status: "not_applicable", serverNowMs: now(), reason });
+    const id = ctx.db.normalizeId("routeDrafts", draftId);
+    const draft = id ? await ctx.db.get(id) : null;
+    if (!draft) return notApplicable("not_found");
+    if (draft.status !== "submitted") return notApplicable("already_decided");
+    const state = await revisionState(ctx, draft);
+    if (!state) return notApplicable("not_a_revision");
+    if (state.approved.length === 0) return notApplicable("no_assignments");
+    const byStop = new Map<string, Doc<"assignments">[]>();
+    for (const a of state.approved) byStop.set(a.stopId, [...(byStop.get(a.stopId) ?? []), a]);
+    const stops: MigrationStopPlan[] = [];
+    for (const stop of state.stops) {
+      const children = byStop.get(stop._id);
+      if (!children) continue;
+      const named = draft.stops.findIndex((s) => sameName(s.label, stop.label));
+      const nearest = draft.stops
+        .map((s, sequence) => ({ sequence, m: distanceM(s, stop) }))
+        .filter((s) => s.m <= SUGGEST_WITHIN_M)
+        .toSorted((a, b) => a.m - b.m)[0];
+      const students = [];
+      for (const a of children) {
+        students.push({ assignmentId: a._id as string, studentDisplayName: (await ctx.db.get(a.studentId))?.displayName ?? "Student" });
+      }
+      stops.push({
+        stopId: stop._id, label: stop.label, sequence: stop.sequence ?? 0,
+        students: students.toSorted((a, b) => a.studentDisplayName.localeCompare(b.studentDisplayName)),
+        suggestedSequence: named >= 0 ? named : nearest?.sequence ?? null,
+      });
+    }
+    const t = now();
+    // Only unexpired grants, through the expiry index; at most 16 hours of shifts.
+    const grants = await ctx.db.query("driverGrants").withIndex("by_expires", (q) => q.gt("expiresAtMs", t)).take(1000);
+    const shiftsNamingCurrentVersion = grants.filter((g) => !g.revoked && g.routeVersionIds.includes(state.currentId)).length;
+    return {
+      schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: t,
+      draftId: draft._id, routeId: state.route._id, routeLabel: state.route.label,
+      currentVersionId: state.currentId, currentVersionNumber: state.current?.versionNumber ?? null,
+      stops: stops.toSorted((a, b) => a.sequence - b.sequence),
+      newStops: draft.stops.map((s, sequence) => ({ sequence, label: s.label })),
+      activeRunId: state.activeRun?._id ?? null,
+      shiftsNamingCurrentVersion,
+    };
+  },
+});
+
+async function approvedResult(ctx: QueryCtx, version: Doc<"routeVersions">): Promise<ApproveRevisionResult> {
+  const changes = await ctx.db.query("assignmentMigrations").withIndex("by_new_version", (q) => q.eq("newRouteVersionId", version._id)).collect();
+  return {
+    schemaVersion: SCHEMA_VERSION, status: "approved", serverNowMs: now(),
+    routeId: version.routeId as string, routeVersionId: version._id, versionNumber: version.versionNumber ?? 1,
+    moved: changes.filter((c) => c.action === "moved").length,
+    removed: changes.filter((c) => c.action === "removed").length,
+  };
+}
+
+/** Creates the immutable version and its stops; returns the new stop IDs by travel order. */
+async function insertVersion(ctx: MutationCtx, draft: Doc<"routeDrafts">, routeId: Id<"routes">, versionNumber: number,
+  userId: Id<"users">, atMs: number): Promise<{ routeVersionId: Id<"routeVersions">; stopIds: Id<"stops">[] }> {
+  const routeVersionId = await ctx.db.insert("routeVersions", {
+    label: draft.label, path: draft.path, routeId, versionNumber, sourceDraftId: draft._id,
+    approvedByUserId: userId, approvedAtMs: atMs, effectiveFromMs: atMs,
+  });
+  const stopIds: Id<"stops">[] = [];
+  for (const [sequence, stop] of draft.stops.entries()) {
+    stopIds.push(await ctx.db.insert("stops", {
+      routeVersionId, label: stop.label, latitude: stop.latitude, longitude: stop.longitude, sequence,
+      ...(stop.instructions ? { instructions: stop.instructions } : {}),
+    }));
+  }
+  return { routeVersionId, stopIds };
+}
+
+export const approveRevision = mutation({
+  args: {
+    draftId: v.string(),
+    stopMapping: v.array(v.object({ stopId: v.string(), toSequence: v.union(v.number(), v.null()) })),
+    reviewedAssignmentIds: v.array(v.string()),
+    removalReason: v.optional(v.string()),
+  },
+  handler: async (ctx, { draftId, stopMapping, reviewedAssignmentIds, removalReason }): Promise<ApproveRevisionResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) {
+      await audit(ctx, caller.user, "route.approveRevision", "routeDraft", draftId, "denied");
+      return denied(caller.reason);
+    }
+    const { user } = caller;
+    const id = ctx.db.normalizeId("routeDrafts", draftId);
+    const draft = id ? await ctx.db.get(id) : null;
+    if (!draft) return refuse("not_found", "That draft doesn't exist.");
+    if (draft.status === "approved" && draft.approvedVersionId) {
+      const version = await ctx.db.get(draft.approvedVersionId);
+      if (version?.routeId) return await approvedResult(ctx, version);
+    }
+    if (draft.status !== "submitted") return refuse("already_decided", "This draft has already been decided.");
+    const state = await revisionState(ctx, draft);
+    if (!state || state.approved.length === 0) {
+      return refuse("not_a_revision", "No children are enrolled on this route's current version. Approve it from Route review.");
+    }
+    if (state.route.direction !== draft.direction) {
+      return refuse("direction_mismatch", "This revision runs in the other direction from its route. Record it as a new route instead.");
+    }
+    if (routeChecks(draft.path, draft.stops).some((c) => c.severity === "blocking")) {
+      return refuse("blocking_checks", "Fix the blocking problems before approving.");
+    }
+    if (state.activeRun) {
+      return refuse("route_trip_active", "A trip is running on the current version and keeps it. Approve after that trip ends.");
+    }
+
+    // Only the children staff reviewed: one enrolled or removed since the plan
+    // was read would otherwise be moved or removed unseen.
+    const reviewed = new Set(reviewedAssignmentIds);
+    if (reviewed.size !== state.approved.length || state.approved.some((a) => !reviewed.has(a._id))) {
+      return refuse("assignment_mapping_required", "The children enrolled on this route changed since you reviewed it. Reload the review and choose again.");
+    }
+    // Exactly one valid decision for every current stop that has children.
+    const needed = new Set(state.approved.map((a) => a.stopId as string));
+    const decisions = new Map<string, number | null>();
+    for (const entry of stopMapping) {
+      if (!needed.has(entry.stopId) || decisions.has(entry.stopId)) {
+        return refuse("assignment_mapping_required", "The stop choices don't match this route's enrolled stops. Reload the review and choose again.");
+      }
+      if (entry.toSequence !== null && (!Number.isInteger(entry.toSequence) || entry.toSequence < 0 || entry.toSequence >= draft.stops.length)) {
+        return refuse("assignment_mapping_required", "Choose one of the revision's stops for every enrolled stop.");
+      }
+      decisions.set(entry.stopId, entry.toSequence);
+    }
+    const missing = [...needed].filter((stopId) => !decisions.has(stopId));
+    if (missing.length > 0) {
+      const labels = state.stops.filter((s) => missing.includes(s._id)).map((s) => s.label).join(", ");
+      return refuse("assignment_mapping_required", `Choose where the children at ${labels} go, or remove them from the route with a reason.`);
+    }
+    const removes = [...decisions.values()].some((sequence) => sequence === null);
+    const reason = removalReason === undefined ? null : boundedText(removalReason, MAX_REASON_LENGTH);
+    if (removes && !reason) return refuse("reason_required", "Give a reason for removing children from this route.");
+
+    const t = now();
+    const versionNumber = (state.current?.versionNumber ?? 1) + 1;
+    const { routeVersionId, stopIds } = await insertVersion(ctx, draft, state.route._id, versionNumber, user._id, t);
+    for (const assignment of state.approved) {
+      const sequence = decisions.get(assignment.stopId)!;
+      const base = {
+        assignmentId: assignment._id, studentId: assignment.studentId, newRouteVersionId: routeVersionId,
+        fromRouteVersionId: state.currentId, fromStopId: assignment.stopId, byUserId: user._id, atMs: t,
+      };
+      if (sequence === null) {
+        await revokeAssignment(ctx, assignment, user._id, reason!);
+        await ctx.db.insert("assignmentMigrations", { ...base, action: "removed", reason: reason! });
+        await audit(ctx, user, "assignment.remove", "assignments", assignment._id, "allowed", { reason: reason!, source: "staff_web" });
+      } else {
+        // Same assignment, new version and stop: its ID, approval, seat and
+        // note stay, and the log keeps where it was.
+        await ctx.db.patch(assignment._id, { routeVersionId, stopId: stopIds[sequence]! });
+        await ctx.db.insert("assignmentMigrations", { ...base, toStopId: stopIds[sequence]!, action: "moved" });
+        await audit(ctx, user, "assignment.migrate", "assignments", assignment._id, "allowed", { source: "staff_web" });
+      }
+    }
+    await ctx.db.patch(state.route._id, { label: draft.label, currentVersionId: routeVersionId });
+    await ctx.db.patch(draft._id, { status: "approved", reviewedByUserId: user._id, reviewedAtMs: t, approvedVersionId: routeVersionId });
+    await audit(ctx, user, "route.approve", "routeDraft", draft._id, "allowed", { source: "staff_web" });
+    const version = await ctx.db.get(routeVersionId);
+    if (!version) throw new Error("route version vanished inside its own transaction");
+    return await approvedResult(ctx, version);
+  },
+});

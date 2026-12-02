@@ -107,7 +107,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family return navigatio
           await page.locator('nav[aria-label="Family actions"]').waitFor();
           if (state === "join-expired") {
             await page.getByLabel("Route code", { exact: true }).fill("EXPAAAAAAAAAAAAAAAAA");
-            await page.getByRole("heading", { name: "This code has expired", exact: true }).waitFor();
+            await page.getByRole("heading", { name: "This route code has expired", exact: true }).waitFor();
           }
           if (state.endsWith("-sent")) {
             await page.getByLabel(route === "join" ? "Route code" : "Guardian code", { exact: true }).fill("AAAABBBBCCCCDDDDEEEE");
