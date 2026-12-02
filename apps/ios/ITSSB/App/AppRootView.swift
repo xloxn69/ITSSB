@@ -68,8 +68,9 @@ struct AppRootView: View {
             if let link = DebugLaunch.value(after: "-ITSSBTestInvitation"), let url = URL(string: link) {
                 receiveInvitation(url, allowedHosts: ["example.invalid"])
             }
+            // Hold the fictional restoring state for capture instead of advancing to Track.
+            if AppEnvironment.authScenario(from: ProcessInfo.processInfo.arguments) == .restoring { return }
             #endif
-            // Scenario presets start past restoring; only a real launch restores.
             if session.state == .restoring { await session.restore() }
         }
     }

@@ -32,6 +32,7 @@ const STATES = [
   "dashboard-map-no-trip",
   "dashboard-map-no-trip-no-gps",
   "dashboard-map-loading",
+  "dashboard-long-trip-identity",
   "dashboard-map-no-gps",
   "dashboard-map-denied",
   "dashboard-map-shift-ended",
@@ -50,6 +51,7 @@ const STATES = [
   "driving-offline",
   "driving-no-gps",
   "end-confirm",
+  "end-long-trip-identity",
   "end-confirm-refused",
   "end-confirm-waiting",
   "end-confirm-details",
@@ -57,6 +59,7 @@ const STATES = [
   "summary-unknown",
   "offline",
   "qr-check-in",
+  "qr-long-trip-identity",
   "qr-join",
   "qr-refresh-failed",
   "qr-expired",
@@ -144,9 +147,35 @@ try {
           }
           return results;
         });
+        if (state === "dashboard-long-trip-identity" && await page.locator(".journey-panel").evaluate(panel => {
+          const caption = panel.querySelector(".trip-identity-wide");
+          const bounds = panel.getBoundingClientRect();
+          const content = caption?.getBoundingClientRect();
+          const map = panel.querySelector(".live-map-slot")?.getBoundingClientRect();
+          return !content || !map || !caption?.textContent?.includes("W".repeat(100)) ||
+            content.top < map.bottom - 1 || content.bottom > bounds.bottom || content.right > bounds.right;
+        })) overflow.push("long trip identity is missing or clipped");
+        if (["qr-long-trip-identity", "end-long-trip-identity"].includes(state) && await page.locator(".page").evaluate(panel => {
+          const caption = panel.querySelector(".trip-identity");
+          const bounds = panel.getBoundingClientRect();
+          const content = caption?.getBoundingClientRect();
+          return !content || !caption?.textContent?.includes("W".repeat(100)) ||
+            content.right > bounds.right || content.bottom > bounds.bottom;
+        })) overflow.push("long trip caption is missing or clipped");
+        if (state === "dashboard-active" && await page.locator(".trip-context .eyebrow").textContent() !== "Route 17 Morning (demo)") {
+          overflow.push("Home's trip card disagrees with the accepted route");
+        }
+        if (state === "dashboard-map-denied" && await page.locator(".trip-identity-wide").count()) {
+          overflow.push("trip identity remains visible after access was refused");
+        }
         if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
       }
       await capture();
+      if (state === "end-long-trip-identity") {
+        const fallback = await page.addStyleTag({ content: ":root { --font-family: Menlo, monospace; }" });
+        await capture("-wide-caption");
+        await fallback.evaluate(style => style.remove());
+      }
       // Exercise production view wiring, not only its pure wording helpers.
       if (state === "end-confirm") {
         const trip = page.locator(".check.lv-unknown").filter({ hasText: "Locations" });

@@ -7,6 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-build/screenshots}"
 mkdir -p "$OUT"
+CHECK_DIR="$(mktemp -d)"
+trap 'rm -f "$CHECK_DIR/check-screenshot"; rmdir "$CHECK_DIR"' EXIT
+xcrun swiftc scripts/check-screenshot.swift -o "$CHECK_DIR/check-screenshot"
 
 UDID="${ITSSB_SIMULATOR_UDID:-$(xcrun simctl list devices available -j | python3 -I -c '
 import json, sys
@@ -37,8 +40,23 @@ shoot() { # name, then launch arguments
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
   xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" >/dev/null
   sleep "${ITSSB_SCREENSHOT_WAIT:-8}" # let map tiles load
-  xcrun simctl io "$UDID" screenshot "$OUT/$name-$APPEARANCE.png" >/dev/null
-  echo "  $name ($APPEARANCE)"
+  # A busy simulator can present a blank frame after launch returns. Keep the
+  # same launch running and require visible content before accepting the shot.
+  local frame="$OUT/$name-$APPEARANCE.png"
+  local deadline=$((SECONDS + ${ITSSB_SCREENSHOT_READY_WAIT:-20}))
+  local problem
+  while true; do
+    xcrun simctl io "$UDID" screenshot "$frame" >/dev/null
+    if problem=$("$CHECK_DIR/check-screenshot" "$frame" 2>&1); then
+      echo "  $name ($APPEARANCE)"
+      return 0
+    fi
+    if (( SECONDS >= deadline )); then
+      printf '%s\n' "$problem" >&2
+      return 1
+    fi
+    sleep 1
+  done
 }
 
 for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
