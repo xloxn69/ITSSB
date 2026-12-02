@@ -42,4 +42,17 @@ final class SchoolContactUITests: ITSSBUITestCase {
         capture.lifetime = .keepAlways
         add(capture)
     }
+
+    func testRouteWithoutAccessCanOpenHelp() {
+        continueAfterFailure = false
+        let app = XCUIApplication.itssb()
+        addTeardownBlock { app.terminate() }
+        app.launchArguments = ["-ITSSBScenario", "accessDenied", "-ITSSBEnrollmentScreen", "home",
+                               "-ITSSBSchoolContact", "published"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["No approved route"].waitForExistence(timeout: 15))
+        app.buttons["Transport help"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Transport help"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["school-contact-phone"].firstMatch.waitForExistence(timeout: 5))
+    }
 }

@@ -100,6 +100,7 @@ private struct RetainedTabRoot<Content: View>: View {
             .environment(\.trackSheetStop, environment.trackSheetStop)
             .environment(\.sheetCollapsedHeight, environment.sheetCollapsedHeight)
             .environment(\.tabRefresh, environment.tabRefresh)
+            .environment(\.schoolContactSource, environment.schoolContactSource)
             .tint(AppColors.brandText)
             .accessibilityHidden(!isActive)
             .allowsHitTesting(isActive)

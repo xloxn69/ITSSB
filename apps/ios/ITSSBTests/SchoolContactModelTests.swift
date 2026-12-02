@@ -1,9 +1,29 @@
+import Combine
 import Observation
 import XCTest
 @testable import ITSSB
 
 @MainActor
 final class SchoolContactModelTests: XCTestCase {
+    func testHelpOpenedDuringAnExistingDisconnectReceivesThatState() async {
+        let updates = PassthroughSubject<Bool, Never>()
+        let connection = ConvexConnectionState(updates.eraseToAnyPublisher())
+        updates.send(false)
+
+        let model = SchoolContactModel()
+        let applied = expectation(description: "Late Help sees the current connection state")
+        let watch = Task {
+            for await connected in connection.states() {
+                model.connectionChanged(connected)
+                applied.fulfill()
+                break
+            }
+        }
+        defer { watch.cancel() }
+        await fulfillment(of: [applied], timeout: 2)
+        XCTAssertEqual(model.state, .reconnecting)
+    }
+
     func testDisconnectClearsLinksAndRetiredReplyCannotRestoreThem() async {
         let model = SchoolContactModel()
         let first = ContactStream()
