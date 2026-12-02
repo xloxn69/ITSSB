@@ -22,24 +22,30 @@ const plan = plain ? { schemaVersion:1, status:'not_applicable', serverNowMs:100
     { stopId:'elm', label:'Elm Court', sequence:1, suggestedSequence:null, students:[{ assignmentId:'a2', studentDisplayName:'Alex Fictional' }, { assignmentId:'a3', studentDisplayName:'Robin Fictional' }] }],
   newStops:[{ sequence:0, label:'Oak & Pine' }, { sequence:1, label:'Maple Court' }], activeRunId: trip ? 'run_1' : null, shiftsNamingCurrentVersion:2 };
 const calls = [], confirms = [];
+let emitPlan = null;
 window.confirm = (message) => { confirms.push(message); return true; };
 const source = { serverTime: async () => 1000,
   watch(name, args, emit) {
     if (name === 'routes:getDraft') emit({ schemaVersion:1, status:'ready', serverNowMs:1000, draft });
-    else if (name === 'routeMigrations:plan') emit(plan);
+    else if (name === 'routeMigrations:plan') { emitPlan = emit; emit(plan); }
     else emit({ schemaVersion:1, status:'ready', serverNowMs:1000, drafts:[], routes:[], devices:[], drivers:[] });
     return () => {};
   },
   async mutate(name, args) { calls.push({ name, args }); return { schemaVersion:1, status:'approved', serverNowMs:2000, routeId:'route_17', routeVersionId:'version_2', versionNumber:2, moved:1, removed:2 }; },
   async act() { throw Error('Unexpected action'); } };
-window.migrationTest = { calls, confirms };
+window.migrationTest = { calls, confirms, async enroll() {
+  // A live update: another child enrolls at Elm Court while staff review.
+  const next = { ...plan, stops: plan.stops.map((s) => s.stopId === 'elm' ? { ...s, students: [...s.students, { assignmentId:'a4', studentDisplayName:'Casey Fictional' }] } : s) };
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  try { await act(async () => emitPlan(next)); } finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
+} };
 location.hash = '#/staff/review/draft_rev';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 await act(async () => createRoot(document.getElementById('root')).render(<main className="shell"><StaffApp source={source}/></main>));
 globalThis.IS_REACT_ACT_ENVIRONMENT = false;
 `;
 
-declare global { interface Window { migrationTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[] } } }
+declare global { interface Window { migrationTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[]; enroll(): Promise<void> } } }
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enrolled children", () => {
   let server: ViteDevServer;
@@ -137,6 +143,25 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
     try {
       await page.getByRole("button", { name: "Approve this route", exact: true }).waitFor();
       expect(await page.getByRole("heading", { name: "Enrolled children" }).count()).toBe(0);
+    } finally { await page.close(); }
+  });
+  it("clears a stop's choice when its children change, so nobody is moved or removed unseen", async () => {
+    const page = await open("ordinary");
+    try {
+      await choice(page, "Elm Court").selectOption("remove");
+      await page.getByLabel("Reason for removing children (kept on their records)").fill("Elm Court stop closed");
+      expect(await approve(page).isDisabled()).toBe(false);
+      await page.evaluate(() => window.migrationTest.enroll());
+      await page.getByText("Alex Fictional, Robin Fictional, Casey Fictional", { exact: true }).waitFor();
+      expect(await choice(page, "Elm Court").inputValue()).toBe("");
+      await page.getByText("The children at this stop changed. Choose again.", { exact: true }).waitFor();
+      expect(await approve(page).isDisabled()).toBe(true);
+      expect(await choice(page, "Oak & Pine").inputValue()).toBe("0"); // its children did not change
+      await capture(page, "children-changed");
+      await choice(page, "Elm Court").selectOption("remove");
+      await approve(page).click();
+      await page.waitForFunction(() => window.migrationTest.calls.length === 1);
+      expect(await page.evaluate(() => window.migrationTest.calls[0]?.args.reviewedAssignmentIds)).toEqual(["a1", "a2", "a3", "a4"]);
     } finally { await page.close(); }
   });
 });

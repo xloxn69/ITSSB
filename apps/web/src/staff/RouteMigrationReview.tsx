@@ -9,6 +9,9 @@ type PlanAnswer = Plan | Extract<RouteMigrationPlanResult, { status: "not_applic
 /** "" = not chosen yet; "remove" = remove from the route; otherwise a revision stop's sequence. */
 type Choice = "" | "remove" | `${number}`;
 
+/** The children a stop's choice was made for; the live plan can change them. */
+const members = (stop: MigrationStopPlan) => stop.students.map((s) => s.assignmentId).sort().join(" ");
+
 /**
  * Approving a route revision (docs/08 §11). When the route has enrolled
  * children, staff decide where each enrolled stop's children go before the
@@ -29,15 +32,25 @@ export function RevisionApproval({ source, draft, blocker, plain }: {
 
 function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; draft: DraftDetail; plan: Plan; blocker: string | null }) {
   const { busy, outcome, run } = useMutation(source);
-  const [choices, setChoices] = useState<Record<string, Choice>>(() =>
-    Object.fromEntries(plan.stops.map((stop) => [stop.stopId, stop.suggestedSequence === null ? "" : `${stop.suggestedSequence}`])));
+  const [picked, setPicked] = useState<Record<string, { choice: Choice; members: string }>>(() =>
+    Object.fromEntries(plan.stops.map((stop) => [stop.stopId, { choice: stop.suggestedSequence === null ? "" : `${stop.suggestedSequence}`, members: members(stop) }])));
   const [reason, setReason] = useState("");
+  // A choice holds only for the children it was made for: when an enrollment
+  // or removal changes a stop's children, staff choose again.
+  const changed = (stop: MigrationStopPlan) => {
+    const p = picked[stop.stopId];
+    return p !== undefined && p.choice !== "" && p.members !== members(stop);
+  };
+  const choiceOf = (stop: MigrationStopPlan): Choice => {
+    const p = picked[stop.stopId];
+    return p && p.members === members(stop) ? p.choice : "";
+  };
   const counts = (kind: "move" | "remove") => plan.stops
-    .filter((stop) => kind === "remove" ? choices[stop.stopId] === "remove" : choices[stop.stopId] !== "remove" && choices[stop.stopId] !== "")
+    .filter((stop) => kind === "remove" ? choiceOf(stop) === "remove" : choiceOf(stop) !== "remove" && choiceOf(stop) !== "")
     .reduce((sum, stop) => sum + stop.students.length, 0);
   const moving = counts("move");
   const removing = counts("remove");
-  const unchosen = plan.stops.filter((stop) => choices[stop.stopId] === "");
+  const unchosen = plan.stops.filter((stop) => choiceOf(stop) === "");
   const nextVersion = (plan.currentVersionNumber ?? 1) + 1;
   const why = plan.activeRunId ? "A trip is running on this route now. It keeps the current version; approve after it ends."
     : blocker ?? (unchosen.length > 0 ? `Choose where the children at ${unchosen.map((s) => s.label).join(", ")} go.`
@@ -48,7 +61,7 @@ function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; 
       + `${removing ? ` and ${removing} ${removing === 1 ? "is" : "are"} removed from this route` : ""}. New trips use this version.`
       + `${plan.shiftsNamingCurrentVersion ? " Drivers need new shifts for it." : ""}`;
     if (!window.confirm(message)) return;
-    const stopMapping = plan.stops.map((stop) => ({ stopId: stop.stopId, toSequence: choices[stop.stopId] === "remove" ? null : Number(choices[stop.stopId]) }));
+    const stopMapping = plan.stops.map((stop) => ({ stopId: stop.stopId, toSequence: choiceOf(stop) === "remove" ? null : Number(choiceOf(stop)) }));
     // The children shown here: the server refuses if anyone enrolled or left since.
     const reviewedAssignmentIds = plan.stops.flatMap((stop) => stop.students.map((s) => s.assignmentId));
     void run("routeMigrations:approveRevision", { draftId: draft.draftId, stopMapping, reviewedAssignmentIds, ...(removing ? { removalReason: reason.trim() } : {}) },
@@ -61,8 +74,8 @@ function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; 
         Version {plan.currentVersionNumber ?? 1} of {plan.routeLabel} has enrolled children. Choose where each stop's children go in this
         revision. Nothing changes until you approve; each child keeps their record, history and alert choices.
       </p>
-      {plan.stops.map((stop) => <StopChoice key={stop.stopId} stop={stop} plan={plan} value={choices[stop.stopId] ?? ""} disabled={busy}
-        onChange={(value) => setChoices((previous) => ({ ...previous, [stop.stopId]: value }))} />)}
+      {plan.stops.map((stop) => <StopChoice key={stop.stopId} stop={stop} plan={plan} value={choiceOf(stop)} changed={changed(stop)} disabled={busy}
+        onChange={(value) => setPicked((previous) => ({ ...previous, [stop.stopId]: { choice: value, members: members(stop) } }))} />)}
     </div>
     {removing > 0 && <label>
       Reason for removing children (kept on their records)
@@ -79,13 +92,14 @@ function MigrationForm({ source, draft, plan, blocker }: { source: StaffSource; 
   </div>;
 }
 
-function StopChoice({ stop, plan, value, disabled, onChange }: {
-  stop: MigrationStopPlan; plan: Plan; value: Choice; disabled: boolean; onChange: (value: Choice) => void;
+function StopChoice({ stop, plan, value, changed, disabled, onChange }: {
+  stop: MigrationStopPlan; plan: Plan; value: Choice; changed: boolean; disabled: boolean; onChange: (value: Choice) => void;
 }) {
   const suggested = stop.suggestedSequence === null ? null : plan.newStops.find((s) => s.sequence === stop.suggestedSequence);
   return <article className="card stack" style={{ gap: "var(--space-xs)" }}>
     <strong>{stop.sequence + 1}. {stop.label}</strong>
     <p className="small flush">{stop.students.map((s) => s.studentDisplayName).join(", ")}</p>
+    {changed && <p className="small flush" role="status">The children at this stop changed. Choose again.</p>}
     <label>
       Where these children go
       <select aria-label={`Where children at ${stop.label} go`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Choice)}>
