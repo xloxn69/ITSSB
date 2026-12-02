@@ -1,6 +1,6 @@
-import { MAX_STUDENT_NAME_LENGTH, type EnrollmentApplicantAccount, type EnrollmentRelationship, type EnrollmentRequestForReview, type InvitationScope,
-  type SearchStudentsResult, type StudentIdentity, type StudentSummary, studentRecordReference } from "@itssb/contracts";
-import { useId, useState } from "react";
+import { MAX_STUDENT_NAME_LENGTH, type EnrollmentApplicantAccount, type EnrollmentRelationship, type EnrollmentRequestForReview, type GetStudentResult,
+  type InvitationScope, type SearchStudentsResult, type StudentIdentity, type StudentSummary, studentRecordReference } from "@itssb/contracts";
+import { useEffect, useId, useState } from "react";
 import { TapDropped, heldBack, useHeldWhilePressed } from "./EnrollmentPages";
 import { lookAlikeAdvice, lookAlikeNotes, recordLabel, studentRecordLabel } from "./invitationIdentity";
 import type { StaffSource } from "./source";
@@ -113,6 +113,7 @@ function ExistingChild({ source, anchor, selected, onSelect, recordId }: {
   source: StaffSource; anchor: string; selected: StudentSummary | null; onSelect: (value: StudentSummary | null) => void; recordId: string;
 }) {
   const [text, setText] = useState("");
+  const [gone, setGone] = useState(false);
   const { state } = useStaffQuery<Ready<SearchStudentsResult>>(source, "students:search", { text: text.trim() });
   // A match cannot move while staff press it; a tap that still lands elsewhere is reported above the matches.
   const shown = useHeldWhilePressed(state, text.trim());
@@ -121,15 +122,11 @@ function ExistingChild({ source, anchor, selected, onSelect, recordId }: {
     ? heldBack(shown.value.students, state.value.students, student => student.studentId, ["match", "matches"]) : null;
   return <div className="stack">
     <label>Search school children by name
-      <input value={text} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => { setText(e.target.value); onSelect(null); }} autoComplete="off" />
+      <input value={text} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => { setText(e.target.value); setGone(false); onSelect(null); }} autoComplete="off" />
     </label>
-    {selected ? <div className="stack">
-      <strong>Selected school child: {selected.displayName}</strong>
-      <p id={recordId} className="small flush">{studentRecordLabel(selected.studentId)}</p>
-      <p className="small">{selected.hasOwnAccount ? "Has a student sign-in" : "No student sign-in"} · {currentCount(selected.assignments, "route assignment", "route assignments")} · {currentCount(selected.guardians, "guardian relationship", "guardian relationships")}</p>
-      <a className="btn" href={`#/staff/students/${encodeURIComponent(selected.studentId)}`}>Review this child's school record</a>
-      <button type="button" className="btn" onClick={() => onSelect(null)}>Choose a different child</button>
-    </div> : text.trim().length >= 2 ? <Loaded state={shown}>{({ students, hasMore }) => {
+    {gone && !selected && <p role="alert" className="error-text small flush">The record you chose no longer exists. Choose again.</p>}
+    {selected ? <ChosenRecord key={selected.studentId} source={source} selected={selected} recordId={recordId}
+      onChange={onSelect} onGone={() => { setGone(true); onSelect(null); }} /> : text.trim().length >= 2 ? <Loaded state={shown}>{({ students, hasMore }) => {
       // Same-name records are told apart by their reference; look-alike notes are advice, never a block.
       const identities = students.map((student) => matchIdentity(student, students, hasMore));
       const scopes: InvitationScope[] = students.map((student, i) => ({ scopeId: student.studentId, label: student.displayName, direction: null, student: identities[i]! }));
@@ -138,7 +135,7 @@ function ExistingChild({ source, anchor, selected, onSelect, recordId }: {
         {students.length === 0 && <p>{waiting ? `No matching children when this list was shown. ${waiting}.` : "No matching children. Check spelling before creating a separate record."}</p>}
         {students.map((student, i) => {
           const advice = lookAlikeAdvice(identities[i]!);
-          return <button key={student.studentId} type="button" className="btn" data-press={student.studentId} onClick={() => onSelect(student)}>
+          return <button key={student.studentId} type="button" className="btn" data-press={student.studentId} onClick={() => { setGone(false); onSelect(student); }}>
             {student.displayName} · {matchDetails(student)} · {recordLabel(identities[i]!.reference)}{advice && ` · ${advice}`}
           </button>;
         })}
@@ -146,5 +143,42 @@ function ExistingChild({ source, anchor, selected, onSelect, recordId }: {
         {hasMore && <p className="muted small">Showing 20 matches{waiting && " when this list was shown"}. Refine the name to find another record.</p>}
       </div>;
     }}</Loaded> : <p className="muted small">Enter at least two characters. Matching a name never verifies identity.</p>}
+  </div>;
+}
+
+/** What staff verify about a record: its name, sign-in, and every route and guardian with its state. */
+function recordKey(student: StudentSummary): string {
+  return JSON.stringify([
+    student.displayName,
+    student.hasOwnAccount,
+    student.assignments.map((a) => [a.assignmentId, a.routeLabel, a.stopLabel, a.status]).toSorted(),
+    student.guardians.map((g) => [g.guardianLinkId, g.guardianName, g.status]).toSorted(),
+  ]);
+}
+
+/**
+ * The chosen school record, kept current by its ID from live data. When what
+ * staff verify changes (a route removed, a guardian added), the chosen record
+ * is replaced with the new one, which clears verification, so staff never
+ * approve against details that are no longer true.
+ */
+function ChosenRecord({ source, selected, recordId, onChange, onGone }: {
+  source: StaffSource; selected: StudentSummary; recordId: string;
+  onChange: (value: StudentSummary | null) => void; onGone: () => void;
+}) {
+  const { state } = useStaffQuery<Ready<GetStudentResult>>(source, "students:get", { studentId: selected.studentId });
+  const latest = state.kind === "ready" && state.value.student.studentId === selected.studentId ? state.value.student : null;
+  const changed = latest !== null && recordKey(latest) !== recordKey(selected);
+  useEffect(() => { if (changed && latest) onChange(latest); }, [changed, latest, onChange]);
+  const missing = state.kind === "not_found";
+  useEffect(() => { if (missing) onGone(); }, [missing, onGone]);
+  return <div className="stack">
+    <strong>Selected school child: {selected.displayName}</strong>
+    <p id={recordId} className="small flush">{studentRecordLabel(selected.studentId)}</p>
+    <p className="small">{selected.hasOwnAccount ? "Has a student sign-in" : "No student sign-in"} · {currentCount(selected.assignments, "route assignment", "route assignments")} · {currentCount(selected.guardians, "guardian relationship", "guardian relationships")}</p>
+    {state.kind === "failed" && <p role="alert" className="error-text small flush">Couldn&apos;t check this record for changes. Check it on the Students page before approving.</p>}
+    {state.kind === "access_unavailable" && <p role="alert" className="error-text small flush">This account can&apos;t check school records. Ask an administrator for access.</p>}
+    <a className="btn" href={`#/staff/students/${encodeURIComponent(selected.studentId)}`}>Review this child's school record</a>
+    <button type="button" className="btn" onClick={() => onChange(null)}>Choose a different child</button>
   </div>;
 }

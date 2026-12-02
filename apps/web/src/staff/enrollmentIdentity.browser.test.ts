@@ -31,30 +31,43 @@ const left={studentId:'left-route',displayName:'Casey Fictional',hasOwnAccount:f
   {assignmentId:'c1',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'},
   {assignmentId:'c2',routeLabel:'Fictional evening route',direction:'from_school',stopLabel:'Willow Lane',status:'revoked'}],
   guardians:[{guardianLinkId:'g1',guardianName:'Pat Fictional',status:'revoked'}]};
-const students=params.has('left')?[left]:params.has('twins')?[twin('twin-first','t1'),twin('twin-second','t2')]:[{studentId:'beyond-cap',displayName:'Alex Fictional',hasOwnAccount:false,assignments:[{assignmentId:'a',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]},
+// With live=1, a child on two routes; the test removes them one at a time while the record is chosen.
+const live={studentId:'live-record',displayName:'Drew Fictional',hasOwnAccount:false,assignments:[
+  {assignmentId:'d1',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'},
+  {assignmentId:'d2',routeLabel:'Fictional evening route',direction:'from_school',stopLabel:'Pine stop',status:'approved'}],
+  guardians:[{guardianLinkId:'g2',guardianName:'Lee Fictional',status:'approved'}]};
+const students=params.has('live')?[live]:params.has('left')?[left]:params.has('twins')?[twin('twin-first','t1'),twin('twin-second','t2')]:[{studentId:'beyond-cap',displayName:'Alex Fictional',hasOwnAccount:false,assignments:[{assignmentId:'a',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]},
   {studentId:'other-child',displayName:'Alex Other',hasOwnAccount:true,assignments:[],guardians:[]}];
 const calls=[];
 const confirms=[];
+const studentReads=new Set();
 window.confirm=(message)=>{confirms.push(message);return true;};
 const source={
   watch(name,args,emit){
     if(name==='routes:list') emit({schemaVersion:1,status:'ready',serverNowMs:1000,routes:[]});
     else if(name==='enrollment:pageRequests') emit({schemaVersion:1,status:'ready',serverNowMs:1000,requests:[request],nextCursor:null});
     else if(name==='guardianLinks:pageRequests') emit({schemaVersion:1,status:'ready',serverNowMs:1000,requests:linkRequests,nextCursor:null});
-    else if(name==='students:search') emit({schemaVersion:1,status:'ready',serverNowMs:1000,students:args.text.length>=2?students:[],hasMore:false});
+    else if(name==='students:search'||name==='students:get'){
+      // Live, as on the server: a changed record reaches every search and record read.
+      const send=()=>{const one=students.find(s=>s.studentId===args.studentId);
+        emit(name==='students:search'?{schemaVersion:1,status:'ready',serverNowMs:1000,students:args.text.length>=2?structuredClone(students):[],hasMore:false}
+          :one?{schemaVersion:1,status:'ready',serverNowMs:1000,student:structuredClone(one)}:{schemaVersion:1,status:'not_found',serverNowMs:1000});};
+      studentReads.add(send);send();return()=>studentReads.delete(send);
+    }
     else throw Error('Unexpected query '+name);
     return()=>{};
   },
   async mutate(name,args){calls.push({name,args});return {schemaVersion:1,status:'approved',serverNowMs:2000,assignmentId:'a',guardianLinkId:'g'};},
   async act(){throw Error('Unexpected action');}
 };
-window.enrollmentIdentityTest={calls,confirms};
+window.enrollmentIdentityTest={calls,confirms,
+  removeRoute(studentId,assignmentId){students.find(s=>s.studentId===studentId).assignments.find(a=>a.assignmentId===assignmentId).status='revoked';for(const send of studentReads)send();}};
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 await act(async()=>createRoot(document.getElementById('root')).render(<main className="shell">{links ? <GuardianLinksPage source={source}/> : <EnrollmentPage source={source}/>}</main>));
 globalThis.IS_REACT_ACT_ENVIRONMENT=false;
 `;
 
-declare global { interface Window { enrollmentIdentityTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[] } } }
+declare global { interface Window { enrollmentIdentityTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[]; removeRoute(studentId: string, assignmentId: string): void } } }
 
 /** Every changed state at phone and desktop width, light and dark, with no sideways scroll. */
 async function capture(page: Page, name: string) {
@@ -219,6 +232,32 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment app
       await capture(page, "removed-route");
       await match.click();
       await page.getByText("No student sign-in · 1 current route assignment (1 removed) · 0 current guardian relationships (1 removed)", { exact: true }).waitFor();
+    } finally { await page.close(); }
+  });
+
+  it("keeps the chosen record current, and asks staff to verify again when its routes change", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}identity-test?guardian=1&live=1`);
+      await page.getByRole("heading", { name: "Alex Fictional", exact: true }).waitFor();
+      await page.getByLabel("School child record", { exact: true }).selectOption("existing");
+      await page.getByLabel("Search school children by name", { exact: true }).fill("Drew");
+      await page.getByRole("button", { name: /^Drew Fictional ·/ }).click();
+      const shows = (text: string) => page.getByText(text, { exact: true }).waitFor();
+      await shows("No student sign-in · 2 current route assignments · 1 current guardian relationship");
+      // A route is removed after the choice: the chosen record shows it.
+      await page.evaluate(() => window.enrollmentIdentityTest.removeRoute("live-record", "d1"));
+      await shows("No student sign-in · 1 current route assignment (1 removed) · 1 current guardian relationship");
+      await verified(page).check();
+      expect(await approve(page).isDisabled()).toBe(false);
+      // Another is removed after verification: the details change, so verification must be given again.
+      await page.evaluate(() => window.enrollmentIdentityTest.removeRoute("live-record", "d2"));
+      await shows("No student sign-in · 0 current route assignments (2 removed) · 1 current guardian relationship");
+      expect(await verified(page).isChecked()).toBe(false);
+      expect(await approve(page).isDisabled()).toBe(true);
+      await capture(page, "chosen-record-changed");
+      expect(await page.evaluate(() => window.enrollmentIdentityTest.calls)).toEqual([]);
     } finally { await page.close(); }
   });
 
