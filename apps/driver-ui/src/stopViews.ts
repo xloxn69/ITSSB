@@ -1,6 +1,7 @@
+import { tripCaption } from "./tripIdentity.js";
 import { formatAge } from "./format.js";
 import type { ScreenId } from "./screens.js";
-import type { Observed } from "./snapshot.js";
+import type { Observed, RunPart } from "./snapshot.js";
 import { checkInText, type RosterResponse, type RosterRow, rosterRows, syncLabel } from "./students.js";
 import { h } from "./views.js";
 
@@ -70,6 +71,7 @@ export function stopView(
   error: string | null,
   c: StopController,
   receivedAgoMs: number,
+  run?: RunPart | null,
 ): HTMLElement {
   const back = h("button", { class: "btn", onclick: () => c.go("D05") }, "Dashboard");
   const links = h(
@@ -84,6 +86,7 @@ export function stopView(
       "main",
       { class: "page" },
       h("div", { class: "row" }, back, h("h1", {}, "Parked")),
+      run ? h("p", { class: "muted trip-identity" }, tripCaption(run)) : null,
       error ? h("div", { class: "banner lv-problem" }, error) : h("p", { class: "muted" }, "Checking which stop the bus is near…"),
       links,
     );
@@ -95,7 +98,7 @@ export function stopView(
     { class: "page" },
     h("div", { class: "row" }, back, h("h1", {}, stopHeading(stop))),
     error ? h("div", { class: "banner lv-problem" }, error) : null,
-    h("p", { class: "muted" }, stopExplain(stop)),
+    h("p", { class: "muted trip-identity" }, ...(run ? [tripCaption(run), " · "] : []), stopExplain(stop)),
     stop.stale
       ? h("div", { class: "banner lv-warn" }, `${stop.staleReason ?? "This roster may be out of date."} Received ${formatAge(age)}.`)
       : null,
@@ -194,6 +197,7 @@ export function reportView(o: Observed, ui: ReportUi, c: ReportController, devic
   const reports = (o.snapshot?.runReports ?? []).filter((r) => r.runId === runId);
   if (ui.historyOpen) return h("main", { class: "page" },
     h("div", { class: "row" }, h("button", { class: "btn back", onclick: () => c.setReport({ historyOpen: false }) }, "Back"), h("h1", {}, "Reports from this trip")),
+    runId ? h("p", { class: "muted trip-identity" }, tripCaption(o.snapshot?.run)) : null,
     h("div", { class: "card list" }, ...(reports.length ? reports.map((r) => {
       const status = reportSyncText(r);
       return h("div", { class: "item" }, h("span", {}, `${reportSentence(r.category, r.minutes)} · ${formatAge(Math.max(0, deviceNowMs - r.capturedAtMs))}`), h("span", { class: `sync lv-${status.level}` }, status.text));
@@ -203,7 +207,9 @@ export function reportView(o: Observed, ui: ReportUi, c: ReportController, devic
   return h("main", { class: "page report-page" },
     h("div", { class: "row" },
       h("button", { class: "btn back", onclick: () => choosing ? c.go("D14") : c.setReport({ choosingReason: true }) }, "Back"),
-      h("h1", {}, choosing ? "Report: choose a reason" : `Report: ${words(ui.category!)}`),
+      h("div", { class: "report-heading" },
+        h("h1", {}, choosing ? "Report: choose a reason" : `Report: ${words(ui.category!)}`),
+        runId ? h("p", { class: "muted trip-identity" }, tripCaption(o.snapshot?.run)) : null),
       h("button", { class: "btn", onclick: () => c.setReport({ historyOpen: true }) }, `Reports (${reports.length})`)),
     ui.message ? h("div", { class: `banner lv-${level}` }, ui.message.text) : null,
     choosing ? h("div", { class: "report-reasons" }, ...REPORT_CATEGORIES.map((cat) =>

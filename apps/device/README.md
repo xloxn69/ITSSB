@@ -62,6 +62,8 @@ Local API (all on `127.0.0.1:8765`, same origin as the UI):
 | `GET /api/roster` | driver + parked, grant, active run | The run's students in stop order and this device's queued changes; served `stale: true` with its `fetchedAtMs` when the server does not answer; deleted on a 401/403 |
 | `POST /api/roster-actions` `{requestId, type, assignmentId, ...}` | driver + parked, grant, active run, student on the cached roster | Saves the change with its capture time, answers `sync: "pending"`, and the sync thread sends it; `synced` or `rejected` (with `code` and `problem`) once the server answers |
 
+`run` and `lastEndedRun` may include the immutable `tripIdentity` from an accepted start (docs/08 §6). It is shown only while the current unlock authorizes that route. A definitive roster authorization refusal suppresses the labels for that grant, including after restart. Older runs omit it. The health endpoint does not include it.
+
 Every `POST` needs `Origin: http://127.0.0.1:8765` (or `localhost`), a JSON
 body, the `itssb_kiosk` cookie, and `X-ITSSB-CSRF`. Moving or unknown motion
 (no fresh fix) clears Parked; the driver confirms it again after stopping.
