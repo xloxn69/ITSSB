@@ -240,7 +240,7 @@ describe("tracking.myAssignments", () => {
     const own = t.withIdentity({ tokenIdentifier: STUDENT });
     const guardian = t.withIdentity({ tokenIdentifier: GUARDIAN });
     const stranger = t.withIdentity({ tokenIdentifier: STRANGER });
-    const first = { studentId, expectedFamilyLabel: "", familyLabel: "Sam A" };
+    const first = { studentId, expectedFamilyLabelRevision: 0, familyLabel: "Sam A" };
     expect(await guardian.mutation(api.students.setFamilyLabel, first)).toMatchObject({ status: "access_unavailable" });
     expect(await staff.mutation(api.students.setFamilyLabel, first)).toMatchObject({ status: "accepted" });
     expect(await staff.mutation(api.students.setFamilyLabel, first)).toMatchObject({ status: "accepted" });
@@ -253,9 +253,12 @@ describe("tracking.myAssignments", () => {
     expect(await stranger.query(api.tracking.myAssignments, {})).toMatchObject({ assignments: [] });
     await t.run(ctx => ctx.db.patch(assignmentId, { status: "revoked" }));
     expect(await guardian.query(api.tracking.myAssignments, {})).toMatchObject({ assignments: [] });
-    expect(await staff.mutation(api.students.setFamilyLabel, { ...first, expectedFamilyLabel: "Sam A", familyLabel: " " }))
+    expect(await staff.mutation(api.students.setFamilyLabel, { ...first, expectedFamilyLabelRevision: 1, familyLabel: " " }))
       .toMatchObject({ status: "accepted" });
-    expect(await t.run(ctx => ctx.db.get(studentId))).not.toHaveProperty("familyLabel");
+    expect(await staff.mutation(api.students.setFamilyLabel, first)).toMatchObject({ code: "label_changed" });
+    const saved = await t.run(ctx => ctx.db.get(studentId));
+    expect(saved).not.toHaveProperty("familyLabel");
+    expect(saved?.familyLabelRevision).toBe(2);
   });
 
   it("identifies one child's two directions separately from a same-name sibling", async () => {

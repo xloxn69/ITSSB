@@ -334,6 +334,8 @@ export interface StudentSummary {
   studentId: string;
   displayName: string;
   familyLabel?: string;
+  /** Staff edit fencing. Legacy records start at revision zero. */
+  familyLabelRevision?: number;
   hasOwnAccount: boolean;
   assignments: {
     assignmentId: string;
@@ -349,8 +351,8 @@ export type GetStudentResult = Ready<{ student: StudentSummary }> | (Envelope & 
 
 export interface SetStudentFamilyLabelArgs {
   studentId: string;
-  /** The value staff reviewed. Empty means there was no label. */
-  expectedFamilyLabel: string;
+  /** The revision staff reviewed, or zero for a legacy record. */
+  expectedFamilyLabelRevision: number;
   /** Empty removes the optional label. */
   familyLabel: string;
 }

@@ -510,10 +510,16 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         if (!student) return refuse("not_found", "Student unavailable.");
         const familyLabel = args.familyLabel?.trim() ?? "";
         const saved = student.familyLabel ?? "";
+        const revision = student.familyLabelRevision ?? 0;
+        const expected = Number(args.expectedFamilyLabelRevision);
+        if (expected !== revision) {
+          if (expected + 1 === revision && familyLabel === saved) return env({ status: "accepted" });
+          return refuse("label_changed", "The saved label changed.");
+        }
         if (familyLabel === saved) return env({ status: "accepted" });
-        if (args.expectedFamilyLabel !== saved) return refuse("label_changed", "The saved label changed.");
         if (familyLabel) student.familyLabel = familyLabel;
         else delete student.familyLabel;
+        student.familyLabelRevision = revision + 1;
         changed();
         return env({ status: "accepted" });
       }

@@ -81,6 +81,7 @@ async function summarizeStudent(ctx: QueryCtx, student: Doc<"students">): Promis
   return {
     studentId: student._id, displayName: student.displayName, hasOwnAccount: student.userId !== undefined, assignments, guardians,
     ...(student.familyLabel ? { familyLabel: student.familyLabel } : {}),
+    ...(student.familyLabelRevision === undefined ? {} : { familyLabelRevision: student.familyLabelRevision }),
   };
 }
 
@@ -99,7 +100,7 @@ export const get = query({
 
 /** Staff set a recognizable label without changing the student's name or access. */
 export const setFamilyLabel = mutation({
-  args: { studentId: v.string(), expectedFamilyLabel: v.string(), familyLabel: v.string() },
+  args: { studentId: v.string(), expectedFamilyLabelRevision: v.number(), familyLabel: v.string() },
   handler: async (ctx, args): Promise<SetStudentFamilyLabelResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
@@ -112,11 +113,15 @@ export const setFamilyLabel = mutation({
       return { ...envelope, status: "refused", code: "invalid_details", message: "Enter a family label on one line." };
     }
     const current = student.familyLabel ?? "";
-    if (label === current) return { ...envelope, status: "accepted" };
-    if (args.expectedFamilyLabel !== current) {
+    const revision = student.familyLabelRevision ?? 0;
+    if (args.expectedFamilyLabelRevision !== revision) {
+      if (label === current && args.expectedFamilyLabelRevision + 1 === revision) {
+        return { ...envelope, status: "accepted" };
+      }
       return { ...envelope, status: "refused", code: "label_changed", message: "The saved label changed. Review it before saving again." };
     }
-    await ctx.db.patch(student._id, { familyLabel: label || undefined });
+    if (label === current) return { ...envelope, status: "accepted" };
+    await ctx.db.patch(student._id, { familyLabel: label || undefined, familyLabelRevision: revision + 1 });
     await audit(ctx, caller.user, "student.setFamilyLabel", "students", student._id, "allowed", { source: "staff_web" });
     return { ...envelope, status: "accepted" };
   },

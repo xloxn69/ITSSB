@@ -857,15 +857,16 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
 function StudentFamilyLabel({ source, student }: { source: StaffSource; student: StudentSummary }) {
   const { busy, outcome, run } = useMutation(source);
   const savedLabel = student.familyLabel ?? "";
+  const revision = student.familyLabelRevision ?? 0;
   return (
     <details>
       <summary>Family display label{savedLabel && ` · ${savedLabel}`}</summary>
-      <form key={savedLabel} className="stack" onSubmit={(event) => {
+      <form key={revision} className="stack" onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         void run("students:setFamilyLabel", {
           studentId: student.studentId,
-          expectedFamilyLabel: savedLabel,
+          expectedFamilyLabelRevision: revision,
           familyLabel: String(fields.get("familyLabel") ?? ""),
         }, "Family display label saved.");
       }}>

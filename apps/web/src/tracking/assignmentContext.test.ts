@@ -25,6 +25,17 @@ describe("authorized child and trip context", () => {
     expect(childTrips(snapshot.assignments.slice(1)).map(child => child.label)).toEqual(["Sam Example · Sam B"]);
   });
 
+  it("keeps generated suffixes distinct from literal school labels", () => {
+    const base: AssignmentSummary = { assignmentId: "am", studentId: "one", relationship: "guardian",
+      studentDisplayName: "Sam Fictional", familyLabel: "A", routeLabel: "Route 17", stopLabel: "Oak" };
+    const assignments = [
+      base,
+      { ...base, assignmentId: "pm", studentId: "two" },
+      { ...base, assignmentId: "sibling", studentId: "three", familyLabel: "A · School record 1" },
+    ];
+    expect(new Set(childTrips(assignments).map(child => child.label)).size).toBe(3);
+  });
+
   it("groups directions by child identity and distinguishes equal names and equal trips", () => {
     const base: AssignmentSummary = { assignmentId: "am", studentId: "one", direction: "to_school", relationship: "guardian", studentDisplayName: "Sam Fictional", routeLabel: "Route 17", stopLabel: "Oak" };
     const choices = [base, { ...base, assignmentId: "pm", direction: "from_school" as const }, { ...base, assignmentId: "sibling", studentId: "two" }];

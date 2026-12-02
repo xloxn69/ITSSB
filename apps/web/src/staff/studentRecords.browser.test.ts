@@ -78,6 +78,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
       await label.fill("");
       await save.press("Enter");
       await page.locator("summary").and(page.getByText("Family display label", { exact: true })).waitFor();
+      expect(await label.inputValue()).toBe("");
+      expect(await page.getByRole("status").filter({ hasText: "Family display label saved." }).count()).toBe(1);
     } finally { await page.close(); }
   });
   for(const width of [390,1280])for(const colorScheme of ['light','dark'] as const){

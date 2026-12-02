@@ -16,13 +16,19 @@ struct ChildTrips: Identifiable {
             groups[key] = group
         }
         let ordered = groups.values.sorted { $0.id < $1.id }
+        var reserved = Set(ordered.map(\.label))
+        var nextNumber: [String: Int] = [:]
         return ordered.map { group in
-            let sameName = ordered.filter { $0.label == group.label }
-            guard sameName.count > 1, let index = sameName.firstIndex(where: { $0.id == group.id }) else {
-                return group
+            guard ordered.contains(where: { $0.id != group.id && $0.label == group.label }) else { return group }
+            var number = nextNumber[group.label, default: 1]
+            var label = "\(group.label) · School record \(number)"
+            while !reserved.insert(label).inserted {
+                number += 1
+                label = "\(group.label) · School record \(number)"
             }
+            nextNumber[group.label] = number + 1
             var named = group
-            named.label += " · School record \(index + 1)"
+            named.label = label
             return named
         }
     }
