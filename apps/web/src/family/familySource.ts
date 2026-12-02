@@ -14,7 +14,8 @@ export type FamilyQueryName =
   | "guardianLinks:myRequests"
   | "tracking:myAssignments"
   | "checkIns:forAssignment"
-  | "checkIns:receiptsForAssignment";
+  | "checkIns:receiptsForAssignment"
+  | "schoolContact:get";
 
 export type FamilyMutationName = "enrollment:request" | "guardianLinks:request" | "checkIns:record" | "staffInvitations:redeem";
 

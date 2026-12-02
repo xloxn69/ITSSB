@@ -729,3 +729,9 @@ Route drafts are created only by the driver upload path (`POST /device/v1/route-
 - [Convex authentication inside functions](https://docs.convex.dev/auth/functions-auth)
 
 All endpoint names, example data, response variants, limits, and field choices are proposed I.T.S.S.B. contract decisions.
+
+### Published school transport contact
+
+`schoolContact:get` is available to any verified sign-in in this single-school deployment, including an applicant without an approved user row. It returns a ready envelope with `contact: null` when the school has not published a contact. Otherwise `contact` contains `officeName`, `phone`, `email`, and `hours`; the last three are nullable. It never returns request, student, or staff identity data. An unsigned caller receives `access_unavailable`.
+
+Only active staff can call `schoolContact:save` and `schoolContact:clear`. Saving takes the four fields as strings, trims them, and requires an office name and at least one valid phone or email. Blank optional fields are stored as null. Publish only institutional contact details intended for signed-in families. Updating or removing this setting leaves enrollment, sign-in and retained school records alone.

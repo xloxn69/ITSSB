@@ -704,6 +704,15 @@ export default defineSchema({
     // Convex orders every index by _creationTime last: oldest job per state.
     .index("by_state_created", ["state"]),
 
+  /** Office information published by active staff to signed-in families. */
+  schoolTransportContact: defineTable({
+    scope: v.literal("school"),
+    officeName: v.string(),
+    phone: v.union(v.string(), v.null()),
+    email: v.union(v.string(), v.null()),
+    hours: v.union(v.string(), v.null()),
+  }).index("by_scope", ["scope"]),
+
   /** Staff-configured service zone for this deployment's single school. */
   schoolServiceSettings: defineTable({
     scope: v.literal("school"),

@@ -67,6 +67,8 @@ const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][
   ["mutation", "checkIns:staffCorrect", { requestId: "correction", runId: "missing", assignmentId: "missing", correctsCheckInId: "missing", reason: "Office correction", status: "not_boarded" }],
   ["mutation", "runOps:cancelRun", { runId: "missing", reason: "Repair" }],
   ["mutation", "runOps:replaceDevice", { runId: "missing", replacementDeviceId: "missing", reason: "Repair" }],
+  ["mutation", "schoolContact:save", { officeName: "Fictional Office", phone: "", email: "office@example.invalid", hours: "" }],
+  ["mutation", "schoolContact:clear", {}],
   ["mutation", "calendar:setServiceTimezone", { timezone: "America/New_York" }],
   ["mutation", "calendar:setDay", { serviceDate: "2027-01-01", timezone: "UTC", status: "no_service", notice: "Holiday" }],
   ["mutation", "calendar:removeDay", { serviceDate: "2027-01-01" }],

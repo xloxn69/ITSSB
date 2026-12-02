@@ -6,6 +6,7 @@
 import { normalizeToken } from "@itssb/contracts";
 import {
   checkInAccepted,
+  demoSchoolTransportContact,
   familyTripReceipts,
   myAssignmentsReady,
   myEnrollmentRequestsReady,
@@ -37,6 +38,8 @@ export function familyFlowSource(variant: FamilyFlowVariant): FamilySource {
             ? { displayName: "Jordan Guardian", verifiedEmail: "jordan@example.invalid" } : previewInvitationReady.status === "ready" ? previewInvitationReady.applicantAccount : undefined,
           serverNowMs: Date.now(), expiresAtMs: Date.now() + 3 * 24 * 3600_000 };
       }
+      case "schoolContact:get":
+        return env({ status: "ready", contact: variant === "empty" ? null : demoSchoolTransportContact });
       case "enrollment:myRequests":
         return variant === "empty" ? env({ status: "ready", requests: [] }) : myEnrollmentRequestsReady;
       case "guardianLinks:myRequests":
@@ -115,6 +118,10 @@ export function familyFlowSource(variant: FamilyFlowVariant): FamilySource {
   return {
     watch(name, args, onValue, onError) {
       if (variant === "loading" || (variant === "receipts-loading" && name.startsWith("checkIns:"))) return () => {};
+      if (variant === "offline" && name === "schoolContact:get") {
+        onError(new Error("Fictional contact read failure"));
+        return () => {};
+      }
       if (variant === "receipts-failed" && name.startsWith("checkIns:")) {
         onError(new Error("Fictional receipt read failure"));
         return () => {};

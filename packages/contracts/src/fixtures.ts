@@ -1,4 +1,11 @@
-import type { TelemetryEvent } from "./index.js";
+import type { SchoolTransportContact, TelemetryEvent } from "./index.js";
+
+export const demoSchoolTransportContact: SchoolTransportContact = {
+  officeName: "Example School Transport Office",
+  phone: "+1 (202) 555-0142",
+  email: "transport@example.invalid",
+  hours: "Weekdays, 7 AM–4 PM",
+};
 
 /**
  * Canonical fictional fixture (docs/08 §4). Fake IDs and coordinates; never

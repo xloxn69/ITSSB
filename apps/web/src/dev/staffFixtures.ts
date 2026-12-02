@@ -17,9 +17,10 @@ import type {
   EligibleStop,
   RouteCheck,
   RouteSummary,
+  SchoolTransportContact,
   RunAttendanceStudent,
 } from "@itssb/contracts";
-import { myRouteReady } from "@itssb/contracts/fixtures";
+import { demoSchoolTransportContact, myRouteReady } from "@itssb/contracts/fixtures";
 import type { StaffActionName, StaffArgs, StaffMutationName, StaffQueryName, StaffSource } from "../staff/source";
 import { enrollmentAct, enrollmentAnswer, enrollmentFixtureState, enrollmentMutate } from "./enrollmentStaffFixtures";
 
@@ -254,6 +255,7 @@ function initialState(variant: StaffVariant) {
 }
 
 export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = false): StaffSource {
+  let schoolContact: SchoolTransportContact | null = variant === "staff-empty" ? null : demoSchoolTransportContact;
   let serviceTimezone: string | null = variant === "staff-empty" ? null : "America/New_York";
   const state = initialState(variant);
   const enrollment = enrollmentFixtureState(variant === "staff-empty");
@@ -481,6 +483,8 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         return env({ status: "ready", members });
       case "staffInvitations:list":
         return env({ status: "ready", invitations: staffInvitations });
+      case "schoolContact:get":
+        return env({ status: "ready", contact: schoolContact });
       case "calendar:listDays":
         return env({ status: "ready", serviceTimezone, days: days.toSorted((a, b) => a.serviceDate.localeCompare(b.serviceDate)) });
       default:
@@ -588,6 +592,15 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         changed();
         return env({ status: "ok" });
       }
+      case "schoolContact:save":
+        if (!args.officeName || (!args.phone && !args.email)) return refuse("missing_channel", "Enter an office name and contact.");
+        schoolContact = { officeName: args.officeName, phone: args.phone || null, email: args.email || null, hours: args.hours || null };
+        changed();
+        return env({ status: "ok" });
+      case "schoolContact:clear":
+        schoolContact = null;
+        changed();
+        return env({ status: "ok" });
       case "calendar:setServiceTimezone": {
         if (typeof args.timezone !== "string" || /^[+-]/.test(args.timezone) || !isValidTimeZone(args.timezone)) return refuse("invalid_timezone", "Choose a named IANA time zone.");
         serviceTimezone = args.timezone;
