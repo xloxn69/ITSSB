@@ -78,6 +78,7 @@ struct FamilyAccessView: View {
 
 private struct FamilyInvitationActions: View {
     let onOpen: (FamilyScreen) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
@@ -88,35 +89,51 @@ private struct FamilyInvitationActions: View {
             invitation("Link a student",
                        detail: "For a parent or guardian with a one-use student code from the school.",
                        destination: .link)
-                .accessibilityIdentifier("family-invitation-link")
         }
     }
 
+    @ViewBuilder
     private func invitation(_ title: String, detail: String, destination: FamilyScreen) -> some View {
-        Button { onOpen(destination) } label: {
-            HStack(spacing: AppSpacing.md) {
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text(title)
-                        .font(AppFonts.headline)
-                        .foregroundStyle(AppColors.textPrimary)
-                    Text(detail)
-                        .font(AppFonts.callout)
-                        .foregroundStyle(AppColors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: AppSymbols.chevron)
-                    .font(AppFonts.footnote)
-                    .foregroundStyle(AppColors.textSecondary)
-                    .accessibilityHidden(true)
+        let identifier = destination == .link ? "family-invitation-link" : "family-invitation-join"
+        if dynamicTypeSize.isAccessibilitySize {
+            // Keep the whole action visible and tappable while its explanation wraps below it.
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Button(title) { onOpen(destination) }
+                    .buttonStyle(.secondary)
+                    .accessibilityIdentifier(identifier)
+                invitationDetail(detail)
             }
-            .frame(minHeight: AppSpacing.touchTarget)
-            .cardStyle()
-            .contentShape(.rect)
+        } else {
+            Button { onOpen(destination) } label: {
+                HStack(spacing: AppSpacing.md) {
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        Text(title)
+                            .font(AppFonts.headline)
+                            .foregroundStyle(AppColors.textPrimary)
+                        invitationDetail(detail)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: AppSymbols.chevron)
+                        .font(AppFonts.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: AppSpacing.touchTarget)
+                .cardStyle()
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityHint(detail)
+            .accessibilityIdentifier(identifier)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityHint(detail)
+    }
+
+    private func invitationDetail(_ detail: String) -> some View {
+        Text(detail)
+            .font(AppFonts.callout)
+            .foregroundStyle(AppColors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

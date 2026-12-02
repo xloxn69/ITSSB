@@ -14,17 +14,94 @@ import type {
   DeviceSummary,
   DraftDetail,
   DriverSummary,
+  EligibleStop,
   RouteCheck,
   RouteSummary,
+  RunAttendanceStudent,
 } from "@itssb/contracts";
 import { myRouteReady } from "@itssb/contracts/fixtures";
 import type { StaffActionName, StaffArgs, StaffMutationName, StaffQueryName, StaffSource } from "../staff/source";
 import { enrollmentAct, enrollmentAnswer, enrollmentFixtureState, enrollmentMutate } from "./enrollmentStaffFixtures";
 
-export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied", "staff-migration-trip"] as const;
+export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied", "staff-migration-trip", "staff-busy"] as const;
 export type StaffVariant = (typeof STAFF_VARIANTS)[number];
 
 const MIN = 60_000;
+
+const BUSY_FIRST = ["Avery", "Blake", "Cameron", "Dakota", "Emerson", "Finley", "Harper", "Indigo", "Jules", "Kendall", "Logan", "Morgan", "Parker", "Quinn", "Rowan"];
+const BUSY_LAST = ["Example", "Sample", "Fictional", "Placeholder"];
+const BUSY_STOPS: EligibleStop[] = [
+  { stopId: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner" },
+  { stopId: "demo_stop_002", label: "Maple Court", sequence: 1, instructions: null },
+  { stopId: "demo_stop_003", label: "Cedar Park", sequence: 2, instructions: null },
+  { stopId: "demo_stop_004", label: "Willow Lane", sequence: 3, instructions: null },
+];
+
+/**
+ * `staff-busy`: a running trip with 60 fictional riders and longer review
+ * queues (14 waiting enrollment requests, so a second page, and 5 guardian
+ * link requests). Fictional people and places only.
+ */
+function addBusyWork(state: ReturnType<typeof enrollmentFixtureState>) {
+  const now = Date.now();
+  const names = BUSY_LAST.flatMap(last => BUSY_FIRST.map(first => `${first} ${last}`)).toSorted((a, b) => a.localeCompare(b));
+  const riders = names.map((name, i): RunAttendanceStudent => {
+    const n = String(i + 1).padStart(2, "0");
+    const kind = i % 10;
+    const at = now - (16 - (i % 12)) * MIN;
+    const original = { checkInId: `demo_busy_check_in_${n}`, status: "boarded" as const, source: kind === 2 || kind === 5 ? "staff_recorded" as const : "student_qr_claim" as const, recordedAtMs: at, receivedAtMs: at };
+    const corrected = { checkInId: `demo_busy_check_in_${n}_corrected`, status: "not_boarded" as const, source: "staff_correction" as const, recordedAtMs: at + 2 * MIN, receivedAtMs: at + 2 * MIN };
+    const nothing = kind === 0 || kind === 3 || kind === 6 || kind === 9;
+    return {
+      assignmentId: `demo_busy_assignment_${n}`,
+      studentDisplayName: name,
+      stopLabel: BUSY_STOPS[i % BUSY_STOPS.length]!.label,
+      seatLabel: i % 6 === 0 ? `${Math.floor(i / 6) + 1}B` : null,
+      driverNote: i === 7 ? "Uses the front seat." : null,
+      current: nothing ? null : kind === 8 ? corrected : original,
+      history: nothing ? [] : [
+        { ...original, recordedByName: original.source === "staff_recorded" ? "Dana Driver" : name, reason: null },
+        ...(kind === 8 ? [{ ...corrected, recordedByName: "Dana Driver", reason: "Scanned at the stop but stayed home." }] : []),
+      ],
+    };
+  });
+  state.attendance.set("demo_run_004", riders);
+  state.runs.unshift({ runId: "demo_run_004", routeLabel: "Route 22 Morning", busLabel: "Bus 40", state: "active",
+    startedAtMs: now - 18 * MIN, endedAtMs: null, expectedRosterAvailable: true, assignedCount: riders.length,
+    boardedCount: riders.filter(r => r.current?.status === "boarded").length });
+  for (let i = 0; i < 12; i++) {
+    const name = `${BUSY_FIRST[(i * 4) % BUSY_FIRST.length]} ${BUSY_LAST[(i + 1) % BUSY_LAST.length]}`;
+    const guardian = i % 3 !== 1;
+    state.requests.push({
+      ...(i % 4 === 3 ? {} : { relationship: guardian ? "guardian" as const : "student" as const,
+        applicantName: guardian ? `${BUSY_FIRST[(i + 5) % BUSY_FIRST.length]} Guardian` : name,
+        applicantAccount: { displayName: guardian ? `${BUSY_FIRST[(i + 5) % BUSY_FIRST.length]} Guardian` : name, verifiedEmail: `family.${i + 1}@example.invalid` } }),
+      enrollmentRequestId: `demo_busy_enrollment_request_${String(i + 1).padStart(2, "0")}`,
+      routeId: i % 2 ? "demo_route_004" : "demo_route_017",
+      routeLabel: i % 2 ? "Route 4 Afternoon" : "Route 17 Morning",
+      direction: i % 2 ? "from_school" : "to_school",
+      studentName: name,
+      address: `${20 + i} Fictional Lane, Exampletown`,
+      note: i === 2 ? "Twins: a second request follows." : null,
+      requestedStopId: i % 3 === 2 ? null : BUSY_STOPS[i % 3]!.stopId,
+      requestedStopLabel: i % 3 === 2 ? null : BUSY_STOPS[i % 3]!.label,
+      eligibleStops: BUSY_STOPS.slice(0, 3),
+      status: "pending",
+      submittedAtMs: now - (50 + 9 * i) * MIN,
+      decidedAtMs: null, reviewerName: null, decisionReason: null, assignmentId: null,
+    });
+  }
+  riders.slice(0, 4).forEach((rider, i) => state.links.push({
+    linkRequestId: `demo_busy_link_request_${i + 1}`,
+    guardianName: `${BUSY_FIRST[(i + 9) % BUSY_FIRST.length]} Guardian`,
+    ...(i === 3 ? {} : { applicantAccount: { displayName: `${BUSY_FIRST[(i + 9) % BUSY_FIRST.length]} Guardian`, verifiedEmail: `guardian.${i + 1}@example.invalid` } }),
+    studentId: `demo_busy_student_${i + 1}`,
+    studentDisplayName: rider.studentDisplayName,
+    status: "pending",
+    submittedAtMs: now - (30 + 11 * i) * MIN,
+    decidedAtMs: null, reviewerName: null, decisionReason: null,
+  }));
+}
 const basePath = myRouteReady.status === "ready" ? myRouteReady.path : [];
 
 function shifted(dLat: number, dLon: number) {
@@ -180,6 +257,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
   let serviceTimezone: string | null = variant === "staff-empty" ? null : "America/New_York";
   const state = initialState(variant);
   const enrollment = enrollmentFixtureState(variant === "staff-empty");
+  if (variant === "staff-busy") addBusyWork(enrollment);
   const dayMs = 24 * 60 * 60_000;
   const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * dayMs).toISOString().slice(0, 10);
   const days: ServiceDay[] =

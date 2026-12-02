@@ -2,7 +2,7 @@ import XCTest
 
 /// Fictional subscriptions exercise first-use navigation through the real signed-in shell.
 @MainActor
-final class FamilyAccessUITests: XCTestCase {
+final class FamilyAccessUITests: ITSSBUITestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
         let (app, joinRoute) = launch(variant: "empty")
         joinRoute.tap()
@@ -78,16 +78,17 @@ final class FamilyAccessUITests: XCTestCase {
 
     func testUnprovisionedAccountCanReachInvitationsAtLargestText() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", "accessDenied", "-ITSSBEnrollmentVariant", "empty",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Tracking not available"].waitForExistence(timeout: 15))
-        let scroll = app.scrollViews.firstMatch
-        let link = app.buttons["Link a student"]
-        for _ in 0..<4 where !link.isHittable { scroll.swipeUp() }
+        let scroll = app.scrollViews["track-state-message"].firstMatch
+        let link = scroll.buttons["family-invitation-link"].firstMatch
+        for _ in 0..<4 where !link.isHittable || !scroll.frame.contains(link.frame) { scroll.swipeUp() }
         XCTAssertTrue(link.isHittable)
+        XCTAssertTrue(scroll.frame.contains(link.frame), "The full invitation action should fit inside the scroll view")
         capture("first-use-denied-largest-text-actions", app: app)
         link.tap()
         XCTAssertTrue(app.navigationBars["Link a student"].waitForExistence(timeout: 5))
@@ -98,7 +99,7 @@ final class FamilyAccessUITests: XCTestCase {
     private func launch(variant: String, scenario: String = "accessDenied")
         -> (app: XCUIApplication, joinRoute: XCUIElement) {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", scenario, "-ITSSBEnrollmentVariant", variant]
         app.launch()

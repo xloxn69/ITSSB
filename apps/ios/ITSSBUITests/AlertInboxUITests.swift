@@ -2,10 +2,10 @@ import XCTest
 
 /// Installed-app interaction acceptance with fictional siblings and two trip directions.
 @MainActor
-final class AlertInboxUITests: XCTestCase {
+final class AlertInboxUITests: ITSSBUITestCase {
     func testAlertOpensItsExactTrip() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         defer { app.terminate() }
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
         let namespace = UUID().uuidString
@@ -39,7 +39,7 @@ final class AlertInboxUITests: XCTestCase {
 
     func testReadMarkSurvivesRelaunch() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         defer { app.terminate() }
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
         let namespace = UUID().uuidString

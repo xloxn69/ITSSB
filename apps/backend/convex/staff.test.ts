@@ -54,6 +54,10 @@ const STAFF_CALLS: [string, (t: T, ids: Ids) => Promise<unknown>][] = [
   ["fleet.setBusLabel", (t, { deviceId }) => t.mutation(api.fleet.setBusLabel, { deviceId, busLabel: "Bus 9" })],
   ["fleet.revokeDevice", (t, { deviceId }) => t.mutation(api.fleet.revokeDevice, { deviceId })],
   ["fleet.listDrivers", (t) => t.query(api.fleet.listDrivers, {})],
+  ["fleet.pageDevices", (t) => t.query(api.fleet.pageDevices, {})],
+  ["fleet.pageDevices search", (t) => t.query(api.fleet.pageDevices, { text: "Bench", field: "label" })],
+  ["fleet.pageDrivers", (t) => t.query(api.fleet.pageDrivers, { text: "Dana" })],
+  ["driverGrants.routeChoices", (t) => t.query(api.driverGrants.routeChoices, {})],
 ];
 
 describe("access denial on every staff function", () => {

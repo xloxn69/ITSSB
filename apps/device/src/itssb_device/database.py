@@ -653,6 +653,24 @@ class Database:
         last = self.conn.execute(LAST_ENDED_RUN_SQL).fetchone()
         return None if last is None else self.ended_run(last["run_id"])
 
+    def run_position_counts(self, run_id: str) -> dict[str, int]:
+        """Persisted delivery outcomes for one active or ended run."""
+        counts = self.conn.execute(
+            "SELECT COUNT(*) AS events, "
+            "COALESCE(SUM(o.status='pending'), 0) AS pending, "
+            "COALESCE(SUM(o.status='acknowledged'), 0) AS acknowledged, "
+            "COALESCE(SUM(o.status='rejected'), 0) AS rejected "
+            "FROM telemetry_events t LEFT JOIN outbox o ON o.event_id=t.event_id "
+            "WHERE t.run_id=?",
+            (run_id,),
+        ).fetchone()
+        return {
+            "positionsRecorded": counts["events"],
+            "positionsWaiting": counts["pending"],
+            "positionsAccepted": counts["acknowledged"],
+            "positionsRejected": counts["rejected"],
+        }
+
     def ended_run(self, run_id: str) -> dict | None:
         """The same summary for one named run, or None if it has not ended here.
         A retried end answers from its own run, never from a later trip."""
@@ -665,21 +683,7 @@ class Database:
         ).fetchone()
         if end is None and c is None:
             return None
-        counts = self.conn.execute(
-            "SELECT COUNT(*) AS events, "
-            "COALESCE(SUM(o.status='pending'), 0) AS pending, "
-            "COALESCE(SUM(o.status='acknowledged'), 0) AS acknowledged, "
-            "COALESCE(SUM(o.status='rejected'), 0) AS rejected "
-            "FROM telemetry_events t LEFT JOIN outbox o ON o.event_id=t.event_id "
-            "WHERE t.run_id=?",
-            (run_id,),
-        ).fetchone()
-        positions = {
-            "positionsRecorded": counts["events"],
-            "positionsWaiting": counts["pending"],
-            "positionsAccepted": counts["acknowledged"],
-            "positionsRejected": counts["rejected"],
-        }
+        positions = self.run_position_counts(run_id)
         if c is None and end is not None:
             return {
                 "runId": run_id,
