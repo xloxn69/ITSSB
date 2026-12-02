@@ -43,7 +43,7 @@ export function mapPlaceholder(o: Observed, live?: MapObservation): { title: str
   }
   if (!gps) return { title: "Waiting for GPS", detail: "No current fix from this bus's GPS. The approved route appears here once it arrives." };
   if (!live?.data) return { title: "Loading the trip map", detail: "Getting this trip's approved route and the bus position." };
-  return { title: "Approved route unavailable", detail: "No route for this trip from the school yet. The map checks again automatically." };
+  return { title: "Approved route unavailable", detail: "The map checks for the school route automatically." };
 }
 
 /** Ages continue advancing if either HTTP poll stalls. No old fix keeps a live marker. */
