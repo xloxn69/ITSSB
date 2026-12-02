@@ -1,3 +1,6 @@
+import { studentRecordReference } from "@itssb/contracts";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
@@ -21,7 +24,9 @@ const linkRequests = [
 ];
 const request = { enrollmentRequestId:'requestA',routeId:'routeA',routeLabel:'Fictional morning route',direction:'to_school',studentName:'Alex Fictional',address:'12 Fictional Lane',note:null,requestedStopId:'stopA',requestedStopLabel:'Oak stop',eligibleStops:[{stopId:'stopA',label:'Oak stop',sequence:0},{stopId:'stopB',label:'Pine stop',sequence:1}],status:'pending',submittedAtMs:1000,decidedAtMs:null,reviewerName:null,decisionReason:null,assignmentId:null,
   ...(legacy ? {} : {relationship:'guardian',applicantName:'Jordan Guardian',applicantAccount:{displayName:'Jordan Account',verifiedEmail:'jordan@example.invalid'}})};
-const students=[{studentId:'beyond-cap',displayName:'Alex Fictional',hasOwnAccount:false,assignments:[{assignmentId:'a',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]},
+// With twins=1, two school records share a name and every detail but their record ID.
+const twin=(studentId,assignmentId)=>({studentId,displayName:'Sam Fictional',hasOwnAccount:false,assignments:[{assignmentId,routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]});
+const students=params.has('twins')?[twin('twin-first','t1'),twin('twin-second','t2')]:[{studentId:'beyond-cap',displayName:'Alex Fictional',hasOwnAccount:false,assignments:[{assignmentId:'a',routeLabel:'Fictional morning route',direction:'to_school',stopLabel:'Oak stop',status:'approved'}],guardians:[]},
   {studentId:'other-child',displayName:'Alex Other',hasOwnAccount:true,assignments:[],guardians:[]}];
 const calls=[];
 const confirms=[];
@@ -45,6 +50,20 @@ globalThis.IS_REACT_ACT_ENVIRONMENT=false;
 `;
 
 declare global { interface Window { enrollmentIdentityTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[] } } }
+
+/** Every changed state at phone and desktop width, light and dark, with no sideways scroll. */
+async function capture(page: Page, name: string) {
+  const out = process.env.ENROLLMENT_IDENTITY_SCREENSHOTS;
+  for (const [width, size] of [[390, "phone"], [1280, "desktop"]] as const) for (const colorScheme of ["light", "dark"] as const) {
+    await page.setViewportSize({ width, height: 844 }); await page.emulateMedia({ colorScheme });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, `enrollment-${name}-${size}-${colorScheme}.png`), fullPage: true });
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+}
 
 // One guardian request's review detail shows at a time; the list selects which.
 const select = (page: Page, text: string) => page.getByRole("list", { name: "Guardian link requests on this page" }).getByRole("button", { name: new RegExp(text) }).click();
@@ -134,6 +153,43 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment app
       expect(await approve(page).isDisabled()).toBe(true);
       expect(await verified(page).isChecked()).toBe(false);
       expect(await page.evaluate(() => window.enrollmentIdentityTest.calls)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it("tells same-name school records apart by reference and approves exactly the one chosen", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}identity-test?guardian=1&twins=1`);
+      await page.getByRole("heading", { name: "Alex Fictional", exact: true }).waitFor();
+      await page.getByLabel("School child record", { exact: true }).selectOption("existing");
+      await page.getByLabel("Search school children by name", { exact: true }).fill("Sam");
+      const [first, second] = [studentRecordReference("twin-first"), studentRecordReference("twin-second")];
+      const matches = page.getByRole("button", { name: /^Sam Fictional ·/ });
+      await matches.first().waitFor();
+      // Everything else on screen is the same: the record reference tells them apart, and each says so.
+      const alike = "Sam Fictional · No student sign-in · Fictional morning route, Oak stop · no linked guardians";
+      expect(await matches.allInnerTexts()).toEqual([
+        `${alike} · Record ${first} · 1 other record looks alike: same routes, stops and guardians.`,
+        `${alike} · Record ${second} · 1 other record looks alike: same routes, stops and guardians.`,
+      ]);
+      await page.getByText("2 records are named Sam Fictional. Check the record reference before choosing; the full record ID shows once you choose.", { exact: true }).waitFor();
+      await capture(page, "same-name-matches");
+      await matches.nth(1).click();
+      await page.getByText("Selected school child: Sam Fictional", { exact: true }).waitFor();
+      await page.getByText(`Record ${second} (full ID twin-second)`, { exact: true }).waitFor();
+      // Nothing of the other record shows once one is chosen.
+      expect(await page.getByText(new RegExp(`${first}|twin-first`)).count()).toBe(0);
+      // What staff verify names the exact record chosen.
+      const describedBy = await verified(page).getAttribute("aria-describedby");
+      expect(await page.locator(`[id="${describedBy}"]`).innerText()).toBe(`Record ${second} (full ID twin-second)`);
+      await capture(page, "same-name-chosen");
+      // Advice never blocks: the approval goes ahead, for that record only.
+      await verified(page).check();
+      await approve(page).click();
+      await page.waitForFunction(() => window.enrollmentIdentityTest.calls.length === 1);
+      expect(await page.evaluate(() => window.enrollmentIdentityTest.calls[0]))
+        .toEqual({ name: "enrollment:approve", args: { enrollmentRequestId: "requestA", stopId: "stopA", relationship: "guardian", existingStudentId: "twin-second" } });
     } finally { await page.close(); }
   });
 

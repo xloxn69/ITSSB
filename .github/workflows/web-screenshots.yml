@@ -72,7 +72,7 @@ jobs:
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationHandoff.browser.test.ts
       - name: Enrollment relationships and exact retries
         working-directory: apps/web
-        run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/enrollment.browser.test.ts src/staff/enrollmentIdentity.browser.test.ts
+        run: ENROLLMENT_IDENTITY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/enrollment.browser.test.ts src/staff/enrollmentIdentity.browser.test.ts
       - name: Check-in retries, corrections and camera cleanup
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/checkin.browser.test.ts
