@@ -328,18 +328,13 @@ struct SignedInTabs: View {
         return textSize.isAccessibilitySize ? [.collapsed, .large] : [.collapsed, .medium, .large]
     }
 
-    private var mapBackgroundInteraction: PresentationBackgroundInteraction {
-        guard tab == .track else { return .disabled }
-        // At accessibility sizes the compact stop is custom and its measured height
-        // can change with content. Use the selected stop, not a second height cutoff.
-        if textSize.isAccessibilitySize {
-            return stop == .collapsed ? .enabled : .disabled
-        }
-        return .enabled(upThrough: .medium)
-    }
+    /// Every stop leaves the map's toolbar row uncovered, so it must stay interactive and undimmed.
+    private var mapBackgroundInteraction: PresentationBackgroundInteraction { .enabled }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {
-        if stop == .medium, textSize.isAccessibilitySize { return .large }
+        if stop == .medium, textSize.isAccessibilitySize {
+            return SheetStop.large.detent(collapsedHeight: collapsedHeight)
+        }
         return stop.detent(collapsedHeight: collapsedHeight)
     }
 
