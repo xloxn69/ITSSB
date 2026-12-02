@@ -17,6 +17,15 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class SchoolTransportContact(TypedDict):
+    """Family contact contract mirror. The device does not make this read."""
+
+    officeName: str
+    phone: str | None
+    email: str | None
+    hours: str | None
+
+
 @dataclass(frozen=True, slots=True)
 class Fix:
     """A usable GPS fix, not yet tied to a run."""

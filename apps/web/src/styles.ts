@@ -33,6 +33,9 @@ p { margin: 0; }
   cursor: pointer; }
 .btn-primary { background: var(--color-brand); color: var(--color-on-brand); border-color: var(--color-brand);
   font-weight: 600; }
+.school-contact { overflow-wrap: anywhere; }
+.school-contact .btn { max-width: 100%; }
+.school-contact-fields { min-inline-size: 0; margin: 0; padding: var(--space-sm) 0 0; border: 0; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
 .message { text-align: center; padding: var(--space-xxl) var(--space-lg); display: flex; flex-direction: column;

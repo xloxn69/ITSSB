@@ -3,6 +3,12 @@ import XCTest
 
 /// Decodes the shared contract fixtures (docs/08 §10) and maps them into domain types.
 final class ContractDecodingTests: XCTestCase {
+    func testPublishedSchoolContactDecodesBeforeEnrollment() throws {
+        let reply = try ContractFixture.decode(SchoolTransportContactReplyDTO.self, "schoolContact.get.ready")
+        XCTAssertEqual(reply.contact?.officeName, "Example School Transport Office")
+        XCTAssertEqual(reply.contact?.email, "transport@example.invalid")
+    }
+
     func testDevicePreparationAndAdditiveStartRosterDecode() throws {
         let preparation = try ContractFixture.decode(DeviceRouteRosterDTO.self, "routeRoster.response")
         XCTAssertEqual(preparation.direction, "to_school")

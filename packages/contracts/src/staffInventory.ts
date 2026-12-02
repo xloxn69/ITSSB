@@ -5,8 +5,9 @@
  * says nothing about how many records exist, and `nextCursor` only says
  * whether more follow.
  */
+import type { InvitationSummary } from "./enrollment.js";
 import type { SCHEMA_VERSION } from "./index.js";
-import type { DeviceSummary, DriverGrantSummary, DriverSummary, GrantableRouteVersion } from "./staff.js";
+import type { DeviceSummary, DriverGrantSummary, DriverSummary, GrantableRouteVersion, RouteDirection, StaffInvitationSummary } from "./staff.js";
 import type { AccessUnavailable } from "./tracking.js";
 
 type Ready<T> = { schemaVersion: typeof SCHEMA_VERSION; status: "ready"; serverNowMs: number } & T;
@@ -122,3 +123,112 @@ export type DriverGrantsResult =
  * name. `complete` is false when a route list stopped at its bound.
  */
 export type GrantRouteChoicesResult = Ready<{ routeVersions: GrantableRouteVersion[]; complete: boolean }> | AccessUnavailable;
+
+// MARK: Invitations (docs/08 §9, §11)
+
+/** The family invitation kinds staff list: route enrollment codes and single-use guardian codes. */
+export const INVITATION_LIST_PURPOSES = ["route_enrollment", "guardian_link"] as const;
+export type InvitationListPurpose = (typeof INVITATION_LIST_PURPOSES)[number];
+
+/** Routes or students on one page of matches for an invitation search. */
+export const INVITATION_SCOPE_PAGE_SIZE = 10;
+
+/** Approved routes and guardians listed per student; `more` says when a student has others. */
+export const STUDENT_IDENTITY_LIMIT = 3;
+
+/** Other records with exactly the same name read per student; past this the count is a lower bound. */
+export const NAMESAKE_LIMIT = 10;
+
+/** Crockford base32: no I, L, O or U, so a reference reads back without confusion. */
+const REFERENCE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/**
+ * A student record's short reference, such as `7K2-QX9`: the same one on the
+ * staff Students page and on invitation lists, so staff can check one against
+ * the other. Derived from the record ID (32-bit FNV-1a, 30 bits shown), so it
+ * never changes. Changing this function would relabel every record.
+ */
+export function studentRecordReference(studentId: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < studentId.length; i++) {
+    hash ^= studentId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  let reference = "";
+  for (let i = 0; i < 6; i++) {
+    reference += REFERENCE_ALPHABET[hash & 31];
+    hash >>>= 5;
+  }
+  return `${reference.slice(0, 3)}-${reference.slice(3)}`;
+}
+
+/**
+ * How staff tell students apart, from what the staff Students page already
+ * shows and nothing more: the full record ID and its short reference,
+ * approved routes and stops, approved guardians' names, and whether the
+ * student has their own account. `routeLabel` is null when the stop's route
+ * version is no longer any route's current one; `stopLabel` is null when the
+ * stop was not read because the answer's stop-label byte budget was spent
+ * (stops carry free-text instructions).
+ */
+export interface StudentIdentity {
+  /** The full record ID: unique, so staff can always check the exact record. */
+  studentId: string;
+  /** `studentRecordReference(studentId)`: short, for scanning a list. */
+  reference: string;
+  routes: { routeLabel: string | null; stopLabel: string | null }[];
+  guardians: string[];
+  hasOwnAccount: boolean;
+  more: boolean;
+  /** Other records named exactly the same, wherever they fall in a list: at most `NAMESAKE_LIMIT + 1`. */
+  namesakes: number;
+  /** False when not every record with this name was read: `namesakes` and `lookalikes` are then lower bounds. */
+  namesakesComplete: boolean;
+  /** Of those, how many look alike: the same approved stops, the same approved guardians and the same own-account status. Advice only. */
+  lookalikes: number;
+}
+
+/** A route (route invitations) or a student (guardian invitations) whose invitations staff can list. */
+export interface InvitationScope {
+  scopeId: string;
+  label: string;
+  /** The route's direction; null for a student. */
+  direction: RouteDirection | null;
+  /** For a student, how to tell them from others with the same name. */
+  student?: StudentIdentity;
+}
+
+/**
+ * `enrollment:invitationScopes`: routes (route invitations) or students
+ * (guardian invitations) whose name matches `text`, closest match first, a
+ * page at a time; `nextCursor` continues the same matches.
+ */
+export type InvitationScopesResult =
+  | Ready<{ scopes: InvitationScope[]; nextCursor: string | null }>
+  | InventorySearchRefused
+  | AccessUnavailable;
+
+/** An invitation in a paged staff read, with what tells its route or student apart from others of the same name. */
+export interface InvitationListRow extends InvitationSummary {
+  routeDirection?: RouteDirection | null;
+  student?: StudentIdentity;
+}
+
+/**
+ * `enrollment:pageInvitations`: one kind of invitation, newest first, a page
+ * at a time; with `scopeId`, only that route's or student's. `not_found` when
+ * the scope is not a route (route invitations) or a student (guardian ones).
+ */
+export type InvitationPageResult =
+  | Ready<{ invitations: InvitationListRow[]; nextCursor: string | null }>
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "not_found"; serverNowMs: number }
+  | AccessUnavailable;
+
+/**
+ * `staffInvitations:page`: staff invitations, newest first, or with `text`
+ * those whose name matches, closest match first.
+ */
+export type StaffInvitationPageResult =
+  | Ready<{ invitations: StaffInvitationSummary[]; nextCursor: string | null }>
+  | InventorySearchRefused
+  | AccessUnavailable;

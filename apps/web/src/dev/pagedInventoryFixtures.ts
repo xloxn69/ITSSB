@@ -3,7 +3,10 @@ import {
   type DriverGrantSummary,
   type DriverSummary,
   type GrantableRouteVersion,
+  INVITATION_SCOPE_PAGE_SIZE,
+  type InvitationSummary,
   STAFF_INVENTORY_PAGE_SIZE,
+  type StaffInvitationSummary,
 } from "@itssb/contracts";
 import type { StaffQueryName, StaffSource } from "../staff/source";
 
@@ -51,6 +54,26 @@ export function withPagedInventory(base: StaffSource): StaffSource {
             schemaVersion: 1, status: "ready", serverNowMs: granted.serverNowMs,
             routeVersions: granted.routeVersions as GrantableRouteVersion[], complete: true,
           }));
+        // Invitations: a fixture's invitations carry labels, not route or student IDs, so the label stands in as the scope.
+        case "enrollment:invitationScopes":
+          return combine(base, ["enrollment:listInvitations"], onValue, onError, (listed) => {
+            const labels = (listed.invitations as InvitationSummary[]).filter((i) => i.purpose === args.purpose)
+              .map((i) => i.routeLabel ?? i.studentDisplayName ?? "").filter((label) => label && matches(args.text, label));
+            const scopes = [...new Set(labels)].map((label) => ({ scopeId: label, label, direction: null }));
+            return { ...listed, invitations: undefined, ...page(scopes, args.cursor, "scopes", INVITATION_SCOPE_PAGE_SIZE) };
+          });
+        case "enrollment:pageInvitations":
+          return combine(base, ["enrollment:listInvitations"], onValue, onError, (listed) => {
+            const own = (listed.invitations as InvitationSummary[]).filter((i) => i.purpose === args.purpose);
+            const scoped = args.scopeId ? own.filter((i) => (i.routeLabel ?? i.studentDisplayName) === args.scopeId) : own;
+            if (args.scopeId && scoped.length === 0) return { schemaVersion: 1, status: "not_found", serverNowMs: listed.serverNowMs };
+            return { ...listed, ...page(scoped, args.cursor, "invitations") };
+          });
+        case "staffInvitations:page":
+          return combine(base, ["staffInvitations:list"], onValue, onError, (listed) => ({
+            ...listed,
+            ...page((listed.invitations as StaffInvitationSummary[]).filter((i) => matches(args.text, i.displayName)), args.cursor, "invitations"),
+          }));
         default:
           return base.watch(name, args, onValue, onError);
       }
@@ -93,8 +116,8 @@ function matches(text: string | undefined, name: string | null | undefined) {
   return name !== null && name !== undefined && terms.some((term) => words.some((word) => word.startsWith(term)));
 }
 
-function page<T>(rows: T[], cursor: string | undefined, key: string) {
+function page<T>(rows: T[], cursor: string | undefined, key: string, size = STAFF_INVENTORY_PAGE_SIZE) {
   const offset = Number(cursor ?? 0);
-  const end = offset + STAFF_INVENTORY_PAGE_SIZE;
+  const end = offset + size;
   return { [key]: rows.slice(offset, end), nextCursor: end < rows.length ? String(end) : null };
 }

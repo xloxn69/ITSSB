@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 
 export interface InventoryItem {
   id: string;
@@ -20,13 +20,19 @@ export function Inventory({ label, items, filters = [] }: {
   const [selectedId, setSelectedId] = useState<string | null>(() => items[0]?.id ?? null);
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
+  // Choosing a record moves focus to its detail as soon as it is shown, in the
+  // same task as the click or key press, so the next key press acts on the detail.
+  const [focusRequest, setFocusRequest] = useState(0);
+  useLayoutEffect(() => {
+    if (focusRequest > 0) document.getElementById(`${id}-detail`)?.focus();
+  }, [focusRequest, id]);
   const needle = search.trim().toLocaleLowerCase();
   const matches = items.filter(item => (!filter || item.groups?.includes(filter))
     && `${item.label} ${item.summary} ${item.search}`.toLocaleLowerCase().includes(needle));
   const selected = items.find(item => item.id === selectedId);
   const select = (itemId: string) => {
     setSelectedId(itemId);
-    requestAnimationFrame(() => document.getElementById(`${id}-detail`)?.focus());
+    setFocusRequest(previous => previous + 1);
   };
   return (
     <div className="staff-inventory">

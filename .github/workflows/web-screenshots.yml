@@ -55,6 +55,9 @@ jobs:
       - name: Invitation expiry and clock recovery
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationExpiry.browser.test.ts
+      - name: Paged route, guardian and staff invitations
+        working-directory: apps/web
+        run: STAFF_INVITATION_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationPaging.browser.test.ts
       - name: Family request history recovery
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/requests.browser.test.ts
@@ -69,7 +72,7 @@ jobs:
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationHandoff.browser.test.ts
       - name: Enrollment relationships and exact retries
         working-directory: apps/web
-        run: ITSSB_BROWSER_TESTS=1 ENROLLMENT_SCREENSHOT_DIR=build/screenshots bun x vitest run src/family/enrollment.browser.test.ts src/staff/enrollmentIdentity.browser.test.ts
+        run: ENROLLMENT_IDENTITY_SCREENSHOTS=build/screenshots ENROLLMENT_SCREENSHOT_DIR=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/enrollment.browser.test.ts src/staff/enrollmentIdentity.browser.test.ts
       - name: Check-in retries, corrections and camera cleanup
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/checkin.browser.test.ts
@@ -140,6 +143,12 @@ jobs:
       - name: Driver screen-fit check and screenshots
         working-directory: apps/driver-ui
         run: bun run screenshots build/screenshots
+      - name: Night map, tile recovery and stale GPS
+        working-directory: apps/driver-ui
+        run: ITSSB_MAP_CAPTURES=build/screenshots bun scripts/night-map-smoke.ts
+      - name: Night map and parked controls with wider fallback fonts
+        working-directory: apps/driver-ui
+        run: SCREENSHOT_FONT='Menlo, monospace' ITSSB_MAP_CAPTURES=build/screenshots-wide bun scripts/night-map-smoke.ts
       - name: GPS loss and read-only office handoff
         working-directory: apps/driver-ui
         run: GPS_RECOVERY_SCREENSHOTS=build/screenshots bun scripts/gps-recovery-smoke.ts

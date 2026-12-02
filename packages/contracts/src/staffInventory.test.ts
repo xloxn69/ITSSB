@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countSearchTerms, inventorySearchRunnable, MAX_INVENTORY_SEARCH_TERMS } from "./staffInventory.js";
+import { countSearchTerms, inventorySearchRunnable, MAX_INVENTORY_SEARCH_TERMS, studentRecordReference } from "./staffInventory.js";
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
 
@@ -20,5 +20,19 @@ describe("inventory search terms", () => {
     expect(inventorySearchRunnable("x".repeat(80))).toBe(true);
     expect(inventorySearchRunnable("x".repeat(81))).toBe(false);
     expect(inventorySearchRunnable("?!")).toBe(false);
+  });
+});
+
+describe("student record reference", () => {
+  it("is the same for a record every time, and fixed: changing it would relabel every record", () => {
+    expect(studentRecordReference("fictional-student-sam")).toBe("A5C-K1W");
+    expect(studentRecordReference("fictional-500")).toBe("MCH-Q7G");
+    expect(studentRecordReference("fictional-student-sam")).toBe(studentRecordReference("fictional-student-sam"));
+  });
+
+  it("reads back without confusable letters and tells nearby records apart", () => {
+    const references = Array.from({ length: 2000 }, (_, i) => studentRecordReference(`fictional-student-${i}`));
+    for (const reference of references) expect(reference).toMatch(/^[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{3}$/);
+    expect(new Set(references).size).toBe(references.length);
   });
 });
