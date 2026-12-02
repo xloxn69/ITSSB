@@ -26,6 +26,7 @@ const rider = (name, i, stopLabel) => {
 const trip = { schemaVersion: 1, status: 'ready', serverNowMs: T0 + 600000, runId: 'fictional-run', routeLabel: 'Fictional Route 22', runState: 'active',
   startedAtMs: T0 - 600000, expectedRosterAvailable: true, students: names.map((name, i) => rider(name, i)) };
 const listeners = new Set();
+const failers = new Set();
 const calls = [];
 let stamp = T0 + 600000;
 async function update(change) {
@@ -41,7 +42,11 @@ function recordFor(s, status, source, byName, reason = null) {
   return row;
 }
 const source = {
-  watch(name, args, onValue) { const emit = () => onValue(structuredClone(trip)); listeners.add(emit); emit(); return () => listeners.delete(emit); },
+  watch(name, args, onValue, onError) {
+    const emit = () => onValue(structuredClone(trip));
+    listeners.add(emit); failers.add(onError); emit();
+    return () => { listeners.delete(emit); failers.delete(onError); };
+  },
   async mutate(name, args) {
     calls.push({ name, args });
     const s = trip.students.find(x => x.assignmentId === args.assignmentId);
@@ -67,8 +72,19 @@ window.rosterTest = {
   driverRecordsLater(name, status) { recordFor(find(name), status, 'staff_recorded', 'Dana Driver'); for (const emit of listeners) emit(); },
   /** Moves the whole page down without a data change, as a late layout shift would. */
   shiftLayout(px) { const spacer = document.createElement('div'); spacer.style.height = px + 'px'; document.getElementById('root').before(spacer); },
+  /** The live read fails, as when the connection drops. */
+  async fail() {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    try { await act(async () => { for (const onError of failers) onError(Error('Fictional outage')); }); }
+    finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
+  },
+  /** The read recovers with a record the driver made meanwhile. */
+  recoverWith(name, status) { return update(() => { recordFor(find(name), status, 'staff_recorded', 'Dana Driver'); }); },
+  /** Opens another trip's page, as following a link does. */
+  show(runId) { return update(() => root.render(<main className="shell"><RunAttendancePage source={source} runId={runId} /></main>)); },
 };
-await update(() => createRoot(document.getElementById('root')).render(<main className="shell"><RunAttendancePage source={source} runId="fictional-run" /></main>));
+const root = createRoot(document.getElementById('root'));
+await window.rosterTest.show('fictional-run');
 `;
 
 declare global {
@@ -80,6 +96,9 @@ declare global {
       note(name: string, text: string): Promise<void>;
       driverRecordsLater(name: string, status: "boarded" | "not_boarded"): void;
       shiftLayout(px: number): void;
+      fail(): Promise<void>;
+      recoverWith(name: string, status: "boarded" | "not_boarded"): Promise<void>;
+      show(runId: string): Promise<void>;
     };
   }
 }
@@ -291,6 +310,43 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     }));
     await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true })));
     expect(whilePressed).toMatch(/^Boarding recorded · Staff recorded/);
+  }), 20_000);
+
+  for (const interruption of ["failure", "trip change"] as const) {
+    it(`never brings back a snapshot from before a ${interruption} during a press`, () => withPage({ width: 1280, height: 900 }, async (page) => {
+      const box = (await row(page, "Avery Fictional").getByRole("button", { name: "Record boarded", exact: true }).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      if (interruption === "failure") {
+        await page.evaluate(() => window.rosterTest.fail());
+        await page.getByRole("heading", { name: "Something went wrong", exact: true }).waitFor();
+        await page.evaluate(() => window.rosterTest.recoverWith("Avery Example", "boarded"));
+      } else {
+        await page.evaluate(() => window.rosterTest.show("another-fictional-run"));
+        await page.evaluate(() => window.rosterTest.recoverWith("Avery Example", "boarded"));
+        await page.evaluate(() => window.rosterTest.show("fictional-run"));
+      }
+      // Still pressed: the newer answer shows, never the one held from before.
+      expect(await row(page, "Avery Example").locator(".status").innerText()).toMatch(/^Boarding recorded · Staff recorded/);
+      await page.mouse.up();
+      expect(await row(page, "Avery Example").locator(".status").innerText()).toMatch(/^Boarding recorded · Staff recorded/);
+      expect(await page.evaluate(() => window.rosterTest.calls)).toEqual([]);
+    }), 20_000);
+  }
+
+  it("applies Show current matches to the latest roster when another rider matches during the press", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    await page.getByLabel("Attendance record", { exact: true }).selectOption("not_boarded");
+    await page.evaluate(() => window.rosterTest.driverRecords("Blake Example", "not_boarded"));
+    const box = (await page.getByRole("button", { name: "Show current matches", exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => window.rosterTest.driverRecords("Cameron Example", "not_boarded"));
+    await page.mouse.up();
+    // One press shows every rider matching when it was released.
+    await row(page, "Cameron Example").waitFor();
+    expect(await visibleRows(page)).toBe(2);
+    await page.getByText("Showing 2 of 60 riders.", { exact: true }).waitFor();
+    expect(await page.getByText(/^Records changed since/).count()).toBe(0);
   }), 20_000);
 
   it("lets a click arrive without a pointer press, as assistive technology may send it", () => withPage({ width: 1280, height: 900 }, async (page) => {

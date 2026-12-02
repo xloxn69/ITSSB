@@ -129,7 +129,11 @@ function trackPresses() {
  */
 export function useHeldWhilePressed<T>(latest: QueryState<T>, scope: string): QueryState<T> {
   const [held, setHeld] = useState<{ value: QueryState<T>; scope: string } | null>(null);
-  const shown = held && held.scope === scope && latest.kind === "ready" ? held.value : latest;
+  // A failure, loading state, lost access or new scope ends the hold for good: once the page has
+  // left the held answer, releasing the press must show the latest answer, never bring the old one back.
+  const stillHeld = held !== null && held.scope === scope && latest.kind === "ready";
+  if (held !== null && !stillHeld) setHeld(null);
+  const shown = stillHeld ? held.value : latest;
   const onScreen = useRef({ shown, scope });
   // During commit, before any later press can read it: a press must hold exactly what is on screen.
   useLayoutEffect(() => { onScreen.current = { shown, scope }; });
@@ -960,6 +964,13 @@ export function AttendancePage({ source }: { source: StaffSource }) {
   );
 }
 
+/** The riders a trip page lists: the captured roster, or, without one, only students with records. */
+function rosterOf(run: Ready<RunAttendanceResult>): RunAttendanceStudent[] {
+  return run.expectedRosterAvailable === true
+    ? run.students
+    : run.students.filter((student) => student.current !== null || student.history.length > 0);
+}
+
 export function RunAttendancePage({ source, runId }: { source: StaffSource; runId: string }) {
   const { state } = useStaffQuery<Ready<RunAttendanceResult>>(source, "checkIns:runAttendance", { runId });
   const shown = useHeldWhilePressed(state, runId);
@@ -973,9 +984,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
       <TapDropped at="page" />
       <Loaded state={shown}>
         {(run) => {
-          const students = run.expectedRosterAvailable === true
-            ? run.students
-            : run.students.filter((student) => student.current !== null || student.history.length > 0);
+          const students = rosterOf(run);
           return (
             <section className="card stack">
               <h1>{run.routeLabel}</h1>
@@ -1022,7 +1031,8 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                   ? "No riders were expected when this trip started."
                   : "No attendance records for this trip."} />
               ) : (
-                <RunRoster key={run.runId} source={source} run={run} students={students} />
+                <RunRoster key={run.runId} source={source} run={run} students={students}
+                  latest={state.kind === "ready" && state.value.runId === run.runId ? rosterOf(state.value) : students} />
               )}
             </section>
           );
@@ -1092,7 +1102,11 @@ function withKey(set: ReadonlySet<string>, key: string, present: boolean): Reado
  * opens stays in view, even outside the filters, until the filters change
  * after that correction has closed.
  */
-function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<RunAttendanceResult>; students: RunAttendanceStudent[] }) {
+function RunRoster({ source, run, students, latest }: {
+  source: StaffSource; run: Ready<RunAttendanceResult>; students: RunAttendanceStudent[];
+  /** The newest loaded roster, even while a press holds the one on screen. */
+  latest: RunAttendanceStudent[];
+}) {
   const known = run.expectedRosterAvailable === true;
   const [filters, setFilters] = useState(NO_ROSTER_FILTERS);
   const [matched, setMatched] = useState<ReadonlySet<string> | null>(null);
@@ -1105,7 +1119,8 @@ function RunRoster({ source, run, students }: { source: StaffSource; run: Ready<
   const stops = [...new Set(students.map(s => s.stopLabel))].toSorted((a, b) => a.localeCompare(b));
   const apply = (next: RosterFilters) => {
     setFilters(next);
-    setMatched(filtering(next) ? new Set(students.filter(s => rosterMatches(s, next)).flatMap(rowIds)) : null);
+    // Matches come from the newest roster, so a rider who matched during the press is included.
+    setMatched(filtering(next) ? new Set(latest.filter(s => rosterMatches(s, next)).flatMap(rowIds)) : null);
     setKept(openCorrections);
   };
   const correcting = (key: string, isOpen: boolean) => {
