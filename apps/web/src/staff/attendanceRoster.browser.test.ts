@@ -14,19 +14,20 @@ installStyles();
 const FIRST = ['Avery','Blake','Cameron','Dakota','Emerson','Finley','Harper','Indigo','Jules','Kendall','Logan','Morgan','Parker','Quinn','Rowan'];
 const LAST = ['Example','Fictional','Placeholder','Sample'];
 const STOPS = ['Oak & Pine','Maple Court','Cedar Park','Willow Lane'];
+const T0 = Date.UTC(2026, 10, 30, 12);
 const record = (checkInId, status, source, at) => ({ checkInId, status, source, recordedAtMs: at, receivedAtMs: at });
 const names = LAST.flatMap(last => FIRST.map(first => first + ' ' + last)).sort((a, b) => a.localeCompare(b));
 const rider = (name, i, stopLabel) => {
   const n = String(i + 1).padStart(2, '0');
-  const current = i % 3 === 2 ? record('check-in-' + n, 'boarded', 'student_qr_claim', 1000 + i) : null;
+  const current = i % 3 === 2 ? record('check-in-' + n, 'boarded', 'student_qr_claim', T0 + i * 1000) : null;
   return { assignmentId: 'assignment-' + n, studentDisplayName: name, stopLabel: stopLabel ?? STOPS[i % 4], seatLabel: null, driverNote: null,
     current, history: current ? [{ ...current, recordedByName: name, reason: null }] : [] };
 };
-const trip = { schemaVersion: 1, status: 'ready', serverNowMs: 5000, runId: 'fictional-run', routeLabel: 'Fictional Route 22', runState: 'active',
-  startedAtMs: 1000, expectedRosterAvailable: true, students: names.map((name, i) => rider(name, i)) };
+const trip = { schemaVersion: 1, status: 'ready', serverNowMs: T0 + 600000, runId: 'fictional-run', routeLabel: 'Fictional Route 22', runState: 'active',
+  startedAtMs: T0 - 600000, expectedRosterAvailable: true, students: names.map((name, i) => rider(name, i)) };
 const listeners = new Set();
 const calls = [];
-let stamp = 6000;
+let stamp = T0 + 600000;
 async function update(change) {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   try { await act(async () => { change(); for (const emit of listeners) emit(); }); }
@@ -97,9 +98,11 @@ async function capture(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (process.env.STAFF_ROSTER_CAPTURES) {
     mkdirSync(process.env.STAFF_ROSTER_CAPTURES, { recursive: true });
+    await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: join(process.env.STAFF_ROSTER_CAPTURES, `staff-roster-${name}.png`), fullPage: true });
   }
 }
+// After a full-page capture, Chromium can scroll on the next focus by pointer, so tests continue by keyboard.
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () => {
   let server: ViteDevServer;
@@ -187,13 +190,13 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     expect(await avery.getByLabel("Reason for correction").inputValue()).toBe("Wrong student scanned.");
     expect(await visibleRows(page)).toBe(4);
     await capture(page, "kept-correction");
-    await avery.getByRole("button", { name: "Preview correction", exact: true }).click();
-    await avery.getByRole("button", { name: "Confirm correction", exact: true }).click();
+    await avery.getByRole("button", { name: "Preview correction", exact: true }).press("Enter");
+    await avery.getByRole("button", { name: "Confirm correction", exact: true }).press("Enter");
     await avery.getByText("Correction recorded. The original remains in history.", { exact: true }).waitFor();
     expect(await page.evaluate(() => window.rosterTest.calls.map(c => c.args.assignmentId))).toEqual(["assignment-03"]);
     // The accepted correction and its receipt stay in place until the filters change.
     expect(await avery.isVisible()).toBe(true);
-    await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+    await page.getByRole("button", { name: "Clear filters", exact: true }).press("Enter");
     await page.getByLabel("Attendance record", { exact: true }).selectOption("none");
     expect(await avery.isVisible()).toBe(false);
   }), 20_000);
@@ -215,12 +218,12 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     await page.getByText("Loaded roster: 60 riders · 21 recorded boarded · 1 recorded not boarded · 38 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
     await page.getByText("Records changed after you filtered. Rows stay in place until you update the matches.", { exact: true }).waitFor();
     await capture(page, "changed-after-filter");
-    await page.getByRole("button", { name: "Update matches", exact: true }).click();
+    await page.getByRole("button", { name: "Update matches", exact: true }).press("Enter");
     expect(await visibleRows(page)).toBe(8);
     expect(await cameron.isVisible()).toBe(false);
     await page.getByLabel("Find a rider by name", { exact: true }).fill("Nobody Example");
     await page.getByText("No riders match these filters. Clear filters to see the whole roster.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+    await page.getByRole("button", { name: "Clear filters", exact: true }).press("Enter");
     expect(await visibleRows(page)).toBe(60);
     expect(await page.evaluate(() => window.rosterTest.calls.map(c => [c.name, c.args.assignmentId]))).toEqual([["checkIns:staffRecord", "assignment-10"]]);
   }), 20_000);

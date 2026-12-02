@@ -17,10 +17,10 @@ const stops = [{ stopId: 'stop-oak', label: 'Oak stop', sequence: 0, instruction
 const account = n => ({ displayName: 'Guardian ' + n, verifiedEmail: 'guardian.' + n + '@example.invalid' });
 const enrollment = n => ({ enrollmentRequestId: 'request-' + n, routeId: 'route-a', routeLabel: 'Fictional morning route', direction: 'to_school',
   studentName: NAMES[n], address: (10 + n) + ' Fictional Lane', note: null, requestedStopId: null, requestedStopLabel: null, eligibleStops: stops,
-  status: 'pending', submittedAtMs: 100000 - n * 1000, decidedAtMs: null, reviewerName: null, decisionReason: null, assignmentId: null,
+  status: 'pending', submittedAtMs: Date.UTC(2026, 10, 30, 12) - n * 60000, decidedAtMs: null, reviewerName: null, decisionReason: null, assignmentId: null,
   relationship: 'guardian', applicantName: 'Guardian ' + n, applicantAccount: account(n) });
 const link = n => ({ linkRequestId: 'link-' + n, guardianName: 'Guardian ' + n, applicantAccount: account(n), studentId: 'child-' + n,
-  studentDisplayName: NAMES[n], status: 'pending', submittedAtMs: 100000 - n * 1000, decidedAtMs: null, reviewerName: null, decisionReason: null });
+  studentDisplayName: NAMES[n], status: 'pending', submittedAtMs: Date.UTC(2026, 10, 30, 12) - n * 60000, decidedAtMs: null, reviewerName: null, decisionReason: null });
 let requests = [0, 1, 2, 3, 4].map(n => links ? link(n) : enrollment(n));
 const idOf = r => r.enrollmentRequestId ?? r.linkRequestId;
 const listeners = new Set();
@@ -55,7 +55,7 @@ window.queueTest = {
   /** Another reviewer decides a request. */
   decideElsewhere(id) { return update(() => { requests = requests.filter(r => idOf(r) !== id); }); },
   /** A newer request arrives at the top of the waiting list. */
-  arrive() { return update(() => { requests = [{ ...(links ? link(5) : enrollment(5)), submittedAtMs: 200000 }, ...requests]; }); },
+  arrive() { return update(() => { requests = [{ ...(links ? link(5) : enrollment(5)), submittedAtMs: Date.UTC(2026, 10, 30, 13) }, ...requests]; }); },
 };
 await update(() => createRoot(document.getElementById('root')).render(<main className="shell">{links ? <GuardianLinksPage source={source} /> : <EnrollmentPage source={source} />}</main>));
 `;
@@ -80,9 +80,11 @@ async function capture(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (process.env.STAFF_QUEUE_CAPTURES) {
     mkdirSync(process.env.STAFF_QUEUE_CAPTURES, { recursive: true });
+    await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: join(process.env.STAFF_QUEUE_CAPTURES, `staff-queue-${name}.png`), fullPage: true });
   }
 }
+// After a full-page capture, Chromium can scroll on the next focus by pointer, so tests continue by keyboard.
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues", () => {
   let server: ViteDevServer;
@@ -133,7 +135,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
     await detail(page).getByLabel("Reason for rejecting (shown to the family)").fill("This address is inside the walking zone.");
     await capture(page, "enrollment-draft");
 
-    await choose(page, "Alex Fictional").click();
+    await choose(page, "Alex Fictional").press("Enter");
     await detail(page).getByRole("heading", { name: "Alex Fictional", exact: true }).waitFor();
     expect(await detail(page).getByLabel("School child record", { exact: true }).inputValue()).toBe("new");
     expect(await detail(page).getByLabel("Approve at stop", { exact: true }).inputValue()).toBe("stop-pine");
@@ -141,10 +143,10 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
     expect(await detail(page).getByLabel(VERIFY, { exact: true }).isChecked()).toBe(false);
     expect(await detail(page).getByRole("button", { name: "Approve", exact: true }).isDisabled()).toBe(true);
 
-    await page.getByRole("button", { name: "Next waiting request", exact: true }).click();
+    await page.getByRole("button", { name: "Next waiting request", exact: true }).press("Enter");
     await detail(page).getByRole("heading", { name: "Blake Fictional", exact: true }).waitFor();
     expect(await detail(page).getByLabel("Reason for rejecting (shown to the family)").inputValue()).toBe("This address is inside the walking zone.");
-    await detail(page).getByRole("button", { name: "Reject with this reason", exact: true }).click();
+    await detail(page).getByRole("button", { name: "Reject with this reason", exact: true }).press("Enter");
     await page.waitForFunction(() => window.queueTest.calls.length === 1);
     expect(await page.evaluate(() => window.queueTest.calls)).toEqual([
       { name: "enrollment:reject", args: { enrollmentRequestId: "request-1", reason: "This address is inside the walking zone." } },
@@ -155,11 +157,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
     expect(await list(page).locator("[aria-pressed=true]").count()).toBe(0);
     await page.getByText("4 requests waiting for review on this page.", { exact: true }).waitFor();
 
-    await page.getByRole("button", { name: "Next waiting request", exact: true }).click();
+    await page.getByRole("button", { name: "Next waiting request", exact: true }).press("Enter");
     await detail(page).getByRole("heading", { name: "Casey Fictional", exact: true }).waitFor();
-    await choose(page, "Alex Fictional").click();
-    await detail(page).getByLabel(VERIFY, { exact: true }).check();
-    await detail(page).getByRole("button", { name: "Approve", exact: true }).click();
+    await choose(page, "Alex Fictional").press("Enter");
+    await detail(page).getByLabel(VERIFY, { exact: true }).press("Space");
+    await detail(page).getByRole("button", { name: "Approve", exact: true }).press("Enter");
     await page.waitForFunction(() => window.queueTest.calls.length === 2);
     expect(await page.evaluate(() => window.queueTest.calls[1])).toEqual(
       { name: "enrollment:approve", args: { enrollmentRequestId: "request-0", stopId: "stop-pine", relationship: "guardian" } });
@@ -175,11 +177,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
     expect(await detail(page).getByRole("button", { name: "Approve link", exact: true }).isDisabled()).toBe(true);
     expect(await detail(page).getByLabel("Reason for rejecting").inputValue()).toBe("");
     await capture(page, "guardian-second");
-    await choose(page, "Alex Fictional").click();
+    await choose(page, "Alex Fictional").press("Enter");
     expect(await detail(page).getByLabel(VERIFY, { exact: true }).isChecked()).toBe(false);
     expect(await detail(page).getByLabel("Reason for rejecting").inputValue()).toBe("Please redeem a new guardian code.");
-    await detail(page).getByLabel(VERIFY, { exact: true }).check();
-    await detail(page).getByRole("button", { name: "Approve link", exact: true }).click();
+    await detail(page).getByLabel(VERIFY, { exact: true }).press("Space");
+    await detail(page).getByRole("button", { name: "Approve link", exact: true }).press("Enter");
     await page.waitForFunction(() => window.queueTest.calls.length === 1);
     expect(await page.evaluate(() => window.queueTest.calls)).toEqual([{ name: "guardianLinks:approve", args: { linkRequestId: "link-0", identityVerified: true } }]);
   }), 20_000);
@@ -196,7 +198,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
       expect(await choose(page, "Casey Fictional").count()).toBe(0);
       await capture(page, `${kind}-left-elsewhere`);
       // Moving on is a deliberate choice: the request after the one that left.
-      await page.getByRole("button", { name: "Next waiting request", exact: true }).click();
+      await page.getByRole("button", { name: "Next waiting request", exact: true }).press("Enter");
       await detail(page).getByText(kind === "links" ? "Verified email: guardian.3@example.invalid" : "13 Fictional Lane", { exact: true }).waitFor();
       expect(await choose(page, "Drew Fictional").getAttribute("aria-pressed")).toBe("true");
       expect(await page.evaluate(() => window.queueTest.calls)).toEqual([]);
