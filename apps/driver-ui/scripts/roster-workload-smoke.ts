@@ -35,7 +35,8 @@ try {
       window.fetch = async (...args) => { tracker.pending++; try { const r = await original(...args); await r.clone().text(); return r; } finally { tracker.pending--; } };
     });
     let elapsed = 0; const now = () => NOW + elapsed;
-    let locked = false, moving = false, stale = false, loseCorrection = false, refuseCorrection = false;
+    let locked = false, moving = false, stale = false, loseCorrection = false, refuseCorrection = false, gateCorrection = false;
+    let driverId = "fictional_driver";
     const runId = "fictional_run";
     const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
     const students: RosterStudent[] = Array.from({ length: 70 }, (_, i) => ({
@@ -53,9 +54,9 @@ try {
     await page.route("**/api/**", async route => {
       const path = new URL(route.request().url()).pathname;
       let body: unknown = {}, status = 200;
-      if (path === "/api/session") body = { csrfToken: "fictional", driver: locked ? null : { driverId: "fictional_driver", displayName: "Dana Example" }, routes: [], drivers: [], lockoutRemainingS: 0 };
+      if (path === "/api/session") body = { csrfToken: "fictional", driver: locked ? null : { driverId, displayName: "Dana Example" }, routes: [], drivers: [], lockoutRemainingS: 0 };
       if (path === "/api/status") body = snapshot({ generatedAtMs: now(), run: { runId, state: "active" },
-        session: { unlocked: !locked, driverName: "Dana Example", driverId: "fictional_driver" },
+        session: { unlocked: !locked, driverName: "Dana Example", driverId },
         motion: { state: moving ? "moving" : "stopped", parked: !moving },
         gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 100, lastValidFixAgeMs: 100, lastValidFixCapturedAtMs: now() - 100 },
         capabilities: { showStudents: { available: true }, showQr: { available: true } } });
@@ -68,7 +69,8 @@ try {
       }
       if (path === "/api/roster-actions") {
         const command = route.request().postDataJSON() as Record<string, unknown>; writes.push(command);
-        if (command.type === "correctAttendance" && refuseCorrection) { status = 409; body = { error: "CORRECTION_CHANGED", message: "The attendance record changed. Review it before correcting." }; }
+        if (command.type === "correctAttendance" && gateCorrection) { gateCorrection = false; status = 409; body = { error: "NOT_PARKED", message: "Stop safely and confirm parked first." }; }
+        else if (command.type === "correctAttendance" && refuseCorrection) { status = 409; body = { error: "CORRECTION_CHANGED", message: "The attendance record changed. Review it before correcting." }; }
         else {
           let action = actions.find(a => a.requestId === command.requestId);
           if (!action) {
@@ -171,6 +173,37 @@ try {
       assert.deepEqual(writes[reviewedAt + 2], writes[reviewedAt]);
       assert.equal(writes[reviewedAt]?.expectedCurrentCheckInId, "office_newer");
       assert.equal(writes[reviewedAt]?.reason, "Checked with the office");
+      // A gate refusal (not parked) answers nothing about the saved request: the same correction stays.
+      await back();
+      students[36]!.checkIn = { ...students[32]!.checkIn!, checkInId: "student_claim_36" };
+      await tick(4000);
+      await openCorrectionFor("Example 036");
+      await reasonBox().fill("Checked the paper list");
+      loseCorrection = true; await button("Save correction").click(); await button("Retry same correction").waitFor();
+      const frozenAt = writes.length - 1;
+      gateCorrection = true; await button("Retry same correction").click();
+      await page.getByText("Stop safely and confirm parked first.", { exact: true }).waitFor();
+      await button("Retry same correction").waitFor(); assert.equal(await reasonBox().count(), 0);
+      await fit(page, `${prefix}-correction-gate-refused`);
+      // Locking and unlocking as the same driver keeps it; another driver never sees it.
+      async function reopenAfterUnlock() {
+        // Unlocking returns to the page with nothing selected: back to the roster, then the student.
+        for (let i = 0; i < 5 && await page.locator(".roster-page").count() === 0; i++) {
+          if (await button("Show students").count()) await button("Show students").click();
+          else if (await button("At this stop").count()) await button("At this stop").click();
+          else await page.getByRole("button", { name: /Back$/ }).click();
+        }
+        await tick(4000); await rows().first().waitFor();
+        await openCorrectionFor("Example 036");
+      }
+      locked = true; await tick(2000); assert.equal(await page.getByText(/Alex Example/).count(), 0);
+      driverId = "other_fictional_driver"; locked = false; await tick(2000);
+      await reopenAfterUnlock();
+      assert.equal(await button("Retry same correction").count(), 0); await reasonBox().waitFor();
+      locked = true; await tick(2000); driverId = "fictional_driver"; locked = false; await tick(2000);
+      await reopenAfterUnlock();
+      await button("Retry same correction").click(); await button("Correct attendance").waitFor();
+      assert.deepEqual(writes.slice(frozenAt), [writes[frozenAt], writes[frozenAt], writes[frozenAt]]);
       await page.getByRole("button", { name: /Back$/ }).click();
       await filters(); await button("Clear all filters").click(); await search("Example 035");
       await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").click();
@@ -195,5 +228,5 @@ try {
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
   }
-  console.log(`PASS: ${checked} mounted roster workload states across both themes/fonts; current-stop, filters, search, undo, reviewed-record corrections, immutable retry, refusal, expiry and motion/lock gates.`);
+  console.log(`PASS: ${checked} mounted roster workload states across both themes/fonts; current-stop, filters, search, undo, reviewed-record corrections, immutable retry across gate refusals and lock, refusal, expiry and motion/lock gates.`);
 } finally { await browser.close(); await server.close(); }

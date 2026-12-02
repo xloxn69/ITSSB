@@ -21,7 +21,7 @@ import {
 } from "./flows.js";
 import { type ActionId, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed } from "./screens.js";
 import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
-import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, selectedCorrection, undoRecord, type StudentController } from "./studentViews.js";
+import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, selectedCorrection, undoRecord, type StudentController, type StudentUi } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
 import { emptyPreparation, preparationView, type PreparationController } from "./preparation.js";
@@ -77,6 +77,22 @@ const ui: UiState = {
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
 let sui = emptyStudentUi();
+/**
+ * Unanswered corrections, per driver. A lock or a new screen state never drops
+ * one, so the same driver can only retry it exactly; another driver gets their
+ * own. Requests, record IDs and the typed reason only, never shown while locked.
+ */
+const correctionsByDriver = new Map<string, StudentUi["corrections"]>();
+function studentUiFor(data: DeviceSnapshot | null): StudentUi {
+  const fresh = emptyStudentUi();
+  const driverId = data?.session?.unlocked ? data.session.driverId : undefined;
+  if (driverId) {
+    const held = correctionsByDriver.get(driverId) ?? fresh.corrections;
+    correctionsByDriver.set(driverId, held);
+    fresh.corrections = held;
+  }
+  return fresh;
+}
 /** Transfer only this accepted start's confirmation into its new run context. */
 let startNotice: { runId: string; driverContext: string; message: NonNullable<typeof sui.message> } | null = null;
 let driverContextRevision = 0;
@@ -533,6 +549,16 @@ async function loadRoster(): Promise<void> {
   }
 }
 
+/**
+ * The device's gates (session, request token, lock, parking, motion) refuse
+ * before it looks the request up, so their refusal says nothing about it: like
+ * no answer, the same request ID is retried and an unanswered correction stays.
+ */
+const GATE_REFUSALS = new Set(["NO_SESSION", "CSRF", "LOCKED", "NOT_PARKED", "MOVING"]);
+function settles(err: unknown): boolean {
+  return !noAnswer(err) && !(err instanceof ApiError && GATE_REFUSALS.has(err.code));
+}
+
 function studentAction(key: string, body: Record<string, unknown>, after?: (action: RosterAction) => void,
   refused?: () => void): void {
   if (sui.busy) return;
@@ -556,9 +582,9 @@ function studentAction(key: string, body: Record<string, unknown>, after?: (acti
       after?.(r.action);
     })
     .catch((err: unknown) => {
-      if (!noAnswer(err)) ids.answered(key);
+      if (settles(err)) ids.answered(key);
       if (sui !== state) return;
-      if (!noAnswer(err)) refused?.();
+      if (settles(err)) refused?.();
       sui.message = {
         kind: "problem",
         text: err instanceof ApiError ? err.message : "No answer from the device. Tap again to retry the same change.",
@@ -995,7 +1021,7 @@ async function poll(): Promise<void> {
       mapContext = context; clearPages(); mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
       const confirmation = startNotice?.runId === snapshot.run?.runId
         && startNotice?.driverContext === driverContext(snapshot) ? startNotice.message : null;
-      sui = emptyStudentUi();
+      sui = studentUiFor(snapshot);
       sui.message = confirmation;
       startNotice = null;
       stop = null; stopAt = null; stopError = null;

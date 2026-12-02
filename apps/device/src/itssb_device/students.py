@@ -783,6 +783,22 @@ class StudentDesk:
                             "REMOVAL_PENDING",
                             "A removal for this student is already waiting to sync.",
                         )
+                    # One unsent correction per student and trip. Its exact retry was
+                    # answered above (_seen); a new request ID while it waits would
+                    # queue a second correction of the same record.
+                    if (
+                        kind == "correctAttendance"
+                        and tx.execute(
+                            "SELECT 1 FROM roster_actions WHERE run_id=? AND assignment_id=? "
+                            "AND type='correctAttendance' AND sync='pending'",
+                            (run_id, intent["assignmentId"]),
+                        ).fetchone()
+                    ):
+                        return _error(
+                            HTTPStatus.CONFLICT,
+                            "CORRECTION_PENDING",
+                            "A correction for this student is already waiting to sync.",
+                        )
                     tx.execute(
                         "INSERT INTO roster_actions(request_id, run_id, assignment_id, "
                         "student_display_name, type, intent, payload, captured_at_ms) "

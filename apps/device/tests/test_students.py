@@ -567,6 +567,48 @@ def test_a_correction_names_the_current_record(tmp_path, pin_hash, backend):
     assert sent["correctsCheckInId"] == current["checkIn"]["checkInId"]
 
 
+def test_a_second_correction_waits_for_the_first_to_sync(tmp_path, pin_hash, backend):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    env.advance(ROSTER_REUSE_MS + 1)
+    roster = env.roster()[1]
+    reviewed = next(s for s in roster["students"] if s["assignmentId"] == "demo_assignment_002")
+    correction = {
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "not_boarded",
+        "reason": "Stayed home today",
+        "expectedCurrentCheckInId": reviewed["checkIn"]["checkInId"],
+    }
+    backend.mode = "down"
+    first = rid()
+    assert env.action(requestId=first, **correction)[0] == 200
+    env.tick()
+    assert env.actions()[first]["sync"] == "pending"
+    # The browser lost the reply and the frozen command: a new request ID is refused.
+    code, body = env.action(requestId=rid(), **correction)
+    assert (code, body["error"]) == (409, "CORRECTION_PENDING")
+    # The exact retry still gets the saved answer, and other students are not blocked.
+    code, body = env.action(requestId=first, **correction)
+    assert code == 200 and body["action"]["requestId"] == first
+    code, _ = env.action(
+        type="recordAttendance", assignmentId="demo_assignment_001", status="boarded"
+    )
+    assert code == 200
+    backend.mode = "ok"
+    env.advance(120_000)
+    env.tick()
+    assert env.actions()[first]["sync"] == "synced"
+    sent = [
+        r
+        for r, bodies in backend.action_bodies.items()
+        if json.loads(bodies[0])["type"] == "correctAttendance"
+    ]
+    assert sent == [first]
+
+
 def test_a_correction_needs_an_existing_record(tmp_path, pin_hash, backend):
     env = Env(tmp_path, pin_hash, backend)
     env.roster()
