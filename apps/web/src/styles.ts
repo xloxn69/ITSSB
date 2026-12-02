@@ -56,6 +56,9 @@ p { margin: 0; }
 .trip-estimate { border-top: var(--stroke-hairline) solid var(--color-border); padding-top: var(--space-lg); }
 .trip-estimate h2 { font-size: var(--font-size-title); }
 .trip-summary { scroll-margin-top: var(--space-lg); }
+.trip-record-history summary { cursor: pointer; min-height: var(--touch-standard); padding-block: var(--space-sm); }
+.trip-record-details { padding-top: var(--space-md); }
+.trip-record-history details { padding-block: var(--space-sm); }
 .track-grid { display: grid; gap: var(--space-lg); grid-template-columns: 1fr; }
 @media (min-width: 52rem) { .track-grid { grid-template-columns: 3fr 2fr; align-items: start; } }
 .street-figure { margin: 0; gap: var(--space-sm); min-width: 0; }

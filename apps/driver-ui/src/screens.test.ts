@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, type ActionId, actionAvailability, editBlocked, selectScreen, unlockOfferedWhileStopped, unlockSubmitAllowed } from "./screens.js";
-import type { CapabilitiesPart, DeviceSnapshot } from "./snapshot.js";
+import {
+  ACTIONS, type ActionId, actionAvailability, editBlocked, homePlan, lastTripNeedsReview, selectScreen, SHIFT_ENDED_REASON, shiftEndedTrip,
+  unlockOfferedWhileStopped, unlockSubmitAllowed,
+} from "./screens.js";
+import type { CapabilitiesPart, DeviceSnapshot, EndedRun } from "./snapshot.js";
 import { observed, snapshot } from "./testing.js";
 
 const allCaps: CapabilitiesPart = {
@@ -211,5 +214,131 @@ describe("run start and end screens", () => {
   it("moving during an active run never shows the end confirmation", () => {
     const o = observed(ready({ run: activeRun, motion: { state: "moving", parked: false } }));
     expect(selectScreen(o, "D23")).toBe("D13");
+  });
+});
+
+const locked = { unlocked: false };
+const shiftCaps: CapabilitiesPart = { ...allCaps, manageShift: { available: true } };
+const fresh = { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 100, lastValidFixAgeMs: 100, lastValidFixCapturedAtMs: 1_795_607_999_900 } as const;
+const recordingDraft = {
+  draftId: "00000000-0000-4000-8000-000000000001", name: "Demo Route North", direction: "to_school", status: "recording", submission: "not_submitted",
+  startedAtMs: 1_795_608_000_000, finishedAtMs: null, pointCount: 10, gapCount: 0, lastPointCapturedAtMs: 1_795_608_009_000, stopCount: 1,
+} as const;
+function afterShift(extra: Partial<NonNullable<CapabilitiesPart["endAfterShift"]>> = {}): CapabilitiesPart {
+  return { ...allCaps, endAfterShift: { available: true, runId: activeRun.runId, driverName: "Demo Driver", shiftEndedAtMs: 1_795_607_000_000, ...extra } };
+}
+function refused(over: Partial<EndedRun> = {}): EndedRun {
+  return { runId: "demo_run_000", endedBy: "driver", endedAtMs: 1_795_607_000_000, endSync: "rejected", endError: "RUN_NOT_AUTHORIZED", endAttempts: 2,
+    positionsRecorded: 10, positionsWaiting: 0, ...over };
+}
+function plan(s: DeviceSnapshot, drivers: number | null = 2) {
+  return homePlan(observed(s), drivers);
+}
+
+describe("Home follows the driver's stage (audit A2-DRV-05)", () => {
+
+  it("no driver shift: Set up shift leads where setup can open; otherwise it says what is true", () => {
+    const s = ready({ session: locked, capabilities: shiftCaps });
+    expect(plan(s, 0).primary).toBe("setupShift");
+    expect(plan({ ...s, motion: { state: "moving", parked: false } }, 0)).toMatchObject({ primary: null, info: { title: "Stop to set up a shift" } });
+    expect(plan({ ...s, capabilities: allCaps }, 0)).toMatchObject({ primary: null, info: { title: "No driver shift on this bus" } });
+    // Shift setup is closed during a recording (selectScreen, D26), so it never leads there.
+    expect(plan({ ...s, recording: recordingDraft }, 0)).toMatchObject({ primary: null, info: { title: "No driver shift on this bus" } });
+    // Before the session answers, the driver count is unknown: never read as "no shift".
+    expect(plan(s, null).primary).toBe("unlock");
+  });
+
+  it("locked with a shift: Unlock driver leads; Start Route stays a small tile that says why", () => {
+    expect(plan(ready({ session: locked }))).toEqual({ primary: "unlock", info: null, trip: false, secondary: ["startRoute", "showQr", "showStudents"] });
+  });
+
+  it("ready to start: Start Route leads only when it can be used now", () => {
+    expect(plan(ready())).toEqual({ primary: "startRoute", info: null, trip: false, secondary: ["showQr", "showStudents"] });
+    expect(plan(ready({ motion: { state: "stopped", parked: false } })).primary).toBe("confirmParked");
+    expect(plan(ready({ motion: { state: "moving", parked: false } }))).toMatchObject({ primary: null, info: { title: "Stop safely to start a trip" } });
+    expect(plan(ready({ motion: { state: "unknown", parked: false } }))).toMatchObject({ primary: null, info: { title: "Waiting for a GPS fix" } });
+    expect(plan(ready({ capabilities: { ...allCaps, startRoute: { available: false, reason: "No route is assigned to this bus." } } })))
+      .toMatchObject({ primary: null, info: { title: "Start Route unavailable", detail: "No route is assigned to this bus." } });
+  });
+
+  it("parked active trip: At this stop leads, the trip comes next, and Start Route is not offered", () => {
+    expect(plan(ready({ run: activeRun }))).toEqual({ primary: "atStop", info: null, trip: true, secondary: ["showQr", "showStudents", "endRun"] });
+  });
+
+  it("locked trip: Unlock leads only where unlocking is allowed mid-trip", () => {
+    expect(plan(ready({ run: activeRun, session: locked })).primary).toBe("unlock");
+    const moving = ready({ run: activeRun, session: locked, motion: { state: "moving", parked: false }, gps: fresh });
+    expect(plan(moving)).toMatchObject({ primary: null, info: { title: "Stop to unlock" }, trip: true });
+    // Stopped on a current fix: the same unlock the driving view offers.
+    expect(plan({ ...moving, motion: { state: "stopped", parked: false } }).primary).toBe("unlock");
+  });
+
+  it("last-trip issue: only an end the school refused, not a cancellation, a pending end or refused positions", () => {
+    expect(plan(ready({ lastEndedRun: refused() })).primary).toBe("reviewLastTrip");
+    // Older device software sends no endedBy: the driver ended it.
+    const older = refused();
+    delete older.endedBy;
+    expect(plan(ready({ lastEndedRun: older })).primary).toBe("reviewLastTrip");
+    expect(plan(ready({ lastEndedRun: refused({ endedBy: "school", endSync: "not_needed", endError: null }) })).primary).toBe("startRoute");
+    expect(plan(ready({ lastEndedRun: refused({ endSync: "pending", endError: null }) })).primary).toBe("startRoute");
+    expect(plan(ready({ lastEndedRun: refused({ endSync: "accepted", endError: null, positionsRejected: 3 }) })).primary).toBe("startRoute");
+    expect(lastTripNeedsReview(observed(ready({ run: activeRun, lastEndedRun: refused() })))).toBe(false);
+  });
+
+  it("once its summary was opened, the refused trip stops leading; a newer refused trip leads again", () => {
+    expect(homePlan(observed(ready({ lastEndedRun: refused() })), 2, "demo_run_000").primary).toBe("startRoute");
+    expect(homePlan(observed(ready({ lastEndedRun: refused({ runId: "demo_run_002" }) })), 2, "demo_run_000").primary).toBe("reviewLastTrip");
+  });
+
+  it("shift ended mid-trip: ending that trip leads, or the office must; never unlock or shift setup", () => {
+    const s = ready({ run: activeRun, session: locked, capabilities: afterShift() });
+    expect(plan(s)).toEqual({ primary: "endAfterShift", info: null, trip: true, secondary: ["showQr", "showStudents"] });
+    expect(plan(s, 0).primary).toBe("endAfterShift");
+    // After withdrawal, resending the end already saved is still ending that trip.
+    expect(plan({ ...s, capabilities: afterShift({ resendOnly: true }) }).primary).toBe("endAfterShift");
+    const office = afterShift({ available: false, reason: "The office withdrew this shift. Ask the office to end this trip.", shiftEndedAtMs: null });
+    expect(plan({ ...s, capabilities: office })).toEqual({ primary: null, trip: true, secondary: ["showQr", "showStudents"],
+      info: { title: "The office must end this trip", detail: "The office withdrew this shift. Ask the office to end this trip." } });
+  });
+
+  it("a trip whose shift ended says the office must act on its student actions, not unlock first", () => {
+    const o = observed(ready({ run: activeRun, session: locked, capabilities: afterShift({ available: false, reason: "Ask the office." }) }));
+    expect(shiftEndedTrip(o)).toBe(true);
+    for (const id of ["showQr", "showStudents"] as const) expect(actionAvailability(o, id)).toEqual({ enabled: false, reason: SHIFT_ENDED_REASON });
+    // A locked trip with a current shift still needs the driver's PIN.
+    expect(actionAvailability(observed(ready({ run: activeRun, session: locked })), "showQr").reason).toBe("Unlock with your driver PIN first.");
+    expect(shiftEndedTrip(observed(ready({ run: activeRun, capabilities: afterShift() })))).toBe(false);
+  });
+
+  it("across every stage the lead is a task permitted now, and a trip never offers Start Route", () => {
+    const motions = [{ state: "moving", parked: false }, { state: "stopped", parked: false }, { state: "stopped", parked: true }, { state: "unknown", parked: false }] as const;
+    const capsSet: CapabilitiesPart[] = [allCaps, shiftCaps, afterShift(), afterShift({ available: false, reason: "Ask the office." }),
+      { ...allCaps, startRoute: { available: false, reason: "No route." } }, { ...allCaps, recordRoute: { available: false, reason: "Storage full." } }];
+    let checked = 0;
+    const violations: string[] = [];
+    for (const isUnlocked of [true, false]) for (const run of [null, activeRun]) for (const motion of motions) for (const capabilities of capsSet)
+      for (const lastEndedRun of [null, refused()]) for (const draft of [null, recordingDraft]) for (const drivers of [null, 0, 2]) {
+        const o = observed(ready({ session: isUnlocked ? unlocked : locked, run, motion, capabilities, lastEndedRun, recording: draft, gps: fresh }));
+        const p = homePlan(o, drivers);
+        const bad = (why: string) => violations.push(`${why}: ${JSON.stringify({ isUnlocked, run: !!run, motion, capabilities, lastEndedRun: !!lastEndedRun, draft: !!draft, drivers, p })}`);
+        checked++;
+        if (p.trip !== (run !== null)) bad("trip flag");
+        if (p.primary === null ? !(p.info?.title && p.info.detail) : p.info !== null) bad("a lead task or an explanation, never both or neither");
+        if (run && (p.primary === "startRoute" || p.secondary.includes("startRoute"))) bad("Start Route offered during a trip");
+        if (!isUnlocked && p.secondary.includes("endRun")) bad("End run offered while locked");
+        const allowed: Record<NonNullable<typeof p.primary>, () => boolean> = {
+          setupShift: () => !isUnlocked && drivers === 0 && capabilities.manageShift?.available === true && motion.state !== "moving" && !run && !draft,
+          unlock: () => !isUnlocked && drivers !== 0 && unlockSubmitAllowed(o) && !shiftEndedTrip(o),
+          endAfterShift: () => shiftEndedTrip(o) && capabilities.endAfterShift?.available === true,
+          confirmParked: () => isUnlocked && motion.state === "stopped" && !motion.parked,
+          continueRecording: () => isUnlocked && !run && draft !== null && actionAvailability(o, "recordRoute").enabled,
+          reviewLastTrip: () => isUnlocked && !run && lastTripNeedsReview(o),
+          startRoute: () => actionAvailability(o, "startRoute").enabled,
+          atStop: () => isUnlocked && run !== null && motion.parked,
+        };
+        if (p.primary !== null && !allowed[p.primary]()) bad(`${p.primary} is not permitted now`);
+      }
+    expect(violations).toEqual([]);
+    expect(checked).toBe(2 * 2 * 4 * 6 * 2 * 2 * 3);
   });
 });
