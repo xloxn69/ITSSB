@@ -49,6 +49,7 @@ struct AssignmentSummaryDTO: Decodable {
     let direction: String?
     let relationship: String
     let studentDisplayName: String
+    let familyLabel: String?
     let routeLabel: String
     let stopLabel: String
 }

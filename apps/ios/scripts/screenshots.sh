@@ -81,6 +81,7 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
     shoot "$scenario-collapsed" -ITSSBScenario "$scenario" -ITSSBSheet collapsed
   done
   shoot live-large -ITSSBScenario eta -ITSSBSheet large
+  shoot school-family-labels -ITSSBScenario sameNameChildren -ITSSBSheet large
   # Compare the same facts at every height, including warnings and no active trip.
   for stop in collapsed medium large; do
     for scenario in eta stale noActiveRun gpsUnavailable; do

@@ -60,6 +60,18 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("child and trip selectio
   }, 30_000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
+  it("shows the school's labels on the mounted family child chooser", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto(url + "?fixture=school-family-labels");
+      const chooser = page.getByRole("group", { name: "Choose a child" });
+      await chooser.getByRole("button", { name: "Sam Example · Sam A", exact: true }).waitFor();
+      await chooser.getByRole("button", { name: "Sam Example · Sam B", exact: true }).press("Enter");
+      await page.getByRole("heading", { name: "Sam Example · Sam B", exact: true }).waitFor();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await page.close(); }
+  });
+
   for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) {
     it(`one child chooses two trips and keeps context after a task at ${width} ${colorScheme}`, async () => {
       const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });

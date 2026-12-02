@@ -62,6 +62,8 @@ Staff should not approve a stop solely because it is nearest by straight-line di
 
 An assignment has effective dates and direction applicability. Removing it preserves the student's account and relevant history. A driver-initiated removal is displayed with its reason and source. Reinstatement creates an authorized recorded change rather than deleting the original removal event.
 
+The student record can carry a family display label alongside the school name. Use a label the family recognizes when children share a name. Only that student and approved guardians receive it in tracking. Clearing the label restores the existing display.
+
 ## 6. Guardian verification
 
 An adult account cannot establish a relationship by searching a name. Use the school's approved verification process and issue a scoped invitation or approved link. Display pending and revoked relationships clearly.
