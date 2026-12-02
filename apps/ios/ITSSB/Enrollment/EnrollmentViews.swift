@@ -20,6 +20,7 @@ struct FamilyActionsView: View {
     var selectedAssignmentId: String?
     var onSelectAssignment: ((String) -> Void)?
     var onViewTrips: (() -> Void)?
+    @Environment(\.tabPageActivity) private var tabPageActivity
     @State private var path: [FamilyScreen]
     @State private var joinModel: JoinRouteViewModel
     @Binding private var requestedScreen: FamilyScreen?
@@ -71,7 +72,10 @@ struct FamilyActionsView: View {
                 }
             }
             .navigationDestination(for: FamilyScreen.self) { screen in
-                destination(screen).navigationBarTitleDisplayMode(.inline)
+                destination(screen)
+                    .environment(\.tabPageActivity, tabPageActivity)
+                    .tabPageVisibility()
+                    .navigationBarTitleDisplayMode(.inline)
             }
         }
         .onChange(of: requestedScreen, initial: true) { _, screen in
@@ -117,6 +121,9 @@ struct LinkStudentView: View {
     var onViewTrips: (() -> Void)?
     var camera: CameraPermission = .system
     var scannerDriver: () -> any ScannerDriver = { CameraCapture() }
+    @FocusState private var nameFocused: Bool
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
 
     var body: some View {
         Form {
@@ -147,6 +154,8 @@ struct LinkStudentView: View {
                 .onChange(of: model.codeText) { model.edited() }
                 Section("Your name") {
                     TextField("Your name", text: $model.guardianName).textContentType(.name)
+                        .focused($nameFocused)
+                        .tabInputVisibility()
                 }
                 .disabled(model.fieldsLocked)
                 .onChange(of: model.guardianName) { model.edited() }
@@ -178,5 +187,7 @@ struct LinkStudentView: View {
         }
         .crosswalkList()
         .navigationTitle("Link a student")
+        .tabPageVisibility()
+        .onChange(of: tabIsActive) { if !tabIsActive { nameFocused = false } }
     }
 }
