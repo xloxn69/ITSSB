@@ -35,7 +35,10 @@ struct CheckInListView: View {
                 }
             case .ready(let own):
                 List(own) { assignment in
-                    Button(assignment.routeLabel) { selectedAssignment = assignment }
+                    Button { selectedAssignment = assignment } label: {
+                        CheckInTripContext(assignment: assignment)
+                    }
+                    .accessibilityIdentifier("check-in-trip-\(assignment.id)")
                 }
                 .crosswalkList()
             }
@@ -71,6 +74,27 @@ private struct ListRead: Hashable {
     let attempt: Int
 }
 
+private struct CheckInTripContext: View {
+    let assignment: OwnAssignment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text(assignment.tripTitle)
+                .font(AppFonts.headline)
+                .foregroundStyle(AppColors.textPrimary)
+            if let student = assignment.studentLabel {
+                Text(student).font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+            }
+            if let stop = assignment.stopLabel {
+                Label(stop, systemImage: AppSymbols.stop)
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// I17 → I18 for one route.
 struct CheckInView: View {
     @State private var model: CheckInViewModel
@@ -93,6 +117,12 @@ struct CheckInView: View {
 
     var body: some View {
         Form {
+            if case .ready = model.trip {
+                Section {
+                    CheckInTripContext(assignment: model.assignment)
+                        .accessibilityIdentifier("check-in-context-\(model.assignment.id)")
+                }
+            }
             switch model.trip {
             case .loading:
                 Section { ProgressView("Checking your trip…") }
@@ -125,7 +155,7 @@ struct CheckInView: View {
             }
         }
         .crosswalkList()
-        .navigationTitle(model.assignment.routeLabel)
+        .navigationTitle("Check in on the bus")
         .tabPageVisibility()
         .navigationBarTitleDisplayMode(.inline)
         // Keep the run identity current until this destination is popped, including while hidden.
