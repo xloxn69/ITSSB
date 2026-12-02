@@ -26,7 +26,7 @@ export function alertKey(userId: Id<"users">, runId: Id<"runs">, stopId: string,
 }
 
 /** Approved recipients of an assignment: the student's own account and approved guardians. */
-async function recipients(ctx: MutationCtx, assignment: Doc<"assignments">): Promise<Id<"users">[]> {
+export async function recipients(ctx: MutationCtx, assignment: Doc<"assignments">): Promise<Id<"users">[]> {
   const student = await ctx.db.get(assignment.studentId);
   if (!student) return [];
   const links = await ctx.db

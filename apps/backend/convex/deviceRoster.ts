@@ -138,7 +138,7 @@ export const roster = internalQuery({
     const grant = await currentGrant(ctx, grantHash, device, nowMs);
     if (!grant) return GRANT_DENIED;
     const run = await grantedRun(ctx, runId, device, grant);
-    if (!run) return RUN_DENIED;
+    if (!run || run.state !== "active") return RUN_DENIED;
     return { ok: true, body: await rosterForRun(ctx, device, run, nowMs) };
   },
 });

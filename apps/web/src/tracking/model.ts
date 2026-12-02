@@ -5,6 +5,7 @@
  */
 import {
   type AccessUnavailableReason,
+  type AssignedStopChange,
   type GpsStatus,
   type ReportedDelay,
   POSITION_AGING_AFTER_MS,
@@ -131,6 +132,7 @@ export interface RouteGeometry {
   routeLabel: string;
   path: Coordinate[];
   assignedStop: AssignedStop;
+  stopChange?: AssignedStopChange;
 }
 
 export type RouteSnapshot =

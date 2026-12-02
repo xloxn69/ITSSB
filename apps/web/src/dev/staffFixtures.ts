@@ -313,6 +313,22 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
     ] : []),
   ];
   const studentReceipts = new Map<string, { payload: string; result: unknown }>();
+  const changedStops = new Map<string, string>();
+
+  function stopChangeChoice(assignmentId: string | undefined) {
+    const student = enrollment.students.find(s => s.assignments.some(a => a.assignmentId === assignmentId));
+    const assignment = student?.assignments.find(a => a.assignmentId === assignmentId);
+    const route = state.routes.find(r => r.label === assignment?.routeLabel);
+    if (!student || !assignment || assignment.status !== "approved" || !route?.currentVersion) return null;
+    const originalLabel = changedStops.get(assignment.assignmentId) ?? assignment.stopLabel;
+    const original = { stopId: "fictional-original-stop", label: originalLabel, sequence: 0, instructions: null };
+    const alternate = { stopId: "fictional-library-stop", label: "Library Corner", sequence: 1, instructions: null };
+    return {
+      student, assignment, routeVersionId: route.currentVersion.routeVersionId, originalLabel,
+      currentStopId: assignment.stopLabel === alternate.label ? alternate.stopId : original.stopId,
+      stops: [original, alternate],
+    };
+  }
   const accessReceipts = new Map<string, { payload: string; result: unknown }>();
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -336,6 +352,11 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
       case "students:get": {
         const student = enrollment.students.find(s => s.studentId === args.studentId);
         return student ? env({ status: "ready", student }) : env({ status: "not_found" });
+      }
+      case "students:stopChangeOptions": {
+        const choice = stopChangeChoice(args.assignmentId);
+        return choice ? env({ status: "ready", routeVersionId: choice.routeVersionId,
+          currentStopId: choice.currentStopId, stops: choice.stops }) : env({ status: "not_found" });
       }
       case "students:assignmentOptions": {
         const route = state.routes.find(r => r.routeId === args.routeId);
@@ -519,6 +540,23 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
     if (variant === "staff-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
     const d = state.drafts.find((x) => x.draftId === args.draftId);
     switch (name) {
+      case "students:changeStop": {
+        const payload = JSON.stringify([name, raw]);
+        const prior = studentReceipts.get(args.requestId ?? "");
+        if (prior) return prior.payload === payload ? prior.result : refuse("request_id_conflict", "Review the stop change again.");
+        const choice = stopChangeChoice(args.assignmentId);
+        if (!choice || choice.currentStopId !== args.expectedStopId || choice.routeVersionId !== args.routeVersionId) {
+          return refuse("assignment_changed", "The student's stop changed. Review it before making another change.");
+        }
+        const next = choice.stops.find(stop => stop.stopId === args.stopId);
+        if (!next || next.stopId === choice.currentStopId) return refuse("stop_not_eligible", "Choose a different approved stop.");
+        changedStops.set(choice.assignment.assignmentId, choice.originalLabel);
+        choice.assignment.stopLabel = next.label;
+        const result = env({ status: "accepted", studentId: choice.student.studentId, assignmentId: choice.assignment.assignmentId });
+        studentReceipts.set(args.requestId ?? "", { payload, result });
+        changed();
+        return result;
+      }
       case "students:createAndAssign":
       case "students:assign": {
         const payload = JSON.stringify([name, raw]);

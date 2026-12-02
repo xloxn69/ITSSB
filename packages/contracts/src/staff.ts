@@ -235,6 +235,8 @@ export interface ApproveRevisionArgs {
    * moved or removed without review.
    */
   reviewedAssignmentIds: string[];
+  /** Each assignment's reviewed source stop. Older accepted approvals can be retried without it. */
+  reviewedAssignmentStops?: { assignmentId: string; stopId: string }[];
   /** Required when any entry removes children; stored on each removed assignment. */
   removalReason?: string;
   /** Optional for older staff clients; kept as the route decision reason. */

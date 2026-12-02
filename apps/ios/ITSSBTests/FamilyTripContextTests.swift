@@ -43,6 +43,29 @@ final class FamilyTripContextTests: XCTestCase {
         XCTAssertNil(dto.direction)
     }
 
+    func testCheckInKeepsDirectionsAndStopsWithoutOfferingGuardianAssignments() throws {
+        let data = Data("""
+        {"status":"ready","schemaVersion":1,"serverNowMs":1000,"assignments":[
+          {"assignmentId":"am","studentId":"a","relationship":"self","studentDisplayName":"Sam",
+           "routeLabel":"Route 17","stopLabel":"Oak","direction":"to_school"},
+          {"assignmentId":"pm","studentId":"a","relationship":"self","studentDisplayName":"Sam",
+           "routeLabel":"Route 17","stopLabel":"Maple","direction":"from_school"},
+          {"assignmentId":"linked","studentId":"b","relationship":"guardian","studentDisplayName":"Sam",
+           "routeLabel":"Route 17","stopLabel":"Oak","direction":"to_school"},
+          {"assignmentId":"legacy","relationship":"self","studentDisplayName":"Alex",
+           "routeLabel":"Morning","stopLabel":"Hill"}
+        ]}
+        """.utf8)
+        let assignments = try EnrollmentMapping.ownAssignments(JSONDecoder().decode(MyAssignmentsDTO.self, from: data))
+        XCTAssertEqual(assignments.map(\.id), ["am", "pm", "legacy"])
+        XCTAssertEqual(assignments.map(\.direction), [.toSchool, .fromSchool, nil])
+        XCTAssertEqual(assignments.map(\.stopLabel), ["Oak", "Maple", "Hill"])
+        XCTAssertEqual(assignments[0].studentLabel, assignments[1].studentLabel)
+        XCTAssertNotEqual(assignments[0].studentLabel, "Sam")
+        XCTAssertNotEqual(assignments[0].tripTitle, assignments[1].tripTitle)
+        XCTAssertEqual(assignments[2].tripTitle, "Direction unavailable · Morning")
+    }
+
     @MainActor
     func testOneChildWithTwoDirectionsDoesNotBecomeTwoStudents() async {
         let source = MockLiveRunSource()
