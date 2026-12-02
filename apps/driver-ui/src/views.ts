@@ -211,7 +211,7 @@ export function tripContext(o: Observed, live?: MapObservation): HTMLElement {
   const next = data.stops.find((stop) => stop.stopId === data.routeMap?.nextStopId);
   const stale = live ? mapProgressStale(live, now) : true;
   const age = live ? mapRouteAge(live, now) : null;
-  return tripCard(data.routeMap.routeLabel,
+  return tripCard(acceptedTripIdentity(o, live)?.routeLabel ?? data.routeMap.routeLabel,
     next ? `${stale ? "Last known next stop: " : "Next stop: "}${next.label}` : "Next stop unavailable",
     `${age === null ? "Progress age unknown" : `${stale ? "Last updated" : "Progress"} ${formatAge(age)}`} · ${live ? mapEta(live, now) : "ETA unavailable"}`);
 }

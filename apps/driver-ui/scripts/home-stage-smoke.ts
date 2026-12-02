@@ -13,6 +13,7 @@ const DRIVER = { driverId: "fictional_driver", displayName: "Dana Example" };
 const ROUTE = "Example Route 17 Morning";
 const STOP = "Example Oak Corner";
 const OFFICE = "The office withdrew this shift. Ask the office to end this trip.";
+const REJECTED_TRIP = "Example previous trip";
 
 interface State {
   unlocked: boolean; drivers: (typeof DRIVER)[]; run: boolean; moving: boolean;
@@ -187,14 +188,19 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
       await stage("last-trip-issue", false, async () => {
         // Refused after the pending summary was read: the refusal still leads.
         state.lastEnded = { runId: "fictional_run_before", endedBy: "driver", endedAtMs: Date.now() - 20 * 60_000, endSync: "rejected", endError: "RUN_NOT_AUTHORIZED",
-          endAttempts: 2, positionsRecorded: 410, positionsWaiting: 0, positionsAccepted: 410, positionsRejected: 0 };
+          endAttempts: 2, positionsRecorded: 410, positionsWaiting: 0, positionsAccepted: 410, positionsRejected: 0,
+          tripIdentity: { routeVersionId: "example_previous", routeLabel: REJECTED_TRIP,
+            direction: "from_school", busLabel: "Example Bus 7", serviceDate: "2026-11-25",
+            serviceTimezone: "America/New_York", startedAtMs: 1795629600000 } };
         await expectLead(page, "Resolve last-trip issue");
         await page.getByRole("button", { name: "Start Route", exact: true }).waitFor();
       });
       await stage("last-trip-summary", false, async () => {
         await page.getByRole("button", { name: "Resolve last-trip issue", exact: true }).click();
         await page.locator("[data-screen=D24]").waitFor();
-        await page.getByRole("heading", { name: "Run fictional_run_before", exact: true }).waitFor();
+        const summary = page.locator("[data-screen=D24]");
+        await summary.getByRole("heading", { name: /^Example previous trip · From school · Example Bus 7/ }).waitFor();
+        await summary.getByText(/Rejected by the school server \(RUN_NOT_AUTHORIZED\)/).waitFor();
       });
       await stage("last-trip-reviewed", false, async () => {
         // Read once, the refused trip stays one tap away in the heading; the next trip leads again.

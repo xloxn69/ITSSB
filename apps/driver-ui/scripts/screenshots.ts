@@ -153,6 +153,9 @@ try {
           return !content || !map || !caption?.textContent?.includes("W".repeat(100)) ||
             content.top < map.bottom - 1 || content.bottom > bounds.bottom || content.right > bounds.right;
         })) overflow.push("long trip identity is missing or clipped");
+        if (state === "dashboard-active" && await page.locator(".trip-context .eyebrow").textContent() !== "Route 17 Morning (demo)") {
+          overflow.push("Home's trip card disagrees with the accepted route");
+        }
         if (state === "dashboard-map-denied" && await page.locator(".trip-identity-wide").count()) {
           overflow.push("trip identity remains visible after access was refused");
         }
