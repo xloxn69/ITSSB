@@ -18,8 +18,9 @@
         "checkInId": "demo_correction_001",
         "status": "not_boarded",
         "source": "staff_correction",
-        "recordedAtMs": 1795608300000,
-        "receivedAtMs": 1795608900000
+        "recordedAtMs": 1795611700000,
+        "receivedAtMs": 1795611701000,
+        "originalRecordedAtMs": 1795608300000
       }
     },
     {

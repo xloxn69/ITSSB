@@ -273,17 +273,20 @@ final class RemainingStatesTests: XCTestCase {
 
     func testProfileStaysWithItsAccountAndClearsOnSignOut() {
         let defaults = freshDefaults()
-        let sam = ProfileStore(account: "sam.example@example.com", defaults: defaults)
-        sam.name = "Sam Example"
-        sam.role = .student
-        XCTAssertEqual(ProfileStore(account: "sam.example@example.com", defaults: defaults).role, .student)
+        let account = "sam.example@example.com"
+        let key = ProfileStore.key(for: account)
+        defaults.set(["name": "Sam Example", "role": "student"], forKey: key)
+        let sam = ProfileStore(account: account, defaults: defaults)
+        XCTAssertEqual(sam.name, "Sam Example", "keep names saved by older builds")
+        sam.name = "Sam"
+        XCTAssertEqual(ProfileStore(account: account, defaults: defaults).name, "Sam")
+        XCTAssertEqual(defaults.dictionary(forKey: key) as? [String: String], ["name": "Sam"])
         let other = ProfileStore(account: "riley.example@example.com", defaults: defaults)
         XCTAssertEqual(other.name, "", "another account on this phone sees nothing")
-        XCTAssertNil(other.role)
         XCTAssertFalse(defaults.dictionaryRepresentation().keys.contains { $0.contains("example.com") },
                        "the sign-in label isn't stored")
         sam.clear()
-        XCTAssertNil(ProfileStore(account: "sam.example@example.com", defaults: defaults).role)
+        XCTAssertEqual(ProfileStore(account: account, defaults: defaults).name, "")
     }
 
     func testReadMarksPersistAndStayBounded() {

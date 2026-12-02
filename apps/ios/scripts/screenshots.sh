@@ -77,7 +77,7 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
     shoot "$scenario" -ITSSBScenario "$scenario" -ITSSBSheet large
   done
   # The smallest sheet must still show the status and its age (docs/18 §Layout).
-  for scenario in live aging stale gpsUnavailable noActiveRun guardians; do
+  for scenario in live atStop atStopStale passed aging stale gpsUnavailable noActiveRun guardians; do
     shoot "$scenario-collapsed" -ITSSBScenario "$scenario" -ITSSBSheet collapsed
   done
   shoot live-large -ITSSBScenario eta -ITSSBSheet large

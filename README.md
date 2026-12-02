@@ -16,6 +16,16 @@ their bus is and how fresh that information is.
 > the order described in the [roadmap](docs/15_BUILD_ROADMAP.md). Nothing here
 > has been tested on a real bus route yet.
 
+## iOS screenshots
+
+Native iPhone simulator captures with fictional data. See the [full gallery](docs/assets/ios/README.md) for sign-in, tracking, student sheets, alerts, enrollment, and check-in.
+
+<p align="center">
+  <a href="docs/assets/ios/states/auth-welcome-light.webp"><img src="docs/assets/ios/states/auth-welcome-light.webp" width="180" alt="Welcome and sign-in entry"></a>
+  <a href="docs/assets/ios/states/live-light.webp"><img src="docs/assets/ios/states/live-light.webp" width="180" alt="Live bus tracking with Account and Follow controls"></a>
+  <a href="docs/assets/ios/states/guardians-collapsed-light.webp"><img src="docs/assets/ios/states/guardians-collapsed-light.webp" width="180" alt="Your Students in the compact map sheet"></a>
+</p>
+
 ## How it fits together
 
 <p align="center">

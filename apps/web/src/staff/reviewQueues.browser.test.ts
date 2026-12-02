@@ -43,6 +43,12 @@ const source = {
       const send = () => emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, students: args.text.length >= 2 ? structuredClone(matching()) : [], hasMore: false });
       searches.add(send); send(); return () => searches.delete(send);
     }
+    else if (name === 'students:get') {
+      // The chosen child's record by ID, live like the search.
+      const send = () => { const one = found.find(c => c.studentId === args.studentId);
+        emit(one ? { schemaVersion: 1, status: 'ready', serverNowMs: 1, student: structuredClone(one) } : { schemaVersion: 1, status: 'not_found', serverNowMs: 1 }); };
+      searches.add(send); send(); return () => searches.delete(send);
+    }
     else if (name.endsWith(':pageRequests')) {
       const send = () => emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, requests: structuredClone(requests), nextCursor: null });
       listeners.add(send); pageFailers.add(fail); send(); return () => { listeners.delete(send); pageFailers.delete(fail); };
