@@ -17,6 +17,37 @@ export const STAFF_INVENTORY_PAGE_SIZE = 25;
 /** Longest inventory search text: the longest device or person name. */
 export const MAX_INVENTORY_SEARCH_LENGTH = 80;
 
+/** Most search terms a server search index accepts in one search. */
+export const MAX_INVENTORY_SEARCH_TERMS = 16;
+
+/**
+ * Search terms as the server's search index splits them: runs of letters and
+ * digits. Punctuation separates terms, so "Pi-12" is two.
+ */
+export function countSearchTerms(text: string): number {
+  return text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+}
+
+/**
+ * Whether the server can run this search. Empty text is no search; anything
+ * else needs 1 to 16 terms and at most 80 characters after trimming.
+ */
+export function inventorySearchRunnable(text: string): boolean {
+  const term = text.trim();
+  if (term === "") return true;
+  const terms = countSearchTerms(term);
+  return term.length <= MAX_INVENTORY_SEARCH_LENGTH && terms >= 1 && terms <= MAX_INVENTORY_SEARCH_TERMS;
+}
+
+/** A search the server cannot run: answered, never thrown, so a retry is not the fix. */
+export type InventorySearchRefused = {
+  schemaVersion: typeof SCHEMA_VERSION;
+  status: "refused";
+  serverNowMs: number;
+  code: "invalid_search";
+  message: string;
+};
+
 /**
  * The older unpaged staff reads (`fleet:listDevices`, `fleet:listDrivers`,
  * `driverGrants:listForStaff`) stop at this many records. They remain for
@@ -34,14 +65,15 @@ export type DeviceSearchField = (typeof DEVICE_SEARCH_FIELDS)[number];
  * `text`, devices whose `field` matches it, closest match first. `nextCursor`
  * continues the same listing and is null on its last page.
  */
-export type DevicePageResult = Ready<{ devices: DeviceSummary[]; nextCursor: string | null }> | AccessUnavailable;
+export type DevicePageResult = Ready<{ devices: DeviceSummary[]; nextCursor: string | null }> | InventorySearchRefused | AccessUnavailable;
 
 /**
  * One driver's current grants from a lookup scoped to that driver: not
  * revoked and not expired, plus any expired grant that can still end the trip
- * it started (narrow completion, docs/08 §6), soonest expiry first. When
- * `complete` is false the driver has more current grants than a row lists;
- * the driver's own view (`driverGrants:forDriver`) pages through all of them.
+ * it started (narrow completion, docs/08 §6), soonest expiry first. `complete`
+ * is false when the driver has more current grants than a row lists, or more
+ * recently expired grants than one check covers; an empty list then proves
+ * nothing.
  */
 export interface DriverCurrentGrants {
   grants: DriverGrantSummary[];
@@ -56,17 +88,20 @@ export interface DriverInventoryRow extends DriverSummary {
  * `fleet:pageDrivers`. Without `text`, drivers in name order; with `text`,
  * drivers whose name matches it, closest match first.
  */
-export type DriverPageResult = Ready<{ drivers: DriverInventoryRow[]; nextCursor: string | null }> | AccessUnavailable;
+export type DriverPageResult = Ready<{ drivers: DriverInventoryRow[]; nextCursor: string | null }> | InventorySearchRefused | AccessUnavailable;
 
 /**
  * `driverGrants:forDriver`: one driver's current grants, latest expiry first,
  * a page at a time. The first page (no cursor) also lists expired grants that
- * can still end their trip. The driver has no current grant exactly when the
- * first page is empty and `nextCursor` is null. `not_found` when the ID is
- * not a driver.
+ * can still end their trip; `finishingComplete` is false there when the
+ * driver has more recently expired grants than one check covers, so one that
+ * can still end its trip may be missing (later pages report true). The driver
+ * has no current grant exactly when the first page is empty, `nextCursor` is
+ * null and `finishingComplete` is true. `not_found` when the ID is not a
+ * driver.
  */
 export type DriverGrantsResult =
-  | Ready<{ driver: DriverSummary; grants: DriverGrantSummary[]; nextCursor: string | null }>
+  | Ready<{ driver: DriverSummary; grants: DriverGrantSummary[]; nextCursor: string | null; finishingComplete: boolean }>
   | { schemaVersion: typeof SCHEMA_VERSION; status: "not_found"; serverNowMs: number }
   | AccessUnavailable;
 

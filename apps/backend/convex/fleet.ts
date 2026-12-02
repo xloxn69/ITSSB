@@ -20,6 +20,9 @@ import {
   type DevicePageResult,
   type DriverInventoryRow,
   type DriverPageResult,
+  inventorySearchRunnable,
+  type InventorySearchRefused,
+  MAX_INVENTORY_SEARCH_TERMS,
   type ListDevicesResult,
   type ListDriversResult,
   MAX_BUS_LABEL_LENGTH,
@@ -34,7 +37,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
-import { driverGrantSummaryValidator, driverRowGrants, END_AFTER_GRANT_EXPIRY_MS, fleetFinishingOnce, grantUsable } from "./driverGrants";
+import { driverGrantSummaryValidator, driverRowGrants, END_AFTER_GRANT_EXPIRY_MS, grantUsable } from "./driverGrants";
 import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
 import { accessUnavailable, audit, denied, staffCaller } from "./lib/staff";
 import { boundedText, okResult, refusedResult, staffActionResult } from "./lib/staffResults";
@@ -145,15 +148,26 @@ export const listDevices = query({
 });
 
 /**
- * Inventory search text: trimmed, at most one name long. Empty means no
- * search. Called after the staff check, so a non-staff caller is denied
- * before anything about the request is judged.
+ * A search the server cannot run (over 80 characters or 16 terms, or no
+ * letters or digits) is answered with a refusal, never thrown, so the page
+ * can say what to change. Checked after the staff check, so a non-staff
+ * caller is denied before anything about the request is judged.
  */
-function inventorySearch(text: string | undefined): string {
-  const term = text?.trim() ?? "";
-  if (term.length > MAX_INVENTORY_SEARCH_LENGTH) throw new Error(`Search with at most ${MAX_INVENTORY_SEARCH_LENGTH} characters.`);
-  return term;
-}
+const searchRefused = (): InventorySearchRefused => ({
+  schemaVersion: SCHEMA_VERSION,
+  status: "refused",
+  serverNowMs: Date.now(),
+  code: "invalid_search",
+  message: `Use at most ${MAX_INVENTORY_SEARCH_TERMS} words and ${MAX_INVENTORY_SEARCH_LENGTH} characters, with letters or numbers.`,
+});
+
+const searchRefusedValidator = v.object({
+  schemaVersion: v.literal(SCHEMA_VERSION),
+  status: v.literal("refused"),
+  serverNowMs: v.number(),
+  code: v.literal("invalid_search"),
+  message: v.string(),
+});
 
 const inventoryPage = { numItems: STAFF_INVENTORY_PAGE_SIZE };
 
@@ -176,12 +190,14 @@ export const pageDevices = query({
       devices: v.array(deviceSummaryValidator),
       nextCursor: nullable(v.string()),
     }),
+    searchRefusedValidator,
     accessUnavailable,
   ),
   handler: async (ctx, { cursor, text, field }): Promise<DevicePageResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
-    const term = inventorySearch(text);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) return searchRefused();
     const options = { ...inventoryPage, cursor: cursor ?? null };
     const result = !term
       ? await ctx.db.query("devices").withIndex("by_label").paginate(options)
@@ -290,12 +306,14 @@ export const pageDrivers = query({
       ),
       nextCursor: nullable(v.string()),
     }),
+    searchRefusedValidator,
     accessUnavailable,
   ),
   handler: async (ctx, { cursor, text }): Promise<DriverPageResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
-    const term = inventorySearch(text);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) return searchRefused();
     const options = { ...inventoryPage, cursor: cursor ?? null };
     const result = term
       ? await ctx.db
@@ -307,10 +325,9 @@ export const pageDrivers = query({
           .withIndex("by_role_display_name", (q) => q.eq("role", "driver"))
           .paginate(options);
     const nowMs = Date.now();
-    const fleetFinishing = fleetFinishingOnce(ctx, nowMs);
     const drivers: DriverInventoryRow[] = [];
     for (const user of result.page) {
-      drivers.push({ userId: user._id, displayName: user.displayName, currentGrants: await driverRowGrants(ctx, user._id, nowMs, fleetFinishing) });
+      drivers.push({ userId: user._id, displayName: user.displayName, currentGrants: await driverRowGrants(ctx, user._id, nowMs) });
     }
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: nowMs, drivers,
       nextCursor: result.isDone ? null : result.continueCursor };

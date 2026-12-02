@@ -405,7 +405,8 @@ export const listForStaff = query({
 export const DRIVER_ROW_GRANT_LIMIT = 3;
 /**
  * Recently expired grants of one driver checked one by one for a trip they
- * can still end. Past this many, the exact fleet-wide check is used instead.
+ * can still end, most recently expired first. Past this many the answer says
+ * the check is incomplete; it never reads every running trip.
  */
 export const FINISHING_CHECK_LIMIT = 20;
 /** Current grants on one page of a driver's own view. */
@@ -417,25 +418,19 @@ type Finishing = { grant: Doc<"driverGrants">; run: Doc<"runs"> };
  * This driver's expired grants that can still end the active run they
  * started, under the same checks as `grantsFinishingTrips`. A device has at
  * most one active run, so its active run is the only one a grant could have
- * started there. A driver with many recently expired grants is checked from
- * the active trips instead (`fleetFinishing`, the exact fleet-wide list), so
- * no number of them can hide one.
+ * started there. Reads are bounded: `complete` is false when the driver has
+ * more recently expired grants than one check covers.
  */
-async function finishingForDriver(
-  ctx: QueryCtx,
-  driverId: Id<"users">,
-  nowMs: number,
-  fleetFinishing: () => Promise<Finishing[]>,
-): Promise<Finishing[]> {
+async function finishingForDriver(ctx: QueryCtx, driverId: Id<"users">, nowMs: number): Promise<{ found: Finishing[]; complete: boolean }> {
   const recent = await ctx.db
     .query("driverGrants")
     .withIndex("by_driver_revoked_expires", (q) =>
       q.eq("driverUserId", driverId).eq("revoked", false).gte("expiresAtMs", nowMs - END_AFTER_GRANT_EXPIRY_MS).lte("expiresAtMs", nowMs),
     )
+    .order("desc")
     .take(FINISHING_CHECK_LIMIT + 1);
-  if (recent.length > FINISHING_CHECK_LIMIT) return (await fleetFinishing()).filter(({ grant }) => grant.driverUserId === driverId);
   const found: Finishing[] = [];
-  for (const grant of recent) {
+  for (const grant of recent.slice(0, FINISHING_CHECK_LIMIT)) {
     const run = await ctx.db
       .query("runs")
       .withIndex("by_device_state", (q) => q.eq("deviceId", grant.deviceId).eq("state", "active"))
@@ -445,32 +440,21 @@ async function finishingForDriver(
     if (!device || device.revoked || !(await grantUsable(ctx, grant, device))) continue;
     found.push({ grant, run });
   }
-  return found;
-}
-
-/** The fleet-wide finishing list, read at most once per request. */
-export function fleetFinishingOnce(ctx: QueryCtx, nowMs: number): () => Promise<Finishing[]> {
-  let once: Promise<Finishing[]> | null = null;
-  return () => (once ??= grantsFinishingTrips(ctx, nowMs));
+  return { found, complete: recent.length <= FINISHING_CHECK_LIMIT };
 }
 
 /** The first few current grants of one driver for a drivers page row, soonest expiry first. */
-export async function driverRowGrants(
-  ctx: QueryCtx,
-  driverId: Id<"users">,
-  nowMs: number,
-  fleetFinishing: () => Promise<Finishing[]>,
-): Promise<DriverCurrentGrants> {
-  const finishing = await finishingForDriver(ctx, driverId, nowMs, fleetFinishing);
+export async function driverRowGrants(ctx: QueryCtx, driverId: Id<"users">, nowMs: number): Promise<DriverCurrentGrants> {
+  const finishing = await finishingForDriver(ctx, driverId, nowMs);
   const current = await ctx.db
     .query("driverGrants")
     .withIndex("by_driver_revoked_expires", (q) => q.eq("driverUserId", driverId).eq("revoked", false).gt("expiresAtMs", nowMs))
     .take(DRIVER_ROW_GRANT_LIMIT + 1);
   const grants = [
-    ...(await Promise.all(finishing.map(({ grant, run }) => grantSummary(ctx, grant, run)))),
+    ...(await Promise.all(finishing.found.map(({ grant, run }) => grantSummary(ctx, grant, run)))),
     ...(await Promise.all(current.slice(0, DRIVER_ROW_GRANT_LIMIT).map((g) => grantSummary(ctx, g, null)))),
   ].toSorted((a, b) => a.expiresAtMs - b.expiresAtMs);
-  return { grants, complete: current.length <= DRIVER_ROW_GRANT_LIMIT };
+  return { grants, complete: finishing.complete && current.length <= DRIVER_ROW_GRANT_LIMIT };
 }
 
 const nullable = <T extends Parameters<typeof v.union>[0]>(x: T) => v.union(x, v.null());
@@ -503,6 +487,7 @@ export const forDriver = query({
       driver: v.object({ userId: v.string(), displayName: v.string() }),
       grants: v.array(driverGrantSummaryValidator),
       nextCursor: nullable(v.string()),
+      finishingComplete: v.boolean(),
     }),
     v.object({ schemaVersion: v.literal(SCHEMA_VERSION), status: v.literal("not_found"), serverNowMs: v.number() }),
     accessUnavailable,
@@ -522,10 +507,11 @@ export const forDriver = query({
     const current = result.page.filter((g) => g.expiresAtMs > nowMs);
     // Latest expiry first: after the first expired grant, every later one has expired too.
     const reachedExpired = current.length < result.page.length;
-    const finishing = cursor ? [] : await finishingForDriver(ctx, driver._id, nowMs, fleetFinishingOnce(ctx, nowMs));
+    // Finishing grants are listed, and their check reported, on the first page only.
+    const finishing = cursor ? { found: [], complete: true } : await finishingForDriver(ctx, driver._id, nowMs);
     const grants = [
       ...(await Promise.all(current.map((g) => grantSummary(ctx, g, null)))),
-      ...(await Promise.all(finishing.map(({ grant, run }) => grantSummary(ctx, grant, run)))),
+      ...(await Promise.all(finishing.found.map(({ grant, run }) => grantSummary(ctx, grant, run)))),
     ];
     return {
       schemaVersion: SCHEMA_VERSION,
@@ -534,6 +520,7 @@ export const forDriver = query({
       driver: { userId: driver._id, displayName: driver.displayName },
       grants,
       nextCursor: result.isDone || reachedExpired ? null : result.continueCursor,
+      finishingComplete: finishing.complete,
     };
   },
 });

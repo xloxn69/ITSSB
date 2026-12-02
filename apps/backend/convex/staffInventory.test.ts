@@ -112,13 +112,22 @@ describe("fleet.pageDevices", () => {
     expect(new Set(matches.map((d) => d.deviceId)).size).toBe(529);
   });
 
-  it("denies a non-staff caller before judging the search, and refuses an overlong search for staff", async () => {
+  it("denies a non-staff caller first, then refuses a search the server cannot run instead of failing", async () => {
     const { t, staff, family } = await setup();
     await insertDevices(t, 3);
     const long = "x".repeat(81);
-    expect(await family.query(api.fleet.pageDevices, { text: long })).toMatchObject({ status: "access_unavailable", reason: "not_permitted" });
+    // Under 80 characters, but over the 16 search terms a search index accepts.
+    const wordy = Array.from({ length: 17 }, (_, i) => `w${i}`).join(" ");
+    const hyphenated = Array.from({ length: 9 }, (_, i) => `pi-${i}`).join(" ");
+    const refused = { status: "refused", code: "invalid_search", message: expect.stringContaining("16 words") };
+    for (const text of [long, wordy, hyphenated, "?!"]) {
+      expect(await family.query(api.fleet.pageDevices, { text })).toMatchObject({ status: "access_unavailable", reason: "not_permitted" });
+      expect(await staff.query(api.fleet.pageDevices, { text })).toMatchObject(refused);
+      expect(await staff.query(api.fleet.pageDrivers, { text })).toMatchObject(refused);
+    }
     expect(await t.query(api.fleet.pageDevices, {})).toMatchObject({ status: "access_unavailable", reason: "unauthenticated" });
-    await expect(staff.query(api.fleet.pageDevices, { text: long })).rejects.toThrow(/at most 80 characters/);
+    const sixteen = Array.from({ length: 16 }, (_, i) => `w${i}`).join(" ");
+    expect(await staff.query(api.fleet.pageDevices, { text: sixteen })).toMatchObject({ status: "ready" });
   });
 });
 
@@ -182,7 +191,7 @@ describe("one driver's current grants", () => {
     expect(fleetWide.grants.some((g) => g.grantId === danaGrant)).toBe(false);
 
     expect(await staff.query(api.driverGrants.forDriver, { driverUserId: f.dana })).toMatchObject({
-      status: "ready", driver: { userId: f.dana, displayName: "Dana Driver" }, nextCursor: null,
+      status: "ready", driver: { userId: f.dana, displayName: "Dana Driver" }, nextCursor: null, finishingComplete: true,
       grants: [{ grantId: danaGrant, deviceLabel: "Bench Pi", routeVersions: [{ label: "Route 17 Morning" }] }],
     });
     const rows = await staff.query(api.fleet.pageDrivers, {});
@@ -194,7 +203,7 @@ describe("one driver's current grants", () => {
 
     expect(await staff.mutation(api.driverGrants.revokeForStaff, { grantId: danaGrant })).toMatchObject({ status: "ok" });
     // Now the scoped lookup is the authority that Dana has none.
-    expect(await staff.query(api.driverGrants.forDriver, { driverUserId: f.dana })).toMatchObject({ status: "ready", grants: [], nextCursor: null });
+    expect(await staff.query(api.driverGrants.forDriver, { driverUserId: f.dana })).toMatchObject({ status: "ready", grants: [], nextCursor: null, finishingComplete: true });
     const after = await staff.query(api.fleet.pageDrivers, { text: "Dana" });
     expect(after).toMatchObject({ status: "ready", drivers: [{ userId: f.dana, currentGrants: { grants: [], complete: true } }] });
   });
@@ -252,7 +261,7 @@ describe("one driver's current grants", () => {
     });
   });
 
-  it("finds a finishing shift however many other grants of the same driver expired recently", async () => {
+  it("checks only a bounded number of a driver's recently expired grants and says the check is incomplete", async () => {
     const { t, staff } = await setup();
     const f = await grantFixture(t);
     const nowMs = Date.now();
@@ -264,11 +273,52 @@ describe("one driver's current grants", () => {
       await ctx.db.insert("runs", { deviceId: f.spare, routeVersionId: f.route, state: "active", startRequestId: "fictional-start", startedAtMs: nowMs - HOUR, startGrantId: grantId });
       return grantId;
     });
-    const r = await staff.query(api.driverGrants.forDriver, { driverUserId: f.dana });
-    if (r.status !== "ready") throw Error("lookup failed");
-    expect(r.grants.map((g) => [g.grantId, Boolean(g.finishingTrip)])).toEqual([[finishing, true]]);
-    const rows = await staff.query(api.fleet.pageDrivers, { text: "Dana" });
-    expect(rows).toMatchObject({ status: "ready", drivers: [{ currentGrants: { complete: true, grants: [{ grantId: finishing }] } }] });
+    // The most recently expired grants are checked first, so this finishing shift is found…
+    const found = await staff.query(api.driverGrants.forDriver, { driverUserId: f.dana });
+    if (found.status !== "ready") throw Error("lookup failed");
+    expect(found.grants.map((g) => [g.grantId, Boolean(g.finishingTrip)])).toEqual([[finishing, true]]);
+    expect(found.finishingComplete).toBe(false);
+    expect(await staff.query(api.fleet.pageDrivers, { text: "Dana" })).toMatchObject({
+      status: "ready", drivers: [{ currentGrants: { complete: false, grants: [{ grantId: finishing }] } }],
+    });
+    // …but one past the bound is not, and neither view claims the driver has none.
+    await t.run((ctx) => ctx.db.patch(finishing, { expiresAtMs: nowMs - 5 * HOUR - 1000 }));
+    expect(await staff.query(api.driverGrants.forDriver, { driverUserId: f.dana })).toMatchObject({
+      status: "ready", grants: [], nextCursor: null, finishingComplete: false,
+    });
+    expect(await staff.query(api.fleet.pageDrivers, { text: "Dana" })).toMatchObject({
+      status: "ready", drivers: [{ currentGrants: { complete: false, grants: [] } }],
+    });
+  });
+
+  it("keeps the drivers page within a read budget however many trips are running", async () => {
+    // A tight read budget stands in for Convex's per-query limit: no driver row may read every running trip.
+    const t = convexTest({ schema, modules, transactionLimits: { documentsRead: 1_500 } });
+    const staff = t.withIdentity({ tokenIdentifier: STAFF });
+    const nowMs = Date.now();
+    const dana = await t.run(async (ctx) => {
+      await ctx.db.insert("users", { tokenIdentifier: STAFF, role: "staff", displayName: "Riley Staff" });
+      const route = await ctx.db.insert("routeVersions", { label: "Route 17 Morning", path: [] });
+      const bench = await ctx.db.insert("devices", { label: "Bench Pi", credentialHash: "fictional-bench", revoked: false });
+      const driver = await ctx.db.insert("users", { tokenIdentifier: "unlinked:dana", role: "driver", displayName: "Dana Driver" });
+      for (let i = 0; i <= FINISHING_CHECK_LIMIT + 5; i++) {
+        await ctx.db.insert("driverGrants", grantRow({ deviceId: bench, driverUserId: driver, routeVersionIds: [route] }, i, nowMs - 5 * HOUR + i));
+      }
+      // 800 other buses, each running a trip that another driver's current shift started.
+      const other = await ctx.db.insert("users", { tokenIdentifier: "unlinked:morgan", role: "driver", displayName: "Morgan Driver" });
+      for (let i = 0; i < 800; i++) {
+        const deviceId = await ctx.db.insert("devices", { label: `Example bus ${i}`, credentialHash: `fictional-${i}`, revoked: false });
+        const grantId = await ctx.db.insert("driverGrants", grantRow({ deviceId, driverUserId: other, routeVersionIds: [route] }, 1000 + i, nowMs + HOUR));
+        await ctx.db.insert("runs", { deviceId, routeVersionId: route, state: "active", startRequestId: `fictional-start-${i}`, startedAtMs: nowMs - HOUR, startGrantId: grantId });
+      }
+      return driver;
+    });
+    expect(await staff.query(api.fleet.pageDrivers, { text: "Dana" })).toMatchObject({
+      status: "ready", drivers: [{ userId: dana, currentGrants: { grants: [], complete: false } }],
+    });
+    expect(await staff.query(api.driverGrants.forDriver, { driverUserId: dana })).toMatchObject({
+      status: "ready", grants: [], nextCursor: null, finishingComplete: false,
+    });
   });
 
   it("answers not_found for an ID that is not a driver, and denies a non-staff caller first", async () => {
