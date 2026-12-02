@@ -8,7 +8,12 @@ struct MyRouteView: View {
     var enrollment: (any EnrollmentSource)?
     var selectedAssignmentId: String?
     var onSelectAssignment: ((String) -> Void)?
-    @State private var showsStop = MyRouteView.opensStop
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
+    @Environment(\.tabRefresh) private var tabRefresh
+    @State private var selectedStopId: String?
+    @State private var checkInAssignment: OwnAssignment?
+    @State private var opensInitialStop = MyRouteView.opensStop
 
     init(source: any LiveRunSource, enrollment: (any EnrollmentSource)? = nil,
          selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil) {
@@ -23,12 +28,31 @@ struct MyRouteView: View {
             .navigationTitle("My route")
             .navigationBarTitleDisplayMode(.inline)
             .background(AppColors.background)
+            .navigationDestination(item: $selectedStopId) { stopId in
+                StopDetailsView(model: model, stopId: stopId)
+                    .environment(\.tabPageActivity, tabPageActivity)
+                    .tabPageVisibility()
+            }
+            .navigationDestination(item: $checkInAssignment) { assignment in
+                if let enrollment {
+                    CheckInView(model: CheckInViewModel(source: enrollment, assignment: assignment))
+                        .environment(\.tabPageActivity, tabPageActivity)
+                        .tabPageVisibility()
+                }
+            }
+            .onChange(of: model.state, initial: true) { _, state in
+                if opensInitialStop, case .ready(_, let route) = state {
+                    opensInitialStop = false
+                    selectedStopId = route.assignedStop.stopId
+                }
+            }
             // Not stopped on disappear: Stop details is pushed on top and must keep
             // following access. The subscriptions end when this screen is popped.
-            .onAppear {
+            .onChange(of: tabIsActive, initial: true) { _, active in
                 if onSelectAssignment != nil { model.prefer(assignmentId: selectedAssignmentId) }
-                model.startIfNeeded()
+                model.setVisible(active)
             }
+            .onChange(of: tabRefresh) { if tabIsActive, model.state == .failed { model.start() } }
             .onChange(of: selectedAssignmentId) { _, id in model.prefer(assignmentId: id) }
     }
 
@@ -76,8 +100,8 @@ struct MyRouteView: View {
                 LabeledContent("Student", value: ChildTrips.label(for: assignment, in: model.assignments))
                 LabeledContent("Direction", value: assignment.directionTitle)
                 LabeledContent("Route", value: route.routeLabel)
-                NavigationLink {
-                    StopDetailsView.destination(model: model, stop: route.assignedStop)
+                Button {
+                    selectedStopId = route.assignedStop.stopId
                 } label: {
                     LabeledContent("Stop", value: route.assignedStop.label)
                 }
@@ -104,9 +128,6 @@ struct MyRouteView: View {
         }
         .font(AppFonts.body)
         .crosswalkList()
-        .navigationDestination(isPresented: $showsStop) {
-            StopDetailsView.destination(model: model, stop: route.assignedStop)
-        }
     }
 
     private func routeHelp(_ assignment: AssignmentSummary, _ route: RouteGeometry) -> some View {
@@ -124,10 +145,9 @@ struct MyRouteView: View {
 
     private func checkInSection(_ assignment: AssignmentSummary) -> some View {
         Section("Trip check-in") {
-            if assignment.relationship == .self, let enrollment {
-                NavigationLink {
-                    CheckInView(model: CheckInViewModel(source: enrollment, assignment: OwnAssignment(
-                        id: assignment.assignmentId, routeLabel: assignment.routeLabel)))
+            if assignment.relationship == .self, enrollment != nil {
+                Button {
+                    checkInAssignment = OwnAssignment(id: assignment.assignmentId, routeLabel: assignment.routeLabel)
                 } label: {
                     Label("Check in on the bus", systemImage: AppSymbols.checkIn)
                 }
@@ -157,6 +177,7 @@ struct StopDetailsView: View {
     /// What the screen shows. Derived from the live model on every read; never a copy.
     enum Content: Equatable {
         case available(AssignedStop, routeLabel: String)
+        case checking
         /// Access was removed or the assignment changed: no map, no directions.
         case noLongerAvailable
     }
@@ -171,6 +192,7 @@ struct StopDetailsView: View {
     }
 
     var content: Content {
+        if model.state == .loading { return .checking }
         guard let current = model.currentStop(id: stopId) else { return .noLongerAvailable }
         return .available(current.stop, routeLabel: current.routeLabel)
     }
@@ -179,6 +201,9 @@ struct StopDetailsView: View {
         switch content {
         case let .available(stop, routeLabel):
             StopDetailsContent(stop: stop, routeLabel: routeLabel, direction: model.currentStop(id: stopId)?.direction)
+        case .checking:
+            ProgressView("Checking your stop…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .noLongerAvailable:
             FitOrScroll {
                 EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,

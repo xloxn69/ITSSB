@@ -96,6 +96,7 @@ const SEED_GUARDED_TABLES = [
   "students",
   "studentAssignmentRequests",
   "assignments",
+  "assignmentMigrations",
   "guardianLinks",
   "scopedTokens",
   "enrollmentRequests",
@@ -112,6 +113,7 @@ const SEED_GUARDED_TABLES = [
   "auditLog",
   "deviceHealth",
   "runReports",
+  "driverSessions",
 ] as const satisfies readonly TableNames[];
 // Fails to compile if a schema table is missing from the list above.
 type MissingFromGuard = Exclude<TableNames, (typeof SEED_GUARDED_TABLES)[number]>;

@@ -2,7 +2,7 @@ import XCTest
 
 /// Fictional approved guidance and enrollment direction through installed screens.
 @MainActor
-final class StopGuidanceUITests: XCTestCase {
+final class StopGuidanceUITests: ITSSBUITestCase {
     func testApprovedInstructionsRemainAvailableInStopDetails() {
         let app = launch(["-ITSSBEnrollmentScreen", "home"])
         XCTAssertTrue(app.buttons["approved-stop-details"].firstMatch.waitForExistence(timeout: 15))
@@ -32,7 +32,7 @@ final class StopGuidanceUITests: XCTestCase {
 
     private func launch(_ arguments: [String]) -> XCUIApplication {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = arguments
         app.launch()

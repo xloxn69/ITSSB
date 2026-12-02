@@ -5,8 +5,12 @@ import { ServiceNoticeContent } from "../family/ServiceNoticeContent";
 import { runSnapshot } from "../tracking/mapping";
 import { noTripCopy } from "../tracking/presentation";
 import { CalendarContent, CalendarPage } from "./CalendarPage";
+import { resolveZone, schoolClock } from "./schoolTime";
 
 const notice = { serviceDate: "2027-03-14", timezone: "America/New_York", status: "no_service" as const, lateStartMinutes: null, notice: "Teacher workday: no buses.", validUntilMs: 1805083200000 };
+
+const day = (serviceDate: string, text: string) => ({ serviceDate, timezone: "America/Los_Angeles", status: "no_service" as const,
+  lateStartMinutes: null, notice: text, setAtMs: 0, setByName: "Example Staff" });
 
 describe("service exception presentation", () => {
   it("keeps exception and settings forms hidden until an authorized settings response arrives", () => {
@@ -39,6 +43,52 @@ describe("service exception presentation", () => {
     expect(snapshot.kind).toBe("no_active_run");
     if (snapshot.kind !== "no_active_run") throw new Error("Expected an older no-trip response");
     expect(noTripCopy(snapshot.notices).age).toBe("2027-03-14 (service time zone unavailable)");
+  });
+
+  it("shows a moment on the school's clock in the school's zone, whatever zone this computer is in", () => {
+    // 06:30 UTC on Dec 1 is still the evening of Nov 30 at a Los Angeles school, whatever this machine's zone.
+    const at = schoolClock("America/Los_Angeles", Date.UTC(2026, 11, 1, 6, 30));
+    expect(at).toMatch(/Nov 30, 2026/);
+    expect(at).toMatch(/10:30/);
+    expect(schoolClock("Not/AZone", 0)).toBeNull();
+  });
+
+  it("resolves a typed city or zone to a named zone and refuses abbreviations and offsets", () => {
+    const zones = ["America/New_York", "America/Chicago", "America/Indiana/Indianapolis"];
+    expect(resolveZone("New York", zones)).toBe("America/New_York");
+    expect(resolveZone("  new york ", zones)).toBe("America/New_York");
+    expect(resolveZone("america/chicago", zones)).toBe("America/Chicago");
+    expect(resolveZone("Indianapolis", zones)).toBe("America/Indiana/Indianapolis");
+    expect(resolveZone("Los Angeles")).toBe("America/Los_Angeles");
+    // A valid named zone the list spells differently is kept as typed.
+    expect(resolveZone("US/Eastern", zones)).toBe("US/Eastern");
+    for (const refused of ["EST", "UTC", "GMT", "Etc/GMT+5", "+05:00", "-0500", "Atlantis", "", "York"]) {
+      expect(resolveZone(refused, zones)).toBeNull();
+    }
+  });
+
+  it("waits for the server clock before showing the school's time, and offers the zone list by city", () => {
+    const html = renderToStaticMarkup(<CalendarContent data={{ schemaVersion: 1, status: "ready", serverNowMs: Date.UTC(2026, 11, 1, 6, 30),
+      days: [], serviceTimezone: "America/Los_Angeles" }} source={staffFixtureSource("staff-empty")} />);
+    // A query's own time may be cached: it is never shown as the school's current time.
+    expect(html).toContain("Checking the current time in America/Los_Angeles with the server");
+    expect(html).not.toContain("it is now");
+    expect(html).toContain('<datalist id="school-time-zones">');
+    expect(html).toContain('<option value="America/New_York">New York</option>');
+    expect(html).not.toContain("IANA");
+    // Until then, the earliest date offered follows the (lagging) query time in the school's zone.
+    expect(html).toContain('min="2026-11-30"');
+  });
+
+  it("offers no edit or removal for a day that has passed at the school, only for today and later", () => {
+    const html = renderToStaticMarkup(<CalendarContent data={{ schemaVersion: 1, status: "ready", serverNowMs: Date.UTC(2026, 11, 1, 6, 30),
+      days: [day("2026-11-29", "Past closure"), day("2026-11-30", "Today at the school"), day("2026-12-04", "Future closure")],
+      serviceTimezone: "America/Los_Angeles" }} source={staffFixtureSource("staff-empty")} />);
+    expect(html.match(/Edit exception/g)).toHaveLength(2);
+    expect(html.match(/Past day: kept as announced/g)).toHaveLength(1);
+    const past = html.slice(html.indexOf("Past closure"), html.indexOf("Today at the school"));
+    expect(past).toContain("Past day: kept as announced");
+    expect(past).not.toContain("Remove");
   });
 
   it("disables exception entry for unconfigured and older settings responses", () => {

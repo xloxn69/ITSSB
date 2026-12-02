@@ -1,5 +1,5 @@
 import type { TrackContext } from "../tracking/store";
-import { RouteDiagram } from "./RouteDiagram";
+import { RouteMap } from "./RouteMap";
 import { walkingDirectionsUrl } from "./routeLinks";
 
 /**
@@ -17,7 +17,7 @@ export function RouteDetails({ context }: { context: TrackContext }) {
       <summary>
         <strong>My route and stop</strong>
       </summary>
-      <RouteDiagram route={route} position={null} dimBus={false} busLabel="" />
+      <RouteMap route={route} position={null} dimBus={false} busLabel="" positionAge={null} />
       <dl className="stack" style={{ gap: "var(--space-xs)", margin: 0 }}>
         <div>
           <dt className="muted small">Student</dt>

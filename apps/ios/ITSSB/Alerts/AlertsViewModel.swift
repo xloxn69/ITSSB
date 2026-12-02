@@ -26,6 +26,7 @@ final class AlertsViewModel {
     @ObservationIgnored private var preferenceTasks: [String: Task<Void, Never>] = [:]
     /// Bumped by `stop`; answers for an earlier session (a signed-out account) are dropped.
     @ObservationIgnored private var session = 0
+    @ObservationIgnored private var visible = false
 
     init(tracking: any LiveRunSource, notifications: any NotificationSource) {
         self.tracking = tracking
@@ -48,7 +49,21 @@ final class AlertsViewModel {
         watch()
     }
 
+    /// Suspending reads keeps an unanswered mutation's identity, but drops private read state.
+    func setVisible(_ active: Bool) {
+        guard active != visible else { return }
+        if active {
+            reload()
+        } else {
+            let held = pending
+            stop()
+            pending = held
+            saveFailed = Set(held.keys)
+        }
+    }
+
     private func watch() {
+        visible = true
         watchAssignments()
         watchInbox()
         watchConnection()
@@ -103,6 +118,7 @@ final class AlertsViewModel {
     /// Cancels the subscriptions and drops this account's assignments, inbox,
     /// and preferences (docs/13 §5 A10).
     func stop() {
+        visible = false
         tasks.forEach { $0.cancel() }
         tasks = []
         preferenceTasks.values.forEach { $0.cancel() }

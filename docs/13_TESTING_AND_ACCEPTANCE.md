@@ -83,6 +83,10 @@ Reject a wrong-run, expired, wrong-purpose, removed-assignment, or unauthorized 
 
 Test correction with a reason, correction queued offline, and correction by an unauthorized driver. Preserve provenance and audit history. Keep the non-phone student workflow functional.
 
+### Driver roster workload
+
+From `apps/driver-ui`, run `bun scripts/roster-workload-smoke.ts` after installing Chromium. The screenshots workflow runs it explicitly with seventy fictional students across light/dark and normal/wider fonts. It exercises current-stop entry, all-student recovery, name/stop/status filtering, page resets, duplicate first names, long names, no-phone driver recording, provenance in Details, guarded correction confirmation, unchanged retry after a lost local answer, refusal, expiry, saved-cache age and motion/lock gates. It checks mounted bounds without scrolling. `roster-interaction-smoke.ts` separately holds real pointer presses across polling, insertion/removal, run/session changes and motion/lock. These use simulated local API responses, not a physical Pi, touchscreen, GPS receiver or deployment.
+
 ### Mounted web transitions
 
 Static screenshots do not establish retry identity, event ordering or state cleanup. The Web screenshots workflow also runs these browser suites against mounted application components:
@@ -111,6 +115,8 @@ The read-only family trip-record suite, `family/receipts.browser.test.ts`, adds 
 Use unit tests for domain formatting/state transitions, repository tests with fixture streams, and UI tests for important user journeys. Exercise hardware-specific camera, permission, push, and connectivity behavior on real iPhones; simulator-only success does not establish all of those behaviors.
 
 Verify all I01-I28 states from [06_IOS_SWIFT_APP.md](06_IOS_SWIFT_APP.md). Include denied camera/notification/optional-location permissions; invalid and expired codes; app backgrounding; foreground refresh; expired sessions; stale timestamps; and alerts opened after a run completed.
+
+The tab-lifecycle model tests count page-subscription cancellation and cover repeated visits, access changes while hidden, unanswered preference identity, and late receipts. Installed tab tests exercise failed-tab return/reselection, retained guardian drafts with keyboard dismissal, retained alert-detail navigation and background restoration using fictional sources. These do not establish VoiceOver speech/focus, physical camera or Settings behavior; accept those separately on an iPhone.
 
 Switch selected students while old subscription results are in flight. The previous student's coordinates must never appear under the newly selected student's name. Cancel old work or guard it with the current selection generation. Reconnect without creating multiple visible subscriptions or duplicate mutations.
 

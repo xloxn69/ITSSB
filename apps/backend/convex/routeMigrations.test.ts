@@ -1,0 +1,224 @@
+import { localDate } from "@itssb/contracts";
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { sha256Hex } from "./lib/deviceAuth";
+import schema from "./schema";
+
+/**
+ * Revising a route with enrolled children (docs/08 §11): staff map every
+ * enrolled stop to a revision stop or remove its children with a reason; one
+ * transaction moves the assignments in place and logs every change. Fictional
+ * people and places only.
+ */
+
+const modules = import.meta.glob("./**/*.ts");
+const STAFF = "test|office";
+const GUARDIAN = "test|guardian";
+const SECRET = "a".repeat(64);
+const GRANT = "g".repeat(64);
+const TZ = "America/New_York";
+const HOUR = 60 * 60 * 1000;
+const MIN = 60 * 1000;
+
+/** The children each test's plan shows; set by setup(). */
+let reviewed: string[] = [];
+
+async function setup() {
+  const t = convexTest(schema, modules);
+  const ids = await t.run(async (ctx) => {
+    const staff = await ctx.db.insert("users", { tokenIdentifier: STAFF, role: "staff", displayName: "Riley Office" });
+    const driver = await ctx.db.insert("users", { tokenIdentifier: "test|driver", role: "driver", displayName: "Dana Driver" });
+    const guardian = await ctx.db.insert("users", { tokenIdentifier: GUARDIAN, role: "family", displayName: "Pat Parent" });
+    const routeId = await ctx.db.insert("routes", { label: "Route 17 Morning", direction: "to_school", createdAtMs: Date.now() });
+    const v1 = await ctx.db.insert("routeVersions", { label: "Route 17 Morning", routeId, versionNumber: 1,
+      path: [{ latitude: 34.1, longitude: -83.98 }, { latitude: 34.11, longitude: -83.98 }] });
+    await ctx.db.patch(routeId, { currentVersionId: v1 });
+    const oak = await ctx.db.insert("stops", { routeVersionId: v1, label: "Oak & Pine", latitude: 34.1, longitude: -83.98, sequence: 0 });
+    const elm = await ctx.db.insert("stops", { routeVersionId: v1, label: "Elm Court", latitude: 34.105, longitude: -83.98, sequence: 1 });
+    const sam = await ctx.db.insert("students", { displayName: "Sam Example" });
+    const alex = await ctx.db.insert("students", { displayName: "Alex Example" });
+    const samAssignment = await ctx.db.insert("assignments", { studentId: sam, routeVersionId: v1, stopId: oak, status: "approved",
+      seatLabel: "4A", driverNote: "Sits near the front" });
+    const alexAssignment = await ctx.db.insert("assignments", { studentId: alex, routeVersionId: v1, stopId: elm, status: "approved" });
+    await ctx.db.insert("guardianLinks", { guardianUserId: guardian, studentId: sam, status: "approved" });
+    const deviceId = await ctx.db.insert("devices", { label: "Pi A", credentialHash: await sha256Hex(SECRET), revoked: false });
+    await ctx.db.insert("driverGrants", { tokenHash: await sha256Hex(GRANT), deviceId, driverUserId: driver,
+      routeVersionIds: [v1], issuedAtMs: Date.now() - HOUR, expiresAtMs: Date.now() + 8 * HOUR, revoked: false });
+    // The revision keeps Oak & Pine (same name, moved slightly) and replaces Elm Court with Maple Court.
+    const draftId = await ctx.db.insert("routeDrafts", { routeId, label: "Route 17 Morning", direction: "to_school", status: "submitted",
+      submittedAtMs: Date.now(), path: [{ latitude: 34.1, longitude: -83.98 }, { latitude: 34.1005, longitude: -83.98 }, { latitude: 34.11, longitude: -83.98 }],
+      stops: [{ label: "Oak & Pine", latitude: 34.1001, longitude: -83.98 }, { label: "Maple Court", latitude: 34.11, longitude: -83.98 }] });
+    return { staff, routeId, v1, oak, elm, sam, samAssignment, alexAssignment, deviceId, draftId };
+  });
+  reviewed = [ids.samAssignment, ids.alexAssignment];
+  return { t, ...ids, office: t.withIdentity({ tokenIdentifier: STAFF }) };
+}
+type T = Awaited<ReturnType<typeof setup>>["t"];
+
+async function post(t: T, path: string, body: unknown) {
+  const res = await t.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SECRET}` }, body: JSON.stringify(body) });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+/** A real trip on the current version: start (roster captured) and end. */
+async function completedTrip(t: T, routeVersionId: string) {
+  const capturedAtMs = Date.now() - 30 * MIN;
+  const start = await post(t, "/device/v1/trip-events", { schemaVersion: 1, requestId: "64869872-aaf9-4e4f-99df-621722bbac06", type: "startRun",
+    driverOperatingGrant: GRANT, routeVersionId, serviceDate: localDate(capturedAtMs, TZ), serviceTimezone: TZ, capturedAtMs });
+  const runId = start.body.runId as string;
+  await post(t, "/device/v1/trip-events", { schemaVersion: 1, requestId: "9b1f3c2e-5d4a-4e6b-8c7d-0a1b2c3d4e5f", type: "endRun",
+    driverOperatingGrant: GRANT, runId, capturedAtMs: Date.now() - 5 * MIN, lastRunSequence: null });
+  return runId;
+}
+
+describe("revising a route with enrolled children", () => {
+  it("plans each enrolled stop with its children, a suggestion, and the shift impact", async () => {
+    const { office, draftId, oak, elm } = await setup();
+    const plan = await office.query(api.routeMigrations.plan, { draftId });
+    if (plan.status !== "ready") throw Error(`Plan failed: ${JSON.stringify(plan)}`);
+    expect(plan.stops).toEqual([
+      { stopId: oak, label: "Oak & Pine", sequence: 0, students: [{ assignmentId: expect.any(String), studentDisplayName: "Sam Example" }], suggestedSequence: 0 },
+      { stopId: elm, label: "Elm Court", sequence: 1, students: [{ assignmentId: expect.any(String), studentDisplayName: "Alex Example" }], suggestedSequence: null },
+    ]);
+    expect(plan.newStops).toEqual([{ sequence: 0, label: "Oak & Pine" }, { sequence: 1, label: "Maple Court" }]);
+    expect(plan).toMatchObject({ activeRunId: null, shiftsNamingCurrentVersion: 1, currentVersionNumber: 1 });
+    // The plain approval stays refused for a route with enrolled children.
+    expect(await office.mutation(api.routes.approveDraft, { draftId })).toMatchObject({ status: "refused", code: "route_has_assignments" });
+  });
+
+  it("moves mapped children in place, removes unmapped ones with a reason, and logs both", async () => {
+    const { t, office, draftId, oak, elm, routeId, v1, samAssignment, alexAssignment } = await setup();
+    const removeElm = [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: null }];
+    expect(await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: removeElm }))
+      .toMatchObject({ status: "refused", code: "reason_required" });
+    const approved = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: removeElm, removalReason: "Elm Court stop discontinued" });
+    if (approved.status !== "approved") throw Error(`Approve failed: ${JSON.stringify(approved)}`);
+    expect(approved).toMatchObject({ routeId, versionNumber: 2, moved: 1, removed: 1 });
+    const state = await t.run(async (ctx) => ({
+      route: await ctx.db.get(routeId),
+      sam: await ctx.db.get(samAssignment),
+      alex: await ctx.db.get(alexAssignment),
+      newStops: await ctx.db.query("stops").withIndex("by_route_version", (q) => q.eq("routeVersionId", approved.routeVersionId as Id<"routeVersions">)).collect(),
+      log: await ctx.db.query("assignmentMigrations").collect(),
+      oldStops: await ctx.db.query("stops").withIndex("by_route_version", (q) => q.eq("routeVersionId", v1)).collect(),
+    }));
+    const newOak = state.newStops.find((s) => s.sequence === 0)!;
+    expect(state.route?.currentVersionId).toBe(approved.routeVersionId);
+    // Same assignment, new version and stop; its seat and note stay.
+    expect(state.sam).toMatchObject({ _id: samAssignment, status: "approved", routeVersionId: approved.routeVersionId, stopId: newOak._id, seatLabel: "4A" });
+    expect(state.alex).toMatchObject({ status: "revoked", revokeReason: "Elm Court stop discontinued", routeVersionId: v1 });
+    expect(state.log.map((m) => [m.assignmentId, m.action, m.fromRouteVersionId, m.fromStopId, m.toStopId ?? null])).toEqual(expect.arrayContaining([
+      [samAssignment, "moved", v1, oak, newOak._id],
+      [alexAssignment, "removed", v1, elm, null],
+    ]));
+    // The old version is immutable: its stops are untouched.
+    expect(state.oldStops.map((s) => s.label).toSorted()).toEqual(["Elm Court", "Oak & Pine"]);
+    // An exact retry is the same approval, not a second version.
+    const retry = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: removeElm, removalReason: "Elm Court stop discontinued" });
+    expect(retry).toMatchObject({ status: "approved", routeVersionId: approved.routeVersionId, moved: 1, removed: 1 });
+    expect(await t.run((ctx) => ctx.db.query("routeVersions").collect())).toHaveLength(2);
+  });
+
+  it("refuses until every enrolled stop has one valid decision, and changes nothing meanwhile", async () => {
+    const { t, office, draftId, oak, elm, v1 } = await setup();
+    const missing = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: [{ stopId: oak, toSequence: 0 }] });
+    expect(missing).toMatchObject({ status: "refused", code: "assignment_mapping_required" });
+    expect((missing as { message: string }).message).toContain("Elm Court");
+    for (const stopMapping of [
+      [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: 2 }],
+      [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: 1 }, { stopId: elm, toSequence: 0 }],
+      [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: 1 }, { stopId: "not_a_stop", toSequence: 1 }],
+    ]) {
+      expect(await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping })).toMatchObject({ status: "refused", code: "assignment_mapping_required" });
+    }
+    const state = await t.run(async (ctx) => ({ versions: await ctx.db.query("routeVersions").collect(), assignments: await ctx.db.query("assignments").collect() }));
+    expect(state.versions).toHaveLength(1);
+    expect(state.assignments.every((a) => a.routeVersionId === v1 && a.status === "approved")).toBe(true);
+  });
+
+  it("refuses when the enrolled children changed since review, and changes nothing", async () => {
+    const { t, office, draftId, oak, elm, v1 } = await setup();
+    // A child enrolled at Elm Court after staff read the plan.
+    await t.run(async (ctx) => {
+      const late = await ctx.db.insert("students", { displayName: "Robin Example" });
+      await ctx.db.insert("assignments", { studentId: late, routeVersionId: v1, stopId: elm, status: "approved" });
+    });
+    const r = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed,
+      stopMapping: [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: null }], removalReason: "Elm Court stop discontinued" });
+    expect(r).toMatchObject({ status: "refused", code: "assignment_mapping_required" });
+    expect((r as { message: string }).message).toContain("changed since you reviewed");
+    const state = await t.run(async (ctx) => ({ versions: await ctx.db.query("routeVersions").collect(), assignments: await ctx.db.query("assignments").collect() }));
+    expect(state.versions).toHaveLength(1);
+    expect(state.assignments.every((a) => a.routeVersionId === v1 && a.status === "approved")).toBe(true);
+  });
+
+  it("records attendance queued on an earlier trip for a child the revision removed", async () => {
+    const { t, office, draftId, oak, elm, v1, alexAssignment } = await setup();
+    const runId = await completedTrip(t, v1);
+    expect(await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed,
+      stopMapping: [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: null }], removalReason: "Elm Court stop discontinued" }))
+      .toMatchObject({ status: "approved", removed: 1 });
+    const queued = (requestId: string, action: object) => post(t, "/device/v1/roster-actions", { schemaVersion: 1, requestId,
+      driverOperatingGrant: GRANT, capturedAtMs: Date.now() - 20 * MIN, assignmentId: alexAssignment, ...action });
+    const membership = await t.run(async (ctx) => (await ctx.db.query("runRoster").withIndex("by_run", (q) => q.eq("runId", runId as Id<"runs">)).collect())
+      .find((row) => row.assignmentId === alexAssignment)!);
+    // Not on that trip's frozen roster: refused.
+    await t.run((ctx) => ctx.db.delete(membership._id));
+    expect((await queued("d1d2e3f4-0000-4000-8000-000000000003", { type: "recordAttendance", runId, status: "not_boarded" })).body)
+      .toMatchObject({ status: "rejected", code: "assignment_not_authorized" });
+    // On it: the record stands even though the child has since left the route.
+    await t.run(async (ctx) => { const { _id, _creationTime, ...row } = membership; void _id; void _creationTime; await ctx.db.insert("runRoster", row); });
+    expect((await queued("d1d2e3f4-0000-4000-8000-000000000004", { type: "recordAttendance", runId, status: "not_boarded" })).body)
+      .toMatchObject({ status: "accepted", checkIn: { status: "not_boarded" } });
+    // Changing the removed child itself is refused.
+    expect((await queued("d1d2e3f4-0000-4000-8000-000000000005", { type: "setSeatNote", seatLabel: "2B", driverNote: null })).body)
+      .toMatchObject({ status: "rejected", code: "assignment_not_authorized" });
+  });
+
+  it("waits for a running trip, which keeps its version and roster", async () => {
+    const { t, office, draftId, oak, elm, v1 } = await setup();
+    const capturedAtMs = Date.now() - MIN;
+    const start = await post(t, "/device/v1/trip-events", { schemaVersion: 1, requestId: "74869872-aaf9-4e4f-99df-621722bbac06", type: "startRun",
+      driverOperatingGrant: GRANT, routeVersionId: v1, serviceDate: localDate(capturedAtMs, TZ), serviceTimezone: TZ, capturedAtMs });
+    expect(start.status).toBe(200);
+    const mapping = [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: 1 }];
+    expect(await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: mapping }))
+      .toMatchObject({ status: "refused", code: "route_trip_active" });
+    expect((await office.query(api.routeMigrations.plan, { draftId }))).toMatchObject({ activeRunId: start.body.runId });
+    const roster = await post(t, "/device/v1/roster", { schemaVersion: 1, driverOperatingGrant: GRANT, runId: start.body.runId });
+    expect((roster.body.students as unknown[]).length).toBe(2);
+  });
+
+  it("keeps earlier trips in the family history and accepts attendance queued on them", async () => {
+    const { t, office, draftId, oak, elm, v1, samAssignment } = await setup();
+    const runId = await completedTrip(t, v1);
+    const approved = await office.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed,
+      stopMapping: [{ stopId: oak, toSequence: 0 }, { stopId: elm, toSequence: 1 }] });
+    expect(approved).toMatchObject({ status: "approved", moved: 2, removed: 0 });
+    // The guardian still sees the trip run on the old version, under its own label.
+    const history = await t.withIdentity({ tokenIdentifier: GUARDIAN }).query(api.checkIns.receiptsForAssignment, { assignmentId: samAssignment });
+    expect(history).toMatchObject({ status: "ready", receipts: [{ runId, routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" }] });
+    // Attendance saved on the bus during that trip arrives after the revision: still recorded.
+    const late = await post(t, "/device/v1/roster-actions", { schemaVersion: 1, requestId: "d1d2e3f4-0000-4000-8000-000000000001",
+      driverOperatingGrant: GRANT, capturedAtMs: Date.now() - 20 * MIN, type: "recordAttendance", runId, assignmentId: samAssignment, status: "boarded" });
+    expect(late.body).toMatchObject({ status: "accepted", checkIn: { status: "boarded", source: "staff_recorded" } });
+    // Changing the child now needs a shift for the new version: the old one only covers its own trip.
+    const seat = await post(t, "/device/v1/roster-actions", { schemaVersion: 1, requestId: "d1d2e3f4-0000-4000-8000-000000000002",
+      driverOperatingGrant: GRANT, capturedAtMs: Date.now() - MIN, type: "setSeatNote", assignmentId: samAssignment, seatLabel: "4A", driverNote: null });
+    expect(seat.body).toMatchObject({ status: "rejected", code: "assignment_not_authorized" });
+  });
+
+  it("is staff-only and never touches a route without enrolled children", async () => {
+    const { t, office, draftId } = await setup();
+    const family = t.withIdentity({ tokenIdentifier: GUARDIAN });
+    expect(await family.query(api.routeMigrations.plan, { draftId })).toMatchObject({ status: "access_unavailable" });
+    expect(await family.mutation(api.routeMigrations.approveRevision, { draftId, reviewedAssignmentIds: reviewed, stopMapping: [] })).toMatchObject({ status: "access_unavailable" });
+    const fresh = await t.run((ctx) => ctx.db.insert("routeDrafts", { label: "Route 9 Afternoon", direction: "from_school", status: "submitted",
+      submittedAtMs: Date.now(), path: [{ latitude: 34.2, longitude: -83.9 }, { latitude: 34.21, longitude: -83.9 }],
+      stops: [{ label: "Birch Row", latitude: 34.2, longitude: -83.9 }] }));
+    expect(await office.query(api.routeMigrations.plan, { draftId: fresh })).toMatchObject({ status: "not_applicable", reason: "not_a_revision" });
+    expect(await office.mutation(api.routeMigrations.approveRevision, { draftId: fresh, reviewedAssignmentIds: [], stopMapping: [] })).toMatchObject({ status: "refused", code: "not_a_revision" });
+  });
+});
