@@ -163,6 +163,9 @@ try {
     });
     try {
       await page.goto(server.resolvedUrls!.local[0]!);
+      // Home for a locked trip whose shift ended never offers an unlock that cannot work.
+      await page.getByRole("heading", { name: "Driver access ended", exact: true }).waitFor();
+      if (await page.getByText(/Unlock to see|Your driver PIN opens/).count()) throw Error("A trip whose shift ended must not offer the map behind an unlock");
       await page.getByRole("button", { name: "Shift ended · End trip", exact: true }).click();
       await page.getByRole("heading", { name: "This trip is still active", exact: true }).waitFor();
       await fit(page, `${theme}-trip-after-shift`);
