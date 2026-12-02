@@ -522,79 +522,99 @@ const invitationPurpose = v.union(v.literal("route_enrollment"), v.literal("guar
 const nullable = <T extends Parameters<typeof v.union>[0]>(x: T) => v.union(x, v.null());
 const routeDirectionValidator = v.union(v.literal("to_school"), v.literal("from_school"));
 
-type VisibleDetails = Pick<StudentIdentity, "routes" | "guardians" | "hasOwnAccount" | "more">;
+/** Stop-document bytes one answer reads for labels. Stops carry free-text instructions, so past this a stop shows as not loaded. */
+const STOP_LABEL_BYTES = 32 * 1024;
 
-/** Visible details read once per student per query. */
-type Identities = Map<Id<"students">, Promise<VisibleDetails>>;
+/** A student's approved assignments and guardian links, each read once per answer: small documents only. */
+interface Approved { assignments: Doc<"assignments">[]; links: Doc<"guardianLinks">[] }
 
 /**
- * What the staff Students page already shows about a student: approved routes
- * and stops, approved guardians' names, and whether they have their own
- * account. Only approved rows are read, so ended ones never crowd out a
- * current route or guardian. Route names come from the small route document
- * whose current version the stop is on, never from the version itself, which
- * carries its recorded path.
+ * What one answer reads to describe students: each student's approved rows
+ * once, and stop labels until the stop-document byte budget is spent. Reads
+ * happen one at a time, so the budget is overrun by one stop at most.
  */
-function visibleDetails(ctx: QueryCtx, student: Doc<"students">, cache: Identities): Promise<VisibleDetails> {
-  const known = cache.get(student._id);
+interface IdentityReads {
+  approved: Map<Id<"students">, Promise<Approved>>;
+  stopLabel: (stopId: Id<"stops">) => Promise<string | null>;
+}
+
+function identityReads(ctx: QueryCtx): IdentityReads {
+  const labels = new Map<Id<"stops">, string>();
+  let spent = 0;
+  return {
+    approved: new Map(),
+    stopLabel: async (stopId) => {
+      const known = labels.get(stopId);
+      if (known !== undefined) return known;
+      if (spent >= STOP_LABEL_BYTES) return null;
+      const stop = await ctx.db.get(stopId);
+      spent += stop ? new TextEncoder().encode(JSON.stringify(stop)).byteLength : 0;
+      const label = stop?.label ?? "Stop";
+      labels.set(stopId, label);
+      return label;
+    },
+  };
+}
+
+/** Only approved rows are read, so ended ones never crowd out a current route or guardian. */
+function approvedRows(ctx: QueryCtx, studentId: Id<"students">, reads: IdentityReads): Promise<Approved> {
+  const known = reads.approved.get(studentId);
   if (known) return known;
-  const read = (async () => {
-    const assignments = await ctx.db.query("assignments")
-      .withIndex("by_student_status", (q) => q.eq("studentId", student._id).eq("status", "approved"))
-      .take(STUDENT_IDENTITY_LIMIT + 1);
-    const routes: StudentIdentity["routes"] = [];
-    for (const a of assignments.slice(0, STUDENT_IDENTITY_LIMIT)) {
-      const stop = await ctx.db.get(a.stopId);
-      const route = await ctx.db.query("routes").withIndex("by_current_version", (q) => q.eq("currentVersionId", a.routeVersionId)).first();
-      routes.push({ routeLabel: route?.label ?? null, stopLabel: stop?.label ?? "Stop" });
-    }
-    const links = await ctx.db.query("guardianLinks")
-      .withIndex("by_student_status", (q) => q.eq("studentId", student._id).eq("status", "approved"))
-      .take(STUDENT_IDENTITY_LIMIT + 1);
-    const guardians: string[] = [];
-    for (const link of links.slice(0, STUDENT_IDENTITY_LIMIT)) guardians.push((await ctx.db.get(link.guardianUserId))?.displayName ?? "Guardian");
-    return {
-      routes,
-      guardians,
-      hasOwnAccount: student.userId !== undefined,
-      more: assignments.length > STUDENT_IDENTITY_LIMIT || links.length > STUDENT_IDENTITY_LIMIT,
-    };
-  })();
-  cache.set(student._id, read);
+  const read = (async () => ({
+    assignments: await ctx.db.query("assignments")
+      .withIndex("by_student_status", (q) => q.eq("studentId", studentId).eq("status", "approved"))
+      .take(STUDENT_IDENTITY_LIMIT + 1),
+    links: await ctx.db.query("guardianLinks")
+      .withIndex("by_student_status", (q) => q.eq("studentId", studentId).eq("status", "approved"))
+      .take(STUDENT_IDENTITY_LIMIT + 1),
+  }))();
+  reads.approved.set(studentId, read);
   return read;
 }
 
-/** Whether two students' visible details read the same, in any order. */
-function sameDetails(a: VisibleDetails, b: VisibleDetails): boolean {
-  const key = (d: VisibleDetails) => JSON.stringify([
-    d.routes.map((r) => JSON.stringify([r.routeLabel, r.stopLabel])).toSorted(), d.guardians.toSorted(), d.hasOwnAccount, d.more,
-  ]);
-  return key(a) === key(b);
+/** Two records look alike when they share approved stops, approved guardians and own-account status: compared by ID, reading no stop or user. */
+function lookalikeKey(student: Doc<"students">, rows: Approved): string {
+  return JSON.stringify([rows.assignments.map((a) => a.stopId).toSorted(), rows.links.map((l) => l.guardianUserId).toSorted(), student.userId !== undefined]);
 }
 
 /**
- * How staff tell this student from others with the same name: their record
- * reference and visible details, plus the other records named exactly the
- * same and, of those, the ones that also look the same, wherever they fall in
- * a list. Reads at most `NAMESAKE_LIMIT + 1` records of a name.
+ * How staff tell this student from others with the same name: the full
+ * record ID and its short reference, and what the staff Students page already
+ * shows (approved routes and stops, guardians' names, own account). Route
+ * names come from the small route document whose current version the stop is
+ * on, never from the version itself, which carries its recorded path. Also
+ * counts the other records named exactly the same, and those that look alike,
+ * wherever they fall in a list: advice only, reading at most
+ * `NAMESAKE_LIMIT + 1` records of a name and none of their stops.
  */
-async function studentIdentity(ctx: QueryCtx, student: Doc<"students">, cache: Identities): Promise<StudentIdentity> {
-  const details = await visibleDetails(ctx, student, cache);
+async function studentIdentity(ctx: QueryCtx, student: Doc<"students">, reads: IdentityReads): Promise<StudentIdentity> {
+  const own = await approvedRows(ctx, student._id, reads);
+  const routes: StudentIdentity["routes"] = [];
+  for (const a of own.assignments.slice(0, STUDENT_IDENTITY_LIMIT)) {
+    const route = await ctx.db.query("routes").withIndex("by_current_version", (q) => q.eq("currentVersionId", a.routeVersionId)).first();
+    routes.push({ routeLabel: route?.label ?? null, stopLabel: await reads.stopLabel(a.stopId) });
+  }
+  const guardians: string[] = [];
+  for (const link of own.links.slice(0, STUDENT_IDENTITY_LIMIT)) guardians.push((await ctx.db.get(link.guardianUserId))?.displayName ?? "Guardian");
   const named = await ctx.db.query("students")
     .withIndex("by_display_name", (q) => q.eq("displayName", student.displayName))
     .take(NAMESAKE_LIMIT + 1);
-  const others = named.filter((other) => other._id !== student._id);
-  const lookalikes: StudentIdentity["lookalikes"] = [];
-  for (const other of others) {
-    if (sameDetails(details, await visibleDetails(ctx, other, cache))) {
-      lookalikes.push({ studentId: other._id, reference: studentRecordReference(other._id) });
-    }
+  const key = lookalikeKey(student, own);
+  let namesakes = 0;
+  let lookalikes = 0;
+  for (const other of named) {
+    if (other._id === student._id) continue;
+    namesakes++;
+    if (lookalikeKey(other, await approvedRows(ctx, other._id, reads)) === key) lookalikes++;
   }
   return {
     studentId: student._id,
     reference: studentRecordReference(student._id),
-    ...details,
-    namesakes: others.length,
+    routes,
+    guardians,
+    hasOwnAccount: student.userId !== undefined,
+    more: own.assignments.length > STUDENT_IDENTITY_LIMIT || own.links.length > STUDENT_IDENTITY_LIMIT,
+    namesakes,
     namesakesComplete: named.length <= NAMESAKE_LIMIT,
     lookalikes,
   };
@@ -603,13 +623,13 @@ async function studentIdentity(ctx: QueryCtx, student: Doc<"students">, cache: I
 const studentIdentityValidator = v.object({
   studentId: v.string(),
   reference: v.string(),
-  routes: v.array(v.object({ routeLabel: nullable(v.string()), stopLabel: v.string() })),
+  routes: v.array(v.object({ routeLabel: nullable(v.string()), stopLabel: nullable(v.string()) })),
   guardians: v.array(v.string()),
   hasOwnAccount: v.boolean(),
   more: v.boolean(),
   namesakes: v.number(),
   namesakesComplete: v.boolean(),
-  lookalikes: v.array(v.object({ studentId: v.string(), reference: v.string() })),
+  lookalikes: v.number(),
 });
 
 /** One invitation in a paged list, with its route's direction or its student's details, each student's read once per page. */
@@ -617,12 +637,12 @@ async function invitationListRow(
   ctx: QueryCtx,
   row: Doc<"scopedTokens">,
   identities: Map<Id<"students">, Promise<StudentIdentity>>,
-  cache: Identities,
+  reads: IdentityReads,
 ): Promise<InvitationListRow> {
   const route = row.routeId ? await ctx.db.get(row.routeId) : null;
   const student = row.studentId ? await ctx.db.get(row.studentId) : null;
   const issuer = row.issuedByUserId ? await ctx.db.get(row.issuedByUserId) : null;
-  if (student && !identities.has(student._id)) identities.set(student._id, studentIdentity(ctx, student, cache));
+  if (student && !identities.has(student._id)) identities.set(student._id, studentIdentity(ctx, student, reads));
   return {
     invitationId: row._id,
     purpose: row.purpose as "route_enrollment" | "guardian_link",
@@ -656,8 +676,8 @@ const invitationRowValidator = v.object({
  * The routes (route invitations) or students (guardian invitations) whose
  * name matches, closest match first, a page at a time, so staff can list one
  * of them. A student comes with the details that tell them from another of
- * the same name. Reads only small route, student, stop, assignment, guardian
- * link and user documents, never a route version.
+ * the same name. Reads only small route, student, assignment, guardian link
+ * and user documents, stops up to a byte budget, and never a route version.
  */
 export const invitationScopes = query({
   args: { purpose: invitationPurpose, text: v.string(), cursor: v.optional(v.string()) },
@@ -690,8 +710,8 @@ export const invitationScopes = query({
       return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, nextCursor: result.isDone ? null : result.continueCursor };
     }
     const result = await ctx.db.query("students").withSearchIndex("search_display_name", (q) => q.search("displayName", term)).paginate(options);
-    const cache: Identities = new Map();
-    for (const st of result.page) scopes.push({ scopeId: st._id, label: st.displayName, direction: null, student: await studentIdentity(ctx, st, cache) });
+    const reads = identityReads(ctx);
+    for (const st of result.page) scopes.push({ scopeId: st._id, label: st.displayName, direction: null, student: await studentIdentity(ctx, st, reads) });
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), scopes, nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
@@ -733,9 +753,9 @@ export const pageInvitations = query({
     }
     const invitations: InvitationListRow[] = [];
     const identities = new Map<Id<"students">, Promise<StudentIdentity>>();
-    const cache: Identities = new Map();
+    const reads = identityReads(ctx);
     // Only this kind: a route or student range never holds another, but check rather than assume.
-    for (const row of result.page) if (row.purpose === purpose) invitations.push(await invitationListRow(ctx, row, identities, cache));
+    for (const row of result.page) if (row.purpose === purpose) invitations.push(await invitationListRow(ctx, row, identities, reads));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(), invitations,
       nextCursor: result.isDone ? null : result.continueCursor };
   },

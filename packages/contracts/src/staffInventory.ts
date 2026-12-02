@@ -164,25 +164,28 @@ export function studentRecordReference(studentId: string): string {
 
 /**
  * How staff tell students apart, from what the staff Students page already
- * shows and nothing more: the record reference, approved routes and stops,
- * approved guardians' names, and whether the student has their own account.
- * `routeLabel` is null when the stop's route version is no longer any
- * route's current one.
+ * shows and nothing more: the full record ID and its short reference,
+ * approved routes and stops, approved guardians' names, and whether the
+ * student has their own account. `routeLabel` is null when the stop's route
+ * version is no longer any route's current one; `stopLabel` is null when the
+ * stop was not read because the answer's stop-label byte budget was spent
+ * (stops carry free-text instructions).
  */
 export interface StudentIdentity {
+  /** The full record ID: unique, so staff can always check the exact record. */
   studentId: string;
-  /** `studentRecordReference(studentId)`. */
+  /** `studentRecordReference(studentId)`: short, for scanning a list. */
   reference: string;
-  routes: { routeLabel: string | null; stopLabel: string }[];
+  routes: { routeLabel: string | null; stopLabel: string | null }[];
   guardians: string[];
   hasOwnAccount: boolean;
   more: boolean;
   /** Other records named exactly the same, wherever they fall in a list: at most `NAMESAKE_LIMIT + 1`. */
   namesakes: number;
-  /** False when not every record with this name was read: `namesakes` is then a lower bound. */
+  /** False when not every record with this name was read: `namesakes` and `lookalikes` are then lower bounds. */
   namesakesComplete: boolean;
-  /** Of those, the ones whose routes, stops, guardians and own account also look the same. */
-  lookalikes: { studentId: string; reference: string }[];
+  /** Of those, how many look alike: the same approved stops, the same approved guardians and the same own-account status. Advice only. */
+  lookalikes: number;
 }
 
 /** A route (route invitations) or a student (guardian invitations) whose invitations staff can list. */

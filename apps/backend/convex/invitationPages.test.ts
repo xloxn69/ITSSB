@@ -164,11 +164,11 @@ describe("family invitation pages", () => {
     // Each names the other as a namesake, but neither looks the same; the reference is the Students page's.
     const forA = {
       studentId: ids.a, reference: studentRecordReference(ids.a), routes: [{ routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" }],
-      guardians: ["Pat Example"], hasOwnAccount: false, more: false, namesakes: 1, namesakesComplete: true, lookalikes: [],
+      guardians: ["Pat Example"], hasOwnAccount: false, more: false, namesakes: 1, namesakesComplete: true, lookalikes: 0,
     };
     const forB = {
       studentId: ids.b, reference: studentRecordReference(ids.b), routes: [{ routeLabel: "Route 4 Afternoon", stopLabel: "Maple Court" }],
-      guardians: [], hasOwnAccount: false, more: false, namesakes: 1, namesakesComplete: true, lookalikes: [],
+      guardians: [], hasOwnAccount: false, more: false, namesakes: 1, namesakesComplete: true, lookalikes: 0,
     };
     const found = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "sam" });
     if (found.status !== "ready") throw Error("search failed");
@@ -185,16 +185,19 @@ describe("family invitation pages", () => {
     });
   });
 
-  it("names a look-alike record wherever it falls in the matches, by the reference the Students page shows", async () => {
+  it("counts look-alike records wherever they fall in the matches, and says when the count is only a lower bound", async () => {
     const { t, staff } = await setup();
     const ids = await t.run(async (ctx) => {
       const routeId = await ctx.db.insert("routes", { label: "Route 9 Morning", direction: "to_school", createdAtMs: 1 });
       const versionId = await ctx.db.insert("routeVersions", { label: "Route 9 Morning", path: [], routeId, versionNumber: 1 });
       await ctx.db.patch(routeId, { currentVersionId: versionId });
-      // 12 records named Sam Example, each at its own stop, except the 1st and the 11th, which look the same.
+      const shared = await ctx.db.insert("stops", { routeVersionId: versionId, label: "Birch Lane", latitude: 0, longitude: 0, sequence: 0 });
+      // 12 records named Sam Example, each at its own stop, except the 1st, 11th and 12th, which share one stop and look alike.
       const made: Id<"students">[] = [];
       for (let i = 0; i <= NAMESAKE_LIMIT + 1; i++) {
-        const stopId = await ctx.db.insert("stops", { routeVersionId: versionId, label: `Stop ${pad(i === NAMESAKE_LIMIT ? 0 : i)}`, latitude: 0, longitude: 0, sequence: i });
+        const stopId = i === 0 || i >= NAMESAKE_LIMIT
+          ? shared
+          : await ctx.db.insert("stops", { routeVersionId: versionId, label: `Stop ${pad(i)}`, latitude: 0, longitude: 0, sequence: i });
         const studentId = await ctx.db.insert("students", { displayName: "Sam Example" });
         await ctx.db.insert("assignments", { studentId, routeVersionId: versionId, stopId, status: "approved" });
         made.push(studentId);
@@ -208,15 +211,49 @@ describe("family invitation pages", () => {
     const pages = [first.scopes, second.scopes];
     const pageOf = (id: Id<"students">) => pages.findIndex((page) => page.some((x) => x.scopeId === id));
     const identity = (id: Id<"students">) => pages.flat().find((x) => x.scopeId === id)?.student;
-    const [one, eleven, six] = [ids[0]!, ids[NAMESAKE_LIMIT]!, ids[5]!];
-    // The look-alikes are on different pages of matches, and each still names the other.
+    const [one, six, eleven, twelve] = [ids[0]!, ids[5]!, ids[NAMESAKE_LIMIT]!, ids[NAMESAKE_LIMIT + 1]!];
+    // The 1st and 11th are on different pages of matches, and each still counts the other.
     expect(pageOf(one)).not.toBe(pageOf(eleven));
-    expect(identity(one)).toMatchObject({
-      reference: studentRecordReference(one), namesakes: NAMESAKE_LIMIT, namesakesComplete: false,
-      lookalikes: [{ studentId: eleven, reference: studentRecordReference(eleven) }],
+    expect(identity(one)).toMatchObject({ studentId: one, reference: studentRecordReference(one), namesakes: NAMESAKE_LIMIT, namesakesComplete: false, lookalikes: 1 });
+    expect(identity(eleven)).toMatchObject({ lookalikes: 1, namesakesComplete: false });
+    expect(identity(six)?.lookalikes).toBe(0);
+    // The 12th falls past the 1st's window: the 1st's count is a lower bound, so the screen says "at least".
+    expect(identity(twelve)).toMatchObject({ lookalikes: 2, namesakesComplete: false });
+  });
+
+  it("reads stop labels within a byte budget, however long the stops' instructions, and says which it didn't read", async () => {
+    // Every stop here outweighs the stop-label budget; reading each one's whole document would exceed this limit.
+    const { t, staffId, staff } = await setup(convexTest({ schema, modules, transactionLimits: { bytesRead: 256 * 1024 } }));
+    const students = await t.run(async (ctx) => {
+      const routeId = await ctx.db.insert("routes", { label: "Route 9 Morning", direction: "to_school", createdAtMs: 1 });
+      const versionId = await ctx.db.insert("routeVersions", { label: "Route 9 Morning", path: [], routeId, versionNumber: 1 });
+      await ctx.db.patch(routeId, { currentVersionId: versionId });
+      const instructions = "Fictional directions to the stop. ".repeat(1500);
+      const onLongStop = async (displayName: string, i: number) => {
+        const stopId = await ctx.db.insert("stops", { routeVersionId: versionId, label: `Stop ${pad(i)}`, latitude: 0, longitude: 0, sequence: i, instructions });
+        const studentId = await ctx.db.insert("students", { displayName });
+        await ctx.db.insert("assignments", { studentId, routeVersionId: versionId, stopId, status: "approved" });
+        return studentId;
+      };
+      const ana: Id<"students">[] = [];
+      for (let i = 0; i < INVITATION_SCOPE_PAGE_SIZE; i++) ana.push(await onLongStop(`Ana Example ${pad(i)}`, i));
+      // Records sharing one name: comparing them reads none of their stops.
+      for (let i = 0; i <= NAMESAKE_LIMIT; i++) await onLongStop("Lee Example", 100 + i);
+      return ana;
     });
-    expect(identity(eleven)?.lookalikes).toEqual([{ studentId: one, reference: studentRecordReference(one) }]);
-    expect(identity(six)?.lookalikes).toEqual([]);
+    for (const [i, studentId] of students.entries()) await insertInvitations(t, staffId, 1, { studentId }, i);
+    const ana = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "ana" });
+    if (ana.status !== "ready") throw Error("search failed");
+    const stops = ana.scopes.map((x) => x.student?.routes[0]);
+    expect(stops.every((stop) => stop?.routeLabel === "Route 9 Morning")).toBe(true);
+    expect(stops.filter((stop) => stop?.stopLabel !== null).length).toBeGreaterThanOrEqual(1);
+    expect(stops.filter((stop) => stop?.stopLabel === null).length).toBeGreaterThanOrEqual(1);
+    const lee = await staff.query(api.enrollment.invitationScopes, { purpose: "guardian_link", text: "lee" });
+    expect(lee).toMatchObject({ status: "ready" });
+    expect(lee.status === "ready" && lee.scopes.every((x) => x.student?.namesakes === NAMESAKE_LIMIT && x.student.lookalikes === 0)).toBe(true);
+    const rows = await staff.query(api.enrollment.pageInvitations, { purpose: "guardian_link" });
+    expect(rows).toMatchObject({ status: "ready", nextCursor: null });
+    expect(rows.status === "ready" && rows.invitations.some((i) => i.student?.routes[0]?.stopLabel === null)).toBe(true);
   });
 
   it("names a student's current route and guardian however many ended before them, and says when there are more", async () => {
