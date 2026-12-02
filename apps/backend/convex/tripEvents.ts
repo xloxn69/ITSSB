@@ -9,6 +9,7 @@ import {
   validateTripEventRequest,
 } from "@itssb/contracts";
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { END_AFTER_GRANT_EXPIRY_MS, grantForDevice, MAX_START_AGE_MS } from "./driverGrants";
@@ -19,6 +20,26 @@ import { isApprovedForNewRuns } from "./lib/routeVersions";
 import { stopJobsForRun } from "./notificationJobs";
 import { linkReplacement } from "./runOps";
 import { cancelledAt } from "./telemetry";
+
+async function rememberBusName(ctx: MutationCtx, label: string): Promise<void> {
+  const known = await ctx.db.query("tripBusNames").withIndex("by_label", q => q.eq("label", label)).first();
+  if (!known) await ctx.db.insert("tripBusNames", { label });
+}
+
+/** Populate the staff search catalog for starts already saved before the catalog existed. */
+export const backfillTripBusNames = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("runs")
+      .withIndex("by_accepted_bus_receipt", q => q.gt("tripIdentity.busLabel", null))
+      .paginate({ cursor: cursor ?? null, numItems: 100 });
+    const labels = new Set(page.page.flatMap(run => run.tripIdentity?.busLabel ? [run.tripIdentity.busLabel] : []));
+    for (const label of labels) await rememberBusName(ctx, label);
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.tripEvents.backfillTripBusNames, { cursor: page.continueCursor });
+    }
+  },
+});
 
 /**
  * Online run start and end (docs/07 §8, docs/08 §6), committed in one
@@ -71,6 +92,7 @@ function accepted(
       startedAtMs: run.startedAtMs ?? run._creationTime,
       endedAtMs: operation === "startRun" ? null : (run.endedAtMs ?? null),
       serverNowMs: nowMs,
+      ...(operation === "startRun" && run.tripIdentity ? { tripIdentity: run.tripIdentity } : {}),
     },
   };
 }
@@ -157,7 +179,8 @@ async function startRun(
   if (grant.expiresAtMs <= nowMs) return GRANT_DENIED;
   const routeVersionId = ctx.db.normalizeId("routeVersions", r.routeVersionId);
   if (!routeVersionId || !grant.routeVersionIds.includes(routeVersionId)) return GRANT_DENIED;
-  if (!(await ctx.db.get(routeVersionId))) return GRANT_DENIED;
+  const version = await ctx.db.get(routeVersionId);
+  if (!version) return GRANT_DENIED;
   // A version superseded by a later approval can't start a new run, even if
   // an older grant still names it (docs/08 §11).
   if (!(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
@@ -186,6 +209,7 @@ async function startRun(
     return fail(409, "ACTIVE_RUN_CONFLICT", "This bus or route already has an active run.");
   }
 
+  const route = version.routeId ? await ctx.db.get(version.routeId) : null;
   const runId = await ctx.db.insert("runs", {
     deviceId: device._id,
     routeVersionId,
@@ -197,13 +221,17 @@ async function startRun(
     serviceDate: r.serviceDate,
     serviceTimezone: r.serviceTimezone,
     startCapturedAtMs: r.capturedAtMs,
-    busLabelAtAcceptance: device.busLabel ?? null,
+    tripIdentity: {
+      routeVersionId,
+      routeLabel: version.label,
+      direction: route?.direction ?? null,
+      busLabel: device.busLabel ?? null,
+      serviceDate: r.serviceDate,
+      serviceTimezone: r.serviceTimezone,
+      startedAtMs: nowMs,
+    },
   });
-  if (device.busLabel) {
-    const capturedLabel = device.busLabel;
-    const known = await ctx.db.query("tripBusNames").withIndex("by_label", q => q.eq("label", capturedLabel)).first();
-    if (!known) await ctx.db.insert("tripBusNames", { label: capturedLabel });
-  }
+  if (device.busLabel) await rememberBusName(ctx, device.busLabel);
   await captureRunRoster(ctx, runId, routeVersionId, nowMs);
   await ctx.db.insert("auditLog", {
     actor: { kind: "device", deviceId: device._id },

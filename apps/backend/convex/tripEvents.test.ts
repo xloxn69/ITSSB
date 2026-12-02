@@ -1,7 +1,7 @@
 import { localDate, type TelemetryEvent } from "@itssb/contracts";
 import { demoTelemetryEvent } from "@itssb/contracts/fixtures";
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { END_AFTER_GRANT_EXPIRY_MS } from "./driverGrants";
 import type { Id } from "./_generated/dataModel";
@@ -152,6 +152,33 @@ describe("startRun", () => {
     expect(await office.query(api.checkIns.tripPage, { busLabelAtAcceptance: "Bus 99" }))
       .toMatchObject({ status: "ready", runs: [] });
   });
+  it("finds names from starts saved before the historical bus catalog, across pages and retries", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, routeA, deviceA } = await setup();
+      const ids = await t.run(async ctx => {
+        await ctx.db.insert("users", { tokenIdentifier: "test|history-office", role: "staff", displayName: "Riley Office" });
+        await ctx.db.patch(deviceA, { busLabel: "Bus 99" });
+        return Promise.all(Array.from({ length: 102 }, (_, i) => ctx.db.insert("runs", {
+          deviceId: deviceA, routeVersionId: routeA, state: "completed", startRequestId: `prior-start-${i}`,
+          tripIdentity: { routeVersionId: routeA, routeLabel: "Fictional Route", direction: null,
+            busLabel: i < 101 ? "Bus 12" : "Bus 34", serviceDate: "2026-12-01", serviceTimezone: "America/New_York", startedAtMs: 1 },
+        })));
+      });
+      const office = t.withIdentity({ tokenIdentifier: "test|history-office" });
+      expect(await office.query(api.checkIns.tripPage, { busLabelAtAcceptance: "Bus 34" }))
+        .toMatchObject({ status: "ready", runs: [{ runId: ids[101], busLabel: "Bus 99", busLabelAtAcceptance: "Bus 34" }] });
+      expect(await office.query(api.checkIns.tripBusChoices, {})).toMatchObject({ status: "ready", names: [] });
+      for (const _ of [1, 2]) {
+        await t.mutation(internal.tripEvents.backfillTripBusNames, {});
+        await t.finishAllScheduledFunctions(vi.runAllTimers);
+      }
+      expect(await office.query(api.checkIns.tripBusChoices, {}))
+        .toMatchObject({ status: "ready", names: [{ label: "Bus 12" }, { label: "Bus 34" }], nextCursor: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("starts one active run and returns the server-issued runId", async () => {
     const { t, routeA } = await setup();
     const r = await post(t, "/device/v1/trip-events", SECRET_A, startBody(routeA));
@@ -168,6 +195,36 @@ describe("startRun", () => {
     expect(retry.status).toBe(200);
     expect(retry.body.runId).toBe(first.body.runId);
     expect(retry.body.startedAtMs).toBe(first.body.startedAtMs);
+    expect(await runCount(t)).toBe(1);
+  });
+
+  it("preserves the accepted trip identity on exact recovery after a rename and grant expiry", async () => {
+    const { t, deviceA, grantA, routeA } = await setup();
+    await t.run(async (ctx) => {
+      const route = await ctx.db.insert("routes", {
+        label: "Route 17", direction: "from_school", currentVersionId: routeA, createdAtMs: Date.now(),
+      });
+      await ctx.db.patch(routeA, { routeId: route, label: "Route 17 Afternoon" });
+      await ctx.db.patch(deviceA, { busLabel: "Bus 12" });
+    });
+    const body = startBody(routeA);
+    const first = await post(t, "/device/v1/trip-events", SECRET_A, body);
+    expect(first.status).toBe(200);
+    expect(first.body.tripIdentity).toEqual({
+      routeVersionId: routeA, routeLabel: "Route 17 Afternoon", direction: "from_school", busLabel: "Bus 12",
+      serviceDate: body.serviceDate, serviceTimezone: TZ, startedAtMs: first.body.startedAtMs,
+    });
+    await t.run(async (ctx) => {
+      await ctx.db.patch(deviceA, { busLabel: "Replacement bus" });
+      await ctx.db.patch(grantA, { expiresAtMs: Date.now() - 1 });
+    });
+    const retry = await post(t, "/device/v1/trip-events", SECRET_A, body);
+    expect(retry.status).toBe(200);
+    expect(retry.body.tripIdentity).toEqual(first.body.tripIdentity);
+    expect(retry.body).not.toHaveProperty("preparedRoster");
+    const refused = await post(t, "/device/v1/trip-events", SECRET_B, body);
+    expect(refused.status).toBe(403);
+    expect(refused.body).not.toHaveProperty("tripIdentity");
     expect(await runCount(t)).toBe(1);
   });
 

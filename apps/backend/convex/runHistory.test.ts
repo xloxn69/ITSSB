@@ -226,7 +226,7 @@ describe("D14: staff run history on checkIns.runAttendance", () => {
     const runId = await startRun(s, SECRET_A, GRANT_A);
     await s.t.run(async ctx => {
       const id = ctx.db.normalizeId("runs", runId)!;
-      await ctx.db.patch(id, { busLabelAtAcceptance: undefined, startCapturedAtMs: undefined });
+      await ctx.db.patch(id, { tripIdentity: undefined, startCapturedAtMs: undefined });
     });
     const detail = await s.staff.query(api.checkIns.runAttendance, { runId });
     expect(detail).not.toHaveProperty("startCapturedAtMs");
