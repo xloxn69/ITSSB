@@ -3,7 +3,7 @@ import XCTest
 
 /// Installed layout checks use the same fictional trip at every sheet height.
 @MainActor
-final class TrackSheetUITests: XCTestCase {
+final class TrackSheetUITests: ITSSBUITestCase {
     func testCollapsedSummaryFits() { assertFit(at: "collapsed") }
     func testMediumSummaryAndStopFit() { assertFit(at: "medium") }
     func testFullSummaryAndStopFit() { assertFit(at: "large") }

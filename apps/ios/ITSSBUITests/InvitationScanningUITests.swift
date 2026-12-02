@@ -2,7 +2,7 @@ import XCTest
 
 /// Fictional capture drivers exercise the real camera sheet and invitation forms.
 @MainActor
-final class InvitationScanningUITests: XCTestCase {
+final class InvitationScanningUITests: ITSSBUITestCase {
     func testRouteScanFillsDraftAndRequiresReview() {
         let app = launch("joinScan", variant: "cameraRouteInvitation")
         app.buttons["Scan route invitation"].tap()

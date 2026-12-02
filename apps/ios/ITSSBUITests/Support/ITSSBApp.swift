@@ -14,3 +14,15 @@ extension XCUIApplication {
         return app
     }
 }
+
+/// Installed-app tests share one time allowance that includes the simulator launch.
+///
+/// On the 3-CPU CI runner, these tests take a median of 21 s and up to 37 s. One launch alone took about
+/// 45 s while the freshly booted simulator was busy, pushing a passing test past the
+/// one-minute default. Unit tests keep the default; a hung UI test still fails by name.
+class ITSSBUITestCase: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        executionTimeAllowance = 120
+    }
+}

@@ -2,7 +2,7 @@ import XCTest
 
 /// Installed-app interaction acceptance with fictional siblings and two trip directions.
 @MainActor
-final class AlertInboxUITests: XCTestCase {
+final class AlertInboxUITests: ITSSBUITestCase {
     func testAlertOpensItsExactTrip() {
         continueAfterFailure = false
         let app = XCUIApplication.itssb()

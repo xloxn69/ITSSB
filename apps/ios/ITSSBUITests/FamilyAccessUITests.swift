@@ -2,7 +2,7 @@ import XCTest
 
 /// Fictional subscriptions exercise first-use navigation through the real signed-in shell.
 @MainActor
-final class FamilyAccessUITests: XCTestCase {
+final class FamilyAccessUITests: ITSSBUITestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
         let (app, joinRoute) = launch(variant: "empty")
         joinRoute.tap()
