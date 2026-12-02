@@ -51,6 +51,7 @@ struct CheckInRecordDTO: Decodable {
     let source: String
     @ConvexFloat var recordedAtMs: Double
     @ConvexFloat var receivedAtMs: Double
+    @OptionalConvexFloat var originalRecordedAtMs: Double?
 }
 
 /// Any family command result: `enrollment:request`, `guardianLinks:request`, `checkIns:record`.
@@ -158,7 +159,8 @@ enum EnrollmentMapping {
         guard let source = CheckInSource(rawValue: dto.source),
               dto.status == "boarded" || dto.status == "not_boarded" else { return nil }
         return CheckInRecord(id: dto.checkInId, boarded: dto.status == "boarded", source: source,
-                             recordedAt: date(dto.recordedAtMs), receivedAt: date(dto.receivedAtMs))
+                             recordedAt: date(dto.recordedAtMs), receivedAt: date(dto.receivedAtMs),
+                             originalRecordedAt: dto.originalRecordedAtMs.map(date))
     }
 
     /// What a command answer means. Anything unreadable is `.unconfirmed`, never `.sent`.

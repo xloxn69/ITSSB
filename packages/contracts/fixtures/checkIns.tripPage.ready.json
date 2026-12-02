@@ -12,7 +12,10 @@
       "endedAtMs": 1795611600000,
       "expectedRosterAvailable": true,
       "assignedCount": 3,
-      "boardedCount": 1
+      "boardedCount": 1,
+      "serviceDate": "2026-11-25",
+      "startCapturedAtMs": 1795607999000,
+      "receivedAtMs": 1795608000200
     },
     {
       "runId": "demo_run_legacy",
@@ -23,7 +26,8 @@
       "endedAtMs": 1795525200000,
       "expectedRosterAvailable": false,
       "assignedCount": 0,
-      "boardedCount": 0
+      "boardedCount": 0,
+      "receivedAtMs": 1795521600300
     }
   ],
   "nextCursor": null

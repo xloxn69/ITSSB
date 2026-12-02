@@ -44,6 +44,8 @@ export interface CheckInRecord {
   recordedAtMs: number;
   /** When the server accepted it. */
   receivedAtMs: number;
+  /** Present on a post-trip amendment. The original event time, separate from this amendment. */
+  originalRecordedAtMs?: number;
 }
 
 // MARK: checkIns:record (student)
@@ -363,6 +365,8 @@ export function validateRosterAction(body: unknown): Checked<RosterAction> {
 
 export interface RunAttendanceStudent {
   assignmentId: string;
+  /** On a completed trip when the recorded event used a different assignment from the roster. */
+  amendmentAssignmentId?: string;
   studentDisplayName: string;
   stopLabel: string;
   seatLabel: string | null;
@@ -438,6 +442,12 @@ export interface RecentRun {
   state: "scheduled" | "active" | "completed" | "cancelled";
   startedAtMs: number | null;
   endedAtMs: number | null;
+  /** Original school day, absent on legacy runs with no recorded day. */
+  serviceDate?: string;
+  /** Bus-reported start time, when recorded separately from server acceptance. */
+  startCapturedAtMs?: number;
+  /** Server creation time, independent of the trip start and service date. */
+  receivedAtMs?: number;
   /** Captured expected roster size only when expectedRosterAvailable is true.
    * With false, 0 is a compatibility placeholder, not a known empty roster. */
   assignedCount: number;
@@ -460,6 +470,8 @@ export type StaffActionResult =
 
 /** Office-only command. A submitted identity always keeps its exact payload. */
 export interface StaffAttendanceCorrection {
+  /** Explicitly amend a completed trip. Omit for an active-trip correction. */
+  historicalAmendment?: true;
   requestId: string;
   runId: string;
   assignmentId: string;
