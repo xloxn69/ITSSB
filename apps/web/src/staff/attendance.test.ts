@@ -37,6 +37,7 @@ describe("staff historical attendance rendering", () => {
     expect(html).toContain("1 of 3");
     expect(html).toContain("0 recorded · expected count unavailable");
     expect(html).toContain("#/staff/attendance/demo_run_legacy");
+    expect(html).toContain('data-label="Started">Start time unrecorded');
     expect(html).not.toContain("0 of 0");
   });
 
@@ -70,6 +71,10 @@ describe("staff historical attendance rendering", () => {
     expect(html).toContain(dateTime(1795521700000));
     expect(html).toContain(dateTime(1795521900000));
     expect(html).not.toContain("No students are assigned");
+    // Counts cover only students with records, in the right number, and never offer "nothing recorded".
+    expect(html).toContain("Recorded attendance only: 1 student with records · 0 recorded boarded · 1 recorded not boarded. Records are reports, not a headcount.");
+    expect(html).toContain("Showing the only student.");
+    expect(html).not.toContain('value="none"');
   });
 
   it("offers correction beside an existing active record and keeps all history reachable, without post-run controls", () => {
