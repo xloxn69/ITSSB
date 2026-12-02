@@ -46,6 +46,8 @@ export interface CheckInRecord {
   recordedAtMs: number;
   /** When the server accepted it. */
   receivedAtMs: number;
+  /** Present on a post-trip amendment. The original event time, separate from this amendment. */
+  originalRecordedAtMs?: number;
 }
 
 // MARK: checkIns:record (student)
@@ -365,6 +367,8 @@ export function validateRosterAction(body: unknown): Checked<RosterAction> {
 
 export interface RunAttendanceStudent {
   assignmentId: string;
+  /** On a completed trip when the recorded event used a different assignment from the roster. */
+  amendmentAssignmentId?: string;
   studentDisplayName: string;
   stopLabel: string;
   seatLabel: string | null;
@@ -511,6 +515,8 @@ export type StaffActionResult =
 
 /** Office-only command. A submitted identity always keeps its exact payload. */
 export interface StaffAttendanceCorrection {
+  /** Explicitly amend a completed trip. Omit for an active-trip correction. */
+  historicalAmendment?: true;
   requestId: string;
   runId: string;
   assignmentId: string;

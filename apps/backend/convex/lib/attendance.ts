@@ -16,6 +16,7 @@ export function toRecord(row: Doc<"checkIns">): CheckInRecord {
     source: row.source,
     recordedAtMs: row.recordedAtMs,
     receivedAtMs: row.receivedAtMs,
+    ...(row.originalRecordedAtMs === undefined ? {} : { originalRecordedAtMs: row.originalRecordedAtMs }),
   };
 }
 
@@ -80,6 +81,7 @@ export async function appendCorrection(
     assignment: Doc<"assignments">;
     status: AttendanceStatus;
     corrects: Doc<"checkIns">;
+    originalRecordedAtMs?: number;
     reason: string;
     recordedByUserId: Id<"users">;
     recordedAtMs: number;
@@ -96,6 +98,7 @@ export async function appendCorrection(
     recordedByUserId: fields.recordedByUserId,
     ...(fields.viaDeviceId ? { viaDeviceId: fields.viaDeviceId } : {}),
     correctsCheckInId: fields.corrects._id,
+    ...(fields.originalRecordedAtMs === undefined ? {} : { originalRecordedAtMs: fields.originalRecordedAtMs }),
     reason: fields.reason,
     recordedAtMs: fields.recordedAtMs,
     receivedAtMs: Date.now(),

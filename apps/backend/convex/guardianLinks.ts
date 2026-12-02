@@ -35,6 +35,7 @@ import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
 const now = () => Date.now();
 
 const NO_ACCOUNT_EVIDENCE = "No verified sign-in email was recorded for this request, so the account can't be told apart from another. Reject it with a reason and issue a new guardian code.";
+const ANOTHER_REVIEWER = "Ask another active staff member to review your own guardian-link request.";
 
 function submitted(row: Doc<"guardianLinkRequests">): GuardianLinkRequestResult {
   return { schemaVersion: SCHEMA_VERSION, status: "submitted", serverNowMs: now(), linkRequestId: row._id, requestStatus: row.status };
@@ -217,6 +218,10 @@ export const approve = mutation({
     const r = id ? await ctx.db.get(id) : null;
     if (!r) return refusedDecision("not_found", "That request doesn't exist.");
     if (r.status !== "pending") return refusedDecision("already_decided", "This request has already been decided.");
+    if (r.guardianTokenIdentifier === caller.user.tokenIdentifier) {
+      await audit(ctx, caller.user, "guardianLink.approve", "guardianLinkRequests", r._id, "denied", { source: "staff_web" });
+      return refusedDecision("account_conflict", ANOTHER_REVIEWER);
+    }
     if (identityVerified !== true) {
       return refusedDecision("verification_required", "Confirm you checked this sign-in, the child's school record and the relationship against school records.");
     }
@@ -227,8 +232,10 @@ export const approve = mutation({
       return refusedDecision("verification_required", NO_ACCOUNT_EVIDENCE);
     }
     if (!(await ctx.db.get(r.studentId))) return refusedDecision("not_found", "That student no longer exists.");
-    const account = await approvedFamilyUser(ctx, r.guardianTokenIdentifier, r.guardianName);
-    if (!account) return refusedDecision("account_conflict", "This sign-in belongs to a staff or driver account.");
+    const account = await approvedFamilyUser(ctx, r.guardianTokenIdentifier, r.guardianName, {
+      allowExistingWorkAccount: true,
+    });
+    if (!account) return refusedDecision("account_conflict", "Couldn't match the request to its sign-in.");
 
     const t = now();
     // One row per guardian and student, so the access check's `.first()`
@@ -263,6 +270,10 @@ export const reject = mutation({
     const r = id ? await ctx.db.get(id) : null;
     if (!r) return refusedDecision("not_found", "That request doesn't exist.");
     if (r.status !== "pending") return refusedDecision("already_decided", "This request has already been decided.");
+    if (r.guardianTokenIdentifier === caller.user.tokenIdentifier) {
+      await audit(ctx, caller.user, "guardianLink.reject", "guardianLinkRequests", r._id, "denied", { source: "staff_web" });
+      return refusedDecision("account_conflict", ANOTHER_REVIEWER);
+    }
     const why = boundedText(reason, MAX_REASON_LENGTH);
     if (!why) return refusedDecision("reason_required", "Give the guardian a reason.");
     await ctx.db.patch(r._id, { status: "rejected", reviewedByUserId: caller.user._id, reviewedAtMs: now(), decisionReason: why });
