@@ -24,7 +24,9 @@ import {
   type UiState,
   unlockView,
 } from "./flows.js";
-import { type ActionId, homePlan, type HomePlan, type HomeTask, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed } from "./screens.js";
+import {
+  type ActionId, homePlan, type HomePlan, type HomeTask, lastTripNeedsReview, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed,
+} from "./screens.js";
 import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
 import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, selectedCorrection, undoRecord, type StudentController, type StudentUi } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
@@ -901,7 +903,7 @@ function homeTask(task: HomeTask | "endRun"): void {
   }
 }
 
-/** The refused trip whose summary the driver opened: Home stops leading with it. */
+/** The refused trip whose summary the driver opened while it showed the refusal: Home stops leading with it. */
 let reviewedEndedRun: string | null = null;
 
 function homePlanNow(o: Observed): HomePlan {
@@ -946,7 +948,9 @@ function render(): void {
   guardPressTargets(app);
   const o = observed();
   const screen = selectScreen(o, requested);
-  if (screen === "D24" && o.snapshot?.lastEndedRun) reviewedEndedRun = o.snapshot.lastEndedRun.runId;
+  // Reviewed only once the summary on screen shows the refusal: the summary also opens right
+  // after ending a trip, before the school has answered.
+  if (screen === "D24" && lastTripNeedsReview(o) && o.snapshot?.lastEndedRun) reviewedEndedRun = o.snapshot.lastEndedRun.runId;
   if (screen !== shown) {
     if (shown === "D26") shiftFlow.leave();
     // A forced change (the bus moved, the service restarted) drops half-typed input.

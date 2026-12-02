@@ -173,7 +173,19 @@ export async function checkHomeStages(browser: Browser, url: string, out?: strin
         await expectLead(page, "Start Route");
         assert.equal(await page.getByRole("button", { name: /^Start Route/ }).count(), 1, "Start Route appears once");
       });
+      await stage("last-trip-pending", false, async () => {
+        // The school has not answered the last trip's end yet: nothing to resolve. The driver reads
+        // that summary (as after ending a trip), and only then does the school refuse the end.
+        state.lastEnded = { runId: "fictional_run_before", endedBy: "driver", endedAtMs: Date.now() - 20 * 60_000, endSync: "pending", endError: null,
+          endAttempts: 1, positionsRecorded: 410, positionsWaiting: 0, positionsAccepted: 410, positionsRejected: 0 };
+        await expectLead(page, "Start Route");
+        await page.getByRole("button", { name: "Last trip", exact: true }).click();
+        await page.locator("[data-screen=D24]").waitFor();
+        await page.locator("main button.back").click();
+        await expectLead(page, "Start Route");
+      });
       await stage("last-trip-issue", false, async () => {
+        // Refused after the pending summary was read: the refusal still leads.
         state.lastEnded = { runId: "fictional_run_before", endedBy: "driver", endedAtMs: Date.now() - 20 * 60_000, endSync: "rejected", endError: "RUN_NOT_AUTHORIZED",
           endAttempts: 2, positionsRecorded: 410, positionsWaiting: 0, positionsAccepted: 410, positionsRejected: 0 };
         await expectLead(page, "Resolve last-trip issue");
