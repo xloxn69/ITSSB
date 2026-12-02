@@ -12,24 +12,35 @@ struct FamilyAccessView: View {
     @State private var attempt = 0
     @State private var foreground = ForegroundRefresh()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
+    @Environment(\.tabRefresh) private var tabRefresh
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.xl) {
-                VStack(alignment: .leading, spacing: AppSpacing.md) { requestStatus }
-                if model.state != .signedOut {
-                    FamilyInvitationActions(onOpen: onOpen)
-                    Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
-                    RequestSchoolHelp(details: "I need help getting approved school-bus access or checking my request.")
+        Group {
+            if tabIsActive {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                        VStack(alignment: .leading, spacing: AppSpacing.md) { requestStatus }
+                        if model.state != .signedOut {
+                            FamilyInvitationActions(onOpen: onOpen)
+                            Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
+                            RequestSchoolHelp(
+                                details: "I need help getting approved school-bus access or checking my request.")
+                        }
+                    }
+                    .padding(AppSpacing.screen)
                 }
+                .background(AppColors.background)
+                .accessibilityIdentifier("family-access-setup")
             }
-            .padding(AppSpacing.screen)
         }
-        .background(AppColors.background)
-        .accessibilityIdentifier("family-access-setup")
-        .task(id: attempt) { await model.watch() }
+        .task(id: tabIsActive ? attempt : nil) {
+            if tabIsActive { await model.watch() }
+        }
+        .onChange(of: tabRefresh) { if tabIsActive, model.state == .failed { attempt += 1 } }
         .onChange(of: scenePhase) { _, phase in
-            if foreground.shouldRefresh(on: phase), model.state == .failed { attempt += 1 }
+            if foreground.shouldRefresh(on: phase), tabIsActive, model.state == .failed { attempt += 1 }
         }
     }
 

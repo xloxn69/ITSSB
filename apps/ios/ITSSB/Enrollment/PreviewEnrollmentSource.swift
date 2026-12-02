@@ -6,12 +6,13 @@ import Foundation
 struct PreviewEnrollmentSource: EnrollmentSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
-        case requestsRetry
+        case requestsRetry, checkInRetry
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
     var variant: Variant = .normal
     private let requestRecovery = PreviewRequestRecovery()
+    private let checkInRecovery = PreviewCheckInRecovery()
 
     static let stops = [
         EligibleStop(id: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner"),
@@ -87,9 +88,35 @@ struct PreviewEnrollmentSource: EnrollmentSource {
 
     func recordCheckIn(requestId: String, token: String, runId: String) async throws -> CommandOutcome {
         if variant == .offline { throw URLError(.notConnectedToInternet) }
+        if variant == .checkInRetry,
+           try !checkInRecovery.matchesOriginal(requestId: requestId, token: token, runId: runId) {
+            return .refused(code: "changed_command", message: "The retry didn't match the original check-in.")
+        }
         if token.hasPrefix("EXP") { return .problem(.expired) }
         return .recorded(CheckInRecord(id: "c9", boarded: true, source: .studentQrClaim, recordedAt: Date()),
                          alreadyRecorded: false)
+    }
+}
+
+/// A lost first acknowledgement; only an identical command can produce the fictional receipt.
+private final class PreviewCheckInRecovery: @unchecked Sendable {
+    private struct Command: Equatable {
+        let requestId: String
+        let token: String
+        let runId: String
+    }
+    private let lock = NSLock()
+    private var original: Command?
+
+    func matchesOriginal(requestId: String, token: String, runId: String) throws -> Bool {
+        try lock.withLock {
+            let command = Command(requestId: requestId, token: token, runId: runId)
+            guard let original else {
+                self.original = command
+                throw URLError(.networkConnectionLost)
+            }
+            return original == command
+        }
     }
 }
 
@@ -126,8 +153,7 @@ enum PreviewScreens {
             JoinRouteView(model: JoinRouteViewModel(source: source), camera: camera(source),
                           scannerDriver: { scanner(source) })
         case .linkScan:
-            LinkStudentView(model: LinkStudentViewModel(source: source), camera: camera(source),
-                            scannerDriver: { scanner(source) })
+            PreviewLinkDraft(source: source, camera: camera(source), scannerDriver: { scanner(source) })
         case .joinForm: JoinRouteView(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinExpired: JoinRouteView(model: join(source, code: "EXPX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinSent, .joinUnconfirmed:
@@ -175,6 +201,24 @@ enum PreviewScreens {
         model.relationship = (source as? PreviewEnrollmentSource)?.guardianEnrollment == true ? .guardian : .student
         model.applicantName = model.relationship == .guardian ? "Jordan Guardian" : ""
         return model
+    }
+}
+
+/// A preview destination owns the same draft across shell and focus updates.
+private struct PreviewLinkDraft: View {
+    @State private var model: LinkStudentViewModel
+    let camera: CameraPermission
+    let scannerDriver: () -> any ScannerDriver
+
+    init(source: any EnrollmentSource, camera: CameraPermission,
+         scannerDriver: @escaping () -> any ScannerDriver) {
+        _model = State(initialValue: LinkStudentViewModel(source: source))
+        self.camera = camera
+        self.scannerDriver = scannerDriver
+    }
+
+    var body: some View {
+        LinkStudentView(model: model, camera: camera, scannerDriver: scannerDriver)
     }
 }
 

@@ -14,6 +14,10 @@ final class MockLiveRunSource: LiveRunSource, @unchecked Sendable {
     private var reverifyWaiters: [CheckedContinuation<Void, Never>] = []
     private var connectionStreams: [AsyncStream<Bool>.Continuation] = []
     private var reverifies = 0
+    private var cancelledAssignments = 0
+    private var cancelledConnections = 0
+    var cancelledAssignmentCount: Int { lock.withLock { cancelledAssignments } }
+    var cancelledConnectionCount: Int { lock.withLock { cancelledConnections } }
 
     func reverifyServerTime() async {
         let hold = lock.withLock { () -> Bool in
@@ -40,6 +44,9 @@ final class MockLiveRunSource: LiveRunSource, @unchecked Sendable {
 
     func connection() -> AsyncStream<Bool> {
         let (stream, continuation) = AsyncStream<Bool>.makeStream()
+        continuation.onTermination = { [weak self] _ in
+            self?.lock.withLock { self?.cancelledConnections += 1 }
+        }
         lock.withLock { connectionStreams.append(continuation) }
         return stream
     }
@@ -53,6 +60,9 @@ final class MockLiveRunSource: LiveRunSource, @unchecked Sendable {
 
     func assignments() -> AsyncThrowingStream<AssignmentsSnapshot, Error> {
         let (stream, continuation) = AsyncThrowingStream<AssignmentsSnapshot, Error>.makeStream()
+        continuation.onTermination = { [weak self] _ in
+            self?.lock.withLock { self?.cancelledAssignments += 1 }
+        }
         lock.withLock { assignmentStreams.append(continuation) }
         return stream
     }

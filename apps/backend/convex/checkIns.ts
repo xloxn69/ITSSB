@@ -22,6 +22,7 @@ import { mutation, type QueryCtx, query } from "./_generated/server";
 import { appendCorrection, currentCheckIn, currentOf, expectedRoster, historyFor, receiptFor, recordOnce, storeReceipt, toRecord } from "./lib/attendance";
 import { getTrackableAssignment, getUser, missingUserReason } from "./lib/authz";
 import { boundedText, isRequestId, tokenProblem } from "./lib/family";
+import { assignmentVersionIds } from "./lib/routeVersions";
 import { audit, denied, staffCaller } from "./lib/staff";
 import { runHistory } from "./lib/runHistory";
 import { resolveToken } from "./lib/tokens";
@@ -145,11 +146,14 @@ export const receiptsForAssignment = query({
         .eq("studentId", access.student._id))
       .order("desc").paginate({ cursor: cursor ?? null, numItems: 10 });
     const receipts: FamilyTripReceipt[] = [];
-    const version = await ctx.db.get(access.assignment.routeVersionId);
+    // A route revision moves an assignment in place; trips on the versions it
+    // was moved from stay in its history, each under its own route label.
+    const versions = await assignmentVersionIds(ctx, access.assignment);
     for (const membership of page.page) {
       const run = await ctx.db.get(membership.runId);
-      if (!run || run.rosterCapturedAtMs === undefined
-          || run.routeVersionId !== access.assignment.routeVersionId) continue;
+      if (!run || run.rosterCapturedAtMs === undefined || !versions.has(run.routeVersionId)) continue;
+      const runVersionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
+      const version = runVersionId ? await ctx.db.get(runVersionId) : null;
       // These point reads remain bounded even when a run has many corrections.
       const correction = await ctx.db.query("checkIns")
         .withIndex("by_run_assignment_phase_source", q => q.eq("runId", run._id)

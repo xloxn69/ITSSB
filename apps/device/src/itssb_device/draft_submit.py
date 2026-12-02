@@ -60,8 +60,9 @@ STATUS_REFRESH_MS = 30_000
 
 # What a refusal means, in words a driver can act on.
 PROBLEM_WORDS = {
-    "grant_not_authorized": "Your driver authorization had ended or was withdrawn before this "
-    "reached the school server. Unlock with your PIN and submit again.",
+    # An ended or withdrawn shift is not restored by the old PIN: name the office step.
+    "grant_not_authorized": "Your driver shift had ended or was withdrawn when this reached the "
+    "school server. Ask the office to approve a new shift; once it is installed, submit again.",
     "request_id_conflict": "The school server already has this draft with different stops or "
     "path. Record the route again to change it.",
     "draft_conflict": "The school server already has this draft with different stops or path. "
@@ -69,7 +70,8 @@ PROBLEM_WORDS = {
     "TOO_MANY_POINTS": "This recording has more points than the school server accepts.",
     "TOO_MANY_STOPS": f"Routes can have at most {MAX_ROUTE_DRAFT_STOPS} stops.",
     "BODY_TOO_LARGE": "This recording is too large for the school server.",
-    "GRANT_NOT_AUTHORIZED": "The school server did not accept your driver authorization.",
+    "GRANT_NOT_AUTHORIZED": "The school server did not accept your driver shift. Ask the office "
+    "to approve a new shift, then submit again.",
 }
 WAITING_WORDS = {
     "UNAUTHENTICATED": "The school server did not accept this device's credential.",
