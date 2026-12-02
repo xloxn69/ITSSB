@@ -57,10 +57,19 @@ final class CheckInViewModel {
         return current.runId != nil && !sending && pending == nil && record == nil
     }
 
+    /// True while a read restarts after a failure; the failed trip stays until a value arrives.
+    private(set) var rereading = false
+
+    /// Reads the current trip. Calling it again after a failure restarts only the read: an
+    /// unanswered command for the same run stays reconcilable, and a new run clears it.
     func watch() async {
+        rereading = trip == .failed
+        defer { if !Task.isCancelled { rereading = false } }
+        var received = false
         do {
             for try await value in source.tripCheckIn(assignmentId: assignment.id) {
                 guard !Task.isCancelled else { return }
+                received = true
                 if value.runId != runId {
                     // The initial loaded run keeps the injected identity for deterministic tests.
                     if trip != .loading { requestId = UUID().uuidString }
@@ -72,7 +81,10 @@ final class CheckInViewModel {
                     runId = value.runId
                 }
                 trip = .ready(value)
+                rereading = false
             }
+            // A subscription that ends before its first value has answered nothing.
+            if !received, !Task.isCancelled { trip = .failed }
         } catch {
             if !Task.isCancelled { trip = .failed }
         }

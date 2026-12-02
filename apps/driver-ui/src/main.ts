@@ -31,7 +31,7 @@ import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
 import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, selectedCorrection, undoRecord, type StudentController, type StudentUi } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
-import { emptyPreparation, preparationView, type PreparationController } from "./preparation.js";
+import { emptyPreparation, preparationExpired, preparationView, type PreparationController } from "./preparation.js";
 import { css } from "./styles.js";
 import { clearPages, paginateLists } from "./pagination.js";
 import { guardPressTargets, reconcile } from "./render.js";
@@ -118,8 +118,10 @@ function driverContext(data: DeviceSnapshot | null): string {
   return JSON.stringify([data?.process.bootId, data?.session?.unlocked,
     data?.session?.driverId, data?.session?.driverName]);
 }
+const PREPARATION_PAGE_SCOPE = "home:D25";
 let preparation = emptyPreparation();
 let preparationGeneration = 0;
+let preparationExpiry: ReturnType<typeof setTimeout> | undefined;
 /** D14: where the parked bus is, from the device (its own fix and the run's stops). */
 let stop: StopResponse | null = null;
 let stopAt: number | null = null;
@@ -328,6 +330,9 @@ const ctl: Controller & Nav = {
     });
   },
   lock() {
+    preparationGeneration++;
+    preparation = emptyPreparation();
+    clearTimeout(preparationExpiry);
     closeoutVisit++;
     ui.tripCloseoutReady = false;
     ui.reviewTripDelivery = false;
@@ -518,13 +523,17 @@ async function loadPreparation(): Promise<void> {
   const route = ui.routeVersionId;
   const driver = currentSession()?.driver;
   const generation = ++preparationGeneration;
+  clearTimeout(preparationExpiry);
   preparation = { ...emptyPreparation(), loading: true };
   render();
   if (!route || !driver) { preparation.loading = false; render(); return; }
   try {
     const data = await api.routeRoster(route);
     if (generation === preparationGeneration && ui.routeVersionId === route && currentSession()?.driver === driver && snapshot?.session?.unlocked) {
-      preparation = { data, receivedAt: performance.now(), error: null, loading: false, assignmentId: null };
+      preparation = { ...emptyPreparation(), data, receivedAt: performance.now() };
+      preparationExpiry = setTimeout(() => {
+        if (generation === preparationGeneration) render();
+      }, Math.ceil(data.remainingMs));
     }
   } catch (error) {
     if (generation === preparationGeneration) preparation = { ...emptyPreparation(), error: error instanceof ApiError ? error.message : "No answer from the device. Refresh the route roster." };
@@ -539,6 +548,12 @@ const preparationCtl: PreparationController = {
   reload() { void loadPreparation(); },
   enrollment() { sctl.chooseQr("route_enrollment"); },
   details(assignmentId) { preparation.assignmentId = assignmentId; render(); },
+  panel(panel) { preparation.panel = panel; render(); },
+  filter(query) {
+    preparation.query = { ...preparation.query, ...query };
+    clearPages(`${PREPARATION_PAGE_SCOPE}:roster`);
+    render();
+  },
 };
 
 // ── QR codes and roster (D15-D19) ───────────────────────────────────
@@ -983,6 +998,7 @@ function render(): void {
       sui = emptyStudentUi();
       preparation = emptyPreparation();
       preparationGeneration++;
+      clearTimeout(preparationExpiry);
       stop = null;
     }
     showingNotices = false;
@@ -1010,8 +1026,14 @@ function render(): void {
         return awaitingView(o, ui, ctl, deviceNowMs(o));
       case "D12":
         return preflightView(o, currentSession(), ui, ctl);
-      case "D25":
-        return preparationView(currentSession(), ui.routeVersionId, preparation, preparationCtl, performance.now());
+      case "D25": {
+        const now = performance.now();
+        if (preparationExpired(preparation, now)) {
+          preparation = { ...emptyPreparation(), error: "The saved roster expired. Refresh to check again." };
+          clearPages();
+        }
+        return preparationView(currentSession(), ui.routeVersionId, preparation, preparationCtl, now);
+      }
       case "D13":
         return drivingView(o, ctl, [parkedControl(o, ctl, ui), shiftEndingNotice(o)], live);
       case "D15":
@@ -1045,7 +1067,10 @@ function render(): void {
   })();
   view.dataset["screen"] = screen;
   if (STUDENT_SCREENS.has(screen)) view.dataset.renderKey = mapContext;
-  paginateLists(view, `${snapshot?.run?.runId ?? "home"}:${screen}:${sui.assignmentId ?? ""}`, render);
+  const pageScope = screen === "D25"
+    ? `${PREPARATION_PAGE_SCOPE}:${preparation.panel}`
+    : `${snapshot?.run?.runId ?? "home"}:${screen}:${sui.assignmentId ?? ""}`;
+  paginateLists(view, pageScope, render);
   swap(app, 0, statusBar(o, ctl, deviceNowMs(o)));
   swap(app, 1, view);
   const hasNav = ["D05", "D06", "D20", "D21", "D22"].includes(screen);
@@ -1121,6 +1146,7 @@ async function poll(): Promise<void> {
       ui.tripCloseoutReady = false;
       preparationGeneration++;
       preparation = emptyPreparation();
+      clearTimeout(preparationExpiry);
       void fetchSession().then(() => { if (requested === "D25") void loadPreparation(); else render(); }, render);
       library.reset();
       if (shown === "D06" && snapshot.session?.unlocked) void refreshDrafts();
