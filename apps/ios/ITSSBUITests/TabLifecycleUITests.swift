@@ -149,9 +149,7 @@ final class TabLifecycleUITests: ITSSBUITestCase {
         field.tap()
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
-        let account = app.buttons["map-account"].firstMatch
-        XCTAssertTrue(account.isHittable)
-        account.tap()
+        tapMapAccount(app)
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
         app.buttons["Done"].tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -185,6 +183,16 @@ final class TabLifecycleUITests: ITSSBUITestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         XCTAssertTrue(button.isHittable)
         button.tap()
+    }
+
+    /// The sheet's presentation container answers accessibility hit tests over the map
+    /// toolbar even where touches pass through, so `isHittable` is not the user's view.
+    /// A real tap at the visible button proves it: the next step requires Account to open.
+    private func tapMapAccount(_ app: XCUIApplication) {
+        let account = app.buttons["map-account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.frame.contains(account.frame), "The map's Account button must be on screen")
+        account.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func assertKeyboardHidden(_ app: XCUIApplication) {

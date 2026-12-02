@@ -111,10 +111,12 @@ final class TrackSheetUITests: ITSSBUITestCase {
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
         grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: end)
+        // Accessibility hit testing over the sheet's container is not what a finger meets:
+        // tap the visible button, and assertAccountOpens proves the tap reached it.
         let account = app.buttons["map-account"].firstMatch
-        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: account)
-        waitForExpectations(timeout: 5)
-        account.tap()
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.frame.contains(account.frame), "The map's Account button must be on screen")
+        account.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func assertAccountOpens(_ app: XCUIApplication) {
