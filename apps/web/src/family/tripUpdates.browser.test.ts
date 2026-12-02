@@ -6,6 +6,8 @@ import { createServer, type ViteDevServer } from "vite";
 const harness = `
 import React from 'react';
 import {createRoot} from 'react-dom/client';
+import {FamilyApp} from '/src/family/FamilyApp.tsx';
+import {familyFlowSource} from '/src/dev/familyFlowFixtures.ts';
 import {TrackPage} from '/src/family/TrackPage.tsx';
 import {TrackStore} from '/src/tracking/store.ts';
 import {fixtureSource} from '/src/dev/fixtureSource.ts';
@@ -39,7 +41,8 @@ const source={...base,
 window.tripUpdateTest={commands, failInbox(){inboxError(new Error('inbox terminated'));},
  failTracking(){hold=true;trackingError(new Error('tracking terminated'));},
  resume(){hold=false;assignmentsEmit(snapshot);}};
-createRoot(document.getElementById('root')).render(<TrackPage store={new TrackStore(source)} onSignIn={()=>{}}/>);
+const store=new TrackStore(source);
+createRoot(document.getElementById('root')).render(<FamilyApp source={familyFlowSource('default')} track={<TrackPage store={store} onSignIn={()=>{}}/>}/>);
 `;
 
 declare global {
@@ -86,7 +89,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family trip-update cont
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: theme });
     page.setDefaultTimeout(5_000);
     await page.goto(`${url}trip-update-test?`);
-    await page.getByRole("checkbox", { name: "Phone alerts for cancellations and replacement starts" }).waitFor();
+    await page.getByRole("link", { name: "Alert settings", exact: true }).waitFor();
     await page.evaluate(factor => { document.documentElement.style.fontSize = `${factor * 100}%`; }, scale);
     return page;
   }
@@ -102,8 +105,12 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family trip-update cont
       it(`keeps dated facts separate from current trip in ${theme}, ${scale}x text`, async () => {
         const page = await open(theme, scale);
         try {
-          const alerts = page.locator("section", { has: page.locator("#alerts-heading") });
+          await page.getByRole("link", { name: "Alert settings", exact: true }).click();
+          await page.getByText("the web does not send phone notifications", { exact: false }).waitFor();
+          await page.getByRole("link", { name: "Back to Track", exact: true }).click();
+          const alerts = page.getByRole("region", { name: "Alerts", exact: true });
           const summaries = alerts.locator("summary");
+          await summaries.first().waitFor();
           expect(await summaries.count()).toBe(2);
           const row = alerts.locator("details").filter({ has: page.getByText("Trip cancelled", { exact: true }) });
           await row.locator("summary").click();
@@ -111,7 +118,6 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family trip-update cont
           expect(await row.innerText()).toContain("Earlier trip update");
           expect(await row.innerText()).not.toContain("Estimated arrival");
           expect(await row.innerText()).toContain("America/New_York");
-          expect(await alerts.innerText()).toContain("the web does not send phone notifications");
           await capture(page, `${theme}-${scale}x-cancelled`);
           await row.getByRole("button", { name: "View current trip" }).click();
           expect(await page.locator("#current-trip").evaluate(el => el === document.activeElement)).toBe(true);
@@ -132,6 +138,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family trip-update cont
     it(`retains exact operational choice across tracking restart and child switching in ${theme}`, async () => {
       const page = await open(theme);
       try {
+        await page.getByRole("link", { name: "Alert settings", exact: true }).click();
         const toggle = page.getByRole("checkbox", { name: "Phone alerts for cancellations and replacement starts" });
         const approaching = page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" });
         await toggle.click();
@@ -156,7 +163,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family trip-update cont
         await page.waitForFunction(() => window.tripUpdateTest.commands.length === 2);
         const commands = await page.evaluate(() => window.tripUpdateTest.commands);
         expect(commands[1]).toEqual(first);
-        await page.waitForFunction(() => !document.querySelector('input[type="checkbox"]')?.hasAttribute("disabled"));
+        await toggle.and(page.locator("input:enabled")).waitFor();
         expect(await toggle.isChecked()).toBe(true);
         expect(await approaching.isChecked()).toBe(false);
         expect(await page.getByRole("button", { name: "Retry save" }).count()).toBe(0);

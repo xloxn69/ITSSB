@@ -168,6 +168,28 @@ export default defineSchema({
     .index("by_token_hash", ["tokenHash"])
     .index("by_expires", ["expiresAtMs"]),
 
+  /** Bus-created request material contains hashes only; approval still requires staff. */
+  driverSessions: defineTable({
+    deviceId: v.id("devices"),
+    credentialHash: v.string(),
+    requestId: v.string(),
+    candidateHash: v.string(),
+    pairingHash: v.string(),
+    createdAtMs: v.number(),
+    pairingExpiresAtMs: v.number(),
+    grantId: v.optional(v.id("driverGrants")),
+    approvalIntent: v.optional(v.string()),
+    downloadedAtMs: v.optional(v.number()),
+    installedAtMs: v.optional(v.number()),
+    lastCheckedAtMs: v.optional(v.number()),
+  })
+    .index("by_device_request", ["deviceId", "requestId"])
+    .index("by_pairing_hash", ["pairingHash"])
+    .index("by_candidate_hash", ["candidateHash"])
+    .index("by_grant", ["grantId"])
+    .index("by_device_created", ["deviceId", "createdAtMs"])
+    .index("by_device_installed", ["deviceId", "installedAtMs"]),
+
   /** Accepted telemetry history. `eventId` makes delivery idempotent. */
   telemetryEvents: defineTable({
     eventId: v.string(),

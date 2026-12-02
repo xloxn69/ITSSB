@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 
 /// Installed layout checks use the same fictional trip at every sheet height.

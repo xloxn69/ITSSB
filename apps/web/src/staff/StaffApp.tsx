@@ -14,6 +14,7 @@ import type {
   ListRoutesResult,
 } from "@itssb/contracts";
 import { useEffect, useState } from "react";
+import { DriverShiftApproval } from "./DriverShiftApproval";
 import { CalendarPage } from "./CalendarPage";
 import { DraftDiagram } from "./DraftDiagram";
 import { AttendancePage, AuditPage, EnrollmentPage, GuardianLinksPage, InvitationsPage, RunAttendancePage, StudentPage, StudentsPage } from "./EnrollmentPages";
@@ -40,6 +41,9 @@ import {
 } from "./source";
 import type { StudentRecordCommands } from "./studentRecordCommand";
 import { RunActions } from "./RunActions";
+import { StaffNavigation } from "./StaffNavigation";
+import { StaffOverview } from "./StaffOverview";
+import { Inventory } from "./Inventory";
 import { StaffTeamPage } from "./StaffTeamPage";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffQuery } from "./ui";
 
@@ -49,31 +53,10 @@ export function StaffApp({ source, commands }: { source: StaffSource; commands?:
   const studentCommands = commands ?? localCommands;
   const route = useHashRoute();
   const parts = route.split("/").filter(Boolean); // ["staff", page, id?]
-  const page = parts[1] ?? "routes";
-  const tabs: [string, string][] = [
-    ["routes", "Routes"],
-    ["review", "Route review"],
-    ["devices", "Buses & devices"],
-    ["calendar", "Service calendar"],
-    ["drivers", "Drivers"],
-    ["team", "Staff"],
-    ["diagnostics", "Diagnostics"],
-    ["enrollment", "Enrollment"],
-    ["guardians", "Guardian links"],
-    ["invitations", "Invitations"],
-    ["students", "Students"],
-    ["attendance", "Attendance"],
-    ["audit", "Audit"],
-  ];
+  const page = parts[1] ?? "overview";
   return (
-    <div className="stack">
-      <nav className="switcher" aria-label="Staff sections">
-        {tabs.map(([key, label]) => (
-          <a key={key} className="chip" href={`#/staff/${key}`} aria-current={page === key ? "page" : undefined}>
-            {label}
-          </a>
-        ))}
-      </nav>
+    <StaffNavigation page={page}>
+      {page === "overview" && <StaffOverview source={source} />}
       {page === "routes" && <RoutesPage source={source} />}
       {page === "review" && !parts[2] && <ReviewQueuePage source={source} />}
       {page === "review" && parts[2] && <DraftPage source={source} draftId={parts[2]} />}
@@ -90,7 +73,7 @@ export function StaffApp({ source, commands }: { source: StaffSource; commands?:
       {page === "attendance" && !parts[2] && <AttendancePage source={source} />}
       {page === "attendance" && parts[2] && <RunAttendancePage source={source} runId={parts[2]} />}
       {page === "audit" && <AuditPage key={route} source={source} resourceType={parts[2]} resourceId={parts[3]} />}
-    </div>
+    </StaffNavigation>
   );
 }
 
@@ -401,6 +384,7 @@ function AddDevice({ source }: { source: StaffSource }) {
 
 function DevicesPage({ source }: { source: StaffSource }) {
   const { state, receivedAtWallMs } = useStaffQuery<Ready<ListDevicesResult>>(source, "fleet:listDevices");
+  const now = useNow();
   return (
     <section className="card stack">
       <h1>Buses &amp; devices</h1>
@@ -413,16 +397,22 @@ function DevicesPage({ source }: { source: StaffSource }) {
           ) : (
             <div className="stack">
               <MaintenanceSection source={source} devices={devices} />
-              {devices.map((d) => (
-                <DeviceRow
-                  key={d.deviceId}
-                  source={source}
-                  device={d}
-                  spares={devices.filter((x) => !x.revoked && !x.activeRun && x.deviceId !== d.deviceId)}
-                  serverNowMs={serverNowMs}
-                  receivedAtWallMs={receivedAtWallMs}
-                />
-              ))}
+              <p className="muted small">Search this snapshot by device, bus or route. The server returns at most 500 devices; additional devices may exist.</p>
+              <Inventory label="Devices" filters={[
+                { value: "running", label: "Active run" }, { value: "unavailable", label: "Not reporting" },
+                { value: "revoked", label: "Revoked" },
+              ]} items={devices.map(d => {
+                const contact = contactStatus(d.lastContactAtMs, serverNowMs, receivedAtWallMs, now, d.revoked);
+                return {
+                  id: d.deviceId, label: [d.label, d.busLabel].filter(Boolean).join(" · "),
+                  summary: `${contact.text} · ${d.activeRun?.routeLabel ?? (d.activeRun ? "Unknown route" : "No active run")}`,
+                  search: `${d.deviceId} ${d.activeRun?.routeLabel ?? ""}`,
+                  groups: [d.revoked ? "revoked" : "", !d.revoked && (contact.tone === "stale" || contact.tone === "unknown") ? "unavailable" : "", d.activeRun ? "running" : ""],
+                  detail: <DeviceRow source={source} device={d}
+                    spares={devices.filter(x => !x.revoked && !x.activeRun && x.deviceId !== d.deviceId)}
+                    serverNowMs={serverNowMs} receivedAtWallMs={receivedAtWallMs} />,
+                };
+              })} />
             </div>
           )
         }
@@ -542,16 +532,23 @@ function DriversPage({ source }: { source: StaffSource }) {
             <Loaded state={grants.state}>
               {(g) => (
                 <div className="stack">
-                  {drivers.map((d) => (
-                    <DriverRow
-                      key={d.userId}
-                      source={source}
-                      driver={d}
-                      grants={g.grants.filter((x) => x.driverUserId === d.userId)}
-                      routeVersions={g.routeVersions}
-                      devices={devices.state.kind === "ready" ? devices.state.value.devices.filter((x) => !x.revoked) : []}
-                    />
-                  ))}
+                  <p className="muted small">Search this snapshot by driver, bus or route. Each server list is capped at 500 records. Missing grants here do not establish complete grant history or current permission on a bus.</p>
+                  <Inventory label="Drivers" filters={[
+                    { value: "listed", label: "With listed grants" }, { value: "none", label: "Without listed grants" },
+                  ]} items={drivers.map(d => {
+                    const listed = g.grants.filter(x => x.driverUserId === d.userId);
+                    return {
+                      id: d.userId, label: d.displayName,
+                      summary: listed.length ? listed.map(x => `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ") : "No current grant in this snapshot",
+                      search: `${d.userId} ${listed.flatMap(x => [
+                        ...x.routeVersions.map(r => r.label),
+                        devices.state.kind === "ready" ? devices.state.value.devices.find(device => device.deviceId === x.deviceId)?.busLabel ?? "" : "",
+                      ]).join(" ")}`,
+                      groups: [listed.length ? "listed" : "none"],
+                      detail: <DriverRow source={source} driver={d} grants={listed} routeVersions={g.routeVersions}
+                        devices={devices.state.kind === "ready" ? devices.state.value.devices.filter(x => !x.revoked) : []} />,
+                    };
+                  })} />
                 </div>
               )}
             </Loaded>
@@ -609,7 +606,7 @@ function DriverRow({
     <article className="card stack driver" style={{ gap: "var(--space-sm)" }}>
       <h2>{driver.displayName}</h2>
       {grants.length === 0 ? (
-        <p className="muted small">No active grant: this driver can&apos;t start a run.</p>
+        <p className="muted small">No current grant was returned in this snapshot. Check driving access before departure.</p>
       ) : (
         <ul className="stack" style={{ gap: "var(--space-sm)", margin: 0, paddingLeft: "var(--space-lg)" }}>
           {grants.map((g) => (
@@ -627,7 +624,7 @@ function DriverRow({
                 onClick={() => {
                   if (
                     window.confirm(
-                      `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. A run it started can't be ended from the bus after this: cancel that run under Buses & devices.`,
+                      `Revoke ${driver.displayName}'s grant on ${g.deviceLabel}? It stops working now. An offline bus learns this when it reconnects; its original expiry still applies. Saved telemetry continues to upload. Cancel an active run under Buses & devices.`,
                     )
                   ) {
                     void revoke.run("driverGrants:revokeForStaff", { grantId: g.grantId }, "Grant revoked.");
@@ -641,6 +638,7 @@ function DriverRow({
         </ul>
       )}
       <Outcome outcome={revoke.outcome} />
+      <DriverShiftApproval source={source} driver={driver} devices={devices} routeVersions={routeVersions} />
       <IssueGrant source={source} driver={driver} routeVersions={routeVersions} devices={devices} />
     </article>
   );
@@ -684,7 +682,7 @@ function IssueGrant({
   }
   return (
     <details className="issue-grant">
-      <summary>Issue a grant</summary>
+      <summary>Technical provisioning (legacy driver file)</summary>
       <form
         className="stack"
         style={{ gap: "var(--space-sm)", paddingTop: "var(--space-sm)" }}
@@ -824,11 +822,12 @@ function DiagnosticsPage({ source }: { source: StaffSource }) {
             {devices.length === 0 ? (
               <Empty text="No devices are enrolled yet." />
             ) : (
-              <div className="stack" style={{ gap: "var(--space-md)" }}>
-                {devices.map((d) => {
+              <Inventory label="Diagnostic devices" items={devices.map((d) => {
                   const contact = contactStatus(d.lastContactAtMs, serverNowMs, receivedAtWallMs, now, d.revoked);
-                  return (
-                    <article key={d.deviceId} className="card stack" style={{ gap: "var(--space-sm)" }}>
+                  return { id: d.deviceId, label: [d.label, d.busLabel].filter(Boolean).join(" · "),
+                    summary: contact.text,
+                    search: `${d.deviceId} ${d.softwareVersion ?? ""} ${d.activeRunId ?? ""} ${d.lastRun?.runId ?? ""}`,
+                    detail: <article className="card stack" style={{ gap: "var(--space-sm)" }}>
                       <h2>
                         {d.label}
                         {d.busLabel && <span className="muted"> · {d.busLabel}</span>}
@@ -875,12 +874,12 @@ function DiagnosticsPage({ source }: { source: StaffSource }) {
                           </>
                         )}
                       </dl>
-                    </article>
-                  );
-                })}
-              </div>
+                    </article>,
+                  };
+                })} />
             )}
             <p className="muted small">
+              This snapshot includes at most 500 devices; additional devices may exist.
               Software, upload queue and measurements come from each device&apos;s latest heartbeat; read them with
               their age. Upload retries count since the device software last started.
             </p>

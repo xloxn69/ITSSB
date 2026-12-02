@@ -104,6 +104,7 @@ try {
       if (scenario === "student") {
         await page.getByRole("button", { name: "Show Students", exact: true }).click();
         await page.getByRole("button", { name: "Details", exact: true }).click();
+        await page.getByRole("button", { name: "Edit seat and note", exact: true }).click();
         await page.getByRole("button", { name: "Note for drivers", exact: true }).click();
       } else {
         await page.getByRole("button", { name: "Saved routes", exact: true }).click();
@@ -211,6 +212,7 @@ try {
           await page.getByRole("button", { name: "Note for drivers", exact: true }).click();
           assert.equal(await field.inputValue(), "Note for next driver");
         });
+        await page.locator(".back").click();
         await page.getByRole("button", { name: "Correct attendance", exact: true }).click();
         const reason = page.getByRole("combobox", { name: "Common correction reason" });
         await check("common reasons and Other use the same editable value", async () => {

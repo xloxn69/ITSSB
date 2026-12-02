@@ -30,6 +30,7 @@ export const FIXTURE_SCREENS: {
     path: `?fixture=${s}`,
     ready: s === "loading" ? "[aria-busy=true]" : "main h2",
   })),
+  { name: "family-alert-settings", path: "?fixture=eta#/alert-settings", ready: 'input[type="checkbox"]' },
   // I13/I14 and I21 on the web: the collapsed details, opened.
   { name: "family-route-details", path: "?fixture=live", ready: "main h2", steps: { open: ["details.card > summary"] } },
   { name: "family-alert-details", path: "?fixture=eta", ready: "main ul details", steps: { open: ["main ul details > summary"] } },
@@ -139,6 +140,11 @@ export const FIXTURE_SCREENS: {
   { name: "family-checkin-no-trip", path: "?fixture=family-flows&v=no-trip#/checkin", ready: "text=isn't running" },
   { name: "family-checkin-guardian", path: "?fixture=family-flows&v=guardian#/checkin", ready: "main section h2" },
   { name: "family-checkin-loading", path: "?fixture=family-flows&v=loading#/checkin", ready: "[aria-busy=true]" },
+  { name: "staff-overview", path: "?fixture=staff#/staff/overview", ready: ".staff-overview-list li" },
+  { name: "staff-overview-empty", path: "?fixture=staff-empty#/staff/overview", ready: ".staff-review-grid strong" },
+  { name: "staff-overview-denied", path: "?fixture=staff-denied#/staff/overview", ready: "main .message h2" },
+  { name: "staff-overview-error", path: "?fixture=staff-error#/staff/overview", ready: "main .message h2" },
+  { name: "staff-overview-loading", path: "?fixture=staff-loading#/staff/overview", ready: "[aria-busy]" },
   { name: "staff-routes", path: "?fixture=staff#/staff/routes", ready: "table" },
   { name: "staff-review", path: "?fixture=staff#/staff/review", ready: "table" },
   { name: "staff-draft-gps-lost", path: "?fixture=staff#/staff/review/demo_draft_009", ready: "#decision" },
@@ -206,7 +212,7 @@ export const FIXTURE_SCREENS: {
     path: "?fixture=staff#/staff/drivers",
     ready: "main li",
     steps: {
-      open: [".driver .issue-grant summary >> nth=1"],
+      open: [".staff-inventory-options button:has-text('Morgan Driver')", ".staff-inventory-panel:not([hidden]) .issue-grant summary"],
       select: [[".issue-grant[open] select >> nth=0", "demo_device_003"]],
       check: [".issue-grant[open] input[type=checkbox] >> nth=0"],
       click: ".issue-grant[open] button[type=submit]",

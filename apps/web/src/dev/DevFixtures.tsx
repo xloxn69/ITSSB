@@ -43,12 +43,13 @@ export default function DevFixtures() {
         ? "email"
         : null;
   const signInFlow = useMemo(() => (signInVariant ? signInFixtureFlow(signInVariant) : null), [signInVariant]);
+  const trackingFlows = useMemo(() => familyFlowSource("default"), []);
   const store = useMemo(() => (family ? new TrackStore(fixtureSource(family)) : null), [family]);
   const staffSource = useMemo(() => (staff ? staffFixtureSource(staff, flowVariant === "access-unconfirmed") : null), [staff, flowVariant]);
   return (
     <Shell right={<span className="badge">Fictional data</span>}>
       {signInFlow && <SignInScreen flow={signInFlow} />}
-      {store && <TrackPage store={store} onSignIn={() => location.reload()} />}
+      {store && <FamilyApp source={trackingFlows} track={<TrackPage store={store} onSignIn={() => location.reload()} />} />}
       {staffSource && <StaffApp source={staffSource} />}
       {flowSource && flowStore && (
         <FamilyApp source={flowSource} track={<TrackPage store={flowStore} familySource={flowSource} onSignIn={() => location.reload()} />} />
