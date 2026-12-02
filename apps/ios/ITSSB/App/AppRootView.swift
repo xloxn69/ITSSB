@@ -276,7 +276,7 @@ struct SignedInTabs: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A sibling reserves real space even for nested navigation scroll views.
             SheetTabBar(selection: Binding(get: { tab }, set: { selected in
-                if selected == tab { tabRefresh += 1 }
+                if selected == tab { tabRefresh += 1 } else { WindowInput.resign() }
                 tab = selected
             }))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { navigationHeight = $0 }
@@ -316,7 +316,10 @@ struct SignedInTabs: View {
     }
 
     private var accountButton: some View {
-        Button { showsAccount = true } label: {
+        Button {
+            WindowInput.resign()
+            showsAccount = true
+        } label: {
             Label("Account", systemImage: AppSymbols.accountTab)
                 .labelStyle(.iconOnly)
         }

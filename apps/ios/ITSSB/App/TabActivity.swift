@@ -44,6 +44,16 @@ private struct TabInputVisibility: ViewModifier {
     }
 }
 
+/// Drops the keyboard before a tab switch or a presentation hides its editor. Resigning
+/// after the change is too late: a sheet records the active responder when it starts
+/// presenting and restores it on dismissal, reopening the keyboard over the kept draft.
+@MainActor
+enum WindowInput {
+    static func resign() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
 extension View {
     func tabPageVisibility() -> some View { modifier(TabPageVisibility()) }
     func tabInputVisibility() -> some View { modifier(TabInputVisibility()) }
