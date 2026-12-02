@@ -63,6 +63,8 @@ window.rosterTest = {
   /** A rider recorded after the trip started joins the loaded roster in name order. */
   insert(name) { return update(() => { trip.students.push(rider(name, 99, 'Oak & Pine')); trip.students.sort((a, b) => a.studentDisplayName.localeCompare(b.studentDisplayName)); }); },
   note(name, text) { return update(() => { find(name).driverNote = text; }); },
+  /** The driver records a rider, delivered the way a live update arrives: rendered later, outside any test step. */
+  driverRecordsLater(name, status) { recordFor(find(name), status, 'staff_recorded', 'Dana Driver'); for (const emit of listeners) emit(); },
   /** Moves the whole page down without a data change, as a late layout shift would. */
   shiftLayout(px) { const spacer = document.createElement('div'); spacer.style.height = px + 'px'; document.getElementById('root').before(spacer); },
 };
@@ -76,6 +78,7 @@ declare global {
       driverRecords(name: string, status: "boarded" | "not_boarded"): Promise<void>;
       insert(name: string): Promise<void>;
       note(name: string, text: string): Promise<void>;
+      driverRecordsLater(name: string, status: "boarded" | "not_boarded"): void;
       shiftLayout(px: number): void;
     };
   }
@@ -270,6 +273,24 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     await row(page, "Blake Example").waitFor();
     expect(await visibleRows(page)).toBe(1);
     expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe("Showing 1 of 60 riders.");
+  }), 20_000);
+
+  it("holds the answer on screen, even one shown just before the press", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    const whilePressed = await page.evaluate(() => new Promise<string>(resolve => {
+      const articles = document.getElementsByTagName("article");
+      const statusOf = (name: string) => [...articles].find(a => a.querySelector("h2")?.textContent === name)!;
+      const observer = new MutationObserver(() => {
+        if (!statusOf("Avery Example").querySelector(".status")!.textContent!.startsWith("Boarding recorded")) return;
+        observer.disconnect();
+        // The new record is on screen and its effects have not run: a press now must hold this answer, not the one before.
+        statusOf("Avery Fictional").querySelector("button")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerType: "mouse" }));
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(statusOf("Avery Example").querySelector(".status")!.textContent!)));
+      });
+      observer.observe(document.getElementById("root")!, { subtree: true, childList: true, characterData: true });
+      window.rosterTest.driverRecordsLater("Avery Example", "boarded");
+    }));
+    await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true })));
+    expect(whilePressed).toMatch(/^Boarding recorded · Staff recorded/);
   }), 20_000);
 
   it("lets a click arrive without a pointer press, as assistive technology may send it", () => withPage({ width: 1280, height: 900 }, async (page) => {

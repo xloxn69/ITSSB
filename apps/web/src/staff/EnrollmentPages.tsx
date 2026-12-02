@@ -20,7 +20,7 @@ import {
   type RunAttendanceStudent,
   type StudentSummary,
 } from "@itssb/contracts";
-import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StudentRecordEntry } from "./StudentRecordForm";
 import type { StudentRecordCommands } from "./studentRecordCommand";
@@ -131,7 +131,8 @@ export function useHeldWhilePressed<T>(latest: QueryState<T>, scope: string): Qu
   const [held, setHeld] = useState<{ value: QueryState<T>; scope: string } | null>(null);
   const shown = held && held.scope === scope && latest.kind === "ready" ? held.value : latest;
   const onScreen = useRef({ shown, scope });
-  useEffect(() => { onScreen.current = { shown, scope }; });
+  // During commit, before any later press can read it: a press must hold exactly what is on screen.
+  useLayoutEffect(() => { onScreen.current = { shown, scope }; });
   useEffect(() => {
     trackPresses();
     const listener = (holding: boolean) => {
