@@ -216,6 +216,22 @@ export function storageIndicator(o: Observed): Indicator {
   return make("storage", "ok", "Saving", "The active run's positions are saving on this device.");
 }
 
+/**
+ * Failures the driver must act on even while moving (tell the office): this bus
+ * is not saving positions, or the school server refuses this device. GPS loss
+ * has its own recovery panel. Being offline or unreachable is retried by the bus
+ * and stays in the status bar, as does the device-wide refused count.
+ */
+export function promotedFailures(o: Observed): Indicator[] {
+  if (o.snapshot === null || !serviceAnswering(o)) return [];
+  const out: Indicator[] = [];
+  const storage = storageIndicator(o);
+  if (storage.level === "problem") out.push(storage);
+  const status = o.snapshot.backend.status;
+  if (status === "credential_rejected" || status === "forbidden") out.push(cloudIndicator(o));
+  return out;
+}
+
 export function allIndicators(o: Observed): Indicator[] {
   return [
     serviceIndicator(o),

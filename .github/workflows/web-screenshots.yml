@@ -46,6 +46,9 @@ jobs:
       - name: Staff inventory search and retained commands
         working-directory: apps/web
         run: STAFF_INVENTORY_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/inventory.browser.test.ts
+      - name: Paged staff devices, drivers and each driver's grants
+        working-directory: apps/web
+        run: STAFF_FLEET_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/fleetInventory.browser.test.ts
       - name: Staff root entry, task navigation and workspace access
         working-directory: apps/web
         run: STAFF_NAV_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/live/workspace.browser.test.ts src/staff/navigation.browser.test.ts
@@ -103,6 +106,9 @@ jobs:
       - name: Office correction trip and approval transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/attendance.browser.test.ts
+      - name: Compact review queues, busy roster filters and steady press targets
+        working-directory: apps/web
+        run: STAFF_QUEUE_CAPTURES=build/screenshots STAFF_ROSTER_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/reviewQueues.browser.test.ts src/staff/attendanceRoster.browser.test.ts
       - name: Staff access confirmation transitions
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/staffAccess.browser.test.ts

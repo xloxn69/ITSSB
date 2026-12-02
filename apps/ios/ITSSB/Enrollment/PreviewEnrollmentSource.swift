@@ -6,13 +6,14 @@ import Foundation
 struct PreviewEnrollmentSource: EnrollmentSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
-        case requestsRetry, checkInRetry, homeward
+        case requestsRetry, checkInRetry, tripReadRetry, homeward
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
     var variant: Variant = .normal
     private let requestRecovery = PreviewRequestRecovery()
     private let checkInRecovery = PreviewCheckInRecovery()
+    private let tripRecovery = PreviewRequestRecovery()
 
     static let stops = [
         EligibleStop(id: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner"),
@@ -83,6 +84,10 @@ struct PreviewEnrollmentSource: EnrollmentSource {
                             recordedAt: Date().addingTimeInterval(-240))
             : nil
         let trip = TripCheckIn(runId: variant == .noTrip ? nil : "demo_run_001", record: record)
+        // The first read fails; Try again on the same screen reads the current trip.
+        if variant == .tripReadRetry, tripRecovery.failFirst() {
+            return AsyncThrowingStream { $0.finish(throwing: URLError(.networkConnectionLost)) }
+        }
         return AsyncThrowingStream { $0.yield(trip) }
     }
 

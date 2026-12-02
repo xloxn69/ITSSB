@@ -52,7 +52,7 @@ try {
     try {
       await page.goto(server.resolvedUrls!.local[0]!);
       if (wide) await page.addStyleTag({ content: ':root { --font-family: "DejaVu Sans", Verdana, sans-serif; }' });
-      await page.getByRole("button", { name: "Unlock driver", exact: true }).click();
+      // With no driver shift on this bus, Home leads with setting one up (A2-DRV-05).
       await page.getByRole("button", { name: "Set up shift", exact: true }).click();
       await page.locator("[data-screen=D26]").waitFor();
       await page.getByRole("heading", { name: "No managed shift", exact: true }).waitFor();

@@ -11,7 +11,7 @@ import {myRunReady,myRouteReady} from '@itssb/contracts/fixtures';import {instal
 installStyles();const mode=new URLSearchParams(location.search).get('case');
 if(mode==='workspace')window.history.replaceState(null,'','#/track');
 const env=body=>({schemaVersion:1,serverNowMs:1795609100000,...body});const watches=[],mutations=[];
-const assignments=['a','b'].map((id,i)=>({assignmentId:id,studentId:id,relationship:'guardian',direction:'to_school',
+const assignments=['a','b'].map((id,i)=>({assignmentId:id,studentId:id,relationship:mode==='student'&&!i?'self':'guardian',direction:'to_school',
  studentDisplayName:i?'Riley Fictional':'Sam Fictional',routeLabel:'Current route '+id,stopLabel:'Current stop '+id}));
 const record=(source='student_qr_claim',status='boarded')=>({checkInId:'record',source,status,recordedAtMs:1000,receivedAtMs:2000});
 const current=(id,checkIn=record(),runId='run-'+id)=>env({status:'ready',assignmentId:id,runId,checkIn});
@@ -21,7 +21,8 @@ const history=(id,cursor)=>env({status:'ready',assignmentId:id,nextCursor:cursor
  rosterCapturedAtMs:1795608000000,startedAtMs:1795608100000,endedAtMs:1795609000000,
  checkIn:i===3?null:record(i===0?'staff_correction':i===1?'staff_recorded':'student_qr_claim',i===0?'not_boarded':'boarded')}))});
 const family={watch(name,args,onValue,onError){const w={name,args:{...args},onValue,onError,stopped:false};watches.push(w);
- if(name==='checkIns:forAssignment')onValue(current(args.assignmentId));else if(name==='checkIns:receiptsForAssignment'){
+ if(name==='tracking:myAssignments')onValue(env({status:'ready',assignments}));
+ else if(name==='checkIns:forAssignment')onValue(current(args.assignmentId));else if(name==='checkIns:receiptsForAssignment'){
  if(mode==='failure'&&watches.filter(x=>x.name===name).length===1)onError(Error('Offline'));
  else if(mode==='empty')onValue(env({status:'ready',assignmentId:args.assignmentId,receipts:[],nextCursor:null}));
  else onValue(history(args.assignmentId,args.cursor));}else onValue(env({status:'ready',requests:[]}));return()=>{w.stopped=true;};},
@@ -33,7 +34,8 @@ const update=async change=>{globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await a
 window.receiptTest={watches,mutations,current,history,emit(i,value){return update(()=>watches[i].onValue(value));},
  nextRun(){return update(()=>emitRuns.get('a')({...myRunReady,assignmentId:'a',serverNowMs:Date.now(),run:{...myRunReady.run,runId:'next-run'}}));},
  fail(i){return update(()=>watches[i].onError(Error('Offline')));},remove(){return update(()=>emitAssignments(env({status:'ready',assignments:[]})));}};
-const familyApp=<FamilyApp source={family} track={<TrackPage store={new TrackStore(live)} familySource={family} onSignIn={()=>{}}/>}/>;
+const store=new TrackStore(live);
+const familyApp=<FamilyApp source={family} store={store} track={<TrackPage store={store} familySource={family} onSignIn={()=>{}}/>}/>;
 const staff={watch(name,args,emit){emit(env({status:'ready',routes:[]}));return()=>{};}};
 createRoot(document.getElementById('root')).render(<main className='shell'>{mode==='workspace'
  ?<WorkspaceRouter source={staff} family={familyApp} staff={<h1>Fictional staff workspace</h1>}/>:familyApp}</main>);
@@ -61,13 +63,19 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await server?.close(); });
 async function mounted(test: (page: Page) => Promise<void>, mode = "normal", width = 390, colorScheme: "light" | "dark" = "light") {
   const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme }); page.setDefaultTimeout(3000);
-  try { await page.goto(`${url}receipts-test?case=${mode}`); await test(page); } finally { await page.close(); }
+  try {
+    await page.route("https://tile.openstreetmap.org/**", route => route.abort());
+    await page.goto(`${url}receipts-test?case=${mode}`);
+    await test(page);
+  } finally { await page.close(); }
 }
 const records = (page: Page) => page.getByRole("region", { name: "Check-in records", exact: true });
 const rows = (page: Page) => page.locator("[data-receipt]");
 async function open(page: Page) {
-  await page.getByText("Recent trip records", { exact: true }).click();
-  await page.locator('details[open] > [aria-busy="false"]').waitFor();
+  const link = page.getByRole("link", { name: "Trip records", exact: true });
+  if (await link.getAttribute("aria-current") !== "page") await link.press("Enter");
+  await page.getByRole("heading", { name: "Trip records", exact: true }).waitFor();
+  await page.locator('.trip-record-history[aria-busy="false"]').waitFor();
 }
 async function index(page: Page, name: string, last = false) {
   return page.evaluate(({ name: queryName, last: latest }) => { const all = window.receiptTest.watches.map((w, i) => ({ w, i })).filter(({ w }) => w.name === queryName);
@@ -92,6 +100,25 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family read-only trip r
     expect(await records(page).getByRole("button", { name: "Check in", exact: true }).count()).toBe(0);
     expect(await page.evaluate(() => window.receiptTest.mutations.length)).toBe(0);
   }));
+  it("puts the current guardian record before the map and keeps history behind Trip records", () => mounted(async page => {
+    await records(page).getByText("Student scan recorded", { exact: true }).waitFor();
+    expect(await page.getByRole("link", { name: "Check in", exact: true }).count()).toBe(0);
+    expect(await page.evaluate(() => window.receiptTest.watches.filter(w => w.name === "checkIns:receiptsForAssignment").length)).toBe(0);
+    const receipt = await records(page).boundingBox();
+    const map = await page.getByRole("region", { name: "Route map", exact: true }).boundingBox();
+    expect(receipt!.y).toBeLessThan(map!.y);
+    await open(page);
+    expect(await page.getByRole("region", { name: "Route map", exact: true }).count()).toBe(0);
+    expect(await rows(page).count()).toBe(10);
+  }));
+  it("keeps the approved student's check-in action separate from records", () => mounted(async page => {
+    const checkIn = page.getByRole("link", { name: "Check in", exact: true });
+    await checkIn.waitFor();
+    await open(page);
+    await checkIn.press("Enter");
+    await page.getByRole("heading", { name: "Check in", exact: true }).waitFor();
+    expect(await records(page).count()).toBe(0);
+  }, "student"));
   it("hides the previous current record when tracking advances before the receipt subscription", () => mounted(async page => {
     await records(page).getByText("Student scan recorded", { exact: true }).waitFor();
     const current = await index(page, "checkIns:forAssignment");
@@ -102,8 +129,14 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family read-only trip r
   }));
   it("pages bounded recorded facts with captured labels, sources and missing outcomes", () => mounted(async page => {
     await open(page); expect(await rows(page).count()).toBe(10);
-    expect(await rows(page).first().innerText()).toContain("Former stop a");
     expect(await rows(page).first().innerText()).toContain("Corrected to not boarded by staff");
+    expect(await rows(page).first().innerText()).not.toContain("Roster received");
+    await capture(page, "history-compact");
+    await rows(page).first().locator("summary").press("Enter");
+    expect(await rows(page).first().innerText()).toContain("Former stop a");
+    expect(await rows(page).first().innerText()).toContain("Roster received");
+    expect(await rows(page).first().innerText()).toContain("Received by school");
+    await capture(page, "history-detail");
     expect(await rows(page).nth(1).innerText()).toContain("Boarding recorded by staff");
     expect(await rows(page).nth(3).innerText()).toContain("No check-in recorded");
     const old = await index(page, "checkIns:receiptsForAssignment");
@@ -116,7 +149,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family read-only trip r
     expect(await page.locator('[data-receipt="a-run-10"]').count()).toBe(0);
   }));
   it("switches child without restoring previous records or cursors", () => mounted(async page => {
-    await open(page); const oldCurrent = await index(page, "checkIns:forAssignment"); const oldHistory = await index(page, "checkIns:receiptsForAssignment");
+    await open(page); const oldCurrent = await index(page, "checkIns:forAssignment", true); const oldHistory = await index(page, "checkIns:receiptsForAssignment");
     await page.getByRole("button", { name: "Older trips", exact: true }).click(); await page.locator('[data-receipt="a-run-10"]').waitFor();
     await page.getByRole("button", { name: "Riley Fictional", exact: true }).click();
     await records(page).getByText("Student scan recorded", { exact: true }).waitFor(); await open(page);
@@ -125,6 +158,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family read-only trip r
       await window.receiptTest.emit(current, window.receiptTest.current("a")); await window.receiptTest.emit(history, window.receiptTest.history("a"));
     }, { current: oldCurrent, history: oldHistory });
     expect(await records(page).innerText()).not.toContain("Sam Fictional");
+    await rows(page).first().locator("summary").press("Enter");
     expect(await rows(page).first().innerText()).toContain("Riley Fictional");
     expect(await page.getByRole("button", { name: "Newer trips", exact: true }).isDisabled()).toBe(true);
   }));
@@ -152,9 +186,27 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family read-only trip r
     await page.evaluate(i => window.receiptTest.emit(i, window.receiptTest.history("a")), old);
     expect(await rows(page).count()).toBe(0); await open(page); await page.locator('[data-receipt="a-run-0"]').waitFor();
   }));
+  it("drops visible records and their context when the browser backgrounds", () => mounted(async page => {
+    await open(page);
+    const old = await index(page, "checkIns:receiptsForAssignment");
+    const current = await index(page, "checkIns:forAssignment", true);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForFunction(ids => ids.every(i => window.receiptTest.watches[i]!.stopped), [old, current]);
+    expect(await page.getByRole("heading", { name: "Trip records", exact: true }).count()).toBe(0);
+    expect(await rows(page).count()).toBe(0);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await open(page);
+    expect(await index(page, "checkIns:receiptsForAssignment", true)).toBeGreaterThan(old);
+  }));
   it("stops hidden workspace reads and rejects their callbacks after fresh family entry", () => mounted(async page => {
     await open(page);
-    const current = await index(page, "checkIns:forAssignment");
+    const current = await index(page, "checkIns:forAssignment", true);
     const history = await index(page, "checkIns:receiptsForAssignment");
     await page.getByRole("button", { name: "Older trips", exact: true }).click();
     await page.locator('[data-receipt="a-run-10"]').waitFor();

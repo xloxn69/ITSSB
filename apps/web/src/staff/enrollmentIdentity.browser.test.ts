@@ -46,6 +46,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT=false;
 
 declare global { interface Window { enrollmentIdentityTest: { calls: { name: string; args: Record<string, unknown> }[]; confirms: string[] } } }
 
+// One guardian request's review detail shows at a time; the list selects which.
+const select = (page: Page, text: string) => page.getByRole("list", { name: "Guardian link requests on this page" }).getByRole("button", { name: new RegExp(text) }).click();
+const card = (page: Page) => page.locator(".staff-inventory-panel:not([hidden]) article");
+const linkVerified = (page: Page) => card(page).getByLabel("I verified this sign-in, the child's school record, and this relationship against school records.", { exact: true });
+const approveLink = (page: Page) => card(page).getByRole("button", { name: "Approve link", exact: true });
+
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment approval", () => {
   let server: ViteDevServer;
   let browser: Browser;
@@ -139,24 +145,24 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment app
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     return page;
   }
-  const card = (page: Page, text: string) => page.locator("article", { hasText: text });
-  const linkVerified = (page: Page, text: string) => card(page, text).getByLabel("I verified this sign-in, the child's school record, and this relationship against school records.", { exact: true });
-  const approveLink = (page: Page, text: string) => card(page, text).getByRole("button", { name: "Approve link", exact: true });
-
   it("guardian links show the verified sign-in beside the typed name and approve only the reviewed account", async () => {
     const page = await openLinks();
     try {
       // Two accounts typed the same name; their verified sign-ins tell them apart.
-      expect(await page.getByText("Guardian's stated name: Jordan Guardian", { exact: true }).count()).toBe(2);
-      expect(await card(page, "jordan.a@example.invalid").getByText("Verified email: jordan.a@example.invalid", { exact: true }).count()).toBe(1);
-      expect(await card(page, "jordan.b@example.invalid").getByText("Verified email: jordan.b@example.invalid", { exact: true }).count()).toBe(1);
-      expect(await card(page, "jordan.b@example.invalid").getByRole("link", { name: "Review this child's school record" }).getAttribute("href")).toBe("#/staff/students/child-linkB");
+      expect(await card(page).getByText("Guardian's stated name: Jordan Guardian", { exact: true }).count()).toBe(1);
+      expect(await card(page).getByText("Verified email: jordan.a@example.invalid", { exact: true }).count()).toBe(1);
+      await linkVerified(page).check();
+      // Rows show only what is needed to choose; the sign-in is checked in the selected detail.
+      await page.getByRole("list", { name: "Guardian link requests on this page" }).getByRole("button").nth(1).click();
+      expect(await card(page).getByText("Guardian's stated name: Jordan Guardian", { exact: true }).count()).toBe(1);
+      expect(await card(page).getByText("Verified email: jordan.b@example.invalid", { exact: true }).count()).toBe(1);
+      expect(await card(page).getByRole("link", { name: "Review this child's school record" }).getAttribute("href")).toBe("#/staff/students/child-linkB");
 
-      expect(await approveLink(page, "jordan.b@example.invalid").isDisabled()).toBe(true);
-      await linkVerified(page, "jordan.a@example.invalid").check();
-      expect(await approveLink(page, "jordan.b@example.invalid").isDisabled()).toBe(true);
-      await linkVerified(page, "jordan.b@example.invalid").check();
-      await approveLink(page, "jordan.b@example.invalid").click();
+      // The first account's verification does not carry to the second.
+      expect(await linkVerified(page).isChecked()).toBe(false);
+      expect(await approveLink(page).isDisabled()).toBe(true);
+      await linkVerified(page).check();
+      await approveLink(page).click();
       await page.waitForFunction(() => window.enrollmentIdentityTest.calls.length === 1);
       expect(await page.evaluate(() => window.enrollmentIdentityTest.calls)).toEqual([{ name: "guardianLinks:approve", args: { linkRequestId: "linkB", identityVerified: true } }]);
       expect(await page.evaluate(() => window.enrollmentIdentityTest.confirms)).toEqual([
@@ -168,12 +174,14 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment app
   it("an older guardian request without a verified sign-in cannot be approved, only rejected", async () => {
     const page = await openLinks();
     try {
-      const legacy = card(page, "Casey Guardian");
+      await select(page, "^Riley Fictional ");
+      const legacy = card(page);
+      expect(await legacy.getByText("Guardian's stated name: Casey Guardian", { exact: true }).count()).toBe(1);
       expect(await legacy.getByText("Sign-in name: Unavailable", { exact: true }).count()).toBe(1);
       expect(await legacy.getByText("Verified email: Unavailable — verify the sign-in through school records", { exact: true }).count()).toBe(1);
       await legacy.getByText(/^No verified sign-in email was recorded for this request/).waitFor();
-      expect(await linkVerified(page, "Casey Guardian").count()).toBe(0);
-      expect(await approveLink(page, "Casey Guardian").isDisabled()).toBe(true);
+      expect(await linkVerified(page).count()).toBe(0);
+      expect(await approveLink(page).isDisabled()).toBe(true);
       await legacy.getByLabel("Reason for rejecting").fill("Please redeem a new guardian code");
       await legacy.getByRole("button", { name: "Reject with this reason", exact: true }).click();
       await page.waitForFunction(() => window.enrollmentIdentityTest.calls.length === 1);

@@ -120,11 +120,18 @@ export async function refreshExpiredLockout(): Promise<boolean> {
  * software that only has the health endpoint. A 401 means the kiosk session
  * is gone (service restarted): get a new one and ask again.
  */
-export async function fetchSnapshot(): Promise<DeviceSnapshot> {
-  let res = await call("/api/status");
+export async function fetchSnapshot(includeCloseout = false): Promise<DeviceSnapshot> {
+  async function status() {
+    if (includeCloseout) {
+      const closeout = await call("/api/status/trip-closeout");
+      if (closeout.status !== 404) return closeout;
+    }
+    return call("/api/status");
+  }
+  let res = await status();
   if (res.status === 401) {
     await fetchSession();
-    res = await call("/api/status");
+    res = await status();
   }
   if (res.status === 404) res = await call("/health");
   if (!res.ok) throw new Error(`device service answered HTTP ${res.status}`);
