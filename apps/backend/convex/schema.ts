@@ -352,7 +352,10 @@ export default defineSchema({
     direction: routeDirection,
     currentVersionId: v.optional(v.id("routeVersions")),
     createdAtMs: v.number(),
-  }),
+  })
+    // Staff find a route's invitations by its name, and name a student's route without reading its recorded path.
+    .searchIndex("search_label", { searchField: "label" })
+    .index("by_current_version", ["currentVersionId"]),
 
   /**
    * A driver-recorded route awaiting staff review (docs/12 §4). Approval
@@ -407,7 +410,9 @@ export default defineSchema({
   students: defineTable({
     displayName: v.string(),
     userId: v.optional(v.id("users")),
-  }).index("by_user", ["userId"]).searchIndex("search_display_name", { searchField: "displayName" }),
+  }).index("by_user", ["userId"]).searchIndex("search_display_name", { searchField: "displayName" })
+    // Other records named exactly the same, so staff are warned wherever they fall in a list.
+    .index("by_display_name", ["displayName"]),
 
   /** A staff-approved student → route version → stop relationship (docs/07). */
   assignments: defineTable({
@@ -429,6 +434,8 @@ export default defineSchema({
     seatNoteCapturedAtMs: v.optional(v.number()),
   })
     .index("by_student", ["studentId"])
+    // A student's approved routes, read exactly however many ended before them.
+    .index("by_student_status", ["studentId", "status"])
     .index("by_route_version", ["routeVersionId"]),
 
   /**
@@ -467,7 +474,9 @@ export default defineSchema({
   })
     .index("by_guardian", ["guardianUserId"])
     .index("by_guardian_student", ["guardianUserId", "studentId"])
-    .index("by_student", ["studentId"]),
+    .index("by_student", ["studentId"])
+    // A student's approved guardians, read exactly however many links ended before them.
+    .index("by_student_status", ["studentId", "status"]),
 
   /**
    * A scoped opaque token (docs/09 §2–§3): a route enrollment invitation, a
@@ -504,7 +513,11 @@ export default defineSchema({
   })
     .index("by_token_hash", ["tokenHash"])
     .index("by_purpose", ["purpose", "issuedAtMs"])
-    .index("by_run", ["runId"]),
+    .index("by_run", ["runId"])
+    // Staff invitation lists: one route's or one student's invitations, newest first, and staff codes by name.
+    .index("by_route_issued", ["routeId", "issuedAtMs"])
+    .index("by_student_issued", ["studentId", "issuedAtMs"])
+    .searchIndex("search_display_name", { searchField: "displayName", filterFields: ["purpose"] }),
 
   /**
    * Attendance records (docs/09 §6–§9). Append-only: a correction is a new

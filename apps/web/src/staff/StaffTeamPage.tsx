@@ -1,11 +1,11 @@
-import { type ListStaffInvitationsResult, type ListStaffAccessResult, type StaffInvitationSummary } from "@itssb/contracts";
+import { type ListStaffAccessResult } from "@itssb/contracts";
 import { useState } from "react";
 import { CreatedInvitationHandoff } from "./InvitationHandoff";
+import { StaffInvitationList } from "./InvitationLists";
 import { StaffAccessDirectory } from "./StaffAccessDirectory";
-import { dateTime, invitationState } from "./format";
 import type { StaffSource } from "./source";
-import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
-import { useInvitationClock, unconfirmedExpiry, type InvitationClock } from "./useInvitationClock";
+import { Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
+import { useInvitationClock } from "./useInvitationClock";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -16,7 +16,6 @@ const DAY = 24 * 60 * 60 * 1000;
 export function StaffTeamPage({ source }: { source: StaffSource }) {
   const clock = useInvitationClock(source);
   const directory = useStaffQuery<Ready<ListStaffAccessResult>>(source, "staffAccess:list");
-  const { state } = useStaffQuery<Ready<ListStaffInvitationsResult>>(source, "staffInvitations:list");
   const { busy, outcome, last, act } = useMutation(source);
   const [name, setName] = useState("");
   const [issuedFor, setIssuedFor] = useState("");
@@ -62,71 +61,9 @@ export function StaffTeamPage({ source }: { source: StaffSource }) {
         <h2>Staff invitations</h2>
         {!clock.checking && !clock.confirmed && <button type="button" className="btn" onClick={clock.refresh}>Refresh expiry</button>}
         <p className="muted small">Revoking an invitation blocks future redemption only. A staff account that already joined remains active until explicitly deactivated in Staff access above.</p>
-        <Loaded state={state}>
-          {({ invitations }) =>
-            invitations.length === 0 ? (
-              <Empty text="No staff invitations yet." />
-            ) : (
-              <table className="responsive-table">
-                <thead>
-                  <tr>
-                    <th>For</th>
-                    <th>State</th>
-                    <th>Issued</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {invitations.map((i) => (
-                    <StaffInvitationRow key={i.invitationId} source={source} invitation={i} clock={clock} />
-                  ))}
-                </tbody>
-              </table>
-            )
-          }
-        </Loaded>
+        <StaffInvitationList source={source} clock={clock} />
       </section>
       </>}</Loaded>
     </div>
-  );
-}
-
-function StaffInvitationRow({
-  source,
-  invitation: i,
-  clock,
-}: {
-  source: StaffSource;
-  invitation: StaffInvitationSummary;
-  clock: InvitationClock;
-}) {
-  const { busy, outcome, run } = useMutation(source);
-  const view = invitationState(i, clock.nowMs ?? 0);
-  const text = view.pending && !clock.confirmed ? unconfirmedExpiry(clock) : view.text;
-  return (
-    <tr>
-      <td data-label="For">{i.displayName}</td>
-      <td data-label="State"><div>
-        <span>{text}</span>
-        {(!view.pending || !clock.confirmed) && <div className="muted small">Expires {dateTime(i.expiresAtMs)}</div>}
-      </div></td>
-      <td data-label="Issued">
-        {dateTime(i.issuedAtMs)}
-        {i.issuedByName && <div className="muted small">by {i.issuedByName}</div>}
-      </td>
-      <td>
-        {!i.revoked && (
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void run("staffInvitations:revoke", { invitationId: i.invitationId }, "Invitation revoked. Existing staff access is unchanged.")}
-          >
-            Revoke invitation
-          </button>
-        )}
-        <Outcome outcome={outcome} />
-      </td>
-    </tr>
   );
 }

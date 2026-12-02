@@ -55,6 +55,9 @@ jobs:
       - name: Invitation expiry and clock recovery
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationExpiry.browser.test.ts
+      - name: Paged route, guardian and staff invitations
+        working-directory: apps/web
+        run: STAFF_INVITATION_SCREENSHOTS=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/invitationPaging.browser.test.ts
       - name: Family request history recovery
         working-directory: apps/web
         run: ITSSB_BROWSER_TESTS=1 bun x vitest run src/family/requests.browser.test.ts
