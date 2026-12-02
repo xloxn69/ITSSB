@@ -294,6 +294,16 @@ export function rosterView(ui: StudentUi, c: StudentController, now: number): HT
   const undo = undoRecord(ui, now);
   if (ui.rosterPanel === "undo") {
     const tap = ui.lastTap;
+    const held = tap && ui.roster ? ui.corrections.get(correctionKey(ui.roster.runId, tap.assignmentId)) : undefined;
+    if (held && held.command.requestId !== tap?.correction?.requestId) {
+      // Another correction for this student waits for an answer: offer that one, as it is.
+      return h("main", { class: "page roster-undo" },
+        header("Correct last tap", () => c.setStudents({ rosterPanel: "list" })), message(ui),
+        h("div", { class: "card" }, h("h2", {}, tap?.name ?? "Last record"),
+          h("p", {}, "A correction for this student is waiting for the device's answer."),
+          h("p", { class: "muted" }, `It records ${STATUS_WORDS[held.command.status].toLowerCase()} with the reason “${held.command.reason}”. Open it to retry that same correction.`),
+          button("Open waiting correction", () => c.undoTap(), { primary: true, disabled: ui.busy })));
+    }
     const status = tap?.correction?.status ?? (tap?.status === "boarded" ? "not_boarded" : "boarded");
     return h("main", { class: "page roster-undo" },
       header("Correct last tap", () => c.setStudents({ rosterPanel: "list" })), message(ui),

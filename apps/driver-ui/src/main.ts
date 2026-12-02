@@ -747,6 +747,14 @@ const sctl: StudentController = {
     // shortcut, but the unanswered command keeps its exact retry in Details.
     const key = correctionKey(runId, tap.assignmentId);
     let held = sui.corrections.get(key);
+    if (held && held.command.requestId !== tap.correction?.requestId) {
+      // A full-form correction for this student is waiting: open it, frozen.
+      // This shortcut shows other details, so it never sends that command.
+      sui.assignmentId = tap.assignmentId;
+      sui.rosterPanel = "list";
+      this.go("D19");
+      return;
+    }
     if (!held) {
       const row = undoRecord(sui, performance.now());
       if (!row?.checkIn) return;

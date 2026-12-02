@@ -651,6 +651,43 @@ def test_a_correction_rechecks_the_record_under_the_write_lock(
     assert [a["requestId"] for a in corrections] == [first]
 
 
+def test_an_overlapping_retry_gets_the_saved_correction(tmp_path, pin_hash, backend, monkeypatch):
+    env = Env(tmp_path, pin_hash, backend)
+    env.roster()
+    env.action(type="recordAttendance", assignmentId="demo_assignment_002", status="boarded")
+    env.tick()
+    env.advance(ROSTER_REUSE_MS + 1)
+    roster = env.roster()[1]
+    reviewed = next(s for s in roster["students"] if s["assignmentId"] == "demo_assignment_002")
+    correction = {
+        "type": "correctAttendance",
+        "assignmentId": "demo_assignment_002",
+        "status": "not_boarded",
+        "reason": "Stayed home today",
+        "expectedCurrentCheckInId": reviewed["checkIn"]["checkInId"],
+    }
+    backend.mode = "down"
+    request_id = rid()
+    # The retry has passed the saved-request lookup; the original save commits
+    # just before the retry takes the write lock.
+    original = Database.transaction
+    started: list[bool] = []
+    raced: list[tuple[int, dict]] = []
+
+    def original_commits_first(self):
+        if self.write_guard is not None and not started:
+            started.append(True)
+            raced.append(env.action(requestId=request_id, **correction))
+        return original(self)
+
+    monkeypatch.setattr(Database, "transaction", original_commits_first)
+    code, body = env.action(requestId=request_id, **correction)
+    assert raced and raced[0][0] == 200
+    assert code == 200 and body["action"]["requestId"] == request_id
+    corrections = [a for a in env.actions().values() if a["type"] == "correctAttendance"]
+    assert [a["requestId"] for a in corrections] == [request_id]
+
+
 def test_a_correction_needs_an_existing_record(tmp_path, pin_hash, backend):
     env = Env(tmp_path, pin_hash, backend)
     env.roster()

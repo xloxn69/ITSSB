@@ -759,6 +759,11 @@ class StudentDesk:
             db.write_guard = guard
             try:
                 with db.transaction() as tx:
+                    # This request may have been saved while it waited for the write
+                    # lock (an overlapping retry): answer with that saved change.
+                    seen = self._seen(db, request_id, intent, run_id)
+                    if seen is not None:
+                        return seen
                     if (
                         kind == "removeAssignment"
                         and tx.execute(

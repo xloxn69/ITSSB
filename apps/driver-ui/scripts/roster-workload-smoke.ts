@@ -35,7 +35,7 @@ try {
       window.fetch = async (...args) => { tracker.pending++; try { const r = await original(...args); await r.clone().text(); return r; } finally { tracker.pending--; } };
     });
     let elapsed = 0; const now = () => NOW + elapsed;
-    let locked = false, moving = false, stale = false, loseCorrection = false, refuseCorrection = false, gateCorrection = false;
+    let locked = false, moving = false, stale = false, loseCorrection = false, refuseCorrection = false, gateCorrection = false, dropCorrection = false;
     let driverId = "fictional_driver";
     const runId = "fictional_run";
     const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
@@ -69,6 +69,8 @@ try {
       }
       if (path === "/api/roster-actions") {
         const command = route.request().postDataJSON() as Record<string, unknown>; writes.push(command);
+        // A request that never reached the device: nothing is saved, and no answer comes back.
+        if (command.type === "correctAttendance" && dropCorrection) { dropCorrection = false; await route.abort("timedout"); return; }
         if (command.type === "correctAttendance" && gateCorrection) { gateCorrection = false; status = 409; body = { error: "NOT_PARKED", message: "Stop safely and confirm parked first." }; }
         else if (command.type === "correctAttendance" && refuseCorrection) { status = 409; body = { error: "CORRECTION_CHANGED", message: "The attendance record changed. Review it before correcting." }; }
         else {
@@ -219,6 +221,22 @@ try {
       await fit(page, `${prefix}-undo-retry-in-details`);
       await button("Retry same correction").click(); await button("Correct attendance").waitFor();
       assert.deepEqual(writes[writes.length - 1], writes[undoAt]);
+      await page.getByRole("button", { name: /Back$/ }).click();
+      // A full-form correction that never reached the device: Undo for the same tap opens it, never sends it unseen.
+      await filters(); await button("Clear all filters").click(); await search("Example 043");
+      await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").waitFor();
+      await rows().getByRole("button", { name: "Details" }).click(); await button("Correct attendance").click();
+      await reasonBox().fill("Checked the seating chart");
+      dropCorrection = true; await button("Save correction").click(); await button("Retry same correction").waitFor();
+      const heldAt = writes.length - 1;
+      await page.getByRole("button", { name: /Back$/ }).click(); await page.getByRole("button", { name: /Back$/ }).click();
+      await button("Undo tap").click();
+      await page.getByText("A correction for this student is waiting for the device's answer.", { exact: true }).waitFor();
+      await fit(page, `${prefix}-undo-opens-waiting-correction`);
+      await button("Open waiting correction").click();
+      assert.match(await page.locator(".student-form").innerText(), /Reason: Checked the seating chart/);
+      await button("Retry same correction").click(); await button("Correct attendance").waitFor();
+      assert.deepEqual(writes[writes.length - 1], writes[heldAt]);
       await page.getByRole("button", { name: /Back$/ }).click();
       await filters(); await button("Clear all filters").click(); await search("Example 035");
       await rows().getByRole("button", { name: "Record boarding", exact: true }).click(); await button("Undo tap").click();
