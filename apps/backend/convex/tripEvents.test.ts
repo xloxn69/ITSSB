@@ -349,6 +349,24 @@ describe("narrow completion after the driver shift expires (docs/08 §6)", () =>
     expect((await post(t, "/device/v1/trip-events", SECRET_A, startBody(routeB, { requestId: "41111111-2222-4333-8444-555555555555" }))).status).toBe(403);
   });
 
+  it("an accepted end keeps its answer after the shift is withdrawn, so a bus that lost it can finish", async () => {
+    const { t, runId, grantA } = await startedThenExpired();
+    const end = endBody(runId, { capturedAtMs: Date.now() - MIN, lastRunSequence: null });
+    const first = await post(t, "/device/v1/trip-events", SECRET_A, end);
+    expect(first.body).toMatchObject({ status: "accepted", state: "completed", runId });
+    await t.run((ctx) => ctx.db.patch(grantA, { revoked: true }));
+    // The bus lost that answer and resends the exact end: the same answer.
+    const retry = await post(t, "/device/v1/trip-events", SECRET_A, end);
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ status: "accepted", runId, endedAtMs: first.body.endedAtMs });
+    // Anything else with the withdrawn grant is still refused.
+    const other = await post(t, "/device/v1/trip-events", SECRET_A, { ...end, requestId: "61111111-2222-4333-8444-555555555555" });
+    expect(other.status).toBe(403);
+    expect(other.body.error?.code).toBe("GRANT_NOT_AUTHORIZED");
+    const changed = await post(t, "/device/v1/trip-events", SECRET_A, { ...end, capturedAtMs: (end.capturedAtMs as number) - 1000 });
+    expect(changed.status).toBe(403);
+  });
+
   it("a withdrawn grant, or one past the completion window, cannot end even its own run", async () => {
     const { t, runId, grantA } = await startedThenExpired();
     await t.run((ctx) => ctx.db.patch(grantA, { revoked: true }));
