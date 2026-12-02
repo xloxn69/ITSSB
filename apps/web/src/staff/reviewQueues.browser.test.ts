@@ -27,6 +27,7 @@ const child = (studentId, displayName) => ({ studentId, displayName, hasOwnAccou
 let found = [child('student-riley', 'Riley Example'), child('student-robin', 'Robin Example')];
 const searches = new Set();
 const listeners = new Set();
+const pageFailers = new Set();
 const calls = [];
 window.confirm = () => true;
 async function update(change) {
@@ -35,15 +36,16 @@ async function update(change) {
   finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
 }
 const source = {
-  watch(name, args, emit) {
+  watch(name, args, emit, fail) {
     if (name === 'routes:list') emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, routes: [] });
     else if (name === 'students:search') {
-      const send = () => emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, students: args.text.length >= 2 ? structuredClone(found) : [], hasMore: false });
+      const matching = () => found.filter(c => c.displayName.toLowerCase().includes(args.text.toLowerCase()));
+      const send = () => emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, students: args.text.length >= 2 ? structuredClone(matching()) : [], hasMore: false });
       searches.add(send); send(); return () => searches.delete(send);
     }
     else if (name.endsWith(':pageRequests')) {
       const send = () => emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, requests: structuredClone(requests), nextCursor: null });
-      listeners.add(send); send(); return () => listeners.delete(send);
+      listeners.add(send); pageFailers.add(fail); send(); return () => { listeners.delete(send); pageFailers.delete(fail); };
     } else throw Error('Unexpected query ' + name);
     return () => {};
   },
@@ -62,6 +64,14 @@ window.queueTest = {
   decideElsewhere(id) { return update(() => { requests = requests.filter(r => idOf(r) !== id); }); },
   /** A newer request arrives at the top of the waiting list. */
   arrive() { return update(() => { requests = [{ ...(links ? link(5) : enrollment(5)), submittedAtMs: Date.UTC(2026, 10, 30, 13) }, ...requests]; }); },
+  /** The request read fails, as when the connection drops. */
+  async failPage() {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    try { await act(async () => { for (const onError of pageFailers) onError(Error('Fictional outage')); }); }
+    finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
+  },
+  /** The request read recovers. */
+  recoverPage() { return update(() => {}); },
   /** A newly saved school record starts matching the child-record search. */
   async searchArrives() {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -84,6 +94,8 @@ declare global {
       decideElsewhere(id: string): Promise<void>;
       arrive(): Promise<void>;
       searchArrives(): Promise<void>;
+      failPage(): Promise<void>;
+      recoverPage(): Promise<void>;
       shiftLayout(px: number): void;
     };
   }
@@ -244,6 +256,9 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
       else { await page.mouse.move(x, y); await page.mouse.down(); }
       await page.evaluate(() => window.queueTest.arrive());
       expect(await target.boundingBox()).toEqual(before);
+      // Still pressed: the count describes the list as shown, with what is waiting.
+      expect(await page.getByRole("status").filter({ hasText: /waiting for review on this page/ }).innerText())
+        .toBe("5 requests waiting for review on this page when this list was shown. 1 new request is waiting.");
       if (input === "touch") await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       else await page.mouse.up();
       await touch.detach();
@@ -291,5 +306,32 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
     await detail(page).getByRole("alert").filter({ hasText: "That tap did nothing because the screen changed under it. Check your choice and tap again." }).waitFor();
     expect(await detail(page).getByText(/^Selected school child/).count()).toBe(0);
     await capture(page, "child-search-tap-dropped");
+  }), 20_000);
+
+  it("says so and selects nothing when a read failure interrupts a press on the list", () => withPage("enrollment", 1280, async (page) => {
+    const box = (await choose(page, "Casey Fictional").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => window.queueTest.failPage());
+    await page.evaluate(() => window.queueTest.recoverPage());
+    await page.mouse.up();
+    await page.getByRole("alert").filter({ hasText: "That tap did nothing because the screen changed under it. Check your choice and tap again." }).first().waitFor();
+    expect(await choose(page, "Casey Fictional").getAttribute("aria-pressed")).toBe("false");
+    expect(await page.evaluate(() => window.queueTest.calls)).toEqual([]);
+  }), 20_000);
+
+  it("describes empty child-record matches as shown while a newer match waits during a press", () => withPage("enrollment", 1280, async (page) => {
+    await detail(page).getByLabel("School child record", { exact: true }).selectOption("existing");
+    await detail(page).getByLabel("Search school children by name", { exact: true }).fill("Rowan");
+    await detail(page).getByText("No matching children. Check spelling before creating a separate record.", { exact: true }).waitFor();
+    const box = (await page.getByRole("button", { name: "Back to request list", exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => window.queueTest.searchArrives());
+    // Still pressed: the held matches never claim there is no such child.
+    expect(await detail(page).getByText(/^No matching children\. Check spelling/).count()).toBe(0);
+    await detail(page).getByText("No matching children when this list was shown. 1 new match is waiting.", { exact: true }).waitFor();
+    await page.mouse.up();
+    await detail(page).getByRole("button", { name: /^Rowan Example ·/ }).waitFor();
   }), 20_000);
 });

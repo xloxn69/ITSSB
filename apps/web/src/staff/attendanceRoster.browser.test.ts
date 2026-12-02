@@ -27,6 +27,7 @@ const trip = { schemaVersion: 1, status: 'ready', serverNowMs: T0 + 600000, runI
   startedAtMs: T0 - 600000, expectedRosterAvailable: true, students: names.map((name, i) => rider(name, i)) };
 const listeners = new Set();
 const failers = new Set();
+const receivers = new Set();
 const calls = [];
 let stamp = T0 + 600000;
 async function update(change) {
@@ -43,9 +44,11 @@ function recordFor(s, status, source, byName, reason = null) {
 }
 const source = {
   watch(name, args, onValue, onError) {
-    const emit = () => onValue(structuredClone(trip));
-    listeners.add(emit); failers.add(onError); emit();
-    return () => { listeners.delete(emit); failers.delete(onError); };
+    // Another trip is a different run with other riders, so its rows are other controls.
+    const emit = () => onValue(structuredClone(args.runId === trip.runId ? trip
+      : { ...trip, runId: args.runId, routeLabel: 'Fictional Route 9', students: trip.students.slice(30) }));
+    listeners.add(emit); failers.add(onError); receivers.add(onValue); emit();
+    return () => { listeners.delete(emit); failers.delete(onError); receivers.delete(onValue); };
   },
   async mutate(name, args) {
     calls.push({ name, args });
@@ -78,6 +81,12 @@ window.rosterTest = {
     try { await act(async () => { for (const onError of failers) onError(Error('Fictional outage')); }); }
     finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
   },
+  /** Staff access ends, as when an administrator deactivates this account. */
+  async deny() {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    try { await act(async () => { for (const onValue of receivers) onValue({ schemaVersion: 1, status: 'access_unavailable', reason: 'not_permitted' }); }); }
+    finally { globalThis.IS_REACT_ACT_ENVIRONMENT = false; }
+  },
   /** The read recovers with a record the driver made meanwhile. */
   recoverWith(name, status) { return update(() => { recordFor(find(name), status, 'staff_recorded', 'Dana Driver'); }); },
   /** Opens another trip's page, as following a link does. */
@@ -97,6 +106,7 @@ declare global {
       driverRecordsLater(name: string, status: "boarded" | "not_boarded"): void;
       shiftLayout(px: number): void;
       fail(): Promise<void>;
+      deny(): Promise<void>;
       recoverWith(name: string, status: "boarded" | "not_boarded"): Promise<void>;
       show(runId: string): Promise<void>;
     };
@@ -148,10 +158,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
   }, 30_000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
-  async function withPage(viewport: { width: number; height: number }, test: (page: Page) => Promise<void>) {
+  async function withPage(viewport: { width: number; height: number }, test: (page: Page) => Promise<void>, options: { clock?: boolean } = {}) {
     const page = await browser.newPage({ viewport, hasTouch: true });
     page.setDefaultTimeout(4000);
     try {
+      if (options.clock) await page.clock.install();
       // The first load compiles the page; the shorter limit is for interactions.
       await page.goto(`${url}roster-test`, { timeout: 15_000 });
       await page.getByRole("heading", { name: "Fictional Route 22", exact: true }).waitFor({ timeout: 15_000 });
@@ -239,7 +250,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     // The counts follow the loaded roster, not the filtered view.
     await page.getByText("Loaded roster: 60 riders · 21 recorded boarded · 1 recorded not boarded · 38 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
     await page.getByText("Records changed since: 2 shown riders no longer match.", { exact: true }).waitFor();
-    await page.getByText("Showing 10 of 60 riders, as matched when you filtered.", { exact: true }).waitFor();
+    await page.getByText("Showing 10 of 60 riders when this list was shown.", { exact: true }).waitFor();
     await capture(page, "changed-after-filter");
     await page.getByRole("button", { name: "Show current matches", exact: true }).press("Enter");
     expect(await visibleRows(page)).toBe(8);
@@ -347,6 +358,67 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("busy trip roster", () =
     expect(await visibleRows(page)).toBe(2);
     await page.getByText("Showing 2 of 60 riders.", { exact: true }).waitFor();
     expect(await page.getByText(/^Records changed since/).count()).toBe(0);
+  }), 20_000);
+
+  // Every way a press can outlive its hold or the control it started on. Each ends with a notice and no write.
+  const DROPPED = "That tap did nothing because the screen changed under it. Check your choice and tap again.";
+  for (const path of ["read failure", "lost access", "trip change", "hold time limit", "keyboard action", "layout shift", "pointer cancel"] as const) {
+    it(`says so and writes nothing when ${path} interrupts a press`, () => withPage({ width: 1280, height: 1400 }, async (page) => {
+      const box = (await row(page, "Avery Sample").getByRole("button", { name: "Record boarded", exact: true }).boundingBox())!;
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const touch = await page.context().newCDPSession(page);
+      if (path === "pointer cancel") await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      else { await page.mouse.move(x, y); await page.mouse.down(); }
+      if (path === "read failure" || path === "pointer cancel") {
+        await page.evaluate(() => window.rosterTest.fail());
+        await page.evaluate(() => window.rosterTest.recoverWith("Avery Example", "boarded"));
+      } else if (path === "lost access") await page.evaluate(() => window.rosterTest.deny());
+      else if (path === "trip change") await page.evaluate(() => window.rosterTest.show("another-fictional-run"));
+      else if (path === "hold time limit") {
+        await page.clock.runFor(6_000);
+        await page.evaluate(() => window.rosterTest.insert("Aaron Example"));
+      } else if (path === "keyboard action") {
+        // A keyboard action opens a correction above the pressed row while the pointer is still down.
+        await row(page, "Avery Placeholder").getByRole("button", { name: "Correct attendance", exact: true }).focus();
+        await page.keyboard.press("Enter");
+      } else await page.evaluate(() => window.rosterTest.shiftLayout(200));
+      if (path === "pointer cancel") await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+      else await page.mouse.up();
+      await touch.detach();
+      await page.getByRole("alert").filter({ hasText: DROPPED }).first().waitFor();
+      expect(await page.evaluate(() => window.rosterTest.calls)).toEqual([]);
+      await capture(page, `tap-dropped-${path.replaceAll(" ", "-")}`);
+    }, { clock: path === "hold time limit" }), 20_000);
+  }
+
+  it("describes a held filtered view as shown, with the waiting matches, while Clear filters is pressed", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    await page.getByLabel("Attendance record", { exact: true }).selectOption("not_boarded");
+    await page.getByText("No riders match these filters. Clear filters to see the whole roster.", { exact: true }).waitFor();
+    const box = (await page.getByRole("button", { name: "Clear filters", exact: true }).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => window.rosterTest.driverRecords("Blake Example", "not_boarded"));
+    // Still pressed: the held view never claims absence, and says what is waiting.
+    expect(await page.getByText(/^No riders match these filters/).count()).toBe(0);
+    await page.getByText("No riders matched when this list was shown. 1 more rider matches now. Clear filters to see the whole roster.", { exact: true }).waitFor();
+    await page.getByText("Showing 0 of 60 riders when this list was shown; 1 more rider matches now.", { exact: true }).waitFor();
+    await page.mouse.up();
+    await row(page, "Blake Example").waitFor();
+    expect(await visibleRows(page)).toBe(60);
+  }), 20_000);
+
+  it("labels held counts as shown, with the waiting changes, during a row press, without moving the press", () => withPage({ width: 1280, height: 900 }, async (page) => {
+    const target = row(page, "Avery Fictional").getByRole("button", { name: "Record boarded", exact: true });
+    const before = (await target.boundingBox())!;
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => window.rosterTest.driverRecords("Avery Example", "boarded"));
+    await page.getByText("When shown: 60 riders · 20 recorded boarded · 0 recorded not boarded · 40 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
+    await page.getByText("Showing all 60 riders when this list was shown; 1 shown rider has a newer record.", { exact: true }).waitFor();
+    expect(await target.boundingBox()).toEqual(before);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.rosterTest.calls.length === 1);
+    await page.getByText("Loaded roster: 60 riders · 22 recorded boarded · 0 recorded not boarded · 38 nothing recorded. Records are reports, not a headcount.", { exact: true }).waitFor();
   }), 20_000);
 
   it("lets a click arrive without a pointer press, as assistive technology may send it", () => withPage({ width: 1280, height: 900 }, async (page) => {

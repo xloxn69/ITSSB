@@ -1,6 +1,6 @@
 import { MAX_STUDENT_NAME_LENGTH, type EnrollmentApplicantAccount, type EnrollmentRelationship, type EnrollmentRequestForReview, type SearchStudentsResult, type StudentSummary } from "@itssb/contracts";
 import { useState } from "react";
-import { TapDropped, useHeldWhilePressed } from "./EnrollmentPages";
+import { TapDropped, heldBack, useHeldWhilePressed } from "./EnrollmentPages";
 import type { StaffSource } from "./source";
 import { Loaded, type Ready, useStaffQuery } from "./ui";
 
@@ -67,6 +67,9 @@ function ExistingChild({ source, anchor, selected, onSelect }: {
   const { state } = useStaffQuery<Ready<SearchStudentsResult>>(source, "students:search", { text: text.trim() });
   // A match cannot move while staff press it; a tap that still lands elsewhere is reported above the matches.
   const shown = useHeldWhilePressed(state, text.trim());
+  // While a press holds these matches as shown, their texts say so and name what is waiting.
+  const waiting = shown !== state && shown.kind === "ready" && state.kind === "ready"
+    ? heldBack(shown.value.students, state.value.students, student => student.studentId, ["match", "matches"]) : null;
   return <div className="stack">
     <label>Search school children by name
       <input value={text} maxLength={MAX_STUDENT_NAME_LENGTH} onChange={(e) => { setText(e.target.value); onSelect(null); }} autoComplete="off" />
@@ -78,11 +81,11 @@ function ExistingChild({ source, anchor, selected, onSelect }: {
       <button type="button" className="btn" onClick={() => onSelect(null)}>Choose a different child</button>
     </div> : text.trim().length >= 2 ? <Loaded state={shown}>{({ students, hasMore }) => <div className="stack" data-tap-anchor={anchor}>
       <TapDropped at={anchor} />
-      {students.length === 0 && <p>No matching children. Check spelling before creating a separate record.</p>}
+      {students.length === 0 && <p>{waiting ? `No matching children when this list was shown. ${waiting}.` : "No matching children. Check spelling before creating a separate record."}</p>}
       {students.map((student) => <button key={student.studentId} type="button" className="btn" onClick={() => onSelect(student)}>
         {student.displayName} · {student.hasOwnAccount ? "Student sign-in" : "No student sign-in"} · {student.assignments.map(a => `${a.routeLabel}, ${a.stopLabel}`).join("; ") || "No assignments"}
       </button>)}
-      {hasMore && <p className="muted small">Showing 20 matches. Refine the name to find another record.</p>}
+      {hasMore && <p className="muted small">Showing 20 matches{waiting && " when this list was shown"}. Refine the name to find another record.</p>}
     </div>}</Loaded> : <p className="muted small">Enter at least two characters. Matching a name never verifies identity.</p>}
   </div>;
 }

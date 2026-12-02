@@ -74,15 +74,37 @@ const PRESS_TARGET = "button";
 const PRESS_RELEASE_WAIT_MS = 1_000;
 const PRESS_HOLD_LIMIT_MS = 5_000;
 
+/** The part of a page a control belongs to: its nearest `data-tap-anchor` (a rider, a request or a section). */
+function anchorOf(element: Element): string {
+  return element.closest("[data-tap-anchor]")?.getAttribute("data-tap-anchor") ?? "page";
+}
+
+/** What a control is: the rider or request it belongs to (its anchor) plus its action (its words). */
+function controlIdentity(button: Element): string {
+  return `${anchorOf(button)}\n${button.textContent?.trim() ?? ""}`;
+}
+
+interface Press {
+  /** The button pressed, or none when the press began elsewhere. */
+  button: Element | null;
+  identity: string;
+  anchor: string;
+  /** The guarded page the press began in. */
+  guard: string | null;
+  /** Judged not to reach its control: the page has said so, and its click must not act. */
+  dropped: boolean;
+}
+
 /**
- * One pointer press at a time, page-wide: the button (or none) under the
- * latest primary press until its click is judged, and whether a button press
- * is holding live data still.
+ * One pointer press at a time, page-wide, until its click is judged; whether
+ * a button press is holding live data still; and each guarded page, told
+ * where a dropped press landed.
  */
 const press = {
-  current: null as { button: Element | null } | null,
+  current: null as Press | null,
   holding: false,
   listeners: new Set<(holding: boolean) => void>(),
+  guards: new Map<string, (anchor: string) => void>(),
 };
 let pressesTracked = false;
 
@@ -90,6 +112,24 @@ function setHolding(holding: boolean) {
   if (press.holding === holding) return;
   press.holding = holding;
   for (const listener of press.listeners) listener(holding);
+}
+
+/**
+ * The rule for every path that ends or skips the hold: when a press ends, it
+ * is dropped if its control is gone or changed, or the release lands anywhere
+ * else. Its page then says so where the release landed (or where the control
+ * was), and no click from it may act.
+ */
+function judgeRelease(current: Press, landing: Element | null, cancelled: boolean) {
+  if (!current.button || current.dropped) return;
+  const gone = !current.button.isConnected || controlIdentity(current.button) !== current.identity;
+  const elsewhere = !cancelled && (landing?.closest(PRESS_TARGET) ?? null) !== current.button;
+  if (!gone && !elsewhere) return;
+  current.dropped = true;
+  if (!current.guard) return;
+  const page = document.querySelector(`[data-tap-guard="${CSS.escape(current.guard)}"]`);
+  const pressedAnchor = page?.querySelector(`[data-tap-anchor="${CSS.escape(current.anchor)}"]`) ? current.anchor : null;
+  press.guards.get(current.guard)?.(landing && page?.contains(landing) ? anchorOf(landing) : pressedAnchor ?? "page");
 }
 
 function trackPresses() {
@@ -100,26 +140,37 @@ function trackPresses() {
   const release = () => { clearTimeout(hold); setHolding(false); };
   document.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
-    const button = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
-    press.current = { button };
+    const target = event.target instanceof Element ? event.target : null;
+    const button = target?.closest(PRESS_TARGET) ?? null;
+    press.current = {
+      button, identity: button ? controlIdentity(button) : "", anchor: button ? anchorOf(button) : "page",
+      guard: target?.closest("[data-tap-guard]")?.getAttribute("data-tap-guard") ?? null, dropped: false,
+    };
     clearTimeout(expiry);
     if (!button) return;
     clearTimeout(hold);
     hold = setTimeout(release, PRESS_HOLD_LIMIT_MS);
     setHolding(true);
   }, true);
-  window.addEventListener("pointerup", () => {
+  window.addEventListener("pointerup", event => {
+    if (!event.isPrimary) return;
     const current = press.current;
+    // Where the pointer is now: a touch pointerup names the pressed element, not what is under the finger.
+    if (current) judgeRelease(current, document.elementFromPoint(event.clientX, event.clientY), false);
     clearTimeout(expiry);
     // A press whose click never comes (dragged away, held down) stops counting soon after release.
     expiry = setTimeout(() => { if (press.current === current) press.current = null; }, PRESS_RELEASE_WAIT_MS);
     if (press.holding) { clearTimeout(hold); hold = setTimeout(release, PRESS_RELEASE_WAIT_MS); }
   }, true);
-  window.addEventListener("pointercancel", () => { press.current = null; release(); }, true);
-  // A touch click can arrive in a later task than its pointerup: release after it is handled.
-  window.addEventListener("click", () => { if (press.holding) { clearTimeout(hold); hold = setTimeout(release, 0); } }, true);
-  // Bubble phase: after a guard has judged the click.
-  window.addEventListener("click", () => { press.current = null; });
+  window.addEventListener("pointercancel", () => {
+    if (press.current) judgeRelease(press.current, null, true);
+    press.current = null;
+    release();
+  }, true);
+  // A pointer click (never a keyboard one) ends the hold once handled; a touch click can follow its pointerup.
+  window.addEventListener("click", event => { if (event.detail !== 0 && press.holding) { clearTimeout(hold); hold = setTimeout(release, 0); } }, true);
+  // Bubble phase: after a guard has judged the click. A keyboard click is no part of a pointer press.
+  window.addEventListener("click", event => { if (event.detail !== 0) press.current = null; });
 }
 
 /**
@@ -153,26 +204,32 @@ export function useHeldWhilePressed<T>(latest: QueryState<T>, scope: string): Qu
 export const TapDropContext = createContext<string | null>(null);
 
 /**
- * Drops a click that follows a press but lands on a different button,
- * instead of acting on another child, and keeps where it landed so that part
- * of the page can say so. A click with no press seen (keyboard or assistive
- * technology) always goes through; the next one that does clears the notice.
+ * Guards one page: a click from a press judged dropped never acts, and a
+ * click that follows a press but lands on a different button is dropped too;
+ * either way the part of the page where it landed says so. A click with no
+ * press (keyboard or assistive technology) always goes through, and the next
+ * one that does clears the notice.
  */
 export function useTapGuard() {
+  const guard = useId();
   const [dropped, setDropped] = useState<string | null>(null);
-  useEffect(() => { trackPresses(); }, []);
+  useEffect(() => {
+    trackPresses();
+    press.guards.set(guard, setDropped);
+    return () => { press.guards.delete(guard); };
+  }, [guard]);
   const onClickCapture = (event: MouseEvent<HTMLElement>) => {
+    if (event.detail === 0) { if (dropped !== null) setDropped(null); return; }
     const target = event.target instanceof Element ? event.target.closest(PRESS_TARGET) : null;
     const seen = press.current;
     press.current = null;
-    if (target !== null && event.detail !== 0 && seen !== null && seen.button !== target) {
+    if (seen?.dropped || (target !== null && seen !== null && seen.button !== target)) {
       // preventDefault too: a dropped click on a submit button must not submit its form.
-      event.preventDefault();
-      event.stopPropagation();
-      setDropped(target.closest("[data-tap-anchor]")?.getAttribute("data-tap-anchor") ?? "page");
+      if (target) { event.preventDefault(); event.stopPropagation(); }
+      if (target && !seen?.dropped) setDropped(anchorOf(target));
     } else if (dropped !== null) setDropped(null);
   };
-  return { dropped, onClickCapture };
+  return { guard, dropped, onClickCapture };
 }
 
 /** Says where a tap was dropped, never leaving staff to think it worked. */
@@ -180,6 +237,22 @@ export function TapDropped({ at }: { at: string }) {
   return useContext(TapDropContext) === at
     ? <p role="alert" className="error-text">That tap did nothing because the screen changed under it. Check your choice and tap again.</p>
     : null;
+}
+
+/**
+ * What newer data holds that a held list does not show, as a sentence: the
+ * wording a count or empty text adds while the list on screen is a snapshot.
+ */
+export function heldBack<T>(shown: readonly T[], latest: readonly T[], id: (item: T) => string, noun: [one: string, many: string]): string {
+  const before = new Set(shown.map(id));
+  const after = new Set(latest.map(id));
+  const arrived = [...after].filter(item => !before.has(item)).length;
+  const left = [...before].filter(item => !after.has(item)).length;
+  const parts = [
+    arrived > 0 && counted(arrived, `new ${noun[0]} is waiting`, `new ${noun[1]} are waiting`),
+    left > 0 && counted(left, `${noun[0]} has left this list`, `${noun[1]} have left this list`),
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join("; ") : "Newer details are waiting";
 }
 
 // MARK: Review queues
@@ -229,11 +302,13 @@ function nextWaiting<R>(entries: QueueEntry<R>[], start: number, skip: string | 
  * selection change. A selected request that leaves the list keeps its panel,
  * says so, and nothing else is selected automatically.
  */
-function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
+function ReviewQueue<R>({ label, entries, waitingMayContinue, waiting, panel }: {
   label: string;
   entries: QueueEntry<R>[];
   /** The server has older pages of waiting requests. */
   waitingMayContinue: boolean;
+  /** While a press holds this page as shown: what newer data is waiting. */
+  waiting: string | null;
   panel: (entry: QueueEntry<R>, state: QueuePanel) => ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(() => (entries.find(e => e.pending) ?? entries[0])?.id ?? null);
@@ -250,8 +325,9 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
   const departed = index < 0 && selectedId !== null && lastSeen.current?.entry.id === selectedId ? lastSeen.current : null;
   const selected = index >= 0 ? entries[index]! : departed?.entry ?? null;
   const next = nextWaiting(entries, index >= 0 ? index + 1 : departed?.index ?? 0, selectedId);
-  const waiting = entries.filter(e => e.pending).length;
-  if (entries.length === 0 && !departed) return <Empty text="No matching requests." />;
+  const waitingCount = entries.filter(e => e.pending).length;
+  const shown = waiting ? " when this list was shown" : "";
+  if (entries.length === 0 && !departed) return <Empty text={waiting ? `No matching requests${shown}. ${waiting}.` : "No matching requests."} />;
   const select = (entryId: string) => {
     setSelectedId(entryId);
     setVerifiedId(null);
@@ -261,13 +337,14 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
   return (
     <div className="stack">
       <p role="status">
-        <strong>{waiting === 1 ? "1 request" : `${waiting} requests`} waiting for review on this page.</strong>
+        <strong>{counted(waitingCount, "request", "requests")} waiting for review on this page{shown}.</strong>
+        {waiting && ` ${waiting}.`}
         {waitingMayContinue && " More are waiting on older pages."}
       </p>
       <div className="staff-inventory">
         <div className="stack staff-inventory-list" ref={list} tabIndex={-1} aria-label={`${label} list`} data-tap-anchor="queue-list">
           <TapDropped at="queue-list" />
-          {entries.length === 0 ? <Empty text="No other requests on this page." /> : (
+          {entries.length === 0 ? <Empty text={`No other requests on this page${shown}.`} /> : (
             <ul className="staff-inventory-options" aria-label={label}>
               {entries.map(entry => <li key={entry.id}>
                 <button type="button" aria-pressed={entry.id === selectedId} aria-controls={`${id}-detail`} onClick={() => select(entry.id)}>
@@ -284,9 +361,10 @@ function ReviewQueue<R>({ label, entries, waitingMayContinue, panel }: {
             <button type="button" className="btn" disabled={!next} onClick={() => next && select(next.id)}>Next waiting request</button>
           </div>
           <TapDropped at="queue-detail" />
-          {!next && <p className="muted small">No other request on this page is waiting.{waitingMayContinue && " Use Older requests to continue."}</p>}
+          {!next && <p className="muted small">{waiting ? `No other request on this page was waiting${shown}.` : "No other request on this page is waiting."}{waitingMayContinue && " Use Older requests to continue."}</p>}
           {!selected && <p>No request is selected. Choose one from the list.</p>}
-          {panels.map(entry => <div key={entry.id} className="staff-inventory-panel" hidden={entry.id !== selectedId}>
+          {panels.map(entry => <div key={entry.id} className="staff-inventory-panel stack" hidden={entry.id !== selectedId} data-tap-anchor={`request:${entry.id}`}>
+            <TapDropped at={`request:${entry.id}`} />
             {panel(entry, {
               departed: entry === departed?.entry,
               verified: verifiedId === entry.id,
@@ -332,10 +410,12 @@ export function EnrollmentPage({ source }: { source: StaffSource }) {
   const history = useRequestHistory<Ready<EnrollmentRequestsPageResult>>(source, "enrollment:pageRequests");
   const drafts = useReviewDrafts<EnrollmentDraft>(source, history.state);
   const shown = useHeldWhilePressed(history.state, historyScope(history));
+  const waiting = shown !== history.state && shown.kind === "ready" && history.state.kind === "ready"
+    ? heldBack(shown.value.requests, history.state.value.requests, r => r.enrollmentRequestId, ["request", "requests"]) : null;
   const tap = useTapGuard();
   return (
     <TapDropContext.Provider value={tap.dropped}>
-    <section className="card stack" onClickCapture={tap.onClickCapture}>
+    <section className="card stack" onClickCapture={tap.onClickCapture} data-tap-guard={tap.guard}>
       <h1>Enrollment requests</h1>
       <TapDropped at="page" />
       <p className="muted small">
@@ -345,8 +425,8 @@ export function EnrollmentPage({ source }: { source: StaffSource }) {
       <RequestHistoryControls history={history} source={source} enrollment />
       <Loaded state={shown}>
         {({ requests, nextCursor }) => <>
-          <p className="muted small">Page {history.page} · {requests.length} requests on this page · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
-          <ReviewQueue key={historyScope(history)} label="Enrollment requests on this page"
+          <p className="muted small">Page {history.page} · {requests.length} requests on this page{waiting && " when this list was shown"} · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
+          <ReviewQueue key={historyScope(history)} label="Enrollment requests on this page" waiting={waiting}
             waitingMayContinue={history.filters.status === "pending" && nextCursor !== null}
             entries={requests.map(r => ({ id: r.enrollmentRequestId, label: r.studentName, pending: r.status === "pending", request: r,
               summary: `${REQUEST_LABEL[r.status]} · ${r.routeLabel} · ${DIRECTION_LABEL[r.direction]} · submitted ${dateTime(r.submittedAtMs)}` }))}
@@ -460,10 +540,12 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
   const history = useRequestHistory<Ready<GuardianLinkRequestsPageResult>>(source, "guardianLinks:pageRequests");
   const drafts = useReviewDrafts<{ reason: string }>(source, history.state);
   const shown = useHeldWhilePressed(history.state, historyScope(history));
+  const waiting = shown !== history.state && shown.kind === "ready" && history.state.kind === "ready"
+    ? heldBack(shown.value.requests, history.state.value.requests, r => r.linkRequestId, ["request", "requests"]) : null;
   const tap = useTapGuard();
   return (
     <TapDropContext.Provider value={tap.dropped}>
-    <section className="card stack" onClickCapture={tap.onClickCapture}>
+    <section className="card stack" onClickCapture={tap.onClickCapture} data-tap-guard={tap.guard}>
       <h1>Guardian link requests</h1>
       <TapDropped at="page" />
       <p className="muted small">
@@ -474,8 +556,8 @@ export function GuardianLinksPage({ source }: { source: StaffSource }) {
       <RequestHistoryControls history={history} source={source} />
       <Loaded state={shown}>
         {({ requests, nextCursor }) => <>
-          <p className="muted small">Page {history.page} · {requests.length} requests on this page · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
-          <ReviewQueue key={historyScope(history)} label="Guardian link requests on this page"
+          <p className="muted small">Page {history.page} · {requests.length} requests on this page{waiting && " when this list was shown"} · {nextCursor ? "Older requests available." : "End of matching history."} This is not a total count.</p>
+          <ReviewQueue key={historyScope(history)} label="Guardian link requests on this page" waiting={waiting}
             waitingMayContinue={history.filters.status === "pending" && nextCursor !== null}
             entries={requests.map(r => ({ id: r.linkRequestId, label: r.studentDisplayName, pending: r.status === "pending", request: r,
               // Only what is needed to choose: the sign-in and its email stay in the selected detail.
@@ -977,7 +1059,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
   const tap = useTapGuard();
   return (
     <TapDropContext.Provider value={tap.dropped}>
-    <div className="stack" onClickCapture={tap.onClickCapture}>
+    <div className="stack" onClickCapture={tap.onClickCapture} data-tap-guard={tap.guard}>
       <a href="#/staff/attendance" className="small">
         ← Attendance
       </a>
@@ -1032,6 +1114,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                   : "No attendance records for this trip."} />
               ) : (
                 <RunRoster key={run.runId} source={source} run={run} students={students}
+                  held={shown !== state && state.kind === "ready" && state.value.runId === run.runId}
                   latest={state.kind === "ready" && state.value.runId === run.runId ? rosterOf(state.value) : students} />
               )}
             </section>
@@ -1102,10 +1185,12 @@ function withKey(set: ReadonlySet<string>, key: string, present: boolean): Reado
  * opens stays in view, even outside the filters, until the filters change
  * after that correction has closed.
  */
-function RunRoster({ source, run, students, latest }: {
+function RunRoster({ source, run, students, latest, held }: {
   source: StaffSource; run: Ready<RunAttendanceResult>; students: RunAttendanceStudent[];
   /** The newest loaded roster, even while a press holds the one on screen. */
   latest: RunAttendanceStudent[];
+  /** The roster on screen is a snapshot held for a press, and newer records are waiting. */
+  held: boolean;
 }) {
   const known = run.expectedRosterAvailable === true;
   const [filters, setFilters] = useState(NO_ROSTER_FILTERS);
@@ -1139,6 +1224,21 @@ function RunRoster({ source, run, students, latest }: {
   const changed = nowMatching + noLongerMatching > 0;
   const counts = rosterCounts(students);
   const [one, many] = known ? ["rider", "riders"] : ["student", "students"];
+  // While a press holds this snapshot: what the newest roster would change about the riders shown.
+  const visibleIds = new Set(rows.filter(r => r.visible).flatMap(r => rowIds(r.s)));
+  const shownRecord = new Map(students.flatMap(s => rowIds(s).map(id => [id, s.current?.checkInId ?? null] as const)));
+  const isShown = (s: RunAttendanceStudent) => rowIds(s).some(id => visibleIds.has(id));
+  const waiting = !held ? [] : [
+    counted(latest.filter(s => !isShown(s) && (matched === null || rosterMatches(s, filters))).length,
+      matched === null ? `more ${one} is waiting` : `more ${one} matches now`, matched === null ? `more ${many} are waiting` : `more ${many} match now`),
+    matched === null ? "" : counted(latest.filter(s => isShown(s) && rowIds(s).some(id => matched.has(id)) && !rosterMatches(s, filters)).length,
+      `shown ${one} no longer matches`, `shown ${many} no longer match`),
+    counted(latest.filter(s => isShown(s) && rowIds(s).some(id => shownRecord.has(id) && shownRecord.get(id) !== (s.current?.checkInId ?? null))).length,
+      `shown ${one} has a newer record`, `shown ${many} have newer records`),
+  ].filter(part => part !== "" && !part.startsWith("0 "));
+  const waitingText = held ? waiting.join("; ") || "newer records are waiting" : "";
+  // Every count and empty text describes the list as shown whenever it is a snapshot.
+  const asShown = held || changed ? " when this list was shown" : "";
   return <>
     <div className="row" style={{ alignItems: "flex-end" }} data-tap-anchor="roster-tools">
       <label>Find a rider by name
@@ -1163,13 +1263,14 @@ function RunRoster({ source, run, students, latest }: {
     </div>
     <TapDropped at="roster-tools" />
     <p className="small">
-      {known ? `Loaded roster: ${counted(counts.riders, one, many)}` : `Recorded attendance only: ${counted(counts.riders, one, many)} with records`}
+      {held ? `When shown: ${counted(counts.riders, one, many)}${known ? "" : " with records"}`
+        : known ? `Loaded roster: ${counted(counts.riders, one, many)}` : `Recorded attendance only: ${counted(counts.riders, one, many)} with records`}
       {` · ${counts.boarded} recorded boarded · ${counts.notBoarded} recorded not boarded`}
       {known && ` · ${counts.nothing} nothing recorded`}. Records are reports, not a headcount.
     </p>
     <p ref={result} tabIndex={-1} className="muted small" role="status">
-      {matched === null ? counts.riders === 1 ? `Showing the only ${one}.` : `Showing all ${counts.riders} ${many}.`
-        : `Showing ${showing} of ${counted(counts.riders, one, many)}${changed ? ", as matched when you filtered" : ""}.`}
+      {matched === null ? counts.riders === 1 ? `Showing the only ${one}` : `Showing all ${counts.riders} ${many}`
+        : `Showing ${showing} of ${counted(counts.riders, one, many)}`}{asShown}{waitingText && `; ${waitingText}`}.
     </p>
     {changed && <div className="row" data-tap-anchor="roster-changes">
       <p className="small">Records changed since: {[
@@ -1180,7 +1281,7 @@ function RunRoster({ source, run, students, latest }: {
     </div>}
     <TapDropped at="roster-changes" />
     {/* A held view describes what it showed; it never claims absence while newer records wait. */}
-    {showing === 0 && <p>{changed ? `No ${many} matched when this list was shown.` : `No ${many} match these filters.`} Clear filters to see the whole roster.</p>}
+    {showing === 0 && <p>{asShown ? `No ${many} matched${asShown}.` : `No ${many} match these filters.`}{waitingText && ` ${waitingText.charAt(0).toUpperCase()}${waitingText.slice(1)}.`} Clear filters to see the whole roster.</p>}
     {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible} data-tap-anchor={key}>
       <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s} anchor={key}
         keptForCorrection={visible && !inMatches} onCorrection={open => correcting(key, open)} />
