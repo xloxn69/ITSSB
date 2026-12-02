@@ -13,13 +13,15 @@ import{installStyles}from'/src/styles.ts';installStyles();
 const params=new URLSearchParams(location.search),now=Date.now(),HOUR=3600000,PAGE=25,pad=i=>String(i).padStart(3,'0');
 const empty=params.get('fleet')==='empty';
 const devices=empty?[]:Array.from({length:530},(_,i)=>({deviceId:'fictional-device-'+pad(i),label:'Example device '+pad(i),busLabel:null,revoked:false,activeRun:null,lastContactAtMs:now-(i%2)*30000}));
-if(!empty)Object.assign(devices[512],{label:'Harbor Pi',busLabel:'Bus 77'});
+if(!empty){Object.assign(devices[512],{label:'Harbor Pi',busLabel:'Bus 77'});devices[1].activeRun={runId:'fictional-run-001',routeLabel:'Route 17 Morning',startedAtMs:now-20*60000};}
 const drivers=empty?[]:Array.from({length:530},(_,i)=>({userId:'fictional-driver-'+pad(i),displayName:'Driver Example '+pad(i)}));
 if(!empty)drivers[515].displayName='Zuri Harbor';
 const routeVersions=[{routeVersionId:'fictional-route-17',label:'Route 17 Morning',versionNumber:2}];
 const grantOf=(id,driver,device,hours)=>({grantId:id,driverUserId:driver.userId,deviceId:device.deviceId,deviceLabel:device.label,routeVersions:[{routeVersionId:'fictional-route-17',label:'Route 17 Morning'}],issuedAtMs:now-HOUR,expiresAtMs:now+hours*HOUR,issuedByName:'Riley Staff'});
 let grants=empty?[]:[grantOf('fictional-grant-zuri',drivers[515],devices[3],6),...[1,2,3,4].map(h=>grantOf('fictional-grant-busy-'+h,drivers[2],devices[h],h))];
-const held=new Set(params.getAll('hold')),failing=new Set(params.getAll('fail')),listeners=new Set(),calls=[];let denied=params.has('deny');
+const held=new Set(params.getAll('hold')),failing=new Set(params.getAll('fail')),listeners=new Set(),calls=[],searched=[];let denied=params.has('deny'),refuseSearches=false;
+// One driver whose finishing check stopped at its bound on the server.
+const unchecked=empty?null:drivers[3].userId;
 const byName=(a,b)=>a<b?-1:a>b?1:0;
 const matches=(text,name)=>{const terms=(text??'').trim().toLowerCase().split(/\\s+/).filter(Boolean);if(!terms.length)return true;if(!name)return false;const words=name.toLowerCase().split(/\\s+/);return terms.some(t=>words.some(w=>w.startsWith(t)));};
 const pageOf=(rows,cursor,key)=>{const offset=Number(cursor??0);return{[key]:rows.slice(offset,offset+PAGE),nextCursor:offset+PAGE<rows.length?String(offset+PAGE):null};};
@@ -27,12 +29,13 @@ const env=body=>({schemaVersion:1,status:'ready',serverNowMs:Date.now(),...body}
 const no={schemaVersion:1,status:'access_unavailable',reason:'not_permitted'};
 function answer(name,args){
  if(denied)return{...no,serverNowMs:Date.now()};
+ if(refuseSearches&&args.text&&(name==='fleet:pageDevices'||name==='fleet:pageDrivers'))return{schemaVersion:1,status:'refused',serverNowMs:Date.now(),code:'invalid_search',message:'Use at most 16 words and 80 characters, with letters or numbers.'};
  switch(name){
   case 'fleet:pageDevices':{const field=args.field==='busLabel'?'busLabel':'label';return env(pageOf(devices.toSorted((a,b)=>byName(a.label,b.label)).filter(d=>matches(args.text,d[field])),args.cursor,'devices'));}
   case 'fleet:listDevices':return env({devices:devices.slice(0,500).toSorted((a,b)=>a.label.localeCompare(b.label))});
   case 'fleet:listMaintenance':return env({windows:[]});
-  case 'fleet:pageDrivers':return env(pageOf(drivers.toSorted((a,b)=>byName(a.displayName,b.displayName)).filter(d=>matches(args.text,d.displayName)).map(d=>{const own=grants.filter(g=>g.driverUserId===d.userId).toSorted((a,b)=>a.expiresAtMs-b.expiresAtMs);return{...d,currentGrants:{grants:own.slice(0,3),complete:own.length<=3}};}),args.cursor,'drivers'));
-  case 'driverGrants:forDriver':{const d=drivers.find(x=>x.userId===args.driverUserId);if(!d)return{schemaVersion:1,status:'not_found',serverNowMs:Date.now()};return env({driver:d,...pageOf(grants.filter(g=>g.driverUserId===d.userId).toSorted((a,b)=>b.expiresAtMs-a.expiresAtMs),args.cursor,'grants')});}
+  case 'fleet:pageDrivers':return env(pageOf(drivers.toSorted((a,b)=>byName(a.displayName,b.displayName)).filter(d=>matches(args.text,d.displayName)).map(d=>{const own=grants.filter(g=>g.driverUserId===d.userId).toSorted((a,b)=>a.expiresAtMs-b.expiresAtMs);return{...d,currentGrants:{grants:own.slice(0,3),complete:own.length<=3&&d.userId!==unchecked}};}),args.cursor,'drivers'));
+  case 'driverGrants:forDriver':{const d=drivers.find(x=>x.userId===args.driverUserId);if(!d)return{schemaVersion:1,status:'not_found',serverNowMs:Date.now()};return env({driver:d,...pageOf(grants.filter(g=>g.driverUserId===d.userId).toSorted((a,b)=>b.expiresAtMs-a.expiresAtMs),args.cursor,'grants'),finishingComplete:d.userId!==unchecked});}
   case 'driverGrants:routeChoices':return env({routeVersions,complete:true});
   default:return env({});
  }
@@ -40,7 +43,7 @@ function answer(name,args){
 function deliver(l){if(failing.has(l.name)){l.onError(Error('Fictional connection failure'));return;}if(held.has(l.name))return;l.onValue(structuredClone(answer(l.name,l.args)));}
 function emitAll(){for(const l of listeners)deliver(l);}
 const source={serverTime:async()=>Date.now(),
- watch(name,args,onValue,onError){const l={name,args,onValue,onError};listeners.add(l);setTimeout(()=>{if(listeners.has(l))deliver(l);},0);return()=>listeners.delete(l);},
+ watch(name,args,onValue,onError){if(args.text)searched.push(args.text);const l={name,args,onValue,onError};listeners.add(l);setTimeout(()=>{if(listeners.has(l))deliver(l);},0);return()=>listeners.delete(l);},
  async mutate(name,args){calls.push({name,args});if(denied)return{...no,serverNowMs:Date.now()};
   if(name==='fleet:setBusLabel')devices.find(d=>d.deviceId===args.deviceId).busLabel=String(args.busLabel).trim();
   if(name==='driverGrants:revokeForStaff')grants=grants.filter(g=>g.grantId!==args.grantId);
@@ -53,7 +56,7 @@ const source={serverTime:async()=>Date.now(),
    return{schemaVersion:1,status:'issued',serverNowMs:Date.now(),grantId:g.grantId,grant:'F'.repeat(43),expiresAtMs:g.expiresAtMs,driverUserId:d.userId,driverName:d.displayName,deviceId:device.deviceId,routeVersions:g.routeVersions};}
   throw Error('Unexpected action '+name);},
 };
-window.fleetTest={calls,
+window.fleetTest={calls,searched,refuseSearches(){refuseSearches=true;},
  hold(name){held.add(name);},release(name){held.delete(name);for(const l of listeners)if(l.name===name)deliver(l);},
  fail(name){held.delete(name);failing.add(name);for(const l of listeners)if(l.name===name)deliver(l);},recover(name){failing.delete(name);},
  deny(){denied=true;emitAll();},
@@ -69,6 +72,7 @@ declare global {
   interface Window {
     fleetTest: {
       calls: { name: string; args: Record<string, unknown> }[];
+      searched: string[]; refuseSearches(): void;
       hold(name: string): void; release(name: string): void; fail(name: string): void; recover(name: string): void;
       deny(): void; insertFirst(): void;
     };
@@ -289,12 +293,64 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged staff devices, dr
     } finally { await drivers.close(); }
   });
 
+  it("offers a spare bus found after a page change to the trip kept open off its page", async () => {
+    const page = await open("page=devices");
+    try {
+      await options(page).filter({ hasText: "Example device 001" }).click();
+      await panel(page).locator(".run-actions summary").click();
+      await panel(page).getByLabel("Reason (staff and drivers see it)").fill("Fictional breakdown at Example Oak.");
+      // A bus beyond the 500-device snapshot, found by search: the trip still open off its page must offer it.
+      await search(page, "devices", "510");
+      await status(page, "Page 1 · 1 match on this page");
+      await detail(page).getByText(/^Not on this page\. Shown as received at /).waitFor();
+      await panel(page).locator(".run-actions").getByRole("combobox").selectOption("fictional-device-510");
+      await panel(page).getByRole("button", { name: "Arrange replacement", exact: true }).click();
+      await panel(page).locator(".run-actions [role=status]").waitFor();
+      expect((await page.evaluate(() => window.fleetTest.calls)).filter(c => c.name === "runOps:replaceDevice")).toEqual([
+        { name: "runOps:replaceDevice", args: { runId: "fictional-run-001", replacementDeviceId: "fictional-device-510", reason: "Fictional breakdown at Example Oak." } },
+      ]);
+      await capture(page, "devices-spare-from-current-page");
+    } finally { await page.close(); }
+  });
+
+  it("stops a search the server cannot run before sending it, and shows a server refusal without Retry", async () => {
+    const page = await open("page=devices");
+    try {
+      await status(page, "Page 1 · 25 devices on this page");
+      const words = Array.from({ length: 17 }, (_, i) => `w${i}`).join(" ");
+      await search(page, "devices", words);
+      await page.getByRole("alert").filter({ hasText: "Use at most 16 words in a search." }).waitFor();
+      expect(await page.evaluate(() => window.fleetTest.searched)).not.toContain(words);
+      await status(page, "Page 1 · 25 devices on this page · More available.");
+      await capture(page, "devices-search-too-many-words");
+      await page.evaluate(() => window.fleetTest.refuseSearches());
+      await search(page, "devices", "bench");
+      await page.getByRole("alert").filter({ hasText: "Use at most 16 words and 80 characters, with letters or numbers. Change the search, or show all devices." }).waitFor();
+      expect(await page.getByRole("button", { name: "Retry", exact: true }).count()).toBe(0);
+      expect(await options(page).count()).toBe(0);
+      await capture(page, "devices-search-refused");
+    } finally { await page.close(); }
+  });
+
+  it("never says a driver has no current grant when the server's finishing check stopped at its bound", async () => {
+    const page = await open("page=drivers");
+    try {
+      const row = options(page).filter({ hasText: "Driver Example 003" });
+      await row.waitFor();
+      expect(await row.innerText()).toContain("Grants not fully checked");
+      await row.click();
+      await panel(page).getByText(/^Not every recently expired grant of Driver Example 003 was checked/).waitFor();
+      expect(await panel(page).getByText(/^No current grant/).count()).toBe(0);
+      await capture(page, "drivers-finishing-check-incomplete");
+    } finally { await page.close(); }
+  });
+
   it("says a driver has no current grant only from that driver's own lookup, and says when it is unavailable", async () => {
     const page = await open("page=drivers");
     try {
       await status(page, "Page 1 · 25 drivers on this page · More available.");
       expect(await options(page).filter({ hasText: "Driver Example 000" }).innerText()).toContain("No current grant");
-      expect(await options(page).filter({ hasText: "Driver Example 002" }).innerText()).toContain("; more current grants");
+      expect(await options(page).filter({ hasText: "Driver Example 002" }).innerText()).toContain("; more may exist");
       await panel(page).getByText("No current grant. Approve a shift on the bus before this driver departs.", { exact: true }).waitFor();
       await capture(page, "drivers-first-page");
       // The scoped lookup fails: the page says so instead of claiming none.

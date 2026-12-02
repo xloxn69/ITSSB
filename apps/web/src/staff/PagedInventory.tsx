@@ -1,16 +1,20 @@
-import { MAX_INVENTORY_SEARCH_LENGTH, STAFF_INVENTORY_PAGE_SIZE } from "@itssb/contracts";
+import { countSearchTerms, MAX_INVENTORY_SEARCH_LENGTH, MAX_INVENTORY_SEARCH_TERMS, STAFF_INVENTORY_PAGE_SIZE } from "@itssb/contracts";
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { dateTime } from "./format";
 import type { InventoryPage, InventoryPages } from "./useInventoryPages";
 import { Notice } from "./ui";
 
-export interface PagedItem {
+/**
+ * One row of a page. `record` is the data its detail panel shows; a panel kept
+ * open off its page keeps its last record, but is always drawn by the current
+ * `detail`, so choices it offers (such as a replacement bus) stay current.
+ */
+export interface PagedItem<R> {
   id: string;
   label: string;
   summary: string;
   groups?: string[];
-  /** The record's detail panel; `visible` is true while it is the selected, shown panel. */
-  detail: (visible: boolean) => ReactNode;
+  record: R;
 }
 
 type Option = { value: string; label: string };
@@ -23,14 +27,16 @@ type Option = { value: string; label: string };
  * live updates. Only the selected panel is shown. When staff access ends,
  * every panel is dropped.
  */
-export function PagedInventory<T extends InventoryPage>({ label, noun, order, inventory, items, fields, filters = [], emptyText }: {
+export function PagedInventory<T extends InventoryPage, R>({ label, noun, order, inventory, items, detail, fields, filters = [], emptyText }: {
   label: string;
   noun: { one: string; many: string };
   /** How an unsearched listing is ordered, for the hint ("device-name order"). */
   order: string;
   inventory: InventoryPages<T>;
   /** The rows of the page shown; empty unless the page is ready. */
-  items: PagedItem[];
+  items: PagedItem<R>[];
+  /** Draws a record's panel; `visible` is true while it is the selected, shown panel. */
+  detail: (record: R, visible: boolean) => ReactNode;
   /** Which name a search matches, when there is a choice. */
   fields?: Option[];
   filters?: Option[];
@@ -40,10 +46,11 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
   const [text, setText] = useState(search.text ?? "");
   const [field, setField] = useState(search.field ?? fields?.[0]?.value ?? "");
   const [filter, setFilter] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [opened, setOpened] = useState<string[]>([]);
   /** Each opened record as last received, and when this browser received it. */
-  const lastSeen = useRef(new Map<string, { item: PagedItem; receivedAtWallMs: number }>());
+  const lastSeen = useRef(new Map<string, { item: PagedItem<R>; receivedAtWallMs: number }>());
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   // Activating a record moves focus to its detail as soon as it is shown, in the
@@ -100,6 +107,12 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
           className="stack"
           onSubmit={(event) => {
             event.preventDefault();
+            // Only send a search the server can run; say what to change instead.
+            const trimmed = text.trim();
+            const terms = countSearchTerms(trimmed);
+            if (trimmed && terms === 0) return setProblem("Search with letters or numbers.");
+            if (terms > MAX_INVENTORY_SEARCH_TERMS) return setProblem(`Use at most ${MAX_INVENTORY_SEARCH_TERMS} words in a search.`);
+            setProblem(null);
             inventory.find({ text, ...(fields ? { field } : {}) });
           }}
         >
@@ -120,11 +133,12 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
           <div className="row">
             <button type="submit" className="btn">Search</button>
             {search.text && (
-              <button type="button" className="btn" onClick={() => { setText(""); inventory.find({}); }}>
+              <button type="button" className="btn" onClick={() => { setText(""); setProblem(null); inventory.find({}); }}>
                 Show all {noun.many}
               </button>
             )}
           </div>
+          {problem && <p role="alert" className="error-text small flush">{problem}</p>}
         </form>
         <p className="muted small">
           {searching
@@ -144,6 +158,11 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
           </p>
         )}
         {state.kind === "loading" && <p className="muted" aria-busy="true">Loading {noun.many}…</p>}
+        {state.kind === "refused" && (
+          <p role="alert" className="error-text">
+            {state.message} Change the search, or show all {noun.many}.
+          </p>
+        )}
         {(state.kind === "failed" || state.kind === "not_found") && (
           <>
             <Notice
@@ -214,7 +233,7 @@ export function PagedInventory<T extends InventoryPage>({ label, noun, order, in
           const visible = ready && openedId === selectedId;
           return item ? (
             <div key={openedId} className="staff-inventory-panel" hidden={!visible}>
-              {item.detail(visible)}
+              {detail(item.record, visible)}
             </div>
           ) : null;
         })}

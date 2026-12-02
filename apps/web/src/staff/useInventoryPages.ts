@@ -8,6 +8,16 @@ export interface InventoryPage {
 /** The applied search: text and, for devices, the name it searches. Empty lists every record. */
 export type InventorySearch = { text?: string; field?: string };
 
+/** A page read's state; `refused` is a search the server cannot run, which a retry would not fix. */
+export type PageState<T> = QueryState<T> | { kind: "refused"; message: string };
+
+/** The server's message when it refused the request, else null. */
+function refusal(raw: unknown): string | null {
+  const env = (raw ?? {}) as { schemaVersion?: unknown; status?: unknown; message?: unknown };
+  if (env.schemaVersion !== 1 || env.status !== "refused") return null;
+  return typeof env.message === "string" && env.message ? env.message : "The server refused this search.";
+}
+
 export type InventoryPages<T extends InventoryPage> = ReturnType<typeof useInventoryPages<T>>;
 
 /**
@@ -33,14 +43,19 @@ export function useInventoryPages<T extends InventoryPage>(
     ...(cursor ? { cursor } : {}),
   });
   const [answer, setAnswer] = useState<{
-    source: StaffSource; name: string; key: string; refresh: number; state: QueryState<T>; receivedAtWallMs: number;
+    source: StaffSource; name: string; key: string; refresh: number; state: PageState<T>; receivedAtWallMs: number;
   } | null>(null);
   useEffect(() => {
     let active = true;
-    const receive = (state: QueryState<T>) => {
+    const receive = (state: PageState<T>) => {
       if (active) setAnswer({ source, name, key, refresh, state, receivedAtWallMs: Date.now() });
     };
     const unsubscribe = source.watch(name, JSON.parse(key) as Record<string, string>, (raw) => {
+      const refused = refusal(raw);
+      if (refused !== null) {
+        receive({ kind: "refused", message: refused });
+        return;
+      }
       const state = queryState<T>(raw, name);
       if (state.kind === "ready") {
         const value = state.value as unknown as Record<string, unknown>;
@@ -58,7 +73,7 @@ export function useInventoryPages<T extends InventoryPage>(
     };
   }, [source, name, key, cursor, refresh, rowsKey]);
   const current = answer?.source === source && answer.name === name && answer.key === key && answer.refresh === refresh ? answer : null;
-  let state: QueryState<T> = current?.state ?? { kind: "loading" };
+  let state: PageState<T> = current?.state ?? { kind: "loading" };
   if (state.kind === "ready" && state.value.nextCursor && cursors.includes(state.value.nextCursor)) state = { kind: "failed" };
   return {
     state,

@@ -459,11 +459,14 @@ function DevicesPage({ source }: { source: StaffSource }) {
             id: d.deviceId, label: [d.label, d.busLabel].filter(Boolean).join(" · "),
             summary: `${contact.text} · ${d.activeRun?.routeLabel ?? (d.activeRun ? "Unknown route" : "No active run")}`,
             groups: [d.revoked ? "revoked" : "", !d.revoked && (contact.tone === "stale" || contact.tone === "unknown") ? "unavailable" : "", d.activeRun ? "running" : ""],
-            detail: () => <DeviceRow source={source} device={d}
-              spares={choiceDevices.filter(x => !x.revoked && !x.activeRun && x.deviceId !== d.deviceId)} sparesLimited={choicesLimited}
-              serverNowMs={value.serverNowMs} receivedAtWallMs={receivedAtWallMs} />,
+            record: { device: d, serverNowMs: value.serverNowMs, receivedAtWallMs },
           };
-        }) : []} />
+        }) : []} detail={({ device, serverNowMs, receivedAtWallMs: received }) => (
+          // Replacement choices come from this render, so a device kept open off its page offers the current ones.
+          <DeviceRow source={source} device={device}
+            spares={choiceDevices.filter(x => !x.revoked && !x.activeRun && x.deviceId !== device.deviceId)} sparesLimited={choicesLimited}
+            serverNowMs={serverNowMs} receivedAtWallMs={received} />
+        )} />
     </section>
   );
 }
@@ -616,20 +619,19 @@ function DriversPage({ source }: { source: StaffSource }) {
         ]} items={value ? value.drivers.map(d => ({
           id: d.userId, label: d.displayName, summary: currentGrantsText(d.currentGrants),
           groups: [d.currentGrants.grants.length > 0 ? "listed" : d.currentGrants.complete ? "none" : ""],
-          detail: (visible: boolean) => <DriverRow source={source} driver={{ userId: d.userId, displayName: d.displayName }}
-            visible={visible} choices={choices} />,
-        })) : []} />
+          record: { userId: d.userId, displayName: d.displayName },
+        })) : []} detail={(driver, visible) => <DriverRow source={source} driver={driver} visible={visible} choices={choices} />} />
     </section>
   );
 }
 
-/** A driver row's current grants, from the lookup scoped to that driver. */
+/** A driver row's current grants, from the lookup scoped to that driver; an incomplete one never says none. */
 function currentGrantsText({ grants, complete }: DriverCurrentGrants): string {
-  if (grants.length === 0) return complete ? "No current grant" : "Open to check current grants";
+  if (grants.length === 0) return complete ? "No current grant" : "Grants not fully checked: open for details";
   const listed = grants.map(x => x.finishingTrip
     ? `${x.deviceLabel} · shift ended, can still end its trip until ${dateTime(x.finishingTrip.endableUntilMs)}`
     : `${x.deviceLabel} · until ${dateTime(x.expiresAtMs)}`).join("; ");
-  return complete ? listed : `${listed}; more current grants`;
+  return complete ? listed : `${listed}; more may exist`;
 }
 
 /** Bus and route choices for the shift and grant forms, shared by every driver panel. */
@@ -727,7 +729,8 @@ function DriverRow({ source, driver, visible, choices }: {
 
 /**
  * The driver's current grants from the lookup scoped to this driver. Only a
- * complete, empty answer says the driver has none; a failed lookup says so.
+ * complete, empty answer says the driver has none; a failed lookup, or a
+ * finishing check that stopped at its bound, says so instead.
  */
 function DriverGrants({ source, driver, revoke }: { source: StaffSource; driver: DriverSummary; revoke: ReturnType<typeof useMutation> }) {
   const lookup = useInventoryPages<Ready<DriverGrantsResult>>(source, "driverGrants:forDriver", "grants", { driverUserId: driver.userId });
@@ -735,6 +738,7 @@ function DriverGrants({ source, driver, revoke }: { source: StaffSource; driver:
   if (state.kind === "loading") return <p className="muted small" aria-busy="true">Checking current grants…</p>;
   if (state.kind === "access_unavailable") return <p className="error-text small">Staff access is needed to check grants.</p>;
   if (state.kind === "not_found") return <p className="muted small">This person is no longer a driver, so no grant lets them drive.</p>;
+  if (state.kind === "refused") return <p className="error-text small">{state.message}</p>;
   if (state.kind === "failed") {
     return (
       <div className="row">
@@ -745,13 +749,20 @@ function DriverGrants({ source, driver, revoke }: { source: StaffSource; driver:
       </div>
     );
   }
-  const { grants, nextCursor } = state.value;
+  const { grants, nextCursor, finishingComplete } = state.value;
+  const unchecked = page === 1 && finishingComplete !== true ? (
+    <p className="small">
+      Not every recently expired grant of {driver.displayName} was checked for a trip it can still end, so one may be missing
+      here. Check this driver&apos;s bus under Buses &amp; devices before departure.
+    </p>
+  ) : null;
   if (page === 1 && grants.length === 0 && nextCursor === null) {
-    return <p className="small">No current grant. Approve a shift on the bus before this driver departs.</p>;
+    return unchecked ?? <p className="small">No current grant. Approve a shift on the bus before this driver departs.</p>;
   }
   const paged = page > 1 || nextCursor !== null;
   return (
     <div className="stack" style={{ gap: "var(--space-sm)" }}>
+      {unchecked}
       {grants.length === 0 ? (
         <p className="muted small">No more current grants on this page.</p>
       ) : (

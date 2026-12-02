@@ -44,7 +44,7 @@ export function withPagedInventory(base: StaffSource): StaffSource {
             if (!driver) return { schemaVersion: 1, status: "not_found", serverNowMs: roster.serverNowMs };
             const own = (granted.grants as DriverGrantSummary[]).filter((g) => g.driverUserId === driver.userId)
               .toSorted((a, b) => b.expiresAtMs - a.expiresAtMs);
-            return { ...granted, routeVersions: undefined, driver, ...page(own, args.cursor, "grants") };
+            return { ...granted, routeVersions: undefined, driver, ...page(own, args.cursor, "grants"), finishingComplete: true };
           });
         case "driverGrants:routeChoices":
           return combine(base, ["driverGrants:listForStaff"], onValue, onError, (granted) => ({
