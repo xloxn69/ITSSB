@@ -45,3 +45,11 @@ jobs:
           name: ios-screenshots-${{ matrix.appearance }}
           path: apps/ios/build/screenshots/*.png
           retention-days: 30
+      - name: Keep frames from failed capture
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-screenshot-failures-${{ matrix.appearance }}
+          path: apps/ios/build/screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

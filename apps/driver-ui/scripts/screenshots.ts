@@ -24,6 +24,10 @@ const STATES = [
   "unlock-shift-withdrawn",
   "dashboard",
   "dashboard-recording",
+  "dashboard-no-shift",
+  "dashboard-last-trip-issue",
+  "dashboard-shift-ended",
+  "dashboard-shift-withdrawn",
   "dashboard-locked",
   "dashboard-map-no-trip",
   "dashboard-map-no-trip-no-gps",
@@ -41,12 +45,14 @@ const STATES = [
   "preflight-shift-short",
   "preflight-recording",
   "driving-live",
+  "driving-failure",
   "driving-shift-ending",
   "driving-offline",
   "driving-no-gps",
   "end-confirm",
   "end-confirm-refused",
   "end-confirm-waiting",
+  "end-confirm-details",
   "summary",
   "summary-unknown",
   "offline",
@@ -142,12 +148,13 @@ try {
       }
       await capture();
       // Exercise production view wiring, not only its pure wording helpers.
-      if (state.startsWith("end-confirm")) {
-        const trip = page.locator(".check").filter({ hasText: "This trip's locations" });
-        if (!await trip.evaluate((el) => el.classList.contains("lv-unknown"))) throw Error("Active-trip totals must remain unknown; never infer them from the bus queue.");
-        if (await page.getByText("Every saved position has been accepted", { exact: false }).count()) throw Error("An empty queue cannot prove acceptance.");
+      if (state === "end-confirm") {
+        const trip = page.locator(".check.lv-unknown").filter({ hasText: "Locations" });
+        if (!await trip.count()) throw Error("Older devices must show unknown active-trip totals.");
       }
-      if (state === "end-confirm-refused" && !await page.locator(".check.lv-problem").filter({ hasText: "3 refused" }).count()) throw Error("Refused locations must need attention even with zero waiting.");
+      if (state === "end-confirm-refused" && !await page.locator(".check.lv-problem").filter({ hasText: "0 waiting · 3 refused" }).count()) throw Error("This trip's refused locations need attention even with zero waiting.");
+      if (state === "end-confirm-waiting" && !await page.locator(".check.lv-warn").filter({ hasText: "2 waiting · 0 refused" }).count()) throw Error("Show the current trip's waiting locations separately from older trips.");
+      if (state === "end-confirm-details" && !await page.getByText("All trips on this bus", { exact: true }).count()) throw Error("Keep the device-wide queue in details.");
       if (state.startsWith("preflight")) {
         for (const label of ["Roster", "Storage"]) {
           if (!await page.locator(".check.lv-unknown").filter({ hasText: label }).count()) throw Error(`${label} is not verified by this snapshot.`);
