@@ -328,14 +328,18 @@ const STATUS_TEXT: Record<RequestStatus, string> = {
 
 export function RequestsPage({ source }: { source: FamilySource }) {
   const [attempt, setAttempt] = useState(0);
-  return <RequestsContent key={attempt} source={source} retry={() => setAttempt(value => value + 1)} />;
-}
-
-function RequestsContent({ source, retry }: { source: FamilySource; retry: () => void }) {
-  const enrollment = useFamilyQuery<MyEnrollmentRequestsResult>(source, "enrollment:myRequests", {});
-  const links = useFamilyQuery<MyGuardianLinkRequestsResult>(source, "guardianLinks:myRequests", {});
   const school = useSchoolContact(source);
   const contact = school.kind === "ready" && school.value.status === "ready" ? school.value.contact : null;
+  return <RequestsContent key={attempt} source={source} contact={contact} retry={() => setAttempt(value => value + 1)} />;
+}
+
+function RequestsContent({ source, contact, retry }: {
+  source: FamilySource;
+  contact: SchoolTransportContact | null;
+  retry: () => void;
+}) {
+  const enrollment = useFamilyQuery<MyEnrollmentRequestsResult>(source, "enrollment:myRequests", {});
+  const links = useFamilyQuery<MyGuardianLinkRequestsResult>(source, "guardianLinks:myRequests", {});
   if (enrollment.kind === "failed" || links.kind === "failed") {
     return (
       <Card title="Couldn't load your requests">
