@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { InvitationsPage } from '/src/staff/EnrollmentPages.tsx';
 import { StaffTeamPage } from '/src/staff/StaffTeamPage.tsx';
 import { installStyles } from '/src/styles.ts';
+import { withPagedInventory } from '/src/dev/pagedInventoryFixtures.ts';
 installStyles();
 const base=Date.UTC(2030,0,1), start=performance.now();
 const params=new URLSearchParams(location.search);
@@ -40,7 +41,8 @@ const source={
 window.invitationClockTest={replay(){callbacks.forEach(f=>f());},
  fail(value){fail=value;},release(){wait=false;finish?.();},skew(value){skew=value;},
  refresh(){window.dispatchEvent(new Event('online'));}};
-createRoot(document.getElementById('root')).render(<main className="shell">{params.has('staff')?<StaffTeamPage source={source}/>:<InvitationsPage source={source}/>}</main>);
+const paged=withPagedInventory(source);
+createRoot(document.getElementById('root')).render(<main className="shell">{params.has('staff')?<StaffTeamPage source={paged}/>:<InvitationsPage source={paged}/>}</main>);
 `;
 
 declare global {
@@ -69,15 +71,17 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("invitation expiry on mo
   }, 30_000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
-  async function open(staff: boolean, mode = ""): Promise<Page> {
+  // Route and guardian invitations are listed one kind at a time; each view is checked on its own.
+  async function open(view: "route" | "guardian" | "staff", mode = ""): Promise<Page> {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(3000);
     page.on("pageerror", error => console.error(error.message));
     await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
     await page.clock.pauseAt(new Date("2026-01-01T00:00:00Z"));
-    await page.goto(`${url}invitation-clock-test?${staff ? "staff=1&" : ""}${mode}`);
+    await page.goto(`${url}invitation-clock-test?${view === "staff" ? "staff=1&" : ""}${mode}`);
     try {
-      await page.getByText(staff ? "Jamie Fictional" : "Sam Fictional", { exact: true }).waitFor();
+      if (view === "guardian") await page.getByRole("combobox", { name: "Show", exact: true }).selectOption("guardian_link");
+      await page.getByText(view === "staff" ? "Jamie Fictional" : view === "guardian" ? "Sam Fictional" : "Route 17", { exact: true }).waitFor();
     } catch (error) {
       console.error(await page.locator("body").innerText());
       await page.close();
@@ -86,10 +90,10 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("invitation expiry on mo
     return page;
   }
 
-  for (const staff of [false, true]) {
-    const count = staff ? 1 : 2;
-    it(`${staff ? "staff" : "route and guardian"} invitations expire without a subscription update or a correct laptop clock`, async () => {
-      const page = await open(staff);
+  for (const view of ["route", "guardian", "staff"] as const) {
+    const count = 1;
+    it(`${view} invitations expire without a subscription update or a correct laptop clock`, async () => {
+      const page = await open(view);
       try {
         await page.locator("td[data-label=State]").filter({ hasText: /valid until/i }).first().waitFor();
         // Roll the wall clock back: elapsed monotonic time must still expire them.
@@ -101,8 +105,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("invitation expiry on mo
       } finally { await page.close(); }
     });
 
-    it(`${staff ? "staff" : "route and guardian"} validity waits for uncached time and recovers after a failed check`, async () => {
-      const page = await open(staff, "failed=1");
+    it(`${view} validity waits for uncached time and recovers after a failed check`, async () => {
+      const page = await open(view, "failed=1");
       try {
         await page.getByText("Expiry unconfirmed", { exact: true }).first().waitFor();
         expect(await page.locator("td[data-label=State]").filter({ hasText: /valid until/i }).count()).toBe(0);
@@ -113,8 +117,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("invitation expiry on mo
       } finally { await page.close(); }
     });
 
-    it(`${staff ? "staff" : "route and guardian"} rechecks on return and never renews an expired invitation from an older time sample`, async () => {
-      const page = await open(staff, "waiting=1");
+    it(`${view} rechecks on return and never renews an expired invitation from an older time sample`, async () => {
+      const page = await open(view, "waiting=1");
       try {
         await page.getByText("Checking expiry…", { exact: true }).first().waitFor();
         expect(await page.locator("td[data-label=State]").filter({ hasText: /valid until/i }).count()).toBe(0);
@@ -127,8 +131,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("invitation expiry on mo
       } finally { await page.close(); }
     });
 
-    it(`${staff ? "staff" : "route and guardian"} ignores a time answer received after timeout and offers a working refresh`, async () => {
-      const page = await open(staff, "waiting=1");
+    it(`${view} ignores a time answer received after timeout and offers a working refresh`, async () => {
+      const page = await open(view, "waiting=1");
       try {
         await page.getByText("Checking expiry…", { exact: true }).first().waitFor();
         await page.clock.runFor(5000);
@@ -142,8 +146,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("invitation expiry on mo
       } finally { await page.close(); }
     });
 
-    it(`${staff ? "staff" : "route and guardian"} keeps advancing when a pre-expiry refresh answers with older time`, async () => {
-      const page = await open(staff);
+    it(`${view} keeps advancing when a pre-expiry refresh answers with older time`, async () => {
+      const page = await open(view);
       try {
         await page.locator("td[data-label=State]").filter({ hasText: /valid until/i }).first().waitFor();
         await page.clock.runFor(30_000);

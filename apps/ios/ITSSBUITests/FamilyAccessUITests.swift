@@ -6,8 +6,8 @@ final class FamilyAccessUITests: ITSSBUITestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
         let (app, joinRoute) = launch(variant: "empty")
         joinRoute.tap()
-        XCTAssertTrue(app.navigationBars["Join a route"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["Route invitation code"].exists)
+        XCTAssertTrue(app.navigationBars["Join a route"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["invitation.manual.route"].firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
         capture("first-use-route-invitation", app: app)
     }
@@ -23,15 +23,16 @@ final class FamilyAccessUITests: ITSSBUITestCase {
 
     func testRelaunchWhilePendingKeepsSchoolDecisionAndHistoryReachable() {
         let app = launch(variant: "normal", scenario: "accessUnavailable").app
-        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 5))
+        let setup = app.scrollViews["family-access-setup"].firstMatch
+        XCTAssertTrue(setup.staticTexts["Waiting for the school"].firstMatch.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 10))
+        XCTAssertTrue(setup.staticTexts["Waiting for the school"].firstMatch.waitForExistence(timeout: 10))
         capture("first-use-pending-after-relaunch", app: app)
-        app.buttons["View my requests"].tap()
-        XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))
+        setup.buttons["View my requests"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["My requests"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
-        XCTAssertFalse(app.buttons["Check in"].exists)
+        XCTAssertFalse(app.buttons["Check in"].firstMatch.exists)
     }
 
     func testRequestFailureDoesNotClaimNoRequestsAndCanRecover() {
@@ -68,7 +69,7 @@ final class FamilyAccessUITests: ITSSBUITestCase {
         XCTAssertGreaterThanOrEqual(explanationFrame.minX, appFrame.minX)
         XCTAssertLessThanOrEqual(explanationFrame.maxX, appFrame.maxX)
         XCTAssertLessThanOrEqual(explanationFrame.maxY, requestsFrame.minY)
-        XCTAssertFalse(app.buttons["Check in"].exists)
+        XCTAssertFalse(app.buttons["Check in"].firstMatch.exists)
         XCTAssertTrue(requests.isHittable)
         capture("first-use-denied-before-requests", app: app)
         requests.tap()

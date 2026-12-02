@@ -4,6 +4,7 @@ import { ServiceNoticeContent } from "../family/ServiceNoticeContent";
 import { dateTime, serviceDateLabel } from "./format";
 import { cityOf, resolveZone, schoolClock, TIME_ZONES } from "./schoolTime";
 import type { StaffSource } from "./source";
+import { SchoolContactSettings } from "./SchoolContactSettings";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffQuery } from "./ui";
 import { type InvitationClock, useInvitationClock } from "./useInvitationClock";
 
@@ -28,6 +29,7 @@ export function CalendarPage({ source }: { source: StaffSource }) {
         Families see the current day&apos;s notice when they open or refresh the app. Saving does not queue a push
         notification; use the school&apos;s usual channel for proactive delivery. Past days can&apos;t be changed.
       </p>
+      <SchoolContactSettings source={source} />
       <Loaded state={state}>
         {(data) => <CalendarContent key={data.serviceTimezone ?? "unconfigured"} data={data} source={source} receivedAtWallMs={receivedAtWallMs} />}
       </Loaded>

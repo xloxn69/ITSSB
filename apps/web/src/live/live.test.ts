@@ -125,6 +125,45 @@ describe("family attendance subscriptions", () => {
   );
 });
 
+describe("published contact confirmation", () => {
+  it("invalidates a displayed contact on disconnect and waits for a fresh answer", () => {
+    const { client, push, listeners, setConnected } = fakeClient();
+    const source = convexFamilySource(client);
+    const name = "schoolContact:get";
+    const previous = { status: "ready", contact: { email: "old@example.invalid" } };
+    push(name, {}, { value: previous });
+    const value = vi.fn<(raw: unknown) => void>();
+    const error = vi.fn<(error: unknown) => void>();
+    const stop = source.watch(name, {}, value, error);
+    const activeKey = () => [...listeners].find(([readKey, callbacks]) =>
+      readKey.startsWith(`${name}:`) && callbacks.size > 0)?.[0];
+    const first = activeKey()!;
+    const args = (readKey: string) => JSON.parse(readKey.slice(name.length + 1)) as Record<string, string>;
+    expect(value).not.toHaveBeenCalled();
+    push(name, args(first), { value: previous });
+    expect(value).toHaveBeenCalledWith(previous);
+    value.mockClear();
+
+    setConnected(false);
+    expect(error).toHaveBeenCalledOnce();
+    expect(activeKey()).toBeUndefined();
+    push(name, args(first), { value: previous });
+    setConnected(true);
+    const next = activeKey()!;
+    expect(next).not.toBe(first);
+    expect(value).not.toHaveBeenCalled();
+    const removed = { status: "ready", contact: null };
+    push(name, args(next), { value: removed });
+    expect(value).toHaveBeenCalledExactlyOnceWith(removed);
+
+    stop();
+    setConnected(false);
+    setConnected(true);
+    expect(activeKey()).toBeUndefined();
+    expect(error).toHaveBeenCalledOnce();
+  });
+});
+
 describe("connection loss (no error from the SDK)", () => {
   it("a remembered no-trip answer is not shown as no trip while disconnected", () => {
     const { client, push, setConnected } = fakeClient();

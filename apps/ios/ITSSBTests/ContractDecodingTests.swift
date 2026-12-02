@@ -3,6 +3,12 @@ import XCTest
 
 /// Decodes the shared contract fixtures (docs/08 §10) and maps them into domain types.
 final class ContractDecodingTests: XCTestCase {
+    func testPublishedSchoolContactDecodesBeforeEnrollment() throws {
+        let reply = try ContractFixture.decode(SchoolTransportContactReplyDTO.self, "schoolContact.get.ready")
+        XCTAssertEqual(reply.contact?.officeName, "Example School Transport Office")
+        XCTAssertEqual(reply.contact?.email, "transport@example.invalid")
+    }
+
     func testStaffTripHistoryKeepsSchoolDateSeparateFromReceipt() throws {
         struct HistoryPage: Decodable {
             let runs: [StaffTripHistoryTimingDTO]
@@ -48,8 +54,13 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(receipts[0].state, "completed")
         XCTAssertEqual(receipts[0].checkIn?.source, "staff_correction")
         XCTAssertEqual(receipts[0].checkIn?.status, "not_boarded")
-        XCTAssertLessThan(try XCTUnwrap(receipts[0].checkIn).recordedAtMs,
-                          try XCTUnwrap(receipts[0].checkIn).receivedAtMs)
+        let amendment = try XCTUnwrap(receipts[0].checkIn)
+        XCTAssertLessThan(try XCTUnwrap(amendment.originalRecordedAtMs), amendment.recordedAtMs)
+        XCTAssertLessThan(amendment.recordedAtMs, amendment.receivedAtMs)
+        let record = try XCTUnwrap(EnrollmentMapping.record(amendment))
+        let familyLine = record.familyLine(time: "07:30")
+        XCTAssertTrue(familyLine.contains("Historical amendment by staff"))
+        XCTAssertTrue(familyLine.contains("Original record"))
         XCTAssertEqual(receipts[1].state, "cancelled")
         XCTAssertNil(receipts[1].checkIn)
         XCTAssertNil(page.nextCursor)

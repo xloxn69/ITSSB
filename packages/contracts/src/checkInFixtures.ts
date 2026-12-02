@@ -74,7 +74,7 @@ export const familyTripReceipts = {
     stopLabel: "Maple Court", state: "completed", rosterCapturedAtMs: 1795608001000,
     startedAtMs: 1795608000000, endedAtMs: 1795611600000,
     checkIn: { checkInId: "demo_correction_001", status: "not_boarded", source: "staff_correction",
-      recordedAtMs: 1795608300000, receivedAtMs: 1795608900000 },
+      recordedAtMs: 1795611700000, receivedAtMs: 1795611701000, originalRecordedAtMs: 1795608300000 },
   }, {
     runId: "demo_run_older", routeLabel: "Route 17 Morning", studentDisplayName: "Sam Example",
     stopLabel: "Oak & Pine", state: "cancelled", rosterCapturedAtMs: 1795521601000,

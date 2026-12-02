@@ -14,7 +14,8 @@ export type FamilyQueryName =
   | "guardianLinks:myRequests"
   | "tracking:myAssignments"
   | "checkIns:forAssignment"
-  | "checkIns:receiptsForAssignment";
+  | "checkIns:receiptsForAssignment"
+  | "schoolContact:get";
 
 export type FamilyMutationName = "enrollment:request" | "guardianLinks:request" | "checkIns:record" | "staffInvitations:redeem";
 
@@ -25,28 +26,56 @@ export interface FamilySource {
   mutate(name: FamilyMutationName, args: FamilyArgs): Promise<unknown>;
 }
 
+// Distinct query keys force a server answer after reconnect, even if the SDK
+// still caches the contact from an earlier subscription.
+let contactRead = 0;
+
 export function convexFamilySource(client: LiveClient): FamilySource {
+  const watch: FamilySource["watch"] = (name, args, onValue, onError) => {
+    const query = makeFunctionReference<"query", FamilyArgs, unknown>(name);
+    const watcher = client.watchQuery(query as Parameters<LiveClient["watchQuery"]>[0], args);
+    let active = true;
+    const emit = () => {
+      if (!active) return;
+      try {
+        const value = watcher.localQueryResult();
+        if (value !== undefined) onValue(value);
+      } catch (error) {
+        onError(mapError(error));
+      }
+    };
+    const stop = watcher.onUpdate(emit);
+    // The SDK can retain results. Wait for a server callback on these reads.
+    if (name !== "checkIns:forAssignment" && name !== "checkIns:receiptsForAssignment" && name !== "schoolContact:get") emit();
+    return () => {
+      active = false;
+      stop();
+    };
+  };
+
   return {
     watch(name, args, onValue, onError) {
-      const query = makeFunctionReference<"query", FamilyArgs, unknown>(name);
-      const watcher = client.watchQuery(query as Parameters<LiveClient["watchQuery"]>[0], args);
-      let active = true;
-      const emit = () => {
-        if (!active) return;
-        try {
-          const value = watcher.localQueryResult();
-          if (value !== undefined) onValue(value);
-        } catch (error) {
-          onError(mapError(error));
+      if (name !== "schoolContact:get") return watch(name, args, onValue, onError);
+
+      let connected: boolean | undefined;
+      let stopRead: Unsubscribe | undefined;
+      const report = (state: { isWebSocketConnected: boolean; hasEverConnected: boolean }) => {
+        const available = state.isWebSocketConnected || !state.hasEverConnected;
+        if (available === connected) return;
+        connected = available;
+        stopRead?.();
+        stopRead = undefined;
+        if (available) {
+          stopRead = watch(name, { ...args, readKey: String(++contactRead) }, onValue, onError);
+        } else {
+          onError(new Error("School contact connection lost"));
         }
       };
-      const stop = watcher.onUpdate(emit);
-      // The SDK can retain a result after the last subscriber leaves.
-      // Attendance waits for the server to recheck access on each subscription.
-      if (name !== "checkIns:forAssignment" && name !== "checkIns:receiptsForAssignment") emit();
+      report(client.connectionState?.() ?? { isWebSocketConnected: true, hasEverConnected: true });
+      const stopConnection = client.subscribeToConnectionState?.(report);
       return () => {
-        active = false;
-        stop();
+        stopConnection?.();
+        stopRead?.();
       };
     },
     mutate(name, args) {

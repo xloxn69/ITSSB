@@ -17,13 +17,14 @@ import type {
   EligibleStop,
   RouteCheck,
   RouteSummary,
+  SchoolTransportContact,
   RunAttendanceStudent,
 } from "@itssb/contracts";
-import { myRouteReady } from "@itssb/contracts/fixtures";
+import { demoSchoolTransportContact, myRouteReady } from "@itssb/contracts/fixtures";
 import type { StaffActionName, StaffArgs, StaffMutationName, StaffQueryName, StaffSource } from "../staff/source";
 import { enrollmentAct, enrollmentAnswer, enrollmentFixtureState, enrollmentMutate } from "./enrollmentStaffFixtures";
 
-export const STAFF_VARIANTS = ["staff", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied", "staff-migration-trip", "staff-busy"] as const;
+export const STAFF_VARIANTS = ["staff", "staff-review-lost", "staff-empty", "staff-denied", "staff-error", "staff-loading", "staff-correction-lost", "staff-correction-conflict", "staff-correction-ended", "staff-correction-denied", "staff-migration-trip", "staff-busy"] as const;
 export type StaffVariant = (typeof STAFF_VARIANTS)[number];
 
 const MIN = 60_000;
@@ -197,9 +198,16 @@ function initialState(variant: StaffVariant) {
       draftId: "demo_draft_017",
       routeId: "demo_route_017",
       label: "Route 17 Morning",
-      path: shifted(0, 0),
+      // A long recording interval without a receiver-loss flag is still unknown travel.
+      path: [...shifted(0, 0).slice(0, 140), ...shifted(0, 0).slice(200)],
       stops: ["Oak & Pine", "Maple & 3rd"].map(stops),
       checks: [gapWarning],
+      currentApprovedVersion: {
+        routeVersionId: "demo_route_version_003", label: "Route 17 Morning", versionNumber: 3,
+        approvedAtMs: now - 6 * 24 * 60 * MIN,
+        path: shifted(0.001, 0.001),
+        stops: ["Original Oak stop", "Original Maple stop"].map(stops).map(s => ({ ...s, latitude: s.latitude + 0.001, longitude: s.longitude + 0.001 })),
+      },
       submittedAtMs: now - 3 * 60 * MIN,
     }),
     draft({
@@ -254,6 +262,7 @@ function initialState(variant: StaffVariant) {
 }
 
 export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = false): StaffSource {
+  let schoolContact: SchoolTransportContact | null = variant === "staff-empty" ? null : demoSchoolTransportContact;
   let serviceTimezone: string | null = variant === "staff-empty" ? null : "America/New_York";
   const state = initialState(variant);
   const enrollment = enrollmentFixtureState(variant === "staff-empty");
@@ -336,7 +345,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
       case "routes:list":
         return env({ status: "ready", routes: state.routes });
       case "routes:listDrafts": {
-        const summaries = state.drafts.map(({ path: _p, stops: _s, checks: _c, ...summary }) => summary);
+        const summaries = state.drafts.map(({ path: _p, stops: _s, checks: _c, currentApprovedVersion: _v, ...summary }) => summary);
         return env({
           status: "ready",
           drafts: [...summaries.filter((d) => d.status === "submitted"), ...summaries.filter((d) => d.status !== "submitted")],
@@ -481,6 +490,8 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         return env({ status: "ready", members });
       case "staffInvitations:list":
         return env({ status: "ready", invitations: staffInvitations });
+      case "schoolContact:get":
+        return env({ status: "ready", contact: schoolContact });
       case "calendar:listDays":
         return env({ status: "ready", serviceTimezone, days: days.toSorted((a, b) => a.serviceDate.localeCompare(b.serviceDate)) });
       default:
@@ -540,7 +551,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         };
         if (existing) existing.currentVersion = currentVersion;
         else state.routes.push({ routeId: `demo_route_${d.draftId}`, label: d.label, direction: d.direction, currentVersion });
-        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId });
+        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId, decisionReason: args.reason ?? null });
         changed();
         return env({ status: "approved", routeVersionId, versionNumber });
       }
@@ -558,7 +569,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         const versionNumber = (existing?.currentVersion?.versionNumber ?? 0) + 1;
         const routeVersionId = `demo_route_version_${d.draftId}`;
         if (existing) existing.currentVersion = { routeVersionId, versionNumber, approvedAtMs: Date.now(), approvedByName: "Riley Staff", effectiveFromMs: Date.now(), stopCount: d.stops.length };
-        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId });
+        Object.assign(d, { status: "approved", reviewedAtMs: Date.now(), reviewerName: "Riley Staff", approvedVersionId: routeVersionId, decisionReason: args.reviewReason?.trim() ?? null });
         changed();
         return env({ status: "approved", routeId: d.routeId, routeVersionId, versionNumber, moved: removed ? 2 : 3, removed: removed ? 1 : 0 });
       }
@@ -588,6 +599,15 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         changed();
         return env({ status: "ok" });
       }
+      case "schoolContact:save":
+        if (!args.officeName || (!args.phone && !args.email)) return refuse("missing_channel", "Enter an office name and contact.");
+        schoolContact = { officeName: args.officeName, phone: args.phone || null, email: args.email || null, hours: args.hours || null };
+        changed();
+        return env({ status: "ok" });
+      case "schoolContact:clear":
+        schoolContact = null;
+        changed();
+        return env({ status: "ok" });
       case "calendar:setServiceTimezone": {
         if (typeof args.timezone !== "string" || /^[+-]/.test(args.timezone) || !isValidTimeZone(args.timezone)) return refuse("invalid_timezone", "Choose a named IANA time zone.");
         serviceTimezone = args.timezone;
@@ -754,6 +774,7 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
   }
 
   let correctionAttempted = false;
+  let reviewAttempted = false;
   return {
     serverTime: async () => Date.now(),
     act: async (name, args) => act(name, args),
@@ -772,6 +793,10 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
       };
     },
     mutate: async (name, args) => {
+      if (variant === "staff-review-lost" && !reviewAttempted && (name === "routes:approveDraft" || name === "routes:rejectDraft")) {
+        reviewAttempted = true;
+        throw new Error("Fictional unanswered route decision");
+      }
       if (name === "checkIns:staffCorrect") {
         if (variant === "staff-correction-denied") return env({ status: "access_unavailable", reason: "not_permitted" });
         if (!correctionAttempted) {

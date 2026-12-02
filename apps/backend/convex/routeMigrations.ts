@@ -140,8 +140,9 @@ export const approveRevision = mutation({
     stopMapping: v.array(v.object({ stopId: v.string(), toSequence: v.union(v.number(), v.null()) })),
     reviewedAssignmentIds: v.array(v.string()),
     removalReason: v.optional(v.string()),
+    reviewReason: v.optional(v.string()),
   },
-  handler: async (ctx, { draftId, stopMapping, reviewedAssignmentIds, removalReason }): Promise<ApproveRevisionResult> => {
+  handler: async (ctx, { draftId, stopMapping, reviewedAssignmentIds, removalReason, reviewReason }): Promise<ApproveRevisionResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) {
       await audit(ctx, caller.user, "route.approveRevision", "routeDraft", draftId, "denied");
@@ -156,6 +157,10 @@ export const approveRevision = mutation({
       if (version?.routeId) return await approvedResult(ctx, version);
     }
     if (draft.status !== "submitted") return refuse("already_decided", "This draft has already been decided.");
+    const reviewNote = reviewReason?.trim();
+    if (reviewReason !== undefined && (!reviewNote || reviewNote.length > MAX_REASON_LENGTH)) {
+      return refuse("reason_required", `Use a review reason of 1 to ${MAX_REASON_LENGTH} characters.`);
+    }
     const state = await revisionState(ctx, draft);
     if (!state || state.approved.length === 0) {
       return refuse("not_a_revision", "No children are enrolled on this route's current version. Approve it from Route review.");
@@ -219,7 +224,8 @@ export const approveRevision = mutation({
       }
     }
     await ctx.db.patch(state.route._id, { label: draft.label, currentVersionId: routeVersionId });
-    await ctx.db.patch(draft._id, { status: "approved", reviewedByUserId: user._id, reviewedAtMs: t, approvedVersionId: routeVersionId });
+    await ctx.db.patch(draft._id, { status: "approved", reviewedByUserId: user._id, reviewedAtMs: t, approvedVersionId: routeVersionId,
+      ...(reviewNote ? { decisionReason: reviewNote } : {}) });
     await audit(ctx, user, "route.approve", "routeDraft", draft._id, "allowed", { source: "staff_web" });
     const version = await ctx.db.get(routeVersionId);
     if (!version) throw new Error("route version vanished inside its own transaction");

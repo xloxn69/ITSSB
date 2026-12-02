@@ -11,13 +11,13 @@ import {
   type GetStudentResult,
   type EnrollmentRequestsPageResult,
   type GuardianLinkRequestsPageResult,
-  type ListInvitationsResult,
   type ListRoutesResult,
   MAX_STUDENT_NAME_LENGTH,
   type RecentRun,
   type RequestStatus,
   type RunAttendanceResult,
   type RunAttendanceStudent,
+  type RunState,
   type StudentSummary,
 } from "@itssb/contracts";
 import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -27,9 +27,11 @@ import type { StudentRecordCommands } from "./studentRecordCommand";
 import { EnrollmentIdentityReview, SignInIdentity, accountLabel } from "./EnrollmentIdentityReview";
 import { AttendanceCorrection } from "./AttendanceCorrection";
 import { DIRECTION_LABEL, dateTime, runHistoryLines, runStateLabel, staffReportText } from "./format";
+import { studentRecordLabel } from "./invitationIdentity";
 import type { MutationOutcome, QueryState, StaffSource } from "./source";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useStaffQuery } from "./ui";
-import { useInvitationClock, unconfirmedExpiry, type InvitationClock } from "./useInvitationClock";
+import { useInvitationClock } from "./useInvitationClock";
+import { IssuedInvitations } from "./InvitationLists";
 
 /**
  * Staff pages for enrollment, guardian links, invitations, students,
@@ -57,7 +59,7 @@ export function recordText(record: CheckInRecord | null): string {
   const what = record.status === "boarded"
     ? record.source === "student_qr_claim" ? "Checked in" : "Boarding recorded"
     : "Recorded as not boarded";
-  return `${what} · ${SOURCE_LABEL[record.source]} · ${dateTime(record.recordedAtMs)}`;
+  return `${what} · ${record.originalRecordedAtMs === undefined ? SOURCE_LABEL[record.source] : "Historical amendment by staff"} · ${dateTime(record.recordedAtMs)}`;
 }
 
 /** One stable request identity per attempt, so a retry after a timeout reuses it. */
@@ -484,7 +486,7 @@ function EnrollmentRequestCard({ source, request: r, draft, onDraft, departed, n
     const stop = r.eligibleStops.find((s) => s.stopId === stopId);
     if (!stop || !canApprove || !relationship) return;
     const child = recordChoice === "existing" ? selectedStudent!.displayName : r.studentName;
-    if (window.confirm(`Approve ${relationship === "guardian" ? "guardian access" : "the student's own account"} for ${child} on ${r.routeLabel} at ${stop.label}? ${recordChoice === "new" ? "This creates a separate school child record." : "This uses the school record you selected."}`)) {
+    if (window.confirm(`Approve ${relationship === "guardian" ? "guardian access" : "the student's own account"} for ${child} on ${r.routeLabel} at ${stop.label}? ${recordChoice === "new" ? "This creates a separate school child record." : `This uses the school record you selected: ${studentRecordLabel(selectedStudent!.studentId)}.`}`)) {
       void run("enrollment:approve", { enrollmentRequestId: r.enrollmentRequestId, stopId, relationship,
         ...(recordChoice === "existing" ? { existingStudentId: selectedStudent!.studentId } : {}) }, "Approved. The verified relationship can now track this route.");
     }
@@ -696,7 +698,6 @@ function LinkRequestCard({ source, request: r, reason, onReason, departed, verif
 export function InvitationsPage({ source }: { source: StaffSource }) {
   const clock = useInvitationClock(source);
   const routes = useStaffQuery<Ready<ListRoutesResult>>(source, "routes:list");
-  const { state } = useStaffQuery<Ready<ListInvitationsResult>>(source, "enrollment:listInvitations");
   const { busy, outcome, last, act } = useMutation(source);
   const [routeId, setRouteId] = useState("");
   const [issuedFor, setIssuedFor] = useState("");
@@ -753,83 +754,9 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
       <section className="card stack">
         <h2>Issued invitations</h2>
         {!clock.checking && !clock.confirmed && <button type="button" className="btn" onClick={clock.refresh}>Refresh expiry</button>}
-        <Loaded state={state}>
-          {({ invitations }) =>
-            invitations.length === 0 ? (
-              <Empty text="No invitations yet." />
-            ) : (
-              <table className="responsive-table">
-                <thead>
-                  <tr>
-                    <th>For</th>
-                    <th>Kind</th>
-                    <th>State</th>
-                    <th>Issued</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {invitations.map((i) => (
-                    <InvitationRow key={i.invitationId} source={source} invitation={i} clock={clock} />
-                  ))}
-                </tbody>
-              </table>
-            )
-          }
-        </Loaded>
+        <IssuedInvitations source={source} clock={clock} />
       </section>
     </div>
-  );
-}
-
-function InvitationRow({
-  source,
-  invitation: i,
-  clock,
-}: {
-  source: StaffSource;
-  invitation: Ready<ListInvitationsResult>["invitations"][number];
-  clock: InvitationClock;
-}) {
-  const { busy, outcome, run } = useMutation(source);
-  const state = i.revoked
-    ? "Revoked"
-    : i.usedAtMs !== null
-      ? `Used ${dateTime(i.usedAtMs)}`
-      : clock.nowMs !== null && i.expiresAtMs <= clock.nowMs
-        ? "Expired"
-        : !clock.confirmed ? unconfirmedExpiry(clock) : `Valid until ${dateTime(i.expiresAtMs)}`;
-  const live = !i.revoked && i.usedAtMs === null && (clock.nowMs === null || i.expiresAtMs > clock.nowMs);
-  return (
-    <tr>
-      <td data-label="For">{i.routeLabel ?? i.studentDisplayName ?? "—"}</td>
-      <td data-label="Kind">{i.purpose === "route_enrollment" ? "Route" : "Guardian (single use)"}</td>
-      <td data-label="State"><div>
-        <span>{state}</span>
-        {(!live || !clock.confirmed) && <div className="muted small">Expires {dateTime(i.expiresAtMs)}</div>}
-      </div></td>
-      <td data-label="Issued">
-        {dateTime(i.issuedAtMs)}
-        {i.issuedByName && <div className="muted small">by {i.issuedByName}</div>}
-      </td>
-      <td data-label="">
-        {live && (
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm("Revoke this invitation? Anyone holding it can no longer use it.")) {
-                void run("enrollment:revokeInvitation", { invitationId: i.invitationId }, "Revoked.");
-              }
-            }}
-          >
-            Revoke
-          </button>
-        )}
-        <Outcome outcome={outcome} />
-      </td>
-    </tr>
   );
 }
 
@@ -896,6 +823,8 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
         <a className="small" href={`#/staff/audit/students/${encodeURIComponent(s.studentId)}`}>Student record actions</a>
         <span className="muted small">{s.hasOwnAccount ? "Has own account" : "No phone account"}</span>
       </div>
+      {/* The same reference invitation lists show, so staff can tell same-name records apart. */}
+      <p className="muted small flush">{studentRecordLabel(s.studentId)}</p>
       <h3 className="small">Routes</h3>
       {s.assignments.length === 0 ? (
         <Empty text="Not on any route." />
@@ -1379,7 +1308,7 @@ function RunRoster({ source, run, students, latest, held }: {
     {/* A held view describes what it showed; it never claims absence while newer records wait. */}
     {showing === 0 && <p>{asShown ? `No ${many} matched${asShown}.` : `No ${many} match these filters.`}{waitingText && ` ${waitingText.charAt(0).toUpperCase()}${waitingText.slice(1)}.`} Clear filters to see the whole roster.</p>}
     {rows.map(({ s, key, inMatches, visible }) => <div key={key} hidden={!visible} data-tap-anchor={key} data-press-context={s.assignmentId} data-press-fields>
-      <AttendanceRow source={source} runId={run.runId} active={run.runState === "active"} student={s} anchor={key} newerWaiting={newerFor(s)}
+      <AttendanceRow source={source} runId={run.runId} runState={run.runState} student={s} anchor={key} newerWaiting={newerFor(s)}
         keptForCorrection={visible && !inMatches} onCorrection={open => correcting(key, open)} />
     </div>)}
   </>;
@@ -1388,7 +1317,7 @@ function RunRoster({ source, run, students, latest, held }: {
 function AttendanceRow({
   source,
   runId,
-  active,
+  runState,
   student: s,
   keptForCorrection = false,
   onCorrection,
@@ -1397,7 +1326,7 @@ function AttendanceRow({
 }: {
   source: StaffSource;
   runId: string;
-  active: boolean;
+  runState: RunState;
   student: RunAttendanceStudent;
   /** Shown outside the filters only because of its correction. */
   keptForCorrection?: boolean;
@@ -1440,7 +1369,7 @@ function AttendanceRow({
           </ol>
         </details>
       )}
-      {active && !s.current && (
+      {runState === "active" && !s.current && (
         <div className="row">
           <button type="button" className="btn" disabled={busy} onClick={() => record("boarded")}>
             Record boarded
@@ -1450,7 +1379,7 @@ function AttendanceRow({
           </button>
         </div>
       )}
-      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.assignmentId} studentName={s.studentDisplayName} current={s.current} active={active} onOpenChange={onCorrection} />}
+      {s.current && <AttendanceCorrection source={source} runId={runId} assignmentId={s.amendmentAssignmentId ?? s.assignmentId} studentName={s.studentDisplayName} current={s.current} runState={runState} onOpenChange={onCorrection} />}
       <Outcome outcome={outcome} />
     </article>
   );

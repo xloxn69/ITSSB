@@ -467,7 +467,8 @@ export function enrollmentMutate(state: State, name: string, args: Record<string
       return env({ status: "accepted", checkIn: null });
     }
     case "checkIns:staffCorrect": {
-      const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason]);
+      const historical = args.historicalAmendment === "true";
+      const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason, historical]);
       const prior = state.correctionReceipts.get(args.requestId ?? "");
       if (prior) return prior.fingerprint === fingerprint ? prior.result : refuse("request_id_conflict", "This request was already used for different details.");
       const trip = state.runs.find((r) => r.runId === args.runId);
@@ -477,10 +478,13 @@ export function enrollmentMutate(state: State, name: string, args: Record<string
         return result;
       };
       if (!trip || !row) return remember(refuse("not_found", "That student isn't on this trip."));
-      if (trip.state !== "active") return remember(refuse("run_not_active", "This trip isn't running. Office corrections are only available during active trips."));
+      if (trip.state !== (historical ? "completed" : "active")) return remember(refuse("run_not_active", historical
+        ? "Historical amendments are only available after a trip is completed."
+        : "This trip isn't running. Office corrections are only available during active trips."));
       if (!args.reason?.trim()) return remember(refuse("reason_required", "Give a reason for the correction."));
       if (!row.current || row.current.checkInId !== args.correctsCheckInId) return remember(refuse("correction_target_invalid", "Attendance changed. Review the latest record before starting a new correction."));
       const rec = record({ checkInId: `demo_office_correction_${state.correctionReceipts.size}`, status: args.status === "not_boarded" ? "not_boarded" : "boarded", source: "staff_correction", recordedAtMs: Date.now(), receivedAtMs: Date.now() });
+      if (historical) rec.originalRecordedAtMs = row.history[0]?.recordedAtMs ?? row.current.recordedAtMs;
       row.current = rec;
       row.history.push({ ...rec, recordedByName: "Riley Staff", reason: args.reason.trim() });
       trip.boardedCount = state.attendance.get(trip.runId)?.filter((s) => s.current?.status === "boarded").length ?? 0;
