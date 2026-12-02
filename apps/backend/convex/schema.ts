@@ -461,6 +461,17 @@ export default defineSchema({
     .index("by_assignment", ["assignmentId", "atMs"])
     .index("by_new_version", ["newRouteVersionId"]),
 
+  /** An office stop change retains the assignment identity and both stops. */
+  assignmentStopChanges: defineTable({
+    assignmentId: v.id("assignments"),
+    routeVersionId: v.id("routeVersions"),
+    fromStopId: v.id("stops"),
+    fromStopLabel: v.string(),
+    toStopId: v.id("stops"),
+    byUserId: v.id("users"),
+    atMs: v.number(),
+  }).index("by_assignment", ["assignmentId", "atMs"]),
+
   /** A school-approved guardian → student link. Never created by a name search. */
   guardianLinks: defineTable({
     guardianUserId: v.id("users"),

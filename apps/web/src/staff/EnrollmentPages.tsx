@@ -23,6 +23,7 @@ import {
 import { type MouseEvent, type ReactNode, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CreatedInvitationHandoff } from "./InvitationHandoff";
 import { StudentRecordEntry } from "./StudentRecordForm";
+import { StudentStopChange } from "./StudentStopChange";
 import type { StudentRecordCommands } from "./studentRecordCommand";
 import { EnrollmentIdentityReview, SignInIdentity, accountLabel } from "./EnrollmentIdentityReview";
 import { AttendanceCorrection } from "./AttendanceCorrection";
@@ -829,7 +830,7 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
       {s.assignments.length === 0 ? (
         <Empty text="Not on any route." />
       ) : (
-        s.assignments.map((a) => <AssignmentRow key={a.assignmentId} source={source} studentName={s.displayName} assignment={a} />)
+        s.assignments.map((a) => <AssignmentRow key={a.assignmentId} source={source} studentName={s.displayName} assignment={a} commands={commands} />)
       )}
       <StudentRecordEntry source={source} commands={commands} student={s} />
       <h3 className="small">Guardians</h3>
@@ -856,10 +857,12 @@ function AssignmentRow({
   source,
   studentName,
   assignment: a,
+  commands,
 }: {
   source: StaffSource;
   studentName: string;
   assignment: StudentSummary["assignments"][number];
+  commands: StudentRecordCommands;
 }) {
   const { busy, outcome, run } = useMutation(source);
   const [requestId] = useRequestId();
@@ -873,6 +876,7 @@ function AssignmentRow({
         {a.status === "revoked" && <span className="badge">Removed</span>}
       </p>
       <a className="small" href={`#/staff/audit/assignments/${encodeURIComponent(a.assignmentId)}`}>Assignment actions</a>
+      <StudentStopChange source={source} commands={commands} studentName={studentName} assignment={a} />
       {a.status === "approved" && !open && (
         <button type="button" className="btn" onClick={() => setOpen(true)}>
           Remove from this route…
