@@ -17,10 +17,27 @@ try {
     const captureDir = process.env.ITSSB_MAP_CAPTURES;
     if (captureDir) mkdirSync(captureDir, { recursive: true });
     async function capture(state: string) {
-      assert.equal(await page.locator("#app > .page").evaluate(main =>
-        main.scrollHeight > main.clientHeight + 1 || main.scrollWidth > main.clientWidth + 1,
-      ), false, `Driver map ${state} does not fit the kiosk`);
+      const overflow = await page.locator("#app > .page").evaluate(main => {
+        const problems = [];
+        const bounds = main.getBoundingClientRect();
+        if (main.scrollHeight > main.clientHeight + 1 || main.scrollWidth > main.clientWidth + 1) {
+          problems.push(`content ${main.scrollWidth}×${main.scrollHeight}, space ${main.clientWidth}×${main.clientHeight}`);
+        }
+        for (const button of main.querySelectorAll("button")) {
+          const rect = button.getBoundingClientRect();
+          if (rect.bottom > bounds.bottom + 1 || rect.right > bounds.right + 1) {
+            problems.push(`control outside screen: ${button.getAttribute("aria-label") ?? button.textContent}`);
+          }
+        }
+        return problems;
+      });
       if (captureDir) await page.screenshot({ path: join(captureDir, `driver-map-${state}.png`) });
+      assert.deepEqual(overflow, [], `Driver map ${state} does not fit the kiosk`);
+    }
+
+    async function setFont() {
+      const family = process.env.SCREENSHOT_FONT;
+      if (family) await page.addStyleTag({ content: `:root { --font-family: ${family}; }` });
     }
 
     page.setDefaultTimeout(8000);
@@ -74,6 +91,7 @@ try {
     const tileLoaded = page.locator(".leaflet-tile-loaded").first();
     try {
       await page.goto(address);
+      await setFont();
       await current.waitFor();
       await notice.filter({ hasText: /^Street tiles unavailable · route and GPS still shown$/ }).waitFor();
     } finally {
@@ -98,7 +116,12 @@ try {
     await capture("dark-partial");
 
     stale = true;
-    await page.locator(".map-bus.old").getByText(/^Last known · /).waitFor();
+    const parkedHome = page.locator("[data-screen=D05]");
+    await parkedHome.locator(".map-bus.old").getByText(/^Last known · /).waitFor();
+    await parkedHome.getByText("Last known next stop: Example Oak Corner", { exact: true }).waitFor();
+    assert.ok(await parkedHome.getByRole("button", { name: /^Show QR Code, unavailable/ }).isDisabled());
+    assert.ok(await parkedHome.getByRole("button", { name: /^Show Students, unavailable/ }).isDisabled());
+    assert.ok(await parkedHome.getByRole("button", { name: "End run", exact: true }).isEnabled());
     await capture("dark-stale");
     locked = true;
     await page.getByRole("heading", { name: "Unlock to see the map" }).waitFor();
@@ -109,6 +132,7 @@ try {
     locked = false;
     stale = false;
     await page.reload();
+    await setFont();
     await current.waitFor();
     await notice.filter({ hasText: /^Street tiles unavailable · route and GPS still shown$/ }).waitFor();
     assert.equal(await page.locator(".leaflet-tile-loaded").count(), 0);

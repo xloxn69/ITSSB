@@ -327,7 +327,8 @@ button.field.active { border-color: var(--color-brand); }
 .cockpit .actions.with-trip > .secondary { min-height: var(--touch-driver-control); }
 .cockpit .actions.with-trip > .secondary > .action { min-height: var(--touch-driver-control); padding: var(--space-sm) var(--space-md); }
 .cockpit .actions.with-trip > .secondary > .action .name { font-size: var(--driver-font-body); }
-.cockpit .actions.with-trip > .secondary > .action .icon { width: var(--space-xxl); height: var(--space-xxl); }
+.cockpit .actions.with-trip > .secondary > .action .icon { width: var(--space-xxl); height: var(--space-xxl); grid-row: auto; }
+.cockpit .actions.with-trip > .secondary > .action .why { grid-column: 1 / -1; }
 .trip-context { display: grid; gap: var(--space-xxs); padding: var(--space-sm) var(--space-lg); overflow-wrap: anywhere; }
 .trip-context strong { font-size: var(--driver-font-body); line-height: 1.2; }
 .trip-context .muted, .trip-context .eyebrow { font-size: var(--driver-font-min); }

@@ -158,7 +158,7 @@ export function editBlocked(o: Observed): string | null {
   return null;
 }
 
-const UNSUPPORTED = "This device software does not support it yet.";
+const UNSUPPORTED = "Unavailable on this device.";
 
 function capability(caps: CapabilitiesPart | undefined, id: ActionId): Availability {
   const c = caps?.[id];
