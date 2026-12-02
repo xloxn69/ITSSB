@@ -5,6 +5,7 @@ import {
   type RunOpResult,
 } from "@itssb/contracts";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { type MutationCtx, mutation } from "./_generated/server";
 import { audit, denied, staffCaller } from "./lib/staff";
@@ -60,6 +61,7 @@ export const cancelRun = mutation({
     const run = await activeRun(ctx, runId);
     if (!("_id" in run)) return run;
     await ctx.db.patch(run._id, cancelPatch(caller.user, text, Date.now()));
+    await ctx.scheduler.runAfter(0, internal.alerts.evaluateTripUpdate, { runId: run._id, type: "trip_cancelled", cursor: null });
     await audit(ctx, caller.user, "runs.cancel", "runs", run._id, "allowed");
     return ok();
   },
@@ -96,6 +98,7 @@ export const replaceDevice = mutation({
       .first();
     if (busy) return refused("device_busy", "That bus is already on another run.");
     await ctx.db.patch(run._id, { ...cancelPatch(caller.user, text, Date.now()), replacementDeviceId: device._id });
+    await ctx.scheduler.runAfter(0, internal.alerts.evaluateTripUpdate, { runId: run._id, type: "trip_cancelled", cursor: null });
     await audit(ctx, caller.user, "runs.replaceDevice", "runs", run._id, "allowed");
     return ok();
   },
@@ -122,4 +125,5 @@ export async function linkReplacement(ctx: MutationCtx, newRun: Doc<"runs">): Pr
   if (!replaced) return;
   await ctx.db.patch(replaced._id, { replacedByRunId: newRun._id });
   await ctx.db.patch(newRun._id, { replacesRunId: replaced._id });
+  await ctx.scheduler.runAfter(0, internal.alerts.evaluateTripUpdate, { runId: newRun._id, type: "replacement_started", cursor: null });
 }

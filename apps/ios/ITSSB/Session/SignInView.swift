@@ -227,8 +227,8 @@ struct AccountView: View {
                     Section("Approved assignments") {
                         ForEach(assignments) { assignment in
                             VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                                Text(assignment.studentDisplayName).font(AppFonts.headline)
-                                Text("\(assignment.routeLabel) · \(assignment.stopLabel)")
+                                Text(ChildTrips.label(for: assignment, in: assignments)).font(AppFonts.headline)
+                                Text(assignment.tripTitle)
                                     .font(AppFonts.callout)
                                     .foregroundStyle(AppColors.textSecondary)
                             }

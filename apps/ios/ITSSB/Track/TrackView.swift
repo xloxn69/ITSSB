@@ -131,8 +131,7 @@ struct TrackView: View {
                     NavigationStack {
                         CheckInView(model: CheckInViewModel(
                             source: enrollment,
-                            assignment: OwnAssignment(id: context.assignment.assignmentId,
-                                                      routeLabel: context.assignment.routeLabel)))
+                            assignment: OwnAssignment(context.assignment, in: picker.assignments)))
                         .toolbar { Button("Done") { checkingIn = false } }
                     }
                 }
