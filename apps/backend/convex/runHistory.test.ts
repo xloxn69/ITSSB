@@ -198,14 +198,33 @@ describe("D14: staff run history on checkIns.runAttendance", () => {
     ]);
   });
 
-  it("the replacement run links back to the run it replaced and says who ended it", async () => {
+  it("the replacement history keeps both accepted bus names after an inventory rename", async () => {
     const s = await cancelAndReplace();
+    await s.t.run(async ctx => {
+      for (const device of await ctx.db.query("devices").collect()) {
+        await ctx.db.patch(device._id, { busLabel: "Renamed bus" });
+      }
+    });
+    const original = historyOf(await s.staff.query(api.checkIns.runAttendance, { runId: s.original }));
+    expect(original.at(-1)).toMatchObject({ kind: "replaced_by", run: { busLabel: "Bus 30" } });
     const history = historyOf(await s.staff.query(api.checkIns.runAttendance, { runId: s.replacement }));
     expect(history).toEqual([
       { kind: "started", atMs: T0 + 50 * MIN, driverName: "Morgan Driver", busLabel: "Bus 30" },
       { kind: "replaces", atMs: T0 + 50 * MIN, run: { runId: s.original, busLabel: "Bus 12", state: "cancelled" } },
       { kind: "ended", atMs: T0 + 90 * MIN, driverName: "Morgan Driver", busLabel: "Bus 30" },
     ]);
+  });
+
+  it("leaves a legacy bus name unrecorded even when its device has a current bus name", async () => {
+    const s = await setup();
+    const runId = await startRun(s, SECRET_A, GRANT_A);
+    await s.t.run(async ctx => {
+      const id = ctx.db.normalizeId("runs", runId)!;
+      await ctx.db.patch(id, { busLabelAtAcceptance: undefined, startCapturedAtMs: undefined });
+    });
+    const detail = await s.staff.query(api.checkIns.runAttendance, { runId });
+    expect(detail).not.toHaveProperty("startCapturedAtMs");
+    expect(historyOf(detail)).toMatchObject([{ kind: "started", busLabel: null, atMs: T0 }]);
   });
 
   it("a replacement sent but not started shows the bus and no link", async () => {

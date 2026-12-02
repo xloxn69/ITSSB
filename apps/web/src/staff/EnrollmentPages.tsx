@@ -754,8 +754,10 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
               <h1>{run.routeLabel}</h1>
               <a className="small" href={`#/staff/audit/runs/${encodeURIComponent(runId)}`}>Trip actions</a>
               <p className="muted small">
-                {runStateLabel(run.runState)} · started{" "}
-                {dateTime(run.startedAtMs)}
+                {runStateLabel(run.runState)} · {run.startCapturedAtMs === undefined
+                  ? "Start time unrecorded"
+                  : `Started ${dateTime(run.startCapturedAtMs)}`}
+                {run.startedAtMs !== null && ` · Server accepted start ${dateTime(run.startedAtMs)}`}
               </p>
               {run.reports && run.reports.length > 0 && (
                 <div className="stack">
@@ -771,7 +773,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                 <div className="stack">
                   <h2>Run history</h2>
                   <ol className="stack small" style={{ margin: 0, paddingLeft: "var(--space-xl)" }}>
-                    {runHistoryLines(run.history).map((line, i) => (
+                    {runHistoryLines(run.history, run.startCapturedAtMs === undefined ? run.startedAtMs : null).map((line, i) => (
                       <li key={i}>
                         <span className="muted">{dateTime(line.atMs)}</span> · {line.text}
                         {line.link && (

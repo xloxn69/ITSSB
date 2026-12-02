@@ -32,6 +32,7 @@ export function TripContextFilters({ source, scope, onChoose }: {
               setPicker(picker === kind ? null : kind);
             }}>
             {scope[kind] ? `${kind === "bus" && !scope[kind].byRecordedName ? "Device" : filterLabels[kind]}: ${scope[kind].label}` : `Choose ${filterLabels[kind].toLowerCase()}`}
+            {kind === "route" && scope.route && <small className="muted"> · Ref {scope.route.id}</small>}
           </button>
           {scope[kind] && <button className="btn" type="button" onClick={e => {
             const pickerButton = e.currentTarget.previousElementSibling;

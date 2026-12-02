@@ -19,6 +19,7 @@ class StaffTripHistoryTiming(TypedDict, total=False):
     """Additive staff history fields; the Pi does not make this read."""
 
     serviceDate: str
+    startedAtMs: float | None
     startCapturedAtMs: int
     receivedAtMs: float
     busLabelAtAcceptance: str | None

@@ -5,12 +5,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 const harness = `
 import React from 'react';import{createRoot}from'react-dom/client';import{AttendancePage}from'/src/staff/EnrollmentPages.tsx';import{installStyles}from'/src/styles.ts';installStyles();
-const runs=Array.from({length:71},(_,i)=>({runId:'fictional-'+i,routeVersionId:i===44||i===45?'old-riverside':'other-route',deviceId:i===44?'retired-bus':'other-bus',busLabelAtAcceptance:i===44?'Bus 19':undefined,direction:i===44||i===45?'from_school':'to_school',routeLabel:'Example route '+i,busLabel:'Example bus',state:i%2?'cancelled':'completed',startedAtMs:Date.UTC(2026,10,30)-i*86400000,endedAtMs:Date.UTC(2026,10,30)-i*86400000+3600000,assignedCount:12,boardedCount:10,expectedRosterAvailable:i!==0,serviceDate:i===1?undefined:new Date(Date.UTC(2026,10,30)-i*86400000).toISOString().slice(0,10),receivedAtMs:Date.UTC(2026,11,1)-i*86400000}));
+const runs=Array.from({length:71},(_,i)=>({runId:'fictional-'+i,routeVersionId:i===44||i===45?'old-riverside':i===46?'riverside-parallel':'other-route',deviceId:i===44?'retired-bus':'other-bus',busLabelAtAcceptance:i===44?'Bus 19':undefined,direction:i===44||i===45?'from_school':'to_school',routeLabel:'Example route '+i,busLabel:'Example bus',state:i%2?'cancelled':'completed',startedAtMs:Date.UTC(2026,10,30)-i*86400000,endedAtMs:Date.UTC(2026,10,30)-i*86400000+3600000,assignedCount:12,boardedCount:10,expectedRosterAvailable:i!==0,serviceDate:i===1?undefined:new Date(Date.UTC(2026,10,30)-i*86400000).toISOString().slice(0,10),receivedAtMs:Date.UTC(2026,11,1)-i*86400000}));
 let late;window.tripProbe={late(){late?.({schemaVersion:1,status:'ready',serverNowMs:Date.now(),runs:[{...runs[0],routeLabel:'Old trip answer'}],nextCursor:null});}};
 const source={watch(name,args,value,error){
 if(name==='checkIns:tripRouteChoices'){
  const versions=[...Array.from({length:12},(_,i)=>({routeVersionId:'option-'+i,label:'Other route '+i,versionNumber:2})),
-  {routeVersionId:'old-riverside',label:'Old Riverside',direction:'from_school',versionNumber:1}];
+  ...['old-riverside','riverside-parallel'].map(routeVersionId=>({routeVersionId,label:'Old Riverside',direction:'from_school',versionNumber:1,terminalStopLabel:'Oak & Pine'}))];
  const matches=versions.filter(version=>!args.text||version.label.toLowerCase().includes(args.text.toLowerCase()));
  const offset=Number(args.cursor||0);
  value({schemaVersion:1,status:'ready',serverNowMs:1,versions:matches.slice(offset,offset+10),nextCursor:offset+10<matches.length?String(offset+10):null});
@@ -102,14 +102,16 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("bounded staff trip hist
      await p.getByRole("button", { name: "Older trips", exact: true }).and(p.locator(":enabled")).press("Enter");
      await p.getByRole("link", { name: "Example route 10", exact: true }).waitFor();
      await p.getByRole("button", { name: "Choose route version" }).press("Enter");
-     const route = p.getByRole("button", { name: "Old Riverside · From school · Version 1 · Ref old-riverside", exact: true });
+     const label = "Old Riverside · From school · Version 1 · Ends at Oak & Pine";
+     const route = p.getByRole("button", { name: `${label} · Ref old-riverside`, exact: true });
      expect(await route.count()).toBe(0);
      await p.getByLabel("Route name").fill("Old Riverside");
      await p.getByRole("button", { name: "Search routes" }).press("Enter");
      await route.waitFor();
      await capture("route-search");
      await route.press("Enter");
-     expect(await p.getByRole("button", { name: /^Route version:/ }).evaluate(el => el === document.activeElement)).toBe(true);
+     const applied = p.getByRole("button", { name: `Route version: ${label} · Ref old-riverside`, exact: true });
+     expect(await applied.evaluate(el => el === document.activeElement)).toBe(true);
      await p.getByRole("link", { name: "Example route 45", exact: true }).waitFor();
      expect(await p.getByRole("button", { name: "Newer trips", exact: true }).isDisabled()).toBe(true);
      await p.getByRole("button", { name: "Choose bus", exact: true }).press("Enter");
@@ -125,6 +127,13 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("bounded staff trip hist
      await capture("combined");
      await p.getByRole("button", { name: "Clear bus", exact: true }).press("Enter");
      await p.getByRole("link", { name: "Example route 45", exact: true }).waitFor();
+     await applied.press("Enter");
+     await p.getByLabel("Route name").fill("Old Riverside");
+     await p.getByRole("button", { name: "Search routes" }).press("Enter");
+     await p.getByRole("button", { name: `${label} · Ref riverside-parallel`, exact: true }).press("Enter");
+     await p.getByRole("button", { name: `Route version: ${label} · Ref riverside-parallel`, exact: true }).waitFor();
+     await p.getByRole("link", { name: "Example route 46", exact: true }).waitFor();
+     expect(await p.locator("tbody a").allTextContents()).toEqual(["Example route 46"]);
      await p.getByLabel("Trip state", { exact: true }).selectOption("scheduled");
      await p.getByRole("heading", { name: "Staff access needed", exact: true }).waitFor();
      expect(await p.getByText(/Old Riverside/).count()).toBe(0);

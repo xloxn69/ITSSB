@@ -244,6 +244,20 @@ export const staffTripHistoryPage = {
   nextCursor: null,
 } satisfies StaffTripPageResult;
 
+export const recordedRunAttendance = {
+  schemaVersion: 1,
+  status: "ready",
+  serverNowMs: 1795608900000,
+  runId: "demo_run_current",
+  routeLabel: "Route 17 Morning",
+  runState: "active",
+  startedAtMs: 1795608000000,
+  startCapturedAtMs: 1795597200000,
+  expectedRosterAvailable: true,
+  students: [],
+  history: [{ kind: "started", atMs: 1795597200000, driverName: "Dana Driver", busLabel: "Bus 12" }],
+} satisfies RunAttendanceResult;
+
 export const staffTripRouteChoices = {
   schemaVersion: 1, status: "ready", serverNowMs: 1795608900000,
   versions: [
@@ -295,6 +309,7 @@ export const checkInFixtureFiles = {
   "checkIns.staffCorrect.request": staffCorrectionCommand,
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,
   "checkIns.runAttendance.legacy": legacyRunAttendance,
+  "checkIns.runAttendance.recorded": recordedRunAttendance,
   "checkIns.recentRuns.mixed": mixedRecentRuns,
   "checkIns.record.accepted": checkInAccepted,
   "checkIns.record.alreadyRecorded": checkInAlreadyRecorded,

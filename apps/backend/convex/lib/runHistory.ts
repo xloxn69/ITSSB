@@ -18,15 +18,14 @@ export async function runHistory(
     if (!names.has(id)) names.set(id, (await ctx.db.get(id))?.displayName ?? null);
     return names.get(id) ?? null;
   };
-  const busOf = async (id: Id<"devices"> | undefined) => (id ? ((await ctx.db.get(id))?.busLabel ?? null) : null);
   const linked = async (id: Id<"runs">): Promise<{ run: LinkedRun; startedAtMs: number | null } | null> => {
     const other = await ctx.db.get(id);
     if (!other) return null;
-    return { run: { runId: other._id, busLabel: await busOf(other.deviceId), state: other.state }, startedAtMs: startOf(other) };
+    return { run: { runId: other._id, busLabel: other.busLabelAtAcceptance ?? null, state: other.state }, startedAtMs: startOf(other) };
   };
 
   const events: RunHistoryEvent[] = [];
-  const bus = await busOf(run.deviceId);
+  const bus = run.busLabelAtAcceptance ?? null;
   const startedAtMs = startOf(run);
   if (startedAtMs !== null) {
     events.push({ kind: "started", atMs: startedAtMs, driverName: await nameOf(run.driverUserId), busLabel: bus });
@@ -41,7 +40,7 @@ export async function runHistory(
       atMs: run.cancelledAtMs,
       byName: await nameOf(run.cancelledByUserId),
       reason: run.cancelReason ?? null,
-      replacementBusLabel: await busOf(run.replacementDeviceId),
+      replacementBusLabel: run.replacementDeviceId ? (await ctx.db.get(run.replacementDeviceId))?.busLabel ?? null : null,
     });
   }
   if (run.replacedByRunId) {

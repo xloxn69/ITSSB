@@ -418,7 +418,10 @@ export type RunAttendanceResult =
       runId: string;
       routeLabel: string;
       runState: "scheduled" | "active" | "completed" | "cancelled";
+      /** Server acceptance time. */
       startedAtMs: number | null;
+      /** Original start time on the bus, omitted if unrecorded. */
+      startCapturedAtMs?: number;
       students: RunAttendanceStudent[];
       /** True only with a captured expected roster; false or omitted means unknown.
        * When false, students contains recorded events only, never inferred members. */

@@ -116,9 +116,14 @@ const runCount = (t: T) => t.run(async (ctx) => (await ctx.db.query("runs").coll
 describe("startRun", () => {
   it("retains the accepted bus name when staff reassign the device and the bus retries", async () => {
     const { t, routeA, deviceA } = await setup();
-    await t.run(async ctx => {
+    const routeId = await t.run(async ctx => {
       await ctx.db.insert("users", { tokenIdentifier: "test|history-office", role: "staff", displayName: "Riley Office" });
       await ctx.db.patch(deviceA, { busLabel: "Bus 12" });
+      const id = await ctx.db.insert("routes", {
+        label: "Route 17 Morning", direction: "to_school", createdAtMs: 1, currentVersionId: routeA,
+      });
+      await ctx.db.patch(routeA, { routeId: id });
+      return id;
     });
     const office = t.withIdentity({ tokenIdentifier: "test|history-office" });
     const request = startBody(routeA);
@@ -127,6 +132,16 @@ describe("startRun", () => {
     expect(await office.mutation(api.fleet.setBusLabel, { deviceId: deviceA, busLabel: "Bus 99" })).toMatchObject({ status: "ok" });
     const replay = await post(t, "/device/v1/trip-events", SECRET_A, request);
     expect(replay.body.runId).toEqual(result.body.runId);
+    await t.run(ctx => ctx.db.patch(routeId, { label: "Current Route 17" }));
+    const detail = await office.query(api.checkIns.runAttendance, { runId: String(result.body.runId) });
+    expect(detail).toMatchObject({
+      status: "ready",
+      routeLabel: "Route 17 Morning",
+      startedAtMs: result.body.startedAtMs,
+      startCapturedAtMs: request.capturedAtMs,
+      history: [{ kind: "started", busLabel: "Bus 12", atMs: request.capturedAtMs }],
+    });
+    expect(result.body.startedAtMs).not.toBe(request.capturedAtMs);
     const names = await office.query(api.checkIns.tripBusChoices, { text: "12" });
     expect(names).toMatchObject({ status: "ready", names: [{ label: "Bus 12" }], nextCursor: null });
     const page = await office.query(api.checkIns.tripPage, { busLabelAtAcceptance: "Bus 12", routeVersionId: routeA,

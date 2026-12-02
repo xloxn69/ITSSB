@@ -303,7 +303,6 @@ export const runAttendance = query({
     if (!run) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: now() };
     const versionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
     const version = versionId ? await ctx.db.get(versionId) : null;
-    const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
     const students: RunAttendanceStudent[] = [];
     const manifest = await expectedRoster(ctx, run);
     const members = new Map<Id<"students">, Pick<Doc<"runRoster">, "assignmentId" | "studentDisplayName" | "stopLabel" | "seatLabel" | "driverNote">>(
@@ -362,9 +361,10 @@ export const runAttendance = query({
       status: "ready",
       serverNowMs: now(),
       runId: run._id,
-      routeLabel: route?.label ?? version?.label ?? "Route",
+      routeLabel: version?.label ?? "Route",
       runState: run.state,
       startedAtMs: run.startedAtMs ?? null,
+      ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
       students,
       expectedRosterAvailable: manifest !== null,
       reports: await staffReports(ctx, await reportsForRun(ctx, run._id)),

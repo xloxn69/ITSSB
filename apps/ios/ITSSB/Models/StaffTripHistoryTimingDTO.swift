@@ -1,6 +1,7 @@
 /// Mirrors the staff-only trip history fields for contract decoding.
 struct StaffTripHistoryTimingDTO: Decodable {
     let serviceDate: String?
+    let startedAtMs: Double?
     let startCapturedAtMs: Double?
     let receivedAtMs: Double?
     let busLabelAtAcceptance: String?

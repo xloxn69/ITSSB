@@ -188,8 +188,8 @@ export function enrollmentFixtureState(empty: boolean) {
       state: "active",
       serviceDate: localDate(now - 22 * MIN, "America/New_York"),
       startedAtMs: now - 22 * MIN,
-      startCapturedAtMs: now - 22 * MIN,
-      receivedAtMs: now - 22 * MIN + 2_200,
+      startCapturedAtMs: now - 27 * MIN,
+      receivedAtMs: now - 22 * MIN,
       endedAtMs: null,
       expectedRosterAvailable: true,
       assignedCount: 3,
@@ -326,6 +326,7 @@ export function enrollmentFixtureState(empty: boolean) {
     },
   ];
   const histories = new Map<string, RunHistoryEvent[]>([
+    ["demo_run_001", [{ kind: "started", atMs: now - 27 * MIN, driverName: "Dana Driver", busLabel: "Bus 12" }]],
     [
       "demo_run_002",
       [
@@ -412,6 +413,7 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
         routeLabel: run.routeLabel,
         runState: run.state,
         startedAtMs: run.startedAtMs,
+        ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
         expectedRosterAvailable: run.expectedRosterAvailable,
         students: state.attendance.get(run.runId) ?? [],
         history: state.histories.get(run.runId) ?? [],

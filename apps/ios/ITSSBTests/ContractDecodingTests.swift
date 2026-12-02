@@ -22,6 +22,15 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertNil(page.runs.last?.direction)
     }
 
+    func testStaffRunAttendanceKeepsCapturedStartSeparateFromAcceptance() throws {
+        let recorded = try ContractFixture.decode(StaffTripHistoryTimingDTO.self, "checkIns.runAttendance.recorded")
+        let legacy = try ContractFixture.decode(StaffTripHistoryTimingDTO.self, "checkIns.runAttendance.legacy")
+        XCTAssertEqual(recorded.startCapturedAtMs, 1_795_597_200_000)
+        XCTAssertEqual(recorded.startedAtMs, 1_795_608_000_000)
+        XCTAssertNil(legacy.startCapturedAtMs)
+        XCTAssertEqual(legacy.startedAtMs, 1_795_521_600_000)
+    }
+
     func testStaffTripRouteChoicesDecodeOlderVersionsWithoutInventingDirection() throws {
         struct ChoicePage: Decodable {
             let versions: [StaffTripRouteChoiceDTO]

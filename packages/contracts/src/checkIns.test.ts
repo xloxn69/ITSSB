@@ -20,6 +20,7 @@ import rosterAction_rejected from "../fixtures/rosterAction.rejected.json" with 
 import rosterAction_guarded from "../fixtures/rosterAction.guardedCorrection.request.json" with { type: "json" };
 
 import checkIns_runAttendance_legacy from "../fixtures/checkIns.runAttendance.legacy.json" with { type: "json" };
+import checkIns_runAttendance_recorded from "../fixtures/checkIns.runAttendance.recorded.json" with { type: "json" };
 import checkIns_recentRuns_mixed from "../fixtures/checkIns.recentRuns.mixed.json" with { type: "json" };
 
 import staffCorrect_request from "../fixtures/checkIns.staffCorrect.request.json" with { type: "json" };
@@ -39,6 +40,7 @@ const JSON_FILES = {
   "checkIns.staffCorrect.request": staffCorrect_request,
   "checkIns.staffCorrect.accepted": staffCorrect_accepted,
   "checkIns.runAttendance.legacy": checkIns_runAttendance_legacy,
+  "checkIns.runAttendance.recorded": checkIns_runAttendance_recorded,
   "checkIns.recentRuns.mixed": checkIns_recentRuns_mixed,
   "checkIns.record.accepted": checkIns_record_accepted,
   "checkIns.record.alreadyRecorded": checkIns_record_alreadyRecorded,
