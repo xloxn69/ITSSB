@@ -29,7 +29,7 @@ const students=[
  {studentId:'fictional-student-zuri',displayName:'Zuri Example',student:ident('fictional-student-zuri','P3D-6WN',[{routeLabel:'Example route',stopLabel:'Cedar Park'}],['Jordan Example'],true)},
  {studentId:'fictional-student-kai-1',displayName:'Kai Example',student:ident('fictional-student-kai-1','5TJ-8YE',birch(),['Lee Example'],false,1,1)},
  {studentId:'fictional-student-kai-2',displayName:'Kai Example',student:ident('fictional-student-kai-2','5TJ-8YE',birch(),['Lee Example'],false,1,1)}];
-let seq=0;
+let seq=0,staffCodes=0;
 const row=(purpose,scopeId,label,minute)=>({invitationId:'fictional-invitation-'+pad(seq),purpose,scopeId,routeLabel:purpose==='route_enrollment'?label:null,
  studentDisplayName:purpose==='guardian_link'?label:null,issuedAtMs:now-DAY+minute*60000,issuedByName:'Fictional issuer '+pad(seq++),expiresAtMs:now+30*DAY,revoked:false,usedAtMs:null,
  ...(purpose==='guardian_link'?{student:students.find(s=>s.studentId===scopeId).student}:{routeDirection:routes.find(r=>r.routeId===scopeId).direction})});
@@ -80,8 +80,8 @@ const source={serverTime:async()=>Date.now(),
  async act(name,args){calls.push({name,args});const t=Date.now();
   if(name==='enrollment:createRouteInvitation'){const r=routes.find(x=>x.routeId===args.routeId);const created={...row('route_enrollment',r.routeId,r.label,0),issuedAtMs:t,expiresAtMs:t+args.ttlMs};
    invitations=[...invitations,created];setTimeout(emitAll,0);return{schemaVersion:1,status:'created',serverNowMs:t,invitationId:created.invitationId,token:'FKST7K2M9QXR4TVW8ZPN',expiresAtMs:created.expiresAtMs};}
-  if(name==='staffInvitations:create'){const created={invitationId:'fictional-staff-invitation-new',displayName:String(args.displayName).trim(),issuedAtMs:t,issuedByName:'Riley Staff',expiresAtMs:t+args.ttlMs,revoked:false,usedAtMs:null};
-   staffInvitations=[...staffInvitations,created];setTimeout(emitAll,0);return{schemaVersion:1,status:'created',serverNowMs:t,invitationId:created.invitationId,token:'STFF7K2M9QXR4TVW8ZPN',expiresAtMs:created.expiresAtMs};}
+  if(name==='staffInvitations:create'){const n=staffCodes++,created={invitationId:'fictional-staff-invitation-new-'+n,displayName:String(args.displayName).trim(),issuedAtMs:t,issuedByName:'Riley Staff',expiresAtMs:t+args.ttlMs,revoked:false,usedAtMs:null};
+   staffInvitations=[...staffInvitations,created];setTimeout(emitAll,0);return{schemaVersion:1,status:'created',serverNowMs:t,invitationId:created.invitationId,token:['STFF7K2M9QXR4TVW8ZPN','STFF7K2M9QXR4TVW8ZPR'][n]??'STFF7K2M9QXR4TVW8ZPT',expiresAtMs:created.expiresAtMs};}
   throw Error('Unexpected action '+name);}};
 window.invitationTest={calls,searched,mismatches,
  nth(purpose,n){const list=purpose==='staff'?newest(staffInvitations):newest(invitations.filter(i=>i.purpose===purpose));return list[n-1];},
@@ -439,6 +439,60 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian a
       await page.getByRole("alert").filter({ hasText: "Use at most 16 words and 80 characters, with letters or numbers. Change the search." }).waitFor();
       expect(await page.getByRole("button", { name: /^Retry/ }).count()).toBe(0);
       await capture(page, "search-refused");
+    } finally { await page.close(); }
+  });
+
+  it("keeps a new staff code, with its own state, through a failed staff-access read and its recovery, and never under another name", async () => {
+    const page = await open("page=staff");
+    try {
+      await status(page, "Page 1 · 25 invitations on this page · More available.");
+      await page.getByLabel("Their name").fill("Jamie Staff");
+      await page.getByRole("button", { name: "Create code", exact: true }).click();
+      const handoff = page.locator(".invitation-handoff");
+      await handoff.getByText("STFF-7K2M-9QXR-4TVW-8ZPN", { exact: true }).waitFor();
+      // Its own state: what a copy said stays with the code.
+      await handoff.getByRole("button", { name: "Copy code", exact: true }).click();
+      const feedback = handoff.getByRole("status");
+      await page.waitForFunction(() => (document.querySelector(".invitation-handoff [role=status]")?.textContent ?? "") !== "");
+      const said = await feedback.innerText();
+      const same = async () => {
+        expect(await handoff.count()).toBe(1);
+        expect(await handoff.getByText("For Jamie Staff", { exact: true }).count()).toBe(1);
+        expect(await handoff.getByText("STFF-7K2M-9QXR-4TVW-8ZPN", { exact: true }).count()).toBe(1);
+        expect(await feedback.innerText()).toBe(said);
+      };
+      // The staff access list fails to load: the code, its name and what it said stay on screen.
+      await page.evaluate(() => window.invitationTest.fail("staffAccess:list"));
+      await page.getByRole("heading", { name: "Something went wrong", exact: true }).waitFor();
+      await same();
+      await capture(page, "staff-code-read-failed");
+      // The list answers again, as a reconnect delivers it: still the same code, name and state.
+      await page.evaluate(() => { window.invitationTest.recover("staffAccess:list"); window.invitationTest.release("staffAccess:list"); });
+      await page.getByRole("heading", { name: "Something went wrong", exact: true }).waitFor({ state: "detached" });
+      await same();
+      // A second code replaces it, under its own name only.
+      await page.getByLabel("Their name").fill("Alex Staff");
+      await page.getByRole("button", { name: "Create code", exact: true }).click();
+      await handoff.getByText("STFF-7K2M-9QXR-4TVW-8ZPR", { exact: true }).waitFor();
+      expect(await handoff.count()).toBe(1);
+      expect(await handoff.getByText("For Alex Staff", { exact: true }).count()).toBe(1);
+      expect(await page.getByText("STFF-7K2M-9QXR-4TVW-8ZPN", { exact: true }).count()).toBe(0);
+    } finally { await page.close(); }
+  });
+
+  it("offers the staff invite form only once staff access is confirmed, and drops a shown code when access is refused", async () => {
+    const page = await open("page=staff&hold=staffAccess:list");
+    try {
+      await page.getByRole("heading", { name: "Loading…", exact: true }).waitFor();
+      expect(await page.getByRole("button", { name: "Create code", exact: true }).count()).toBe(0);
+      await page.evaluate(() => window.invitationTest.release("staffAccess:list"));
+      await page.getByLabel("Their name").fill("Jamie Staff");
+      await page.getByRole("button", { name: "Create code", exact: true }).click();
+      await page.locator(".invitation-handoff").waitFor();
+      await page.evaluate(() => window.invitationTest.deny());
+      await page.getByRole("heading", { name: "Staff access needed", exact: true }).waitFor();
+      expect(await page.locator(".invitation-handoff").count()).toBe(0);
+      expect(await page.getByRole("button", { name: "Create code", exact: true }).count()).toBe(0);
     } finally { await page.close(); }
   });
 
