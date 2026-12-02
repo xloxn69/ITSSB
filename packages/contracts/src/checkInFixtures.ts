@@ -237,7 +237,7 @@ export const mixedRecentRuns = {
 export const staffTripHistoryPage = {
   ...mixedRecentRuns,
   runs: [
-    { ...mixedRecentRuns.runs[0]!, serviceDate: "2026-11-25", receivedAtMs: 1795608000200 },
+    { ...mixedRecentRuns.runs[0]!, serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200 },
     { ...mixedRecentRuns.runs[1]!, receivedAtMs: 1795521600300 },
   ],
   nextCursor: null,

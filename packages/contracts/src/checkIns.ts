@@ -440,6 +440,8 @@ export interface RecentRun {
   endedAtMs: number | null;
   /** Original school day, absent on legacy runs with no recorded day. */
   serviceDate?: string;
+  /** Bus-reported start time, when recorded separately from server acceptance. */
+  startCapturedAtMs?: number;
   /** Server creation time, independent of the trip start and service date. */
   receivedAtMs?: number;
   /** Captured expected roster size only when expectedRosterAvailable is true.

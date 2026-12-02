@@ -55,7 +55,7 @@ describe("bounded staff trip history", () => {
     const { early, late } = await t.run(async ctx => {
       for (const run of runs.slice(0, 12)) await ctx.db.patch(run, { serviceDate: "2026-11-28" });
       await ctx.db.patch(runs[12]!, { serviceDate: "2026-11-29" });
-      await ctx.db.patch(runs[70]!, { serviceDate: "2026-11-27" });
+      await ctx.db.patch(runs[70]!, { serviceDate: "2026-11-27", startCapturedAtMs: 1795795200000 });
       return { early: (await ctx.db.get(runs[12]!))!._creationTime, late: (await ctx.db.get(runs[70]!))!._creationTime };
     });
     const range = { fromServiceDate: "2026-11-27", throughServiceDate: "2026-11-29" };
@@ -64,7 +64,7 @@ describe("bounded staff trip history", () => {
     expect(first.runs[0]).toMatchObject({ runId: runs[12], serviceDate: "2026-11-29", receivedAtMs: early });
     const next = await office.query(api.checkIns.tripPage, { ...range, order: "service", cursor: first.nextCursor });
     if (next.status !== "ready") throw Error("Staff fixture denied");
-    expect(next.runs.at(-1)).toMatchObject({ runId: runs[70], serviceDate: "2026-11-27", receivedAtMs: late });
+    expect(next.runs.at(-1)).toMatchObject({ runId: runs[70], serviceDate: "2026-11-27", startCapturedAtMs: 1795795200000, startedAtMs: 1796025600000, receivedAtMs: late });
     expect(new Set([...first.runs, ...next.runs].map(run => run.runId)).size).toBe(14);
     expect(next.nextCursor).toBeNull();
     const receipt = await office.query(api.checkIns.tripPage, range);

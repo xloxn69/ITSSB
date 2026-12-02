@@ -413,6 +413,7 @@ export const tripPage = query({
       runs: await Promise.all(result.page.map(async run => ({
         ...await summarizeRun(ctx, run),
         ...(run.serviceDate ? { serviceDate: run.serviceDate } : {}),
+        ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
         receivedAtMs: run._creationTime,
       }))),
       nextCursor: result.isDone ? null : result.continueCursor };

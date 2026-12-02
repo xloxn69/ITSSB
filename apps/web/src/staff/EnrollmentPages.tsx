@@ -709,7 +709,7 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                       <span className="badge">{r.state === "active" ? "Running" : r.state === "completed" ? "Finished" : r.state}</span>
                     </td>
                     <td data-label="School date">{r.serviceDate ?? "Not recorded"}</td>
-                    <td data-label="Started">{dateTime(r.startedAtMs)}</td>
+                    <td data-label="Started">{dateTime(r.startCapturedAtMs ?? r.startedAtMs)}</td>
                     <td data-label="Server receipt">{dateTime(r.receivedAtMs ?? null)}</td>
                     <td data-label="Recorded boarded">
                       {r.expectedRosterAvailable === true

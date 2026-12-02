@@ -124,8 +124,8 @@ export function queryState<T>(raw: unknown, name?: StaffQueryName): QueryState<T
     if (name === "checkIns:tripPage" && Array.isArray(result.runs) && result.runs.some(row => {
       if (!row || typeof row !== "object") return true;
       return (row.serviceDate !== undefined && !isCalendarDate(row.serviceDate))
-        || (row.receivedAtMs !== undefined && (typeof row.receivedAtMs !== "number"
-          || !Number.isFinite(row.receivedAtMs) || Math.abs(row.receivedAtMs) > 8.64e15));
+        || [row.startCapturedAtMs, row.receivedAtMs].some(value => value !== undefined
+          && (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 8.64e15));
     })) return { kind: "failed" };
     if ((name === "checkIns:recentRuns" || name === "checkIns:tripPage") && (!Array.isArray(result.runs) || !result.runs.every(availabilityValid))) {
       return { kind: "failed" };

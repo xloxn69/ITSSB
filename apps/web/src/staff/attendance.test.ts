@@ -40,6 +40,15 @@ describe("staff historical attendance rendering", () => {
     expect(html).not.toContain("0 of 0");
   });
 
+  it("shows the bus-recorded start for a delayed receipt and preserves the server time separately", () => {
+    const row = { ...mixedRecentRuns.runs[0]!, startCapturedAtMs: 1795597200000, receivedAtMs: 1795608300000 };
+    receive({ ...mixedRecentRuns, runs: [row] });
+    const html = renderToStaticMarkup(createElement(AttendancePage, { source }));
+    expect(html).toContain(`data-label="Started">${dateTime(row.startCapturedAtMs)}`);
+    expect(html).toContain(`data-label="Server receipt">${dateTime(row.receivedAtMs)}`);
+    expect(html).not.toContain(dateTime(row.startedAtMs));
+  });
+
   it("treats an older server's missing marker as unknown, even with a nonzero assignedCount", () => {
     const { expectedRosterAvailable: _marker, ...olderRun } = mixedRecentRuns.runs[0]!;
     receive({ ...mixedRecentRuns, runs: [{ ...olderRun, assignedCount: 42 }] });
