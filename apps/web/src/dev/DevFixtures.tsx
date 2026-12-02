@@ -10,6 +10,7 @@ import { FIXTURE_SCENARIOS, type FixtureScenario, fixtureSource } from "./fixtur
 import { FAMILY_FLOW_VARIANTS, type FamilyFlowVariant, familyFlowSource } from "./familyFlowFixtures";
 import { SIGN_IN_VARIANTS, type SignInVariant, signInFixtureFlow } from "./signInFixtures";
 import { STAFF_VARIANTS, type StaffVariant, staffFixtureSource } from "./staffFixtures";
+import { withPagedInventory } from "./pagedInventoryFixtures";
 
 /**
  * Development only: `?fixture=<scenario>` renders a family screen, and
@@ -45,7 +46,7 @@ export default function DevFixtures() {
   const signInFlow = useMemo(() => (signInVariant ? signInFixtureFlow(signInVariant) : null), [signInVariant]);
   const trackingFlows = useMemo(() => familyFlowSource("default"), []);
   const store = useMemo(() => (family ? new TrackStore(fixtureSource(family)) : null), [family]);
-  const staffSource = useMemo(() => (staff ? staffFixtureSource(staff, flowVariant === "access-unconfirmed") : null), [staff, flowVariant]);
+  const staffSource = useMemo(() => (staff ? withPagedInventory(staffFixtureSource(staff, flowVariant === "access-unconfirmed")) : null), [staff, flowVariant]);
   return (
     <Shell right={<span className="badge">Fictional data</span>}>
       {signInFlow && <SignInScreen flow={signInFlow} />}

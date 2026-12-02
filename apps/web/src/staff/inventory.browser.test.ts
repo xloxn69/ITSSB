@@ -6,10 +6,12 @@ import { createServer, type ViteDevServer } from "vite";
 
 const harness = `
 import React from'react';import{createRoot}from'react-dom/client';import{StaffApp}from'/src/staff/StaffApp.tsx';import{Shell}from'/src/Shell.tsx';
-import{staffFixtureSource}from'/src/dev/staffFixtures.ts';import{installStyles}from'/src/styles.ts';installStyles();
+import{staffFixtureSource}from'/src/dev/staffFixtures.ts';import{withPagedInventory}from'/src/dev/pagedInventoryFixtures.ts';import{installStyles}from'/src/styles.ts';installStyles();
 const base=staffFixtureSource('staff'),callbacks=new Map(),values=new Map(),calls=[];let deferGrant=false,finishGrant;const connectionListeners=new Set();
 const mode=new URLSearchParams(location.search).get('mode');
-const source={...base,connection(onChange){connectionListeners.add(onChange);onChange(true);return()=>connectionListeners.delete(onChange);},watch(name,args,value,error){callbacks.set(name,{value,error});return base.watch(name,args,raw=>{
+// Several reads share one snapshot (a paged read and a choice list), so every subscriber is kept.
+const each=(name,fn)=>{for(const entry of callbacks.get(name)??[])fn(entry);};
+const snapshots={...base,connection(onChange){connectionListeners.add(onChange);onChange(true);return()=>connectionListeners.delete(onChange);},watch(name,args,value,error){const entry={value,error};if(!callbacks.has(name))callbacks.set(name,new Set());callbacks.get(name).add(entry);const stop=base.watch(name,args,raw=>{
  values.set(name,raw);
  if(mode==='failed')error(Error('Fictional failure'));
  else if(mode==='denied')value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});
@@ -21,10 +23,11 @@ const source={...base,connection(onChange){connectionListeners.add(onChange);onC
   routeVersions:[{routeVersionId:'demo_route_version_004',label:'Route 4 Afternoon'}],issuedAtMs:expiresAtMs-8*3600000,expiresAtMs,issuedByName:'Riley Staff',
   finishingTrip:{runId:'demo_run_002',routeLabel:'Route 4 Afternoon',endableUntilMs:expiresAtMs+6*3600000}},...raw.grants]});}
  else if(mode!=='loading')value(raw);
-},error);},mutate(name,args){calls.push({name,args});return base.mutate(name,args);},act(name,args){calls.push({name,args});if(deferGrant)return new Promise(resolve=>{finishGrant=()=>resolve(base.act(name,args));});return base.act(name,args);}};
-window.staffInventoryTest={calls,disconnect(){for(const listener of connectionListeners)listener(false);},deferGrant(){deferGrant=true;},finishGrant(){finishGrant();},deny(){for(const {value}of callbacks.values())value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});},
-removeSelected(){const name='fleet:listDevices',old=values.get(name);callbacks.get(name).value({...old,devices:old.devices.slice(1)});},
-refresh(){for(const [name,raw]of values)callbacks.get(name).value({...raw});}};
+},error);return()=>{callbacks.get(name).delete(entry);stop();};},mutate(name,args){calls.push({name,args});return base.mutate(name,args);},act(name,args){calls.push({name,args});if(deferGrant)return new Promise(resolve=>{finishGrant=()=>resolve(base.act(name,args));});return base.act(name,args);}};
+const source=withPagedInventory(snapshots);
+window.staffInventoryTest={calls,disconnect(){for(const listener of connectionListeners)listener(false);},deferGrant(){deferGrant=true;},finishGrant(){finishGrant();},deny(){for(const entries of callbacks.values())for(const {value}of entries)value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});},
+removeSelected(){const name='fleet:listDevices',old=values.get(name);each(name,({value})=>value({...old,devices:old.devices.slice(1)}));},
+refresh(){for(const [name,raw]of values)each(name,({value})=>value({...raw}));}};
 createRoot(document.getElementById('root')).render(<Shell right={<span>Fictional data</span>}><StaffApp source={source}/></Shell>);
 `;
 declare global {
@@ -77,11 +80,16 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
         await page.waitForFunction(() => document.activeElement?.classList.contains("staff-inventory-list"));
         await options(page).first().click();
         expect(await panel(page).getByLabel("Bus name families see").inputValue()).toBe("Fictional unsaved bus");
-        await page.getByRole("searchbox", { name: "Search devices", exact: true }).fill("no such fictional bus");
+        // The server matches any search word, so this shares no word with any device name.
+        await page.getByRole("searchbox", { name: "Search devices", exact: true }).fill("zebra");
+        await page.getByRole("searchbox", { name: "Search devices", exact: true }).press("Enter");
+        await page.getByText('No devices match device name "zebra". Try another name, or show all devices.', { exact: true }).waitFor();
         expect(await options(page).count()).toBe(0);
-        expect(await detail(page).getByText("The selected record does not match the current search or filter.").isVisible()).toBe(true);
+        expect(await detail(page).getByText(/^Not on this page\. Shown as last received/).isVisible()).toBe(true);
         await capture(page, `device-no-matches-${label}`);
-        await page.getByRole("searchbox", { name: "Search devices", exact: true }).fill("route 17");
+        await page.getByRole("searchbox", { name: "Search devices", exact: true }).fill("bench");
+        await page.getByRole("button", { name: "Search", exact: true }).click();
+        await page.getByText("Page 1 · 1 match on this page · No more matches returned.", { exact: true }).waitFor();
         expect(await options(page).count()).toBe(1);
         await page.evaluate(() => window.staffInventoryTest.refresh());
         expect(await panel(page).getByLabel("Bus name families see").inputValue()).toBe("Fictional unsaved bus");
@@ -101,18 +109,20 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
         await panel(page).locator(".issue-grant").getByLabel("Valid for").selectOption("8");
         await panel(page).locator(".issue-grant").getByRole("checkbox").first().check();
         await options(page).nth(1).click();
+        await detail(page).getByText("No current grant. Approve a shift on the bus before this driver departs.", { exact: true }).waitFor();
         await capture(page, `driver-no-listed-grant-${label}`);
-        expect(await detail(page).innerText()).toContain("No current grant was returned");
         await options(page).first().click();
         expect(await panel(page).locator(".issue-grant").getByLabel("Bus device").inputValue()).toBe("demo_device_001");
         expect(await panel(page).locator(".issue-grant").getByLabel("Valid for").inputValue()).toBe("8");
         expect(await panel(page).locator(".issue-grant").getByRole("checkbox").first().isChecked()).toBe(true);
-        await page.getByRole("searchbox", { name: "Search drivers", exact: true }).fill("Bus 12");
+        await page.getByRole("searchbox", { name: "Search drivers", exact: true }).fill("dana");
+        await page.getByRole("searchbox", { name: "Search drivers", exact: true }).press("Enter");
+        await page.getByText("Page 1 · 1 match on this page · No more matches returned.", { exact: true }).waitFor();
         expect(await options(page).count()).toBe(1);
         expect(await options(page).first().innerText()).toContain("Dana Driver");
-        await capture(page, `driver-bus-name-search-${label}`);
-        await page.getByRole("searchbox", { name: "Search drivers", exact: true }).fill("route 17");
-        expect(await options(page).count()).toBe(1);
+        expect(await options(page).first().innerText()).toContain("Bench Pi · until");
+        await capture(page, `driver-name-search-${label}`);
+        expect(await panel(page).locator(".issue-grant").getByLabel("Bus device").inputValue()).toBe("demo_device_001");
         await capture(page, `driver-grant-draft-${label}`);
         expect(await page.evaluate(() => window.staffInventoryTest.calls)).toEqual([]);
       } finally { await page.close(); }
@@ -135,7 +145,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
     try {
       await page.goto(`${url}staff-inventory-test?mode=ready#/staff/devices`);
-      const filter = page.getByRole("combobox", { name: "Show devices", exact: true });
+      const filter = page.getByRole("combobox", { name: "Show devices on this page", exact: true });
       await filter.selectOption("unavailable");
       expect(await options(page).count()).toBe(2);
       await options(page).filter({ hasText: "Pi in Bus 7" }).click();
@@ -180,7 +190,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       const morgan = options(page).filter({ hasText: "Morgan Driver" });
       expect(await morgan.innerText()).toContain("Pi in Bus 7 · shift ended, can still end its trip until");
       await morgan.click();
-      expect(await panel(page).innerText()).toContain("Can still end its active trip on Route 4 Afternoon until");
+      // The driver's own grants come from a lookup scoped to that driver.
+      await panel(page).getByText(/Can still end its active trip on Route 4 Afternoon until/).waitFor();
       await capture(page, "driver-shift-finishing-trip-phone");
       await panel(page).getByRole("button", { name: "Revoke grant", exact: true }).click();
       await page.waitForFunction(() => window.staffInventoryTest.calls.length === 1);
@@ -237,32 +248,39 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       expect(await panel(page).getByLabel("Drivers file entry").count()).toBe(0);
     } finally { await page.close(); }
   });
-  it("keeps a long loaded list and selected detail reachable at narrow width with enlarged text", async () => {
+  it("keeps a long paged list and selected detail reachable at narrow width with enlarged text", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
     try {
       await page.goto(`${url}staff-inventory-test?mode=many#/staff/devices`);
       await page.getByRole("searchbox", { name: "Search devices", exact: true }).waitFor();
       await page.addStyleTag({ content: "html { font-size: 200%; }" });
-      expect(await options(page).count()).toBe(500);
+      await page.getByText("Page 1 · 25 devices on this page · More available. Not a total count.", { exact: true }).waitFor();
+      expect(await options(page).count()).toBe(25);
       await options(page).last().click();
       await page.waitForFunction(() => document.activeElement?.classList.contains("staff-inventory-detail"));
-      expect(await detail(page).getByRole("heading", { name: /Example device 499/ }).isVisible()).toBe(true);
+      const chosen = (await options(page).last().locator("strong").innerText()).trim();
+      expect(await detail(page).getByRole("heading", { name: chosen }).isVisible()).toBe(true);
       await capture(page, "device-large-text-long-list");
       await detail(page).getByRole("button", { name: "Back to devices list" }).click();
       await page.waitForFunction(() => document.activeElement?.classList.contains("staff-inventory-list"));
-      await page.getByRole("searchbox", { name: "Search devices", exact: true }).fill("fictional-device-499");
-      expect(await options(page).count()).toBe(1);
+      await page.getByRole("searchbox", { name: "Search devices", exact: true }).fill("499");
+      await page.getByRole("searchbox", { name: "Search devices", exact: true }).press("Enter");
+      await page.getByText("Page 1 · 1 match on this page · No more matches returned.", { exact: true }).waitFor();
+      expect(await options(page).first().innerText()).toContain("Example device 499");
     } finally { await page.close(); }
   });
-  it("does not silently replace a removed selection and clears protected details on denial", async () => {
+  it("keeps a selection a live update removed from the page, opens no other, and clears protected details on denial", async () => {
     const page = await browser.newPage(); page.setDefaultTimeout(3000);
     try {
       await page.goto(`${url}staff-inventory-test?mode=ready#/staff/devices`);
       await page.getByRole("searchbox", { name: "Search devices", exact: true }).waitFor();
+      await panel(page).getByLabel("Bus name families see").fill("Fictional unsaved bus");
       await page.evaluate(() => window.staffInventoryTest.removeSelected());
-      await detail(page).getByText("The selected record is no longer in this snapshot. Choose a record from the list.").waitFor();
-      expect(await detail(page).getByRole("button", { name: "Save name", exact: true }).count()).toBe(0);
-      await options(page).first().click();
+      await detail(page).getByText(/^Not on this page\. Shown as last received/).waitFor();
+      expect(await options(page).filter({ hasText: "Bench Pi" }).count()).toBe(0);
+      expect(await page.locator(".staff-inventory-options [aria-pressed=true]").count()).toBe(0);
+      expect(await panel(page).getByLabel("Bus name families see").inputValue()).toBe("Fictional unsaved bus");
+      await options(page).filter({ hasText: "Pi in Bus 7" }).click();
       await detail(page).getByRole("button", { name: "Save name", exact: true }).waitFor();
       await page.evaluate(() => window.staffInventoryTest.deny());
       await page.getByRole("heading", { name: "Staff access needed", exact: true }).first().waitFor();
@@ -275,9 +293,13 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
     try {
       for (const mode of ["loading", "failed", "denied", "empty"]) {
         await page.goto(`${url}staff-inventory-test?mode=${mode}#/staff/devices`);
-        const target = mode === "loading" ? "Loading…" : mode === "failed" ? "Something went wrong" : mode === "denied" ? "Staff access needed" : "No devices are enrolled yet.";
+        const target = mode === "loading" ? "Loading devices…" : mode === "failed" ? "Something went wrong" : mode === "denied" ? "Staff access needed" : "No devices are enrolled yet.";
         await page.getByText(target, { exact: true }).first().waitFor();
-        expect(await page.locator(".staff-inventory").count()).toBe(0);
+        expect(await options(page).count()).toBe(0);
+        expect(await panel(page).count()).toBe(0);
+        const retry = await page.getByRole("button", { name: "Retry", exact: true }).count();
+        const inventory = await page.locator(".staff-inventory").count();
+        expect({ mode, retry, inventory }).toEqual({ mode, retry: mode === "failed" ? 1 : 0, inventory: mode === "denied" ? 0 : 1 });
       }
     } finally { await page.close(); }
   });

@@ -8,6 +8,7 @@ import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {StaffApp} from '/src/staff/StaffApp.tsx';
 import {installStyles} from '/src/styles.ts';
+import {withPagedInventory} from '/src/dev/pagedInventoryFixtures.ts';
 installStyles();
 const driver={userId:'fictional_driver',displayName:'Dana Example'};
 const devices=[{deviceId:'fictional_bus',label:'Fictional bus 12',busLabel:'Morning bus',revoked:false}];
@@ -21,7 +22,7 @@ const source={serverTime:async()=>Date.now(),
  async act(){throw Error('Unexpected technical provisioning');}
 };
 const root=createRoot(document.getElementById('root'));
-location.hash='#/staff/drivers';root.render(<main className="shell"><StaffApp source={source}/></main>);
+location.hash='#/staff/drivers';root.render(<main className="shell"><StaffApp source={withPagedInventory(source)}/></main>);
 window.shiftTest={calls, async emit(status){globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await act(async()=>{if(status==='error'){listeners.forEach(listener=>listener.onError(Error('offline')));return;}const now=Date.now();reply={...reply,status,serverNowMs:now,...(status==='downloaded'?{downloadedAtMs:now,lastCheckedAtMs:now}:{}),...(status==='installed'?{downloadedAtMs:reply.downloadedAtMs??now,installedAtMs:now,lastCheckedAtMs:now}:{}),...(status==='refused'?{message:'The bus started a trip. Finish it first.',code:'trip_in_progress'}:{})};if(['expired','revoked','superseded','refused'].includes(status))delete reply.grant;listeners.forEach(listener=>listener.onValue(reply));});}finally{globalThis.IS_REACT_ACT_ENVIRONMENT=false;}},
  async late(){globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await act(async()=>allListeners.forEach(listener=>listener.onValue({...reply,status:'installed',downloadedAtMs:Date.now(),installedAtMs:Date.now()})));}finally{globalThis.IS_REACT_ACT_ENVIRONMENT=false;}},
  async malformed(){globalThis.IS_REACT_ACT_ENVIRONMENT=true;try{await act(async()=>listeners.forEach(listener=>listener.onValue({schemaVersion:1,requestId:'fictional_saved_request',serverNowMs:Date.now(),status:'installed'})));}finally{globalThis.IS_REACT_ACT_ENVIRONMENT=false;}}
