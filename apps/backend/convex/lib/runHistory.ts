@@ -21,11 +21,11 @@ export async function runHistory(
   const linked = async (id: Id<"runs">): Promise<{ run: LinkedRun; startedAtMs: number | null } | null> => {
     const other = await ctx.db.get(id);
     if (!other) return null;
-    return { run: { runId: other._id, busLabel: other.busLabelAtAcceptance ?? null, state: other.state }, startedAtMs: startOf(other) };
+    return { run: { runId: other._id, busLabel: other.tripIdentity?.busLabel ?? null, state: other.state }, startedAtMs: startOf(other) };
   };
 
   const events: RunHistoryEvent[] = [];
-  const bus = run.busLabelAtAcceptance ?? null;
+  const bus = run.tripIdentity?.busLabel ?? null;
   const startedAtMs = startOf(run);
   if (startedAtMs !== null) {
     events.push({ kind: "started", atMs: startedAtMs, driverName: await nameOf(run.driverUserId), busLabel: bus });

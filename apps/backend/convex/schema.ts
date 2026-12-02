@@ -94,7 +94,16 @@ export default defineSchema({
     serviceDate: v.optional(v.string()),
     serviceTimezone: v.optional(v.string()),
     startCapturedAtMs: v.optional(v.number()),
-    busLabelAtAcceptance: v.optional(v.union(v.string(), v.null())),
+    /** Driver-visible labels frozen in the accepted start, even after a rename. */
+    tripIdentity: v.optional(v.object({
+      routeVersionId: v.string(),
+      routeLabel: v.string(),
+      direction: v.union(routeDirection, v.null()),
+      busLabel: v.union(v.string(), v.null()),
+      serviceDate: v.string(),
+      serviceTimezone: v.string(),
+      startedAtMs: v.number(),
+    })),
     endRequestId: v.optional(v.string()),
     endCapturedAtMs: v.optional(v.number()),
     endedByDriverUserId: v.optional(v.id("users")),
@@ -120,8 +129,8 @@ export default defineSchema({
     .index("by_state", ["state"])
     .index("by_service_date", ["serviceDate"])
     .index("by_route_version_receipt", ["routeVersionId"])
-    .index("by_accepted_bus_receipt", ["busLabelAtAcceptance"])
-    .index("by_accepted_bus_service_date", ["busLabelAtAcceptance", "serviceDate"])
+    .index("by_accepted_bus_receipt", ["tripIdentity.busLabel"])
+    .index("by_accepted_bus_service_date", ["tripIdentity.busLabel", "serviceDate"])
     .index("by_device_receipt", ["deviceId"])
     .index("by_route_version_service_date", ["routeVersionId", "serviceDate"])
     .index("by_device_service_date", ["deviceId", "serviceDate"])

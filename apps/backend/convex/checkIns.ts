@@ -453,9 +453,9 @@ export const tripPage = query({
       function indexed() {
         if (busLabelAtAcceptance !== undefined) {
           return service
-            ? runs.withIndex("by_accepted_bus_service_date", q => q.eq("busLabelAtAcceptance", busLabelAtAcceptance)
+            ? runs.withIndex("by_accepted_bus_service_date", q => q.eq("tripIdentity.busLabel", busLabelAtAcceptance)
               .gte("serviceDate", first).lte("serviceDate", last))
-            : runs.withIndex("by_accepted_bus_receipt", q => q.eq("busLabelAtAcceptance", busLabelAtAcceptance));
+            : runs.withIndex("by_accepted_bus_receipt", q => q.eq("tripIdentity.busLabel", busLabelAtAcceptance));
         }
         if (routeVersionId !== undefined) {
           return service
@@ -490,7 +490,7 @@ export const tripPage = query({
       return {
         ...await summarizeRun(ctx, run, true),
         ...(studentAttendance ? { studentAttendance } : {}),
-        ...(run.busLabelAtAcceptance === undefined ? {} : { busLabelAtAcceptance: run.busLabelAtAcceptance }),
+        ...(run.tripIdentity ? { busLabelAtAcceptance: run.tripIdentity.busLabel } : {}),
         ...(run.serviceDate ? { serviceDate: run.serviceDate } : {}),
         ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
         receivedAtMs: run._creationTime,
