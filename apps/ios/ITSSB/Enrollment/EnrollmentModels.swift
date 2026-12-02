@@ -210,6 +210,19 @@ struct RequestsSnapshot: Sendable, Equatable {
 struct OwnAssignment: Sendable, Hashable, Identifiable {
     let id: String
     let routeLabel: String
+    var studentLabel: String?
+    var direction: TripDirection?
+    var stopLabel: String?
+
+    var tripTitle: String { "\(direction?.title ?? "Direction unavailable") · \(routeLabel)" }
+}
+
+extension OwnAssignment {
+    init(_ assignment: AssignmentSummary, in assignments: [AssignmentSummary]) {
+        self.init(id: assignment.assignmentId, routeLabel: assignment.routeLabel,
+                  studentLabel: ChildTrips.label(for: assignment, in: assignments),
+                  direction: assignment.direction, stopLabel: assignment.stopLabel)
+    }
 }
 
 /// The active run on an assignment's route and its current record.

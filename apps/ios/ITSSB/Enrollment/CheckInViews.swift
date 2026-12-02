@@ -35,7 +35,10 @@ struct CheckInListView: View {
                 }
             case .ready(let own):
                 List(own) { assignment in
-                    Button(assignment.routeLabel) { selectedAssignment = assignment }
+                    Button { selectedAssignment = assignment } label: {
+                        CheckInTripContext(assignment: assignment)
+                    }
+                    .accessibilityIdentifier("check-in-trip-\(assignment.id)")
                 }
                 .crosswalkList()
             }
@@ -71,6 +74,27 @@ private struct ListRead: Hashable {
     let attempt: Int
 }
 
+private struct CheckInTripContext: View {
+    let assignment: OwnAssignment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text(assignment.tripTitle)
+                .font(AppFonts.headline)
+                .foregroundStyle(AppColors.textPrimary)
+            if let student = assignment.studentLabel {
+                Text(student).font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+            }
+            if let stop = assignment.stopLabel {
+                Label(stop, systemImage: AppSymbols.stop)
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// I17 → I18 for one route.
 struct CheckInView: View {
     @State private var model: CheckInViewModel
@@ -82,6 +106,7 @@ struct CheckInView: View {
     @Environment(\.tabPageActivity) private var tabPageActivity
     private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.scenePhase) private var scenePhase
+    private var showsAssignment: Bool { tabIsActive && scenePhase == .active }
 
     /// Own this model for one navigation destination; callers create a destination per assignment.
     init(model: CheckInViewModel, camera: CameraPermission = .system,
@@ -93,6 +118,12 @@ struct CheckInView: View {
 
     var body: some View {
         Form {
+            if showsAssignment, case .ready = model.trip, let assignment = model.currentAssignment {
+                Section {
+                    CheckInTripContext(assignment: assignment)
+                        .accessibilityIdentifier("check-in-context-\(assignment.id)")
+                }
+            }
             switch model.trip {
             case .loading:
                 Section { ProgressView("Checking your trip…") }
@@ -125,11 +156,14 @@ struct CheckInView: View {
             }
         }
         .crosswalkList()
-        .navigationTitle(model.assignment.routeLabel)
+        .navigationTitle("Check in on the bus")
         .tabPageVisibility()
         .navigationBarTitleDisplayMode(.inline)
         // Keep the run identity current until this destination is popped, including while hidden.
         .task(id: readAttempt) { await model.watch() }
+        .task(id: showsAssignment) {
+            if showsAssignment { await model.watchAssignment() }
+        }
         .onChange(of: tabIsActive, initial: true) { _, active in
             if active { cameraEntry.appear() } else {
                 manualEntryFocused = false

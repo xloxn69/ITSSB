@@ -52,7 +52,10 @@ struct AppRootView: View {
         }
         .background(AppColors.background)
         .task {
-            // Scenario presets start past restoring; only a real launch restores.
+            #if DEBUG
+            // Hold the fictional restoring state for capture instead of advancing to Track.
+            if AppEnvironment.authScenario(from: ProcessInfo.processInfo.arguments) == .restoring { return }
+            #endif
             if session.state == .restoring { await session.restore() }
         }
     }
