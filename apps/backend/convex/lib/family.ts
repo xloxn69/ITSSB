@@ -46,19 +46,21 @@ export function isRequestId(raw: string): boolean {
 
 /**
  * The approved family account for `tokenIdentifier`, creating it if absent.
- * Called only from staff approval. Refuses an identity that already belongs
- * to a staff or driver account: approval never changes someone's role.
+ * Called only from staff approval. Enrollment refuses work accounts.
+ * An independently reviewed guardian link can reuse one without changing
+ * its role, name, or staff access.
  */
 export async function approvedFamilyUser(
   ctx: MutationCtx,
   tokenIdentifier: string,
   displayName: string,
+  { allowExistingWorkAccount = false } = {},
 ): Promise<Doc<"users"> | null> {
   const existing = await ctx.db
     .query("users")
     .withIndex("by_token", (q) => q.eq("tokenIdentifier", tokenIdentifier))
     .unique();
-  if (existing) return existing.role === "family" ? existing : null;
+  if (existing) return existing.role === "family" || allowExistingWorkAccount ? existing : null;
   const id: Id<"users"> = await ctx.db.insert("users", { tokenIdentifier, role: "family", displayName });
   return await ctx.db.get(id);
 }

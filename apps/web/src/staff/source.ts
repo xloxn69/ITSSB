@@ -17,6 +17,8 @@ export type StaffQueryName =
   | "enrollment:listRequests"
   | "enrollment:pageRequests"
   | "enrollment:listInvitations"
+  | "enrollment:invitationScopes"
+  | "enrollment:pageInvitations"
   | "guardianLinks:listRequests"
   | "guardianLinks:pageRequests"
   | "students:list"
@@ -37,6 +39,7 @@ export type StaffQueryName =
   | "driverGrants:routeChoices"
   | "driverSessions:forStaff"
   | "staffInvitations:list"
+  | "staffInvitations:page"
   | "staffAccess:list"
   | "routeMigrations:plan";
 
