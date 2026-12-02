@@ -146,6 +146,8 @@ async function setup() {
 
 type T = Awaited<ReturnType<typeof setup>>["t"];
 const as = (t: T, who: string) => t.withIdentity({ tokenIdentifier: who });
+/** A requester whose identity provider verified an email, as Clerk email codes always do. */
+const asVerified = (t: T, who: string) => t.withIdentity({ tokenIdentifier: who, email: `${who.replace("|", ".")}@example.invalid`, emailVerified: true });
 
 async function activeChallenge(t: T, versionId: Id<"routeVersions">, staffId: Id<"users">) {
   return await t.run(async ctx => {
@@ -535,7 +537,7 @@ describe("guardian linking", () => {
 
   it("a pending link reveals nothing and grants nothing; approval links only that student", async () => {
     const { t } = await setup();
-    const r = await as(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs());
+    const r = await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs());
     expect(r).toMatchObject({ status: "submitted", requestStatus: "pending" });
     const pending = await as(t, GUARDIAN).query(api.guardianLinks.myRequests, {});
     expect(pending).toMatchObject({ requests: [{ status: "pending", studentDisplayName: null }] });
@@ -603,13 +605,21 @@ describe("guardian linking", () => {
     if (review.status !== "ready") throw Error("Review failed");
     expect(review.requests.find((x) => x.linkRequestId === r.linkRequestId)).toMatchObject({ applicantAccount: { displayName: "Jordan Guardian", verifiedEmail: null } });
     expect(review.requests.find((x) => x.linkRequestId === legacy)).not.toHaveProperty("applicantAccount");
+    // Neither can be approved: without a verified email staff cannot tell the account apart.
+    for (const linkRequestId of [r.linkRequestId, legacy]) {
+      expect(await as(t, STAFF).mutation(api.guardianLinks.approve, { linkRequestId, identityVerified: true }))
+        .toMatchObject({ status: "refused", code: "verification_required", message: expect.stringContaining("new guardian code") });
+    }
+    expect(await t.run((ctx) => ctx.db.query("guardianLinks").collect())).toHaveLength(0);
+    expect(await as(t, STAFF).mutation(api.guardianLinks.reject, { linkRequestId: legacy, reason: "Please redeem a new code" }))
+      .toMatchObject({ status: "rejected" });
   });
 
   it("the invitation is single use: a second account cannot reuse it", async () => {
     const { t } = await setup();
-    await as(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs());
+    await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs());
     // The same person retrying gets the same request back.
-    expect(await as(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs())).toMatchObject({
+    expect(await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs())).toMatchObject({
       status: "submitted",
     });
     expect(await as(t, OTHER).mutation(api.guardianLinks.request, linkArgs())).toMatchObject({
@@ -625,7 +635,7 @@ describe("guardian linking", () => {
     ["student's name instead of a code", "Sam Example", "invalid"],
   ])("rejects a %s", async (_name, token, problem) => {
     const { t } = await setup();
-    expect(await as(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs({ token }))).toMatchObject({
+    expect(await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs({ token }))).toMatchObject({
       status: "token_problem",
       problem,
     });
@@ -648,7 +658,7 @@ describe("guardian linking", () => {
         singleUse: true,
       });
     });
-    expect(await as(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs({ token }))).toMatchObject({
+    expect(await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs({ token }))).toMatchObject({
       status: "token_problem",
       problem: "expired",
     });
@@ -656,7 +666,7 @@ describe("guardian linking", () => {
 
   it("revocation stops tracking at once and keeps history", async () => {
     const { t } = await setup();
-    const r = await as(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs());
+    const r = await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs());
     const linkRequestId = (r as { linkRequestId: string }).linkRequestId;
     const approved = await as(t, STAFF).mutation(api.guardianLinks.approve, { linkRequestId, identityVerified: true });
     const guardianLinkId = (approved as { guardianLinkId: string }).guardianLinkId;
@@ -677,7 +687,7 @@ describe("guardian linking", () => {
 
   it("rejecting a link request grants nothing", async () => {
     const { t } = await setup();
-    const r = await as(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs());
+    const r = await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, linkArgs());
     const linkRequestId = (r as { linkRequestId: string }).linkRequestId;
     expect(
       await as(t, STAFF).mutation(api.guardianLinks.reject, { linkRequestId, reason: "Not on school records" }),
@@ -766,7 +776,7 @@ describe("access denial on every staff enrollment function", () => {
   it("decision mutations deny non-staff and leave the request pending", async () => {
     const { t, stopA, studentId, assignmentId } = await setup();
     const enrollmentRequestId = await submitted(t, APPLICANT, stopA);
-    const link = await as(t, GUARDIAN).mutation(api.guardianLinks.request, {
+    const link = await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, {
       requestId: "a1b2c3d4-0000-4000-8000-000000000001",
       token: GUARDIAN_TOKEN,
       guardianName: "Jordan Guardian",
@@ -856,7 +866,7 @@ describe("verified enrollment relationships", () => {
 
   it("attaches a verified student's sign-in to an existing no-account child, preserving family and assignments", async () => {
     const { t, stopA, studentId, assignmentId, versionId, staffId } = await setup();
-    const link = await as(t, GUARDIAN).mutation(api.guardianLinks.request, { requestId: "c7d0b1a2-0000-4000-8000-000000000021", token: GUARDIAN_TOKEN, guardianName: "Jordan Guardian" });
+    const link = await asVerified(t, GUARDIAN).mutation(api.guardianLinks.request, { requestId: "c7d0b1a2-0000-4000-8000-000000000021", token: GUARDIAN_TOKEN, guardianName: "Jordan Guardian" });
     if (link.status !== "submitted") throw Error("Link failed");
     expect(await as(t, STAFF).mutation(api.guardianLinks.approve, { linkRequestId: link.linkRequestId, identityVerified: true })).toMatchObject({ status: "approved" });
     const result = await as(t, APPLICANT).mutation(api.enrollment.request, requestArgs({ relationship: "student", studentName: "Sam Example" }));

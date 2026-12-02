@@ -227,6 +227,8 @@ function LinkRequestCard({ source, request: r }: { source: StaffSource; request:
   const [reason, setReason] = useState("");
   const [verified, setVerified] = useState(false);
   const account = accountLabel(r.applicantAccount);
+  // Without a verified email staff cannot tell this account from another one.
+  const evidence = Boolean(r.applicantAccount?.verifiedEmail);
   return (
     <article className="card stack" style={{ gap: "var(--space-sm)" }}>
       <div className="row spread">
@@ -245,16 +247,17 @@ function LinkRequestCard({ source, request: r }: { source: StaffSource; request:
               School child record: {r.studentDisplayName}{" "}
               <a href={`#/staff/students/${encodeURIComponent(r.studentId)}`}>Review this child's school record</a>
             </p>
-            <label className="choice">
+            {evidence ? <label className="choice">
               <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />
               <span>I verified this sign-in, the child's school record, and this relationship against school records.</span>
-            </label>
+            </label> : <p className="error">No verified sign-in email was recorded for this request, so this account can't be told apart from another.
+              Reject it with a reason and issue a new guardian code.</p>}
             <p className="muted small">Approval links this sign-in to this child only. The typed name is never checked by the system.</p>
           </fieldset>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy || !verified}
+            disabled={busy || !verified || !evidence}
             onClick={() => {
               if (window.confirm(`Give ${account} guardian access to ${r.studentDisplayName}? This sign-in will see this student's bus.`)) {
                 void run("guardianLinks:approve", { linkRequestId: r.linkRequestId, identityVerified: true }, "Linked. The verified sign-in can now see this student's bus.");

@@ -34,6 +34,8 @@ import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
 
 const now = () => Date.now();
 
+const NO_ACCOUNT_EVIDENCE = "No verified sign-in email was recorded for this request, so the account can't be told apart from another. Reject it with a reason and issue a new guardian code.";
+
 function submitted(row: Doc<"guardianLinkRequests">): GuardianLinkRequestResult {
   return { schemaVersion: SCHEMA_VERSION, status: "submitted", serverNowMs: now(), linkRequestId: row._id, requestStatus: row.status };
 }
@@ -217,6 +219,12 @@ export const approve = mutation({
     if (r.status !== "pending") return refusedDecision("already_decided", "This request has already been decided.");
     if (identityVerified !== true) {
       return refusedDecision("verification_required", "Confirm you checked this sign-in, the child's school record and the relationship against school records.");
+    }
+    // Staff can only verify an account they can tell apart. A verified email is
+    // account-bound evidence; a typed or display name is not. Older requests
+    // without one are rejected and the guardian redeems a new code.
+    if (!r.applicantAccount?.verifiedEmail) {
+      return refusedDecision("verification_required", NO_ACCOUNT_EVIDENCE);
     }
     if (!(await ctx.db.get(r.studentId))) return refusedDecision("not_found", "That student no longer exists.");
     const account = await approvedFamilyUser(ctx, r.guardianTokenIdentifier, r.guardianName);

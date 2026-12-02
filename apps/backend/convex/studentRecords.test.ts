@@ -114,7 +114,8 @@ describe("school records without phone accounts", () => {
     if (created.status !== "accepted") throw Error("Creation failed");
     const token = "AAAA-BBBB-CCCC-DDDD-EEEE";
     await s.office.mutation(internal.enrollment.insertInvitation, { tokenHash: (await tokenHash(token))!, purpose: "guardian_link", scopeId: created.studentId, ttlMs: 3600000 });
-    const guardian = s.t.withIdentity({ tokenIdentifier: "test|guardian" });
+    // Email-code sign-in always verifies the address; approval needs that evidence.
+    const guardian = s.t.withIdentity({ tokenIdentifier: "test|guardian", email: "pat@example.invalid", emailVerified: true });
     const request = await guardian.mutation(api.guardianLinks.request, { requestId: "guardian-request-001", token, guardianName: "Pat Example" });
     if (request.status !== "submitted") throw Error("Guardian request failed");
     expect(await guardian.query(api.tracking.myAssignments, {})).toMatchObject({ status: "access_unavailable" });

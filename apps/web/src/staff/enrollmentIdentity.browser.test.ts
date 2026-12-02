@@ -165,18 +165,20 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("verified enrollment app
     } finally { await page.close(); }
   });
 
-  it("an older guardian request without recorded sign-in details says so before approval", async () => {
+  it("an older guardian request without a verified sign-in cannot be approved, only rejected", async () => {
     const page = await openLinks();
     try {
       const legacy = card(page, "Casey Guardian");
       expect(await legacy.getByText("Sign-in name: Unavailable", { exact: true }).count()).toBe(1);
       expect(await legacy.getByText("Verified email: Unavailable — verify the sign-in through school records", { exact: true }).count()).toBe(1);
-      await linkVerified(page, "Casey Guardian").check();
-      await approveLink(page, "Casey Guardian").click();
+      await legacy.getByText(/^No verified sign-in email was recorded for this request/).waitFor();
+      expect(await linkVerified(page, "Casey Guardian").count()).toBe(0);
+      expect(await approveLink(page, "Casey Guardian").isDisabled()).toBe(true);
+      await legacy.getByLabel("Reason for rejecting").fill("Please redeem a new guardian code");
+      await legacy.getByRole("button", { name: "Reject with this reason", exact: true }).click();
       await page.waitForFunction(() => window.enrollmentIdentityTest.calls.length === 1);
-      expect(await page.evaluate(() => window.enrollmentIdentityTest.confirms[0])).toBe(
-        "Give this sign-in (no verified details) guardian access to Riley Fictional? This sign-in will see this student's bus.");
-      expect(await page.evaluate(() => window.enrollmentIdentityTest.calls[0]?.args)).toEqual({ linkRequestId: "linkLegacy", identityVerified: true });
+      expect(await page.evaluate(() => window.enrollmentIdentityTest.calls[0])).toEqual({ name: "guardianLinks:reject",
+        args: { linkRequestId: "linkLegacy", reason: "Please redeem a new guardian code" } });
     } finally { await page.close(); }
   });
 });
