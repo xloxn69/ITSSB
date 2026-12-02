@@ -426,6 +426,39 @@ function DevicesPage({ source }: { source: StaffSource }) {
   );
 }
 
+type StartShift = NonNullable<NonNullable<DeviceSummary["activeRun"]>["startShift"]>;
+
+/**
+ * The driver shift behind an active trip (docs/08 §6): whether the bus can
+ * still end it, and what Cancel run records when only the office can.
+ */
+function TripShift({ shift, nowMs }: { shift: StartShift; nowMs: number }) {
+  const officeOnly = "When it's over, end it here with Cancel run; families then see the trip as cancelled.";
+  if (shift.withdrawn) {
+    return (
+      <p className="status small">
+        <span className="dot tone-stale" aria-hidden />
+        <span>Driver shift withdrawn: the driver can't end this trip on the bus. {officeOnly}</span>
+      </p>
+    );
+  }
+  if (shift.expiresAtMs > nowMs) return <p className="muted small">Driver shift until {dateTime(shift.expiresAtMs)}.</p>;
+  if (shift.endableUntilMs !== undefined && nowMs <= shift.endableUntilMs) {
+    return (
+      <p className="status small">
+        <span className="dot tone-aging" aria-hidden />
+        <span>Driver shift ended {dateTime(shift.expiresAtMs)}. The driver can still end this trip on the bus until {dateTime(shift.endableUntilMs)}.</span>
+      </p>
+    );
+  }
+  return (
+    <p className="status small">
+      <span className="dot tone-stale" aria-hidden />
+      <span>Driver shift ended {dateTime(shift.expiresAtMs)}: the driver can no longer end this trip on the bus. {officeOnly}</span>
+    </p>
+  );
+}
+
 function DeviceRow({
   source,
   device,
@@ -480,6 +513,9 @@ function DeviceRow({
           ? `Active run: ${device.activeRun.routeLabel ?? "unknown route"}, started ${dateTime(device.activeRun.startedAtMs)}`
           : "No active run"}
       </p>
+      {device.activeRun?.startShift && (
+        <TripShift shift={device.activeRun.startShift} nowMs={serverNowMs + (now - receivedAtWallMs)} />
+      )}
       {device.activeRun && runActionsAvailable(device) && (
         <RunActions key={device.activeRun.runId} source={source} runId={device.activeRun.runId} spares={spares}
           serverNowMs={serverNowMs} receivedAtWallMs={receivedAtWallMs} wallNowMs={now} />

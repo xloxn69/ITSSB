@@ -15,6 +15,8 @@ const source={...base,watch(name,args,value,error){callbacks.set(name,{value,err
  else if(mode==='denied')value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});
  else if(mode==='many'&&name==='fleet:listDevices')value({...raw,devices:Array.from({length:500},(_,i)=>({...raw.devices[0],deviceId:'fictional-device-'+i,label:'Example device '+i}))});
  else if(mode==='empty')value({...raw,devices:[],drivers:[],grants:[]});
+ else if(mode==='shift'&&name==='fleet:listDevices'){const ended=Date.now()-10*60000;value({...raw,devices:raw.devices.map(d=>d.deviceId==='demo_device_001'?{...d,activeRun:{...d.activeRun,startShift:{expiresAtMs:ended,withdrawn:false,endableUntilMs:ended+6*3600000}}}
+  :d.deviceId==='demo_device_002'?{...d,activeRun:{...d.activeRun,startShift:{expiresAtMs:Date.now()+3600000,withdrawn:true,endableUntilMs:Date.now()+7*3600000}}}:d)});}
  else if(mode==='finishing'&&name==='driverGrants:listForStaff'){const expiresAtMs=Date.now()-10*60000;value({...raw,grants:[{grantId:'demo_grant_finishing',driverUserId:'demo_user_022',deviceId:'demo_device_002',deviceLabel:'Pi in Bus 7',
   routeVersions:[{routeVersionId:'demo_route_version_004',label:'Route 4 Afternoon'}],issuedAtMs:expiresAtMs-8*3600000,expiresAtMs,issuedByName:'Riley Staff',
   finishingTrip:{runId:'demo_run_002',routeLabel:'Route 4 Afternoon',endableUntilMs:expiresAtMs+6*3600000}},...raw.grants]});}
@@ -149,6 +151,18 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff inventory workflo
       expect(await panel(page).innerText()).toContain("Revoked");
       expect(await panel(page).getByRole("button", { name: "Replace credential", exact: true }).count()).toBe(0);
       await capture(page, "device-revoked-filter");
+    } finally { await page.close(); }
+  });
+  it("says whether the bus or only the office can end a trip that outlived its shift", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}staff-inventory-test?mode=shift#/staff/devices`);
+      await options(page).filter({ hasText: "Bench Pi" }).click();
+      expect(await panel(page).innerText()).toMatch(/Driver shift ended .+\. The driver can still end this trip on the bus until /);
+      await capture(page, "device-trip-shift-ended-phone");
+      await options(page).filter({ hasText: "Pi in Bus 7" }).click();
+      expect(await panel(page).innerText()).toContain("Driver shift withdrawn: the driver can't end this trip on the bus. When it's over, end it here with Cancel run; families then see the trip as cancelled.");
+      await capture(page, "device-trip-shift-withdrawn-phone");
     } finally { await page.close(); }
   });
   it("keeps an expired shift that can still end its trip listed and revocable", async () => {

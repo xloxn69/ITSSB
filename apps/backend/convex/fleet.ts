@@ -28,6 +28,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
+import { END_AFTER_GRANT_EXPIRY_MS } from "./driverGrants";
 import { generateDeviceSecret, sha256Hex } from "./lib/deviceAuth";
 import { accessUnavailable, audit, denied, staffCaller } from "./lib/staff";
 import { boundedText, okResult, refusedResult, staffActionResult } from "./lib/staffResults";
@@ -84,7 +85,7 @@ export const listDevices = query({
           revoked: v.boolean(),
           activeRun: nullable(
             v.object({ runId: v.string(), routeLabel: nullable(v.string()), startedAtMs: nullable(v.number()),
-              startShift: v.optional(v.object({ expiresAtMs: v.number(), withdrawn: v.boolean() })) }),
+              startShift: v.optional(v.object({ expiresAtMs: v.number(), withdrawn: v.boolean(), endableUntilMs: v.optional(v.number()) })) }),
           ),
           lastContactAtMs: nullable(v.number()),
         }),
@@ -119,7 +120,8 @@ export const listDevices = query({
         revoked: device.revoked,
         activeRun: run
           ? { runId: run._id, routeLabel: version?.label ?? null, startedAtMs: run.startedAtMs ?? null,
-            ...(startGrant ? { startShift: { expiresAtMs: startGrant.expiresAtMs, withdrawn: startGrant.revoked } } : {}) }
+            ...(startGrant ? { startShift: { expiresAtMs: startGrant.expiresAtMs, withdrawn: startGrant.revoked,
+              endableUntilMs: startGrant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS } } : {}) }
           : null,
         lastContactAtMs: await lastContactAtMs(ctx, device._id, live?.receivedAtMs),
       });

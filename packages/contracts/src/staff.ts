@@ -268,7 +268,12 @@ export interface DeviceSummary {
      * `withdrawn` means the office revoked it and only staff can end the trip.
      * Absent for runs started before grants were recorded.
      */
-    startShift?: { expiresAtMs: number; withdrawn: boolean };
+    startShift?: {
+      expiresAtMs: number;
+      withdrawn: boolean;
+      /** Last moment the driver can still end this trip on the bus after the shift expires. */
+      endableUntilMs?: number;
+    };
   } | null;
   /** Last telemetry receipt for the active run; null when unknown. Never shown as live without its age. */
   lastContactAtMs: number | null;

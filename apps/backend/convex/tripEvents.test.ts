@@ -466,7 +466,8 @@ describe("narrow completion after the driver shift expires (docs/08 §6)", () =>
     await t.run((ctx) => ctx.db.insert("users", { tokenIdentifier: "test|office", role: "staff", displayName: "Riley Office" }));
     const fleet = await t.withIdentity({ tokenIdentifier: "test|office" }).query(api.fleet.listDevices, {});
     if (fleet.status !== "ready") throw Error("Fleet failed");
-    expect(fleet.devices.find((d) => d.activeRun?.runId === runId)?.activeRun?.startShift).toEqual({ expiresAtMs, withdrawn: false });
+    expect(fleet.devices.find((d) => d.activeRun?.runId === runId)?.activeRun?.startShift)
+      .toEqual({ expiresAtMs, withdrawn: false, endableUntilMs: expiresAtMs + END_AFTER_GRANT_EXPIRY_MS });
   });
 });
 
