@@ -6,6 +6,9 @@ struct RequestsView: View {
     var onJoin: (() -> Void)?
     var onLink: (() -> Void)?
     var onViewTrips: (() -> Void)?
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
+    @Environment(\.tabRefresh) private var tabRefresh
     @State private var attempt = 0
     @State private var foreground = ForegroundRefresh()
     @Environment(\.scenePhase) private var scenePhase
@@ -13,7 +16,10 @@ struct RequestsView: View {
     var body: some View {
         content
             .navigationTitle("My requests")
-            .task(id: attempt) { await model.watch() }
+            .task(id: tabIsActive ? attempt : nil) {
+                if tabIsActive { await model.watch() }
+            }
+            .onChange(of: tabRefresh) { if tabIsActive, model.state == .failed { attempt += 1 } }
             .onChange(of: scenePhase) { _, phase in
                 if foreground.shouldRefresh(on: phase), model.state == .failed { attempt += 1 }
             }
