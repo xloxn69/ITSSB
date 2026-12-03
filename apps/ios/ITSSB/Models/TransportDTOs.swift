@@ -177,6 +177,17 @@ struct EtaDTO: Decodable {
 
 // MARK: tracking:myRoute
 
+struct MyRouteQueryArgs {
+    let assignmentId: String
+    var readKey: String?
+
+    var values: [String: String] {
+        var args = ["assignmentId": assignmentId]
+        args["readKey"] = readKey
+        return args
+    }
+}
+
 enum MyRouteDTO: Decodable {
     case ready(Ready)
     case accessUnavailable(AccessUnavailableDTO)

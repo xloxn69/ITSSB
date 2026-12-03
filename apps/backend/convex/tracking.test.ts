@@ -224,7 +224,9 @@ describe("tracking.myRoute", () => {
       } });
     }
     await t.run(ctx => ctx.db.patch(assignmentId, { status: "revoked" }));
-    const denied = await t.withIdentity({ tokenIdentifier: GUARDIAN }).query(api.tracking.myRoute, { assignmentId });
+    const denied = await t.withIdentity({ tokenIdentifier: GUARDIAN }).query(api.tracking.myRoute, {
+      assignmentId, readKey: "reconnect",
+    });
     expect(denied.status).toBe("access_unavailable");
     expect(denied).not.toHaveProperty("assignedStop");
   });

@@ -36,6 +36,37 @@ final class RouteSelectionTests: XCTestCase {
         model.stop()
     }
 
+    func testOpenStopWaitsForFreshAuthorizationAfterReconnect() async {
+        let source = MockLiveRunSource()
+        let model = MyRouteViewModel(source: source)
+        let assignment = PreviewFixtures.assignment
+        let route = PreviewFixtures.route
+        model.start()
+        _ = await eventually { source.assignmentsContinuation != nil && source.connectionSubscriptionCount == 1 }
+        source.assignmentsContinuation?.yield(.ready([assignment]))
+        _ = await eventually { source.routeContinuation(assignment.assignmentId) != nil }
+        let previous = source.routeContinuation(assignment.assignmentId)
+        previous?.yield(.ready(route))
+        _ = await eventually { model.currentStop(id: route.assignedStop.stopId) != nil }
+        let screen = StopDetailsView.destination(model: model, stop: route.assignedStop)
+        XCTAssertEqual(screen.content, .available(route.assignedStop, routeLabel: route.routeLabel))
+
+        source.setConnected(false)
+        let offline = await eventually { screen.content == .offline }
+        XCTAssertTrue(offline)
+        source.setConnected(true)
+        let checking = await eventually { screen.content == .checking }
+        XCTAssertTrue(checking)
+        previous?.yield(.ready(route))
+        XCTAssertNil(model.currentStop(id: route.assignedStop.stopId))
+
+        _ = await eventually { source.routeSubscriptionCount == 2 }
+        source.routeContinuation(assignment.assignmentId)?.yield(.accessUnavailable(.notPermitted))
+        let unavailable = await eventually { screen.content == .noLongerAvailable }
+        XCTAssertTrue(unavailable)
+        model.stop()
+    }
+
     func testMountedRouteFollowsSharedSelectionAndDropsOldGeometry() async {
         let source = MockLiveRunSource()
         let model = MyRouteViewModel(source: source)

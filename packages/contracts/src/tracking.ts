@@ -197,6 +197,12 @@ export type MyRunResult =
 
 // MARK: tracking:myRoute
 
+export interface MyRouteArgs {
+  assignmentId: string;
+  /** Separates subscriptions that need a fresh server response. */
+  readKey?: string;
+}
+
 export interface RoutePoint {
   latitude: number;
   longitude: number;

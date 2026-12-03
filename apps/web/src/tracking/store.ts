@@ -111,6 +111,8 @@ export class TrackStore {
   private unsubAssignments: Unsubscribe | null = null;
   private unsubConnection: Unsubscribe | null = null;
   private unsubSelection: Unsubscribe[] = [];
+  private unsubRoute: Unsubscribe | null = null;
+  private routeGeneration = 0;
   private route: RouteGeometry | null = null;
   private snapshot: { value: RunSnapshot; receivedAtWallMs: number } | null = null;
   private verified: ServerClock | null = null;
@@ -138,8 +140,14 @@ export class TrackStore {
         if (session !== this.session || this.connectionLost === !connected) return;
         this.connectionLost = !connected;
         // Back online: time may have drifted while away, so measure it again.
-        if (connected) this.verifyServerTime();
-        this.set(this.state);
+        if (connected) {
+          this.verifyServerTime();
+          if (this.selectedAssignmentId) this.observeRoute(this.selectedAssignmentId);
+        } else {
+          this.clearRoute();
+        }
+        if (this.selectedAssignmentId) this.render();
+        else this.set(this.state);
       }) ?? null;
     // Answers for a stopped session (a signed-out account) are dropped.
     this.unsubAssignments = this.source.assignments(
@@ -259,18 +267,40 @@ export class TrackStore {
       (value: T) => {
         if (current === this.generation) fn(value);
       };
-    this.unsubSelection = [
-      this.source.route(
-        assignmentId,
-        guard((raw) => this.applyRoute(assignmentId, raw)),
-        guard((error) => this.fail(error)),
-      ),
-      this.source.run(
-        assignmentId,
-        guard((raw) => this.applyRun(raw)),
-        guard((error) => this.fail(error)),
-      ),
-    ];
+    const unsubscribe = this.source.run(
+      assignmentId,
+      guard((raw) => this.applyRun(raw)),
+      guard((error) => this.fail(error)),
+    );
+    if (current !== this.generation) {
+      unsubscribe();
+      return;
+    }
+    this.unsubSelection = [unsubscribe];
+    this.observeRoute(assignmentId);
+  }
+
+  private observeRoute(assignmentId: string): void {
+    if (this.connectionLost || this.selectedAssignmentId !== assignmentId) return;
+    const current = ++this.routeGeneration;
+    const unsubscribe = this.source.route(
+      assignmentId,
+      (raw) => {
+        if (current === this.routeGeneration) this.applyRoute(assignmentId, raw);
+      },
+      (error) => {
+        if (current === this.routeGeneration) this.fail(error);
+      },
+    );
+    if (current === this.routeGeneration) this.unsubRoute = unsubscribe;
+    else unsubscribe();
+  }
+
+  private clearRoute(): void {
+    this.routeGeneration += 1;
+    this.unsubRoute?.();
+    this.unsubRoute = null;
+    this.route = null;
   }
 
   private applyRoute(assignmentId: string, raw: unknown): void {
@@ -348,7 +378,7 @@ export class TrackStore {
     this.unsubSelection = [];
     this.generation += 1;
     this.selectedAssignmentId = null;
-    this.route = null;
+    this.clearRoute();
     this.snapshot = null;
   }
 

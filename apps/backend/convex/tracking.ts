@@ -314,7 +314,7 @@ export const myRun = query({
 });
 
 export const myRoute = query({
-  args: { assignmentId: v.string() },
+  args: { assignmentId: v.string(), readKey: v.optional(v.string()) },
   returns: v.union(
     v.object({
       schemaVersion: v.literal(SCHEMA_VERSION),

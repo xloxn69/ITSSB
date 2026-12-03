@@ -11,7 +11,14 @@ final class StopGuidanceUITests: ITSSBUITestCase {
         XCTAssertTrue(instructions.isHittable)
         capture("school-stop-guidance-route", app: app)
         let stopLink = app.buttons["approved-stop-details"].firstMatch
-        reveal(stopLink, app: app, scrollingUp: false)
+        let routeBar = app.navigationBars["My route"].firstMatch
+        XCTAssertTrue(routeBar.exists)
+        // XCTest can report a partly visible row as hittable even when its
+        // tap point is underneath the Route navigation bar.
+        for _ in 0..<4 where stopLink.frame.minY < routeBar.frame.maxY || !stopLink.isHittable {
+            app.swipeDown()
+        }
+        XCTAssertGreaterThanOrEqual(stopLink.frame.minY, routeBar.frame.maxY)
         XCTAssertTrue(stopLink.isHittable)
         stopLink.tap()
         XCTAssertTrue(app.navigationBars["Oak & Pine"].firstMatch.waitForExistence(timeout: 5))
@@ -39,10 +46,10 @@ final class StopGuidanceUITests: ITSSBUITestCase {
         return app
     }
 
-    private func reveal(_ element: XCUIElement, app: XCUIApplication, scrollingUp: Bool = true) {
+    private func reveal(_ element: XCUIElement, app: XCUIApplication) {
         for _ in 0..<4 {
             if element.exists && element.isHittable { return }
-            if scrollingUp { app.swipeUp() } else { app.swipeDown() }
+            app.swipeUp()
         }
     }
 

@@ -63,6 +63,8 @@ struct MyRouteView: View {
                 .font(AppFonts.body)
                 .foregroundStyle(AppColors.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .offline:
+            RouteOfflineView()
         case .unavailable:
             FitOrScroll {
                 VStack(spacing: AppSpacing.md) {
@@ -193,6 +195,7 @@ struct StopDetailsView: View {
     enum Content: Equatable {
         case available(AssignedStop, routeLabel: String)
         case checking
+        case offline
         /// Access was removed or the assignment changed: no map, no directions.
         case noLongerAvailable
     }
@@ -208,17 +211,26 @@ struct StopDetailsView: View {
 
     var content: Content {
         if model.state == .loading { return .checking }
+        if model.state == .offline { return .offline }
         guard let current = model.currentStop(id: stopId) else { return .noLongerAvailable }
         return .available(current.stop, routeLabel: current.routeLabel)
     }
 
     var body: some View {
+        details
+            .navigationTitle(model.currentStop(id: stopId)?.stop.label ?? "Stop details")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var details: some View {
         switch content {
         case let .available(stop, routeLabel):
             StopDetailsContent(stop: stop, routeLabel: routeLabel, direction: model.currentStop(id: stopId)?.direction)
         case .checking:
             ProgressView("Checking your stop…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .offline:
+            RouteOfflineView()
         case .noLongerAvailable:
             FitOrScroll {
                 VStack(spacing: AppSpacing.md) {
@@ -226,6 +238,19 @@ struct StopDetailsView: View {
                                    detail: "This account can no longer see this route.")
                     SchoolHelpLink().buttonStyle(.secondary)
                 }
+            }
+        }
+    }
+}
+
+private struct RouteOfflineView: View {
+    var body: some View {
+        FitOrScroll {
+            VStack(spacing: AppSpacing.md) {
+                EmptyStateView("Route is offline", symbol: AppSymbols.failed,
+                               detail: "Reconnect to check your approved route and stop.",
+                               tint: AppColors.statusOffline)
+                SchoolHelpLink().buttonStyle(.secondary)
             }
         }
     }
@@ -267,8 +292,6 @@ private struct StopDetailsContent: View {
         }
         .font(AppFonts.body)
         .crosswalkList()
-        .navigationTitle(stop.label)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

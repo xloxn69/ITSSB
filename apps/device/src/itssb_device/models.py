@@ -31,6 +31,13 @@ class ReviewedAssignmentStop(TypedDict):
     stopId: str
 
 
+class MyRouteArgs(TypedDict):
+    """Family route query arguments. The Pi does not call this query."""
+
+    assignmentId: str
+    readKey: NotRequired[str]
+
+
 class SchoolTransportContact(TypedDict):
     """Family contact contract mirror. The device does not make this read."""
 
