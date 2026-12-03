@@ -97,7 +97,11 @@ export const replaceDevice = mutation({
       .withIndex("by_device_state", (q) => q.eq("deviceId", device._id).eq("state", "active"))
       .first();
     if (busy) return refused("device_busy", "That bus is already on another run.");
-    await ctx.db.patch(run._id, { ...cancelPatch(caller.user, text, Date.now()), replacementDeviceId: device._id });
+    await ctx.db.patch(run._id, {
+      ...cancelPatch(caller.user, text, Date.now()),
+      replacementDeviceId: device._id,
+      replacementBusLabelAtSelection: device.busLabel ?? null,
+    });
     await ctx.scheduler.runAfter(0, internal.alerts.evaluateTripUpdate, { runId: run._id, type: "trip_cancelled", cursor: null });
     await audit(ctx, caller.user, "runs.replaceDevice", "runs", run._id, "allowed");
     return ok();
@@ -109,8 +113,8 @@ export const replaceDevice = mutation({
  * new run to the cancelled run it replaces, when staff sent exactly this
  * device to take over this route version on this service date.
  */
-export async function linkReplacement(ctx: MutationCtx, newRun: Doc<"runs">): Promise<void> {
-  const candidates = await ctx.db
+export async function linkReplacement(ctx: MutationCtx, newRun: Doc<"runs">, reserved?: Doc<"runs">): Promise<void> {
+  const candidates = reserved ? [reserved] : await ctx.db
     .query("runs")
     .withIndex("by_replacement_device", (q) => q.eq("replacementDeviceId", newRun.deviceId))
     .order("desc")
@@ -118,6 +122,7 @@ export async function linkReplacement(ctx: MutationCtx, newRun: Doc<"runs">): Pr
   const replaced = candidates.find(
     (r) =>
       r.state === "cancelled" &&
+      r.replacementDeviceId === newRun.deviceId &&
       r.replacedByRunId === undefined &&
       r.routeVersionId === newRun.routeVersionId &&
       r.serviceDate === newRun.serviceDate,

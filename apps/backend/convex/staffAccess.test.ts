@@ -33,7 +33,7 @@ function change(userId: string, access: "active" | "inactive" = "inactive", requ
 
 // Every public staff gate and every randomness action that delegates to it.
 const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][] = [
-  ...["routes:list", "routes:listDrafts", "fleet:listDevices", "fleet:listDrivers", "fleet:diagnostics", "fleet:listMaintenance", "students:list", "students:page", "audit:list", "audit:page", "enrollment:listRequests", "enrollment:pageRequests", "enrollment:listInvitations", "guardianLinks:listRequests", "guardianLinks:pageRequests", "checkIns:recentRuns", "checkIns:tripPage", "driverGrants:listForStaff", "staffInvitations:list", "staffAccess:list", "calendar:listDays"].map((name): ["query", string, Record<string, unknown>] => ["query", name, {}]),
+  ...["routes:list", "routes:listDrafts", "fleet:listDevices", "fleet:listDrivers", "fleet:diagnostics", "fleet:listMaintenance", "students:list", "students:page", "audit:list", "audit:page", "enrollment:listRequests", "enrollment:pageRequests", "enrollment:listInvitations", "guardianLinks:listRequests", "guardianLinks:pageRequests", "checkIns:recentRuns", "checkIns:tripPage", "checkIns:tripRouteChoices", "checkIns:tripBusChoices", "driverGrants:listForStaff", "staffInvitations:list", "staffAccess:list", "calendar:listDays"].map((name): ["query", string, Record<string, unknown>] => ["query", name, {}]),
   ["query", "students:search", { text: "Fictional" }],
   ["query", "fleet:pageDevices", { text: "Fictional", field: "busLabel" }],
   ["query", "fleet:pageDrivers", { text: "Fictional" }],
@@ -46,6 +46,7 @@ const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][
   ["query", "driverSessions:forStaff", { deviceId: "missing", requestId: "missing" }],
   ["mutation", "driverSessions:approve", { deviceId: "missing", pairingCode: "ABCD234567", driverUserId: "missing", routeVersionIds: ["missing"], ttlMs: 3600000 }],
   ["query", "students:assignmentOptions", { routeId: "missing" }],
+  ["mutation", "students:setFamilyLabel", { studentId: "missing", expectedFamilyLabelRevision: 0, familyLabel: "Example" }],
   ["query", "students:stopChangeOptions", { assignmentId: "missing" }],
   ["mutation", "students:createAndAssign", { requestId: "fictional-command", displayName: "Alex Example", routeId: "missing", routeVersionId: "missing", stopId: "missing" }],
   ["mutation", "students:assign", { requestId: "fictional-command", studentId: "missing", routeId: "missing", routeVersionId: "missing", stopId: "missing" }],
@@ -57,6 +58,10 @@ const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][
   ["mutation", "routes:approveDraft", { draftId: "missing" }],
   ["mutation", "routes:rejectDraft", { draftId: "missing", reason: "Gap" }],
   ["query", "routeMigrations:plan", { draftId: "missing" }],
+  ["query", "routeMigrations:scheduledRevision", { draftId: "missing" }],
+  ["mutation", "routeMigrations:scheduleRevision", { draftId: "missing", requestId: "missing", currentVersionId: "missing",
+    effectiveServiceDate: "2026-12-03", serviceTimezone: "America/New_York", stopMapping: [], reviewedAssignmentStops: [] }],
+  ["mutation", "routeMigrations:cancelScheduledRevision", { scheduleId: "missing" }],
   ["mutation", "routeMigrations:approveRevision", { draftId: "missing", stopMapping: [], reviewedAssignmentIds: [] }],
   ["mutation", "routes:removeAssignment", { requestId: "retry", assignmentId: "missing", reason: "Moved" }],
   ["mutation", "fleet:setBusLabel", { deviceId: "missing", busLabel: "Bus 4" }],

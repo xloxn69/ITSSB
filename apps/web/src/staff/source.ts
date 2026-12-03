@@ -29,6 +29,8 @@ export type StaffQueryName =
   | "students:stopChangeOptions"
   | "checkIns:recentRuns"
   | "checkIns:tripPage"
+  | "checkIns:tripRouteChoices"
+  | "checkIns:tripBusChoices"
   | "checkIns:runAttendance"
   | "audit:list"
   | "audit:page"
@@ -42,11 +44,13 @@ export type StaffQueryName =
   | "staffInvitations:list"
   | "staffInvitations:page"
   | "staffAccess:list"
-  | "routeMigrations:plan";
+  | "routeMigrations:plan"
+  | "routeMigrations:scheduledRevision";
 
 export type StaffMutationName =
   | "students:createAndAssign"
   | "students:assign"
+  | "students:setFamilyLabel"
   | "students:changeStop"
   | "routes:approveDraft"
   | "routes:rejectDraft"
@@ -75,7 +79,9 @@ export type StaffMutationName =
   | "driverSessions:approve"
   | "staffInvitations:revoke"
   | "staffAccess:set"
-  | "routeMigrations:approveRevision";
+  | "routeMigrations:approveRevision"
+  | "routeMigrations:scheduleRevision"
+  | "routeMigrations:cancelScheduledRevision";
 
 /** One row of a structured argument, such as a route revision's stop mapping. */
 export type StaffArgRecord = Record<string, string | number | null>;
@@ -118,6 +124,10 @@ function availabilityValid(row: unknown): boolean {
   return marker === undefined || typeof marker === "boolean";
 }
 
+function optionalTimestampValid(value: unknown): boolean {
+  return value === undefined || (typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 8.64e15);
+}
+
 /**
  * Checks a staff envelope before showing it. A malformed or unexpected
  * answer is a failure, never an empty list.
@@ -128,12 +138,13 @@ export function queryState<T>(raw: unknown, name?: StaffQueryName): QueryState<T
   if (env.schemaVersion !== 1) return { kind: "failed" };
   if (env.status === "ready") {
     const result = raw as Record<string, unknown>;
-    if (name === "checkIns:runAttendance" && !availabilityValid(result)) return { kind: "failed" };
+    if (name === "checkIns:runAttendance" && (!availabilityValid(result) || !optionalTimestampValid(result.startCapturedAtMs))) {
+      return { kind: "failed" };
+    }
     if (name === "checkIns:tripPage" && Array.isArray(result.runs) && result.runs.some(row => {
       if (!row || typeof row !== "object") return true;
       return (row.serviceDate !== undefined && !isCalendarDate(row.serviceDate))
-        || [row.startCapturedAtMs, row.receivedAtMs].some(value => value !== undefined
-          && (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 8.64e15));
+        || ![row.startCapturedAtMs, row.receivedAtMs].every(optionalTimestampValid);
     })) return { kind: "failed" };
     if ((name === "checkIns:recentRuns" || name === "checkIns:tripPage") && (!Array.isArray(result.runs) || !result.runs.every(availabilityValid))) {
       return { kind: "failed" };

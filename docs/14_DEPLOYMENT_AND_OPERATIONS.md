@@ -34,7 +34,26 @@ Convex supports development and production deployments, with options for preview
 | iOS build configuration | Backend URL, bundle identifier, associated domain, privacy policy URL, build environment, supported protocol version. |
 | Web configuration | Backend URL, permitted origin, map authorization configuration, environment label. |
 
-For native invitation scanning, set `ITSSB_INVITATION_LINK_HOSTS` in the private iOS build configuration to the exact school website host(s), separated by commas, without schemes or paths. Test a school-issued route and guardian QR against that installed build. This allowlist does not enable Universal Links: website/app association and signed-out/signed-in external-link acceptance remain a separate domain rollout. With no school host configured, families can still type the school code after signing in.
+For native invitation scanning, set `ITSSB_INVITATION_LINK_HOSTS` in the private iOS build configuration to the exact school website host(s), separated by commas, without schemes or paths. Test a school-issued route and guardian QR against that installed build. The following association steps are required for native links. With no school host configured, families can still type the school code after signing in.
+
+**Native website invitations.** Use the exact controlled HTTPS host that issues the school's web links.
+
+1. Enable Associated Domains on the Apple App ID and regenerate the provisioning profile. After running XcodeGen, copy `apps/ios/ITSSB/ITSSB.entitlements` to the ignored `apps/ios/Config/Secrets.entitlements`. Keep the existing capabilities and add the `com.apple.developer.associated-domains` array with one `applinks:<school host>` entry per controlled host. Build with `CODE_SIGN_ENTITLEMENTS=Config/Secrets.entitlements` on the `xcodebuild` command line and the same hosts in `ITSSB_INVITATION_LINK_HOSTS`.
+2. Serve `/.well-known/apple-app-site-association` as JSON over HTTPS without redirects. Substitute the signed application's App ID prefix and bundle identifier in this example. Keep the existing web pages at both paths for users without the app.
+
+   ```json
+   {
+     "applinks": {
+       "details": [{
+         "appIDs": ["APPIDPREFIX.org.itssb.app"],
+         "components": [{ "/": "/join" }, { "/": "/link" }]
+       }]
+     }
+   }
+   ```
+
+3. Install that signed build. Open a fictional route link and guardian link from another app while signed in and while signed out. Verify the signed-out link survives sign-in, each link shows its own review, and choosing Use invitation fills a draft without sending. Check web fallback, wrong-host rejection, and sign-out from the pending review. Hosted fixtures exercise the app flow; only a signed physical install proves website association.
+
 
 Before distributing the iOS build, set `ITSSB_PRIVACY_POLICY_URL` in `apps/ios/Config/Secrets.xcconfig` to the school's published HTTPS policy on a public DNS hostname. The app rejects IP literals and local hostnames. The build embeds only the address. On the installed build, verify **Account → Privacy and data → Open privacy policy** reaches the policy without signing into the website. Confirm the policy and retention decisions with the school before distribution.
 

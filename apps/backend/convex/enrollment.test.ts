@@ -251,6 +251,7 @@ describe("enrollment:request", () => {
       requests: [
         {
           routeLabel: "Route 17 Morning",
+          requestedDirection: "to_school",
           studentName: "Alex Fictional",
           requestedStopLabel: "Oak & Pine",
           status: "pending",
@@ -261,6 +262,34 @@ describe("enrollment:request", () => {
     });
     // The applicant's own view never echoes the private address.
     expect(JSON.stringify(mine)).not.toContain(ADDRESS);
+  });
+
+  it("retains submitted direction and omits unknown direction from a legacy request", async () => {
+    const { t, routeId, stopA } = await setup();
+    const homeward = as(t, APPLICANT);
+    const legacy = as(t, OTHER);
+    await t.run((ctx) => ctx.db.patch(routeId, { direction: "from_school" }));
+    await homeward.mutation(api.enrollment.request, requestArgs({ stopId: stopA }));
+    const older = await legacy.mutation(api.enrollment.request, requestArgs({ stopId: stopA }));
+    if (older.status !== "submitted") throw Error("Request failed");
+    await t.run(async (ctx) => {
+      const id = ctx.db.normalizeId("enrollmentRequests", older.enrollmentRequestId);
+      if (!id) throw Error("Request not found");
+      await ctx.db.patch(id, { requestedDirection: undefined });
+    });
+    expect(await legacy.query(api.enrollment.myRequests, {})).toMatchObject({
+      requests: [{ requestedDirection: "from_school" }],
+    });
+
+    await t.run((ctx) => ctx.db.delete(routeId));
+    expect(await homeward.query(api.enrollment.myRequests, {})).toMatchObject({
+      requests: [{ direction: "from_school", requestedDirection: "from_school" }],
+    });
+    const history = await legacy.query(api.enrollment.myRequests, {});
+    if (history.status !== "ready") throw Error("History failed");
+    expect(history.requests).toHaveLength(1);
+    expect(history.requests[0]).toMatchObject({ direction: "to_school" });
+    expect(history.requests[0]).not.toHaveProperty("requestedDirection");
   });
 
   it("a pending request by an existing family account adds no trackable assignment", async () => {

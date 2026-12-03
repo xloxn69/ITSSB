@@ -9,17 +9,6 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(reply.contact?.email, "transport@example.invalid")
     }
 
-    func testStaffTripHistoryKeepsSchoolDateSeparateFromReceipt() throws {
-        struct HistoryPage: Decodable {
-            let runs: [StaffTripHistoryTimingDTO]
-        }
-        let page = try ContractFixture.decode(HistoryPage.self, "checkIns.tripPage.ready")
-        XCTAssertEqual(page.runs.first?.serviceDate, "2026-11-25")
-        XCTAssertEqual(page.runs.first?.startCapturedAtMs, 1_795_607_999_000)
-        XCTAssertEqual(page.runs.first?.receivedAtMs, 1_795_608_000_200)
-        XCTAssertNil(page.runs.last?.serviceDate)
-    }
-
     func testDevicePreparationAndAdditiveStartRosterDecode() throws {
         let preparation = try ContractFixture.decode(DeviceRouteRosterDTO.self, "routeRoster.response")
         XCTAssertEqual(preparation.direction, "to_school")
@@ -182,6 +171,21 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertEqual(list.first?.studentDisplayName, "Sam Example")
     }
 
+    func testSchoolFamilyLabelsStayWithTheirAuthorizedChild() throws {
+        let result = try DomainMapping.assignments(
+            from: ContractFixture.decode(MyAssignmentsDTO.self, "myAssignments.familyLabels"))
+        guard case let .ready(list) = result else { return XCTFail("expected ready") }
+        XCTAssertEqual(ChildTrips.groups(list).map(\.label), ["Sam Example · Sam A", "Sam Example · Sam B"])
+        let remaining = try XCTUnwrap(list.last)
+        XCTAssertEqual(ChildTrips.label(for: remaining, in: [remaining]), "Sam Example · Sam B")
+        var duplicate = remaining
+        duplicate.familyLabel = "Sam A"
+        let literal = AssignmentSummary(assignmentId: "literal", relationship: .guardian,
+                                        studentDisplayName: "Sam Example", routeLabel: "Route", stopLabel: "Stop",
+                                        studentId: "third", familyLabel: "Sam A · School record 1")
+        XCTAssertEqual(Set(ChildTrips.groups([list[0], duplicate, literal]).map(\.label)).count, 3)
+    }
+
     // MARK: Validation
 
     func testInvalidCoordinatesDropThePositionButKeepTheRun() throws {
@@ -239,5 +243,65 @@ final class ContractDecodingTests: XCTestCase {
         let data = try ContractFixture.patched("myRun.ready", "run.lastPosition.latitude", ["$float": encoded])
         guard case let .ready(_, _, run, _, _) = try runSnapshot(data: data) else { return XCTFail("expected ready") }
         XCTAssertNil(run.position)
+    }
+}
+
+final class StaffTripHistoryDecodingTests: XCTestCase {
+    func testStaffTripHistoryKeepsSchoolDateSeparateFromReceipt() throws {
+        struct HistoryPage: Decodable {
+            let runs: [StaffTripHistoryTimingDTO]
+        }
+        let page = try ContractFixture.decode(HistoryPage.self, "checkIns.tripPage.ready")
+        XCTAssertEqual(page.runs.first?.serviceDate, "2026-11-25")
+        XCTAssertEqual(page.runs.first?.startCapturedAtMs, 1_795_607_999_000)
+        XCTAssertEqual(page.runs.first?.receivedAtMs, 1_795_608_000_200)
+        XCTAssertEqual(page.runs.first?.routeVersionId, "demo_route_version_001")
+        XCTAssertEqual(page.runs.first?.deviceId, "demo_device_001")
+        XCTAssertEqual(page.runs.first?.busLabelAtAcceptance, "Bus 12")
+        XCTAssertNil(page.runs.last?.busLabelAtAcceptance)
+        XCTAssertEqual(page.runs.first?.direction, "to_school")
+        XCTAssertNil(page.runs.last?.serviceDate)
+        XCTAssertNil(page.runs.last?.routeVersionId)
+        XCTAssertNil(page.runs.last?.deviceId)
+        XCTAssertNil(page.runs.last?.direction)
+    }
+
+    func testStaffRunAttendanceKeepsCapturedStartSeparateFromAcceptance() throws {
+        let recorded = try ContractFixture.decode(StaffTripHistoryTimingDTO.self, "checkIns.runAttendance.recorded")
+        let legacy = try ContractFixture.decode(StaffTripHistoryTimingDTO.self, "checkIns.runAttendance.legacy")
+        XCTAssertEqual(recorded.startCapturedAtMs, 1_795_597_200_000)
+        XCTAssertEqual(recorded.startedAtMs, 1_795_608_000_000)
+        XCTAssertNil(legacy.startCapturedAtMs)
+        XCTAssertEqual(legacy.startedAtMs, 1_795_521_600_000)
+    }
+
+    func testStaffRunHistoryDistinguishesAnUnnamedReplacement() throws {
+        let replacement = try ContractFixture.decode(
+            StaffTripHistoryTimingDTO.self, "checkIns.runAttendance.replacement"
+        )
+        let legacy = try ContractFixture.decode(StaffTripHistoryTimingDTO.self, "checkIns.runAttendance.legacy")
+        XCTAssertEqual(replacement.history?.first?.replacementSelected, true)
+        XCTAssertNil(legacy.history?.first?.replacementSelected)
+    }
+
+    func testStaffTripRouteChoicesDecodeOlderVersionsWithoutInventingDirection() throws {
+        struct ChoicePage: Decodable {
+            let versions: [StaffTripRouteChoiceDTO]
+        }
+        let page = try ContractFixture.decode(ChoicePage.self, "checkIns.tripRouteChoices.ready")
+        XCTAssertEqual(page.versions.first?.versionNumber, 2)
+        XCTAssertEqual(page.versions.first?.direction, "to_school")
+        XCTAssertEqual(page.versions.first?.terminalStopLabel, "Fictional School")
+        XCTAssertNil(page.versions.last?.terminalStopLabel)
+        XCTAssertNil(page.versions.last?.versionNumber)
+        XCTAssertNil(page.versions.last?.direction)
+    }
+
+    func testStaffTripBusChoicesDecodeRecordedNames() throws {
+        struct BusPage: Decodable {
+            let names: [StaffTripBusChoiceDTO]
+        }
+        let page = try ContractFixture.decode(BusPage.self, "checkIns.tripBusChoices.ready")
+        XCTAssertEqual(page.names.map(\.label), ["Bus 12"])
     }
 }

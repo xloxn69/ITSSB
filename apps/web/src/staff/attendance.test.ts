@@ -1,5 +1,5 @@
 import type { StaffTripPageResult } from "@itssb/contracts";
-import { legacyRunAttendance, mixedRecentRuns } from "@itssb/contracts/fixtures";
+import { legacyRunAttendance, mixedRecentRuns, recordedRunAttendance } from "@itssb/contracts/fixtures";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,7 @@ const source: StaffSource = {
 };
 
 function receive(value: unknown) {
-  vi.mocked(useTripHistory).mockReturnValue({ state: { kind: "ready", value: value as Extract<StaffTripPageResult, { status: "ready" }> }, filter: "", page: 1, dates: { from: "", through: "" }, order: "receipt", changeDates: () => {}, changeOrder: () => {},
+  vi.mocked(useTripHistory).mockReturnValue({ state: { kind: "ready", value: value as Extract<StaffTripPageResult, { status: "ready" }> }, filter: "", page: 1, dates: { from: "", through: "" }, order: "receipt", scope: {}, changeScope: () => {}, changeDates: () => {}, changeOrder: () => {},
     setFilter: () => {}, first: () => {}, previous: () => {}, next: () => {} });
   vi.mocked(useStaffQuery).mockReturnValue({ state: { kind: "ready", value }, receivedAtWallMs: 0, retry: () => {} });
 }
@@ -48,6 +48,25 @@ describe("staff historical attendance rendering", () => {
     expect(html).toContain(`data-label="Started">${dateTime(row.startCapturedAtMs)}`);
     expect(html).toContain(`data-label="Server receipt">${dateTime(row.receivedAtMs)}`);
     expect(html).not.toContain(dateTime(row.startedAtMs));
+  });
+
+  it("labels a trip's recorded start and server acceptance separately", () => {
+    const { startedAtMs, startCapturedAtMs, runId } = recordedRunAttendance;
+    receive(recordedRunAttendance);
+    const html = renderToStaticMarkup(createElement(RunAttendancePage, { source, runId }));
+    expect(html).toContain(`Started ${dateTime(startCapturedAtMs)}`);
+    expect(html).toContain(`Server accepted start ${dateTime(startedAtMs)}`);
+  });
+
+  it("labels the legacy acceptance time without presenting it as the actual start", () => {
+    receive({ ...legacyRunAttendance, history: [
+      { kind: "started", atMs: legacyRunAttendance.startedAtMs, driverName: "Dana Driver", busLabel: null },
+      ...legacyRunAttendance.history,
+    ] });
+    const html = renderToStaticMarkup(createElement(RunAttendancePage, { source, runId: legacyRunAttendance.runId }));
+    expect(html).toContain("Start time unrecorded");
+    expect(html).toContain(`Server accepted start ${dateTime(legacyRunAttendance.startedAtMs)}`);
+    expect(html).toContain("Server accepted start on a bus not recorded");
   });
 
   it("treats an older server's missing marker as unknown, even with a nonzero assignedCount", () => {
@@ -114,6 +133,11 @@ describe("staff roster availability validation", () => {
     expect(queryState(mixedRecentRuns, "checkIns:recentRuns").kind).toBe("ready");
     const { expectedRosterAvailable: _marker, ...olderTrip } = legacyRunAttendance;
     expect(queryState(olderTrip, "checkIns:runAttendance").kind).toBe("ready");
+  });
+
+  it("accepts recorded start times and rejects invalid ones", () => {
+    expect(queryState(recordedRunAttendance, "checkIns:runAttendance").kind).toBe("ready");
+    expect(queryState({ ...recordedRunAttendance, startCapturedAtMs: "yesterday" }, "checkIns:runAttendance").kind).toBe("failed");
   });
 
   it.each(["false", null, 1])("rejects malformed availability %s instead of trusting its denominator", (marker) => {

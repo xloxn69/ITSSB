@@ -1,3 +1,4 @@
+import { isTripUpdate } from "./model";
 /**
  * What the tracking screen may honestly claim at one instant, and the words
  * for it. Pure ports of the iOS `LivePresentation`, `StatusCopy`, and
@@ -308,6 +309,11 @@ export function alertRow(alert: AlertItem, timeZone?: string): { title: string; 
   const dateTime = (ms: number) => new Date(ms).toLocaleString(undefined, {
     timeZone, year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
   });
+  if (isTripUpdate(alert)) return {
+    title: alert.type === "trip_cancelled" ? "Trip cancelled" : "Replacement trip started",
+    sent: dateTime(alert.createdAtMs),
+    detail: `${alert.serviceDate ? `Service date ${alert.serviceDate}. ` : ""}Earlier school update; view current trip for status.`,
+  };
   return {
     title: `Bus approaching ${alert.stopLabel}`,
     sent: dateTime(alert.createdAtMs),

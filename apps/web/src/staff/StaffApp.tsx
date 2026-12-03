@@ -16,6 +16,7 @@ import type {
   ListDevicesResult,
   ListDraftsResult,
   ListRoutesResult,
+  RouteRevisionSchedule,
 } from "@itssb/contracts";
 import { useEffect, useState } from "react";
 import { DriverShiftApproval } from "./DriverShiftApproval";
@@ -46,7 +47,7 @@ import {
   type StaffSource,
 } from "./source";
 import type { StudentRecordCommands } from "./studentRecordCommand";
-import { RevisionApproval, type MigrationApproval } from "./RouteMigrationReview";
+import { RevisionApproval, ScheduleStatus, type MigrationApproval } from "./RouteMigrationReview";
 import { RunActions } from "./RunActions";
 import { type StartShift, tripShiftNote } from "./tripShift";
 import { StaffNavigation } from "./StaffNavigation";
@@ -210,10 +211,18 @@ function DraftPage({ source, draftId }: { source: StaffSource; draftId: string }
 
 function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetail }) {
   const { busy, outcome, run } = useMutation(source);
+  const connected = useStaffConnected(source);
+  const { state: scheduleState } = useStaffQuery<{
+    serviceTimezone: string | null; serverNowMs: number; schedule: RouteRevisionSchedule | null;
+  }>(source, "routeMigrations:scheduledRevision", { draftId: draft.draftId });
+  const scheduleInfo = scheduleState.kind === "ready" ? scheduleState.value : null;
+  const schedule = scheduleInfo?.schedule;
+  const waiting = schedule?.state === "scheduled" || schedule?.state === "waiting_for_trip";
   const [reason, setReason] = useState("");
   const [approvalReason, setApprovalReason] = useState("");
   const [decision, setDecision] = useState<{
-    name: "routes:approveDraft" | "routes:rejectDraft" | "routeMigrations:approveRevision";
+    name: "routes:approveDraft" | "routes:rejectDraft" | "routeMigrations:approveRevision" |
+      "routeMigrations:scheduleRevision" | "routeMigrations:cancelScheduledRevision";
     args: StaffArgs;
     message: string;
   } | null>(null);
@@ -226,6 +235,13 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
   };
   const approveMigration: MigrationApproval = (args, message) => {
     if (!locked) send({ name: "routeMigrations:approveRevision", args, message });
+  };
+  const scheduleMigration: MigrationApproval = (args, message) => {
+    if (!locked) send({ name: "routeMigrations:scheduleRevision", args, message });
+  };
+  const cancelSchedule = () => {
+    if (locked || !connected || !schedule || !window.confirm("Cancel this scheduled revision? The current route will stay in use.")) return;
+    send({ name: "routeMigrations:cancelScheduledRevision", args: { scheduleId: schedule.scheduleId }, message: "Schedule cancelled." });
   };
   const blocker = approvalBlocker(draft);
   const approve = () => {
@@ -250,7 +266,7 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
         <h1>{draft.label}</h1>
         <p className="muted">
           {DIRECTION_LABEL[draft.direction]} · {draft.routeId ? "Revision of an approved route" : "New route"} ·{" "}
-          {STATUS_LABEL[draft.status]}
+          {waiting ? "Revision scheduled" : STATUS_LABEL[draft.status]}
         </p>
       </header>
       <div className="track-grid">
@@ -280,19 +296,25 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
           {draft.status === "submitted" ? (
             <section className="card stack" aria-labelledby="decision">
               <h2 id="decision">Decision</h2>
-              {/* A revision of a route with enrolled children needs a stop decision for them (docs/08 §11). */}
-              {draft.routeId ? <RevisionApproval source={source} draft={draft} blocker={blocker}
-                plain={plainApproval} locked={locked} onApprove={approveMigration} /> : plainApproval}
-              <label>
-                Reason for rejecting
-                <textarea rows={2} value={reason} disabled={locked} onChange={(e) => setReason(e.target.value)} maxLength={500} />
-              </label>
-              <button type="button" className="btn" disabled={locked || !reason.trim()} onClick={reject}>
-                Reject with this reason
-              </button>
+              {schedule && <ScheduleStatus schedule={schedule} connected={connected} />}
+              {waiting ? <button type="button" className="btn" disabled={locked || !connected} onClick={cancelSchedule}>
+                Cancel scheduled revision
+              </button> : <>
+                {draft.routeId ? <RevisionApproval source={source} draft={draft} blocker={blocker}
+                  plain={plainApproval} locked={locked} schoolZone={connected ? scheduleInfo?.serviceTimezone ?? null : null}
+                  serverNowMs={scheduleInfo?.serverNowMs ?? 0} onApprove={approveMigration}
+                  onSchedule={scheduleMigration} /> : plainApproval}
+                <label>
+                  Reason for rejecting
+                  <textarea rows={2} value={reason} disabled={locked} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+                </label>
+                <button type="button" className="btn" disabled={locked || !reason.trim()} onClick={reject}>
+                  Reject with this reason
+                </button>
+              </>}
               <Outcome outcome={outcome} />
               {uncertain && decision && <>
-                {decision.name === "routeMigrations:approveRevision" && <p className="muted small">
+                {(decision.name === "routeMigrations:approveRevision" || decision.name === "routeMigrations:scheduleRevision") && <p className="muted small">
                   Retry sends the original stop choices and reasons, even if the enrollment list has changed.
                 </p>}
                 <button type="button" className="btn" disabled={busy} onClick={() => send(decision)}>Retry the same decision</button>
@@ -305,6 +327,7 @@ function DraftReview({ source, draft }: { source: StaffSource; draft: DraftDetai
                 {STATUS_LABEL[draft.status]}
                 {draft.reviewerName && ` by ${draft.reviewerName}`} · {dateTime(draft.reviewedAtMs)}
               </p>
+              {schedule && <ScheduleStatus schedule={schedule} connected={connected} />}
               {draft.decisionReason && <p className="muted">{draft.decisionReason}</p>}
               <Outcome outcome={outcome} />
             </section>

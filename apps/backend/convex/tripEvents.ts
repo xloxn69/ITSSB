@@ -9,6 +9,7 @@ import {
   validateTripEventRequest,
 } from "@itssb/contracts";
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { END_AFTER_GRANT_EXPIRY_MS, grantForDevice, MAX_START_AGE_MS } from "./driverGrants";
@@ -16,9 +17,30 @@ import { rosterForRun } from "./deviceRoster";
 import { stillAuthorized } from "./lib/deviceAuth";
 import { captureRunRoster } from "./lib/attendance";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
+import { reconcileDueRouteRevision } from "./routeMigrations";
 import { stopJobsForRun } from "./notificationJobs";
 import { linkReplacement } from "./runOps";
 import { cancelledAt } from "./telemetry";
+
+async function rememberBusName(ctx: MutationCtx, label: string): Promise<void> {
+  const known = await ctx.db.query("tripBusNames").withIndex("by_label", q => q.eq("label", label)).first();
+  if (!known) await ctx.db.insert("tripBusNames", { label });
+}
+
+/** Populate the staff search catalog for starts already saved before the catalog existed. */
+export const backfillTripBusNames = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("runs")
+      .withIndex("by_accepted_bus_receipt", q => q.gt("tripIdentity.busLabel", null))
+      .paginate({ cursor: cursor ?? null, numItems: 100 });
+    const labels = new Set(page.page.flatMap(run => run.tripIdentity?.busLabel ? [run.tripIdentity.busLabel] : []));
+    for (const label of labels) await rememberBusName(ctx, label);
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.tripEvents.backfillTripBusNames, { cursor: page.continueCursor });
+    }
+  },
+});
 
 /**
  * Online run start and end (docs/07 §8, docs/08 §6), committed in one
@@ -172,6 +194,14 @@ async function startRun(
     return fail(400, "SERVICE_DATE_OUT_OF_RANGE", "serviceDate is not today in serviceTimezone.");
   }
 
+  // A due revision and a new trip must agree on which version owns the roster.
+  const reconciled = await reconcileDueRouteRevision(ctx, version);
+  if (reconciled && !(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
+  const replacement = reconciled?.replacement;
+  if (replacement && (replacement.replacementDeviceId !== device._id || replacement.serviceDate !== r.serviceDate)) {
+    return fail(409, "ACTIVE_RUN_CONFLICT", "The school has a replacement planned for this route. Contact the office before starting.");
+  }
+
   const [deviceActive, routeActive] = await Promise.all([
     ctx.db
       .query("runs")
@@ -210,6 +240,7 @@ async function startRun(
       startedAtMs: nowMs,
     },
   });
+  if (device.busLabel) await rememberBusName(ctx, device.busLabel);
   await captureRunRoster(ctx, runId, routeVersionId, nowMs);
   await ctx.db.insert("auditLog", {
     actor: { kind: "device", deviceId: device._id },
@@ -222,7 +253,7 @@ async function startRun(
   const run = await ctx.db.get(runId);
   if (!run) throw new Error("run vanished inside its own transaction");
   // Staff sent this bus to replace a cancelled run on this route today.
-  await linkReplacement(ctx, run);
+  await linkReplacement(ctx, run, replacement);
   const result = accepted(run, "startRun", r.requestId, nowMs);
   if (result.ok) result.body.preparedRoster = await rosterForRun(ctx, device, run, nowMs);
   return result;

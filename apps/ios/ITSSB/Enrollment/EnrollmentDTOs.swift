@@ -70,6 +70,7 @@ struct MyEnrollmentRequestDTO: Decodable {
     let relationship: String?
     let enrollmentRequestId: String
     let routeLabel: String
+    let requestedDirection: String?
     let studentName: String
     let requestedStopLabel: String?
     let status: String
@@ -198,7 +199,8 @@ enum EnrollmentMapping {
                                       routeLabel: row.routeLabel, requestedStopLabel: row.requestedStopLabel,
                                       status: $0, submittedAt: date(row.submittedAtMs),
                                       decisionReason: row.decisionReason,
-                                      relationship: row.relationship.flatMap(EnrollmentRelationship.init(rawValue:)))
+                                      relationship: row.relationship.flatMap(EnrollmentRelationship.init(rawValue:)),
+                                      requestedDirection: row.requestedDirection.flatMap(TripDirection.init(rawValue:)))
             }
         }
     }

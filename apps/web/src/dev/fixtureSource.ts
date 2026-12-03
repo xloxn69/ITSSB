@@ -12,6 +12,7 @@ import {
   myAlertsEmpty,
   myAlertsReady,
   myAssignmentsReady,
+  myAssignmentsFamilyLabels,
   myPreferenceDefault,
   myPreferenceReady,
   myRouteReady,
@@ -51,6 +52,7 @@ export const FIXTURE_SCENARIOS = [
   "error",
   "loading",
   "two-students",
+  "school-family-labels",
   "offline-no-run",
   "offline-live",
   "reported-delay",
@@ -209,7 +211,8 @@ export function fixtureSource(scenario: FixtureScenario): TrackingSource {
         const t = setTimeout(() => onError(new SessionExpiredError()), 0);
         return () => clearTimeout(t);
       }
-      const assignments = [...readyAssignments.assignments];
+      const assignments = scenario === "school-family-labels"
+        ? myAssignmentsFamilyLabels.assignments : [...readyAssignments.assignments];
       if (scenario === "two-students") {
         assignments.push({
           assignmentId: "demo_assignment_002",

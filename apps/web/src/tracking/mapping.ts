@@ -7,6 +7,7 @@
  */
 import {
   ACCESS_UNAVAILABLE_REASONS,
+  TRIP_UPDATE_TYPES,
   type AccessUnavailableReason,
   GPS_STATUSES,
   type GpsStatus,
@@ -21,6 +22,7 @@ import {
 } from "@itssb/contracts";
 import type {
   AlertsSnapshot,
+  AlertItem,
   AssignedStop,
   AssignmentsSnapshot,
   Coordinate,
@@ -347,6 +349,7 @@ export function assignmentsSnapshot(raw: unknown): AssignmentsSnapshot {
             ...(item.direction === undefined ? {} : { direction: oneOf(item.direction, ["to_school", "from_school"] as const, "assignments.direction") }),
             relationship: oneOf(item.relationship, ["self", "guardian"] as const, "assignments.relationship"),
             studentDisplayName: str(item.studentDisplayName, "assignments.studentDisplayName"),
+            ...(typeof item.familyLabel === "string" && item.familyLabel ? { familyLabel: item.familyLabel } : {}),
             routeLabel: str(item.routeLabel, "assignments.routeLabel"),
             stopLabel: str(item.stopLabel, "assignments.stopLabel"),
           };
@@ -366,9 +369,7 @@ export function alertsSnapshot(raw: unknown): AlertsSnapshot {
   switch (env.status) {
     case "ready": {
       if (!Array.isArray(env.alerts)) throw new MappingError("alerts");
-      return {
-        kind: "ready",
-        alerts: env.alerts.map((a) => {
+      const estimates: AlertItem[] = env.alerts.map((a) => {
           const item = obj(a, "alerts");
           oneOf(item.type, ["approaching"] as const, "alerts.type");
           return {
@@ -380,8 +381,22 @@ export function alertsSnapshot(raw: unknown): AlertsSnapshot {
             predictedArrivalAtMs: timestamp(item.predictedArrivalAtMs, "alerts.predictedArrivalAtMs"),
             predictionGeneratedAtMs: timestamp(item.predictionGeneratedAtMs, "alerts.predictionGeneratedAtMs"),
           };
-        }),
-      };
+        });
+      if (env.tripUpdates !== undefined && !Array.isArray(env.tripUpdates)) throw new MappingError("tripUpdates");
+      const updates: AlertItem[] = (env.tripUpdates ?? []).map((raw: unknown) => {
+        const item = obj(raw, "tripUpdates");
+        return {
+          type: oneOf(item.type, TRIP_UPDATE_TYPES, "tripUpdates.type"),
+          alertId: str(item.alertId, "tripUpdates.alertId"),
+          assignmentId: str(item.assignmentId, "tripUpdates.assignmentId"),
+          runId: str(item.runId, "tripUpdates.runId"),
+          createdAtMs: timestamp(item.createdAtMs, "tripUpdates.createdAtMs"),
+          ...(item.serviceDate === undefined ? {} : { serviceDate: str(item.serviceDate, "tripUpdates.serviceDate") }),
+          ...(item.serviceTimezone === undefined ? {} : { serviceTimezone: str(item.serviceTimezone, "tripUpdates.serviceTimezone") }),
+        };
+      });
+      return { kind: "ready", alerts: [...estimates, ...updates].toSorted((a, b) =>
+        b.createdAtMs - a.createdAtMs || a.alertId.localeCompare(b.alertId)) };
     }
     case "access_unavailable":
       return { kind: "access_unavailable", reason: reason(env) };
@@ -392,10 +407,12 @@ export function alertsSnapshot(raw: unknown): AlertsSnapshot {
 
 function preference(raw: unknown): Preference {
   const p = obj(raw, "preference");
+  if (p.tripUpdatesEnabled !== undefined && typeof p.tripUpdatesEnabled !== "boolean") throw new MappingError("preference.tripUpdatesEnabled");
   if (typeof p.approachingEnabled !== "boolean") throw new MappingError("preference.approachingEnabled");
   return {
     assignmentId: str(p.assignmentId, "preference.assignmentId"),
     approachingEnabled: p.approachingEnabled,
+    ...(p.tripUpdatesEnabled === undefined ? {} : { tripUpdatesEnabled: p.tripUpdatesEnabled as boolean }),
     approachingMinutes: safeWhole(p.approachingMinutes, "preference.approachingMinutes"),
     updatedAtMs: p.updatedAtMs === null ? null : timestamp(p.updatedAtMs, "preference.updatedAtMs"),
   };

@@ -13,11 +13,16 @@ struct SignInView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                SignInBrandHeader()
                 header
                 switch session.step {
                 case .email: emailStep
-                case .code(let address): codeStep(address)
+                case .code: codeStep
                 }
+                Text("Bus locations are shown only to students and guardians your school has approved.")
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(AppSpacing.screen)
             .padding(.top, AppSpacing.xxl)
@@ -30,15 +35,20 @@ struct SignInView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
-            BrandMark()
-            Text("Sign in")
+            Text(session.step == .email ? "Sign in" : "Check your email")
                 .font(AppFonts.largeTitle)
                 .foregroundStyle(AppColors.textPrimary)
-            EnvironmentBadge()
-            Text("Bus locations are shown only to students and guardians your school has approved.")
-                .font(AppFonts.body)
-                .foregroundStyle(AppColors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Group {
+                switch session.step {
+                case .email:
+                    Text("Use your email to get a sign-in code.")
+                case .code(let address):
+                    Text("Enter the code we sent to \(address).")
+                }
+            }
+            .font(AppFonts.body)
+            .foregroundStyle(AppColors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -67,12 +77,8 @@ struct SignInView: View {
         }
     }
 
-    private func codeStep(_ address: String) -> some View {
+    private var codeStep: some View {
         VStack(alignment: .leading, spacing: AppSpacing.lg) {
-            Text("Enter the code we sent to \(address).")
-                .font(AppFonts.body)
-                .foregroundStyle(AppColors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
             field("Code", prompt: "6-digit code", text: $code, font: AppFonts.title.monospacedDigit())
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
@@ -121,6 +127,7 @@ struct SignInView: View {
                 .overlay(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
                     .strokeBorder(focused ? AppColors.textPrimary : AppColors.borderStrong,
                                   lineWidth: focused ? AppStroke.ring : AppStroke.hairline))
+                .accessibilityLabel(Text(title))
                 .focused($focused)
                 .disabled(session.isWorking)
         }
@@ -373,25 +380,3 @@ extension AccountView {
         #endif
     }
 }
-
-#if DEBUG
-@MainActor
-private func authPreview(_ scenario: PreviewAuthScenario) -> some View {
-    let session = SessionStore(auth: PreviewAuthSession(configured: scenario != .notConfigured))
-    scenario.apply(to: session)
-    return AppRootView(session: session, source: PreviewLiveRunSource(scenario: .live),
-                       notifications: PreviewNotificationSource(), initialTab: scenario == .account ? .account : .track,
-                       showsWelcome: scenario == .welcome)
-}
-
-#Preview("Welcome") { authPreview(.welcome) }
-#Preview("Email") { authPreview(.email) }
-#Preview("Email invalid") { authPreview(.emailInvalid) }
-#Preview("Sending") { authPreview(.sending) }
-#Preview("Code") { authPreview(.code) }
-#Preview("Code wrong") { authPreview(.codeWrong) }
-#Preview("Tracking rejected") { authPreview(.trackingRejected) }
-#Preview("Restore failed") { authPreview(.restoreFailed) }
-#Preview("Not configured") { authPreview(.notConfigured) }
-#Preview("Account") { authPreview(.account) }
-#endif

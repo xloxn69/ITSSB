@@ -21,6 +21,8 @@ enum AlertCurrency: Equatable {
     case tripRunningNoEstimate
     /// The phone lost its connection: the last answer may be out of date.
     case unconfirmed
+    /// A dated operational fact, with current trip navigation kept separate.
+    case recordedUpdate
 
     /// `snapshot` is the latest `tracking:myRun` for the alert's assignment, nil while loading.
     static func make(alert: AlertItem, snapshot: RunSnapshot?, failed: Bool,
@@ -35,9 +37,11 @@ enum AlertCurrency: Equatable {
         case .accessUnavailable:
             return .unknown
         case .noActiveRun(let assignmentId, _, _, _):
-            return assignmentId == alert.assignmentId ? .tripEnded : .unknown
+            guard assignmentId == alert.assignmentId else { return .unknown }
+            return alert.tripUpdate == nil ? .tripEnded : .recordedUpdate
         case let .ready(assignmentId, _, run, clock, _):
             guard assignmentId == alert.assignmentId else { return .unknown }
+            if alert.tripUpdate != nil { return .recordedUpdate }
             // `myRun` only reports an active run; any other run or state means this one is over.
             guard run.runId == alert.runId, run.state == .active else { return .tripEnded }
             return runningCurrency(alert: alert, run: run, clock: clock, now: now, monotonicNow: monotonicNow)
@@ -46,6 +50,7 @@ enum AlertCurrency: Equatable {
 
     private static func runningCurrency(alert: AlertItem, run: TrackedRun, clock: ServerClock, now: Date,
                                         monotonicNow: ContinuousClock.Instant) -> AlertCurrency {
+        guard let estimate = alert.estimate else { return .recordedUpdate }
         guard let eta = run.eta else { return .tripRunningNoEstimate }
         if clock.isVerified, clock.ageClock(at: now, monotonicNow: monotonicNow) >= eta.validUntil {
             return .expired
@@ -53,11 +58,11 @@ enum AlertCurrency: Equatable {
         guard EtaPresentation.make(run: run, clock: clock, now: now,
                                    monotonicNow: monotonicNow) != nil else { return .tripRunningNoEstimate }
         // Wire times are whole milliseconds; allow for Date rounding.
-        if eta.generatedAt.timeIntervalSince(alert.predictionGeneratedAt) > 0.001 {
+        if eta.generatedAt.timeIntervalSince(estimate.generatedAt) > 0.001 {
             return .superseded(newerEstimateAt: eta.generatedAt)
         }
-        guard abs(eta.generatedAt.timeIntervalSince(alert.predictionGeneratedAt)) <= 0.001,
-              abs(eta.arrivalAt.timeIntervalSince(alert.predictedArrivalAt)) <= 0.001 else { return .unknown }
+        guard abs(eta.generatedAt.timeIntervalSince(estimate.generatedAt)) <= 0.001,
+              abs(eta.arrivalAt.timeIntervalSince(estimate.arrivalAt)) <= 0.001 else { return .unknown }
         return .latest
     }
 }
@@ -144,7 +149,7 @@ struct AlertDetailView: View {
         List {
             Section {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                    CurrencyNotice(currency: model.currency(at: timeline.date))
+                    CurrencyNotice(currency: model.currency(at: timeline.date), tripUpdate: alert.tripUpdate != nil)
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -160,24 +165,38 @@ struct AlertDetailView: View {
                     LabeledContent("Direction", value: assignment.directionTitle)
                     LabeledContent("Route", value: assignment.routeLabel)
                 } else {
-                    Text("Trip details unavailable. This alert keeps its original stop and estimate below.")
+                    Text("Trip details unavailable. This alert keeps its original facts below.")
                         .foregroundStyle(AppColors.textSecondary)
                 }
             }
-            Section {
-                LabeledContent("Stop", value: alert.stopLabel)
-                LabeledContent("Estimated arrival", value: dateTime(alert.predictedArrivalAt))
-                LabeledContent("Estimate made", value: dateTime(alert.predictionGeneratedAt))
-                LabeledContent("Alert sent", value: dateTime(alert.createdAt))
-            } header: {
-                Text("Estimate when this alert was sent")
-            } footer: {
-                Text("Sent by ITSSB from the bus's reported location. Arrival times are estimates and can change.")
+            if let estimate = alert.estimate {
+                Section {
+                    LabeledContent("Stop", value: estimate.stopLabel)
+                    LabeledContent("Estimated arrival", value: dateTime(estimate.arrivalAt))
+                    LabeledContent("Estimate made", value: dateTime(estimate.generatedAt))
+                    LabeledContent("Alert sent", value: dateTime(alert.createdAt))
+                } header: {
+                    Text("Estimate when this alert was sent")
+                } footer: {
+                    Text("Sent by ITSSB from the bus's reported location. Arrival times are estimates and can change.")
+                }
+            } else if let update = alert.tripUpdate {
+                Section {
+                    LabeledContent("School update", value: update.kind.title)
+                    if let date = update.serviceDate { LabeledContent("Service date", value: date) }
+                    if let zone = update.serviceTimezone { LabeledContent("Service time zone", value: zone) }
+                    LabeledContent("Recorded", value: dateTime(alert.createdAt))
+                } header: {
+                    Text("Earlier trip update")
+                } footer: {
+                    Text("This records an earlier school cancellation or accepted replacement start. "
+                         + "It does not confirm the current bus location, arrival time or family receipt.")
+                }
             }
         }
         .font(AppFonts.body)
         .crosswalkList()
-        .navigationTitle("Bus approaching")
+        .navigationTitle(alert.tripUpdate?.kind.title ?? "Bus approaching")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: tabIsActive, initial: true) { _, active in
             if active { model.start() } else { model.stop() }
@@ -190,6 +209,7 @@ struct AlertDetailView: View {
 
 private struct CurrencyNotice: View {
     let currency: AlertCurrency
+    var tripUpdate = false
 
     var body: some View {
         Banner(title, message: detail, tone: tone, symbol: systemImage)
@@ -201,6 +221,7 @@ private struct CurrencyNotice: View {
         case .unknown: "Couldn't check this trip"
         case .tripEnded: "This trip has ended"
         case .superseded: "There's a newer estimate"
+        case .recordedUpdate: "Earlier trip update"
         case .latest: "This estimate is still valid"
         case .expired: "This estimate has expired"
         case .tripRunningNoEstimate: "No current estimate"
@@ -210,12 +231,15 @@ private struct CurrencyNotice: View {
 
     private var detail: String {
         switch currency {
-        case .checking: "This alert shows an earlier estimate."
-        case .unknown: "This alert shows an earlier estimate. It may be out of date."
+        case .checking:
+            tripUpdate ? "Checking the trip for this earlier update." : "This alert shows an earlier estimate."
+        case .unknown: tripUpdate ? "This is an earlier update. Current trip status is unavailable."
+                : "This alert shows an earlier estimate. It may be out of date."
         case .tripEnded: "This alert is from a trip that's no longer running."
         case .superseded(let newer):
             "This alert is out of date. Track shows the estimate made at "
                 + "\(StatusCopy.capturedTime(newer, timeZone: .current))."
+        case .recordedUpdate: "This records a past change. View the current trip for today’s status and location age."
         case .latest: "The current trip still supports this estimate. Arrival times can change."
         case .expired:
             "This was an earlier estimate for this trip. It is no longer valid. View the current trip for updates."
@@ -231,6 +255,7 @@ private struct CurrencyNotice: View {
         case .unknown: "questionmark.circle"
         case .unconfirmed: "wifi.slash"
         case .tripEnded: "flag.checkered"
+        case .recordedUpdate: "clock.arrow.circlepath"
         case .superseded, .expired, .tripRunningNoEstimate: "clock.arrow.circlepath"
         case .latest: "checkmark.circle"
         }
@@ -241,7 +266,7 @@ private struct CurrencyNotice: View {
         case .latest: .fresh
         case .superseded, .expired, .tripRunningNoEstimate: .aging
         case .unconfirmed: .offline
-        case .checking, .unknown, .tripEnded: .unknown
+        case .checking, .unknown, .tripEnded, .recordedUpdate: .unknown
         }
     }
 }

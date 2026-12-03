@@ -1,7 +1,7 @@
 import { localDate, type TelemetryEvent } from "@itssb/contracts";
 import { demoTelemetryEvent } from "@itssb/contracts/fixtures";
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { END_AFTER_GRANT_EXPIRY_MS } from "./driverGrants";
 import type { Id } from "./_generated/dataModel";
@@ -114,6 +114,71 @@ const sendTelemetry = (t: T, secret: string, events: TelemetryEvent[]) =>
 const runCount = (t: T) => t.run(async (ctx) => (await ctx.db.query("runs").collect()).length);
 
 describe("startRun", () => {
+  it("retains the accepted bus name when staff reassign the device and the bus retries", async () => {
+    const { t, routeA, deviceA } = await setup();
+    const routeId = await t.run(async ctx => {
+      await ctx.db.insert("users", { tokenIdentifier: "test|history-office", role: "staff", displayName: "Riley Office" });
+      await ctx.db.patch(deviceA, { busLabel: "Bus 12" });
+      const id = await ctx.db.insert("routes", {
+        label: "Route 17 Morning", direction: "to_school", createdAtMs: 1, currentVersionId: routeA,
+      });
+      await ctx.db.patch(routeA, { routeId: id });
+      return id;
+    });
+    const office = t.withIdentity({ tokenIdentifier: "test|history-office" });
+    const request = startBody(routeA);
+    const result = await post(t, "/device/v1/trip-events", SECRET_A, request);
+    expect(result.status).toBe(200);
+    expect(await office.mutation(api.fleet.setBusLabel, { deviceId: deviceA, busLabel: "Bus 99" })).toMatchObject({ status: "ok" });
+    const replay = await post(t, "/device/v1/trip-events", SECRET_A, request);
+    expect(replay.body.runId).toEqual(result.body.runId);
+    await t.run(ctx => ctx.db.patch(routeId, { label: "Current Route 17" }));
+    const detail = await office.query(api.checkIns.runAttendance, { runId: String(result.body.runId) });
+    expect(detail).toMatchObject({
+      status: "ready",
+      routeLabel: "Route 17 Morning",
+      startedAtMs: result.body.startedAtMs,
+      startCapturedAtMs: request.capturedAtMs,
+      history: [{ kind: "started", busLabel: "Bus 12", atMs: request.capturedAtMs }],
+    });
+    expect(result.body.startedAtMs).not.toBe(request.capturedAtMs);
+    const names = await office.query(api.checkIns.tripBusChoices, { text: "12" });
+    expect(names).toMatchObject({ status: "ready", names: [{ label: "Bus 12" }], nextCursor: null });
+    const page = await office.query(api.checkIns.tripPage, { busLabelAtAcceptance: "Bus 12", routeVersionId: routeA,
+      fromServiceDate: request.serviceDate, order: "service" });
+    expect(page).toMatchObject({ status: "ready", runs: [
+      { runId: result.body.runId, busLabelAtAcceptance: "Bus 12", busLabel: "Bus 99" },
+    ] });
+    expect(await office.query(api.checkIns.tripPage, { busLabelAtAcceptance: "Bus 99" }))
+      .toMatchObject({ status: "ready", runs: [] });
+  });
+  it("finds names from starts saved before the historical bus catalog, across pages and retries", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, routeA, deviceA } = await setup();
+      const ids = await t.run(async ctx => {
+        await ctx.db.insert("users", { tokenIdentifier: "test|history-office", role: "staff", displayName: "Riley Office" });
+        await ctx.db.patch(deviceA, { busLabel: "Bus 99" });
+        return Promise.all(Array.from({ length: 102 }, (_, i) => ctx.db.insert("runs", {
+          deviceId: deviceA, routeVersionId: routeA, state: "completed", startRequestId: `prior-start-${i}`,
+          tripIdentity: { routeVersionId: routeA, routeLabel: "Fictional Route", direction: null,
+            busLabel: i < 101 ? "Bus 12" : "Bus 34", serviceDate: "2026-12-01", serviceTimezone: "America/New_York", startedAtMs: 1 },
+        })));
+      });
+      const office = t.withIdentity({ tokenIdentifier: "test|history-office" });
+      expect(await office.query(api.checkIns.tripPage, { busLabelAtAcceptance: "Bus 34" }))
+        .toMatchObject({ status: "ready", runs: [{ runId: ids[101], busLabel: "Bus 99", busLabelAtAcceptance: "Bus 34" }] });
+      expect(await office.query(api.checkIns.tripBusChoices, {})).toMatchObject({ status: "ready", names: [] });
+      for (const _ of [1, 2]) {
+        await t.mutation(internal.tripEvents.backfillTripBusNames, {});
+        await t.finishAllScheduledFunctions(vi.runAllTimers);
+      }
+      expect(await office.query(api.checkIns.tripBusChoices, {}))
+        .toMatchObject({ status: "ready", names: [{ label: "Bus 12" }, { label: "Bus 34" }], nextCursor: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("starts one active run and returns the server-issued runId", async () => {
     const { t, routeA } = await setup();
     const r = await post(t, "/device/v1/trip-events", SECRET_A, startBody(routeA));

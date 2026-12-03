@@ -4,6 +4,7 @@
  * rules mirrored loosely so each page state can be seen. The real rules live
  * in apps/backend/convex/{enrollment,guardianLinks,checkIns,routes}.ts.
  */
+import { localDate } from "@itssb/contracts";
 import type {
   AuditEntry,
   CheckInRecord,
@@ -178,10 +179,17 @@ export function enrollmentFixtureState(empty: boolean) {
   const runs: RecentRun[] = [
     {
       runId: "demo_run_001",
+      routeVersionId: "demo_route_version_003",
+      deviceId: "demo_device_001",
+      busLabelAtAcceptance: "Bus 12",
+      direction: "to_school",
       routeLabel: "Route 17 Morning",
       busLabel: "Bus 12",
       state: "active",
+      serviceDate: localDate(now - 22 * MIN, "America/New_York"),
       startedAtMs: now - 22 * MIN,
+      startCapturedAtMs: now - 27 * MIN,
+      receivedAtMs: now - 22 * MIN,
       endedAtMs: null,
       expectedRosterAvailable: true,
       assignedCount: 3,
@@ -211,6 +219,8 @@ export function enrollmentFixtureState(empty: boolean) {
     },
     {
       runId: "demo_run_000",
+      routeVersionId: "demo_route_version_unrecorded",
+      deviceId: "demo_device_002",
       routeLabel: "Route 4 Afternoon",
       busLabel: "Bus 7",
       state: "completed",
@@ -316,6 +326,7 @@ export function enrollmentFixtureState(empty: boolean) {
     },
   ];
   const histories = new Map<string, RunHistoryEvent[]>([
+    ["demo_run_001", [{ kind: "started", atMs: now - 27 * MIN, driverName: "Dana Driver", busLabel: "Bus 12" }]],
     [
       "demo_run_002",
       [
@@ -329,7 +340,8 @@ export function enrollmentFixtureState(empty: boolean) {
           reason: "Family moved to another school.",
           source: "driver_device",
         },
-        { kind: "cancelled", atMs: now - 55 * MIN, byName: "Riley Staff", reason: "Flat tire at Cedar Park.", replacementBusLabel: "Bus 30" },
+        { kind: "cancelled", atMs: now - 55 * MIN, byName: "Riley Staff", reason: "Flat tire at Cedar Park.",
+          replacementBusLabel: null, replacementSelected: true },
         { kind: "replaced_by", atMs: now - 40 * MIN, run: { runId: "demo_run_003", busLabel: "Bus 30", state: "active" } },
       ],
     ],
@@ -370,9 +382,20 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
       return env({ status: "ready", invitations: state.invitations });
     case "students:list":
       return env({ status: "ready", students: state.students });
+    case "checkIns:tripBusChoices": {
+      const names = [...new Set(state.runs.flatMap(run => run.busLabelAtAcceptance ? [run.busLabelAtAcceptance] : []))]
+        .filter(label => !args.text || label.toLowerCase().includes(args.text.toLowerCase()))
+        .sort().map(label => ({ label }));
+      const offset = Number(args.cursor ?? 0);
+      return env({ status: "ready", names: names.slice(offset, offset + 10),
+        nextCursor: offset + 10 < names.length ? String(offset + 10) : null });
+    }
     case "checkIns:tripPage": {
       const dated = args.order === "service" || args.fromServiceDate || args.throughServiceDate;
       const matches = state.runs.filter(run => (!args.state || run.state === args.state)
+        && (!args.routeVersionId || run.routeVersionId === args.routeVersionId)
+        && (!args.deviceId || run.deviceId === args.deviceId)
+        && (!args.busLabelAtAcceptance || run.busLabelAtAcceptance === args.busLabelAtAcceptance)
         && (!dated || (run.serviceDate && run.serviceDate >= (args.fromServiceDate ?? "0001-01-01")
           && run.serviceDate <= (args.throughServiceDate ?? "9999-12-31"))));
       if (args.order === "service") matches.sort((a, b) => b.serviceDate!.localeCompare(a.serviceDate!));
@@ -391,6 +414,7 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
         routeLabel: run.routeLabel,
         runState: run.state,
         startedAtMs: run.startedAtMs,
+        ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
         expectedRosterAvailable: run.expectedRosterAvailable,
         students: state.attendance.get(run.runId) ?? [],
         history: state.histories.get(run.runId) ?? [],

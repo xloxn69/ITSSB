@@ -15,6 +15,13 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class FamilyAssignmentLabels(TypedDict):
+    """Family tracking display fields. The Pi does not use this response."""
+
+    studentDisplayName: str
+    familyLabel: NotRequired[str]
+
+
 class ReviewedAssignmentStop(TypedDict):
     """Staff route-review contract mirror. The device does not submit approvals."""
 
@@ -43,12 +50,45 @@ class StartedTripIdentity(TypedDict):
     startedAtMs: int
 
 
+class EnrollmentRequestDirection(TypedDict):
+    """Family request direction fields. The Pi does not use these to authorize a roster."""
+
+    direction: Literal["to_school", "from_school"]
+    requestedDirection: NotRequired[Literal["to_school", "from_school"]]
+
+
+class StaffRunHistoryEvent(TypedDict, total=False):
+    """Staff history mirror for optional replacement selection evidence."""
+
+    replacementSelected: bool
+
+
 class StaffTripHistoryTiming(TypedDict, total=False):
-    """Additive staff history timing fields; the Pi does not make this read."""
+    """Additive staff history fields; the Pi does not make this read."""
 
     serviceDate: str
+    startedAtMs: float | None
     startCapturedAtMs: int
+    history: list[StaffRunHistoryEvent]
     receivedAtMs: float
+    busLabelAtAcceptance: str | None
+    routeVersionId: str
+    deviceId: str
+    direction: Literal["to_school", "from_school"]
+
+
+class StaffTripRouteChoice(TypedDict):
+    """Approved version for the staff trip history filter; the Pi does not request it."""
+
+    routeVersionId: str
+    label: str
+    terminalStopLabel: NotRequired[str]
+    direction: NotRequired[Literal["to_school", "from_school"]]
+    versionNumber: NotRequired[int]
+
+
+class StaffTripBusChoice(TypedDict):
+    label: str
 
 
 @dataclass(frozen=True, slots=True)

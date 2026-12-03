@@ -65,18 +65,21 @@ export interface RunHistoryLine {
  * reads "not recorded", never a guess; a replacement bus that was selected but
  * hasn't started says so instead of implying a linked run.
  */
-export function runHistoryLines(events: readonly RunHistoryEvent[]): RunHistoryLine[] {
+export function runHistoryLines(events: readonly RunHistoryEvent[], legacyStartAcceptanceMs: number | null = null): RunHistoryLine[] {
   const replacementStarted = events.some((e) => e.kind === "replaced_by");
   return events.map((e): RunHistoryLine => {
     switch (e.kind) {
-      case "started":
-        return { atMs: e.atMs, text: `Started on ${e.busLabel ?? "a bus not recorded"} by ${e.driverName ?? "a driver not recorded"}`, link: null };
+      case "started": {
+        const start = e.atMs === legacyStartAcceptanceMs ? "Server accepted start" : "Started";
+        return { atMs: e.atMs, text: `${start} on ${e.busLabel ?? "a bus not recorded"} by ${e.driverName ?? "a driver not recorded"}`, link: null };
+      }
       case "replaces":
         return { atMs: e.atMs, text: "Took over this route from a cancelled run", link: linkTo(e.run, "Replaced run") };
       case "cancelled": {
+        const pending = replacementStarted ? "" : "not started yet";
         const sent = e.replacementBusLabel
-          ? ` · ${e.replacementBusLabel} selected as replacement${replacementStarted ? "" : " (not started yet)"}`
-          : "";
+          ? ` · ${e.replacementBusLabel} selected as replacement${pending ? ` (${pending})` : ""}`
+          : e.replacementSelected ? ` · Replacement bus selected (name unrecorded${pending ? `, ${pending}` : ""})` : "";
         return { atMs: e.atMs, text: `Cancelled by ${e.byName ?? "staff (name not recorded)"}${quoted(e.reason)}${sent}`, link: null };
       }
       case "replaced_by":

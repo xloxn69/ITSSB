@@ -95,8 +95,12 @@ enum SignInStep: Equatable {
 @Observable
 final class SessionStore {
     private(set) var state: SessionState = .restoring {
-        didSet { if state != .signedIn { guardianLink = nil } }
+        didSet {
+            if state != .signedIn { guardianLink = nil }
+            if oldValue == .signedIn, state != .signedIn { invitation = nil }
+        }
     }
+    var invitation: SchoolInvitation?
     private(set) var step: SignInStep = .email
     private(set) var isWorking = false
     /// Inline error for the current step.
@@ -233,6 +237,7 @@ final class SessionStore {
         if let cleanup = beforeSignOut { await Self.run(cleanup, atMost: signOutCleanupLimit) }
         await auth.signOut()
         // Anything that arrived for this account while signing out; the next sign-in can't start yet.
+        invitation = nil
         clearAccountState?()
         isWorking = false
     }
