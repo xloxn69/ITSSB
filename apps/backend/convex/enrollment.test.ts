@@ -793,8 +793,11 @@ describe("guardian linking", () => {
 describe("staff-issued invitations", () => {
   it("staff can create an enrollment invitation that previews as valid", async () => {
     const { t, routeId } = await setup();
+    await t.run(ctx => ctx.db.patch(routeId, { label: "Renamed Fictional Route" }));
     const created = await as(t, STAFF).action(api.enrollment.createRouteInvitation, { routeId, ttlMs: 24 * HOUR });
-    expect(created).toMatchObject({ status: "created", token: expect.any(String) });
+    expect(created).toMatchObject({
+      status: "created", token: expect.any(String), routeLabel: "Renamed Fictional Route", routeDirection: "to_school",
+    });
     const token = (created as { token: string }).token;
     expect(normalizeToken(token)).not.toBeNull();
     expect(await as(t, APPLICANT).query(api.enrollment.previewInvitation, { token })).toMatchObject({

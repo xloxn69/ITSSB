@@ -1,4 +1,4 @@
-import type { EnrollmentRequestsPageResult, GuardianLinkRequestsPageResult, ListDraftsResult, ListServiceDaysResult, StaffTripPageResult } from "@itssb/contracts";
+import type { EnrollmentRequestsPageResult, GuardianLinkRequestsPageResult, DraftInventoryPageResult, ListServiceDaysResult, StaffTripPageResult } from "@itssb/contracts";
 import type { ReactNode } from "react";
 import { dateTime } from "./format";
 import type { QueryState, StaffSource } from "./source";
@@ -31,7 +31,7 @@ export function StaffOverview({ source }: { source: StaffSource }) {
   const trips = useStaffQuery<Ready<StaffTripPageResult>>(source, "checkIns:tripPage", { state: "active" });
   const enrollment = useStaffQuery<Ready<EnrollmentRequestsPageResult>>(source, "enrollment:pageRequests", { status: "pending" });
   const guardians = useStaffQuery<Ready<GuardianLinkRequestsPageResult>>(source, "guardianLinks:pageRequests", { status: "pending" });
-  const drafts = useStaffQuery<Ready<ListDraftsResult>>(source, "routes:listDrafts");
+  const drafts = useStaffQuery<Ready<DraftInventoryPageResult>>(source, "routes:pageDrafts", { status: "submitted" });
   const reads: Watched<unknown>[] = [calendar, trips, enrollment, guardians, drafts];
   const header = <header className="stack-sm"><h1>Overview</h1><p className="muted">Start with service changes, trips and work waiting for review.</p></header>;
   // Every read shares one sign-in: an access problem is the page's problem, said once.
@@ -116,11 +116,11 @@ function RequestCount({ query, kind }: { query: Watched<Ready<EnrollmentRequests
   </article>;
 }
 
-function DraftCount({ query }: { query: Watched<Ready<ListDraftsResult>> }) {
+function DraftCount({ query }: { query: Watched<Ready<DraftInventoryPageResult>> }) {
   return <article className="stack-sm"><h3><a href="#/staff/review">Route review</a></h3>
     <Part query={query} label="route review">{data => {
-      const count = data.drafts.filter(draft => draft.status === "submitted").length;
-      return <><p><strong>{count}{count >= 100 ? "+" : ""}</strong> waiting for review{count >= 100 && " · returned limit"}</p>
+      return <><p><strong>{pageCount(data.drafts.length, data.nextCursor)}</strong> waiting for review
+        {data.nextCursor !== null && " · first page only"}</p>
         <Snapshot serverNowMs={data.serverNowMs} receivedAtWallMs={query.receivedAtWallMs} />
       </>;
     }}</Part>

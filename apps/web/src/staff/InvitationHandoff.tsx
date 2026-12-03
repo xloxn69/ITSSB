@@ -2,7 +2,7 @@ import { formatToken, normalizeToken, TOKEN_LINK_PATHS } from "@itssb/contracts"
 import { colors, tokensCss } from "@itssb/ui";
 import createQr from "qrcode-generator";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { dateTime } from "./format";
+import { dateTime, DIRECTION_LABEL } from "./format";
 
 type Purpose = "route_enrollment" | "guardian_link" | "staff";
 const TITLE: Record<Purpose, string> = {
@@ -71,12 +71,19 @@ function printInvitation(panel: HTMLElement, title: string): boolean {
 }
 
 export function CreatedInvitationHandoff({ raw, purpose, scope }: { raw: unknown; purpose: Purpose; scope: string }) {
-  const created = raw as { status?: unknown; token?: unknown; expiresAtMs?: unknown } | null;
+  const created = raw as {
+    status?: unknown; token?: unknown; expiresAtMs?: unknown; routeLabel?: unknown; routeDirection?: unknown;
+  } | null;
   if (created?.status !== "created" || typeof created.token !== "string" || typeof created.expiresAtMs !== "number"
     || !Number.isFinite(created.expiresAtMs)) return null;
   const token = normalizeToken(created.token);
   if (!token) return null;
-  return <InvitationHandoff key={token} token={token} purpose={purpose} scope={scope} expiresAtMs={created.expiresAtMs} />;
+  const { routeLabel, routeDirection } = created;
+  const confirmedScope = purpose === "route_enrollment" && typeof routeLabel === "string" && routeLabel
+    ? routeLabel + (routeDirection === "to_school" || routeDirection === "from_school"
+      ? ` · ${DIRECTION_LABEL[routeDirection]}` : "")
+    : scope;
+  return <InvitationHandoff key={token} token={token} purpose={purpose} scope={confirmedScope} expiresAtMs={created.expiresAtMs} />;
 }
 
 function InvitationHandoff({ token, purpose, scope, expiresAtMs }: { token: string; purpose: Purpose; scope: string; expiresAtMs: number }) {

@@ -27,8 +27,8 @@ export function WorkspaceRouter({ source, family, staff }: {
   }, []);
   useEffect(() => {
     let active = true;
-    const stop = source.watch("routes:list", {},
-      raw => { if (active) setAccess(queryState(raw, "routes:list")); },
+    const stop = source.watch("routes:page", {},
+      raw => { if (active) setAccess(queryState(raw, "routes:page")); },
       () => { if (active) setAccess({ kind: "failed" }); });
     return () => { active = false; stop(); };
   }, [source, attempt]);

@@ -1,3 +1,4 @@
+import type { InventorySearchRefused } from "./staffInventory.js";
 /**
  * Staff console contract (docs/08 §11). Staff web ↔ backend only: the Pi
  * and the iOS app never call these. Every function resolves the caller from
@@ -44,6 +45,10 @@ export interface RouteSummary {
 }
 
 export type ListRoutesResult = Ready<{ routes: RouteSummary[] }> | AccessUnavailable;
+
+export type RouteInventoryPageResult =
+  | Ready<{ routes: RouteSummary[]; nextCursor: string | null }>
+  | AccessUnavailable | InventorySearchRefused;
 
 // MARK: routes:listDrafts, routes:getDraft
 
@@ -120,6 +125,10 @@ export interface ApproveDraftArgs {
 }
 
 export type ListDraftsResult = Ready<{ drafts: DraftSummary[] }> | AccessUnavailable;
+
+export type DraftInventoryPageResult =
+  | Ready<{ drafts: DraftSummary[]; nextCursor: string | null }>
+  | AccessUnavailable;
 
 export type GetDraftResult =
   | Ready<{ draft: DraftDetail }>
