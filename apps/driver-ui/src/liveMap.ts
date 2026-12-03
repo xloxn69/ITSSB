@@ -1,6 +1,6 @@
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { colors, driverColors } from "@itssb/ui";
+import { colors, driverColors, touchTarget } from "@itssb/ui";
 import { formatAge } from "./format.js";
 import type { Observed } from "./snapshot.js";
 import { mapPositionCurrent, type LiveMapResponse, type MapObservation } from "./mapState.js";
@@ -43,6 +43,14 @@ export function mountLiveMap(root: HTMLElement, o: Observed, observation: MapObs
     function refreshCaption() {
       caption.hidden = missingTiles.size === 0;
       if (caption.hidden) return;
+      const currentSlot = caption.parentElement;
+      const compact = !!currentSlot && currentSlot.clientHeight < touchTarget.driverAction &&
+        !!currentSlot.closest(".cockpit .journey-panel")?.querySelector(":scope > .trip-identity-wide");
+      caption.classList.toggle("compact", compact);
+      if (compact) {
+        caption.textContent = loadedTiles.size ? "Tiles incomplete" : "No street tiles";
+        return;
+      }
       if (loadedTiles.size) {
         caption.textContent = "Street tiles incomplete";
         return;
@@ -65,8 +73,8 @@ export function mountLiveMap(root: HTMLElement, o: Observed, observation: MapObs
     drawn = L.layerGroup().addTo(map);
   } else if (host.parentElement !== slot) slot.replaceChildren(host);
   if (tileNotice) {
-    tileNotice.update(observation.data);
     if (tileNotice.caption.parentElement !== slot) slot.append(tileNotice.caption);
+    tileNotice.update(observation.data);
   }
   // Measure the current layout before choosing a camera center.
   map!.invalidateSize({ animate: false, pan: false });
