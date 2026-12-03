@@ -19,7 +19,7 @@ final class AlertCertaintyTests: XCTestCase {
                             stop: StopStatus = .upcoming, capturedAgo: TimeInterval = 0,
                             sourceEventId: String? = nil) -> TrackedRun {
         let position = PreviewFixtures.position(capturedSecondsAgo: capturedAgo, now: start)
-        let eta = RunEta(arrivalAt: alert.predictedArrivalAt, generatedAt: start,
+        let eta = RunEta(arrivalAt: start.addingTimeInterval(360), generatedAt: start,
                          validUntil: start.addingTimeInterval(validFor), algorithmVersion: "baseline-v1",
                          sourceEventId: sourceEventId ?? position.eventId)
         return PreviewFixtures.run(state: state, position: position, gpsStatus: gps, contactAt: .some(start),

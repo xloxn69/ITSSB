@@ -86,7 +86,7 @@ final class InvitationScanningUITests: ITSSBUITestCase {
     func testScannerKeepsManualEscapeAtLargestText() {
         let app = launch("linkScan", variant: "cameraReady", largeText: true)
         app.buttons["Scan guardian invitation"].firstMatch.tap()
-        let manual = app.buttons["Enter code"].firstMatch
+        let manual = app.buttons["scanner.manual-entry"].firstMatch
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
         if !manual.isHittable { app.swipeUp() }
         XCTAssertTrue(manual.isHittable)
