@@ -70,6 +70,12 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
     -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
   shoot firstUsePending -ITSSBScenario accessUnavailable -ITSSBEnrollmentVariant normal -ITSSBSheet large
   shoot firstUseOffline -ITSSBScenario accessUnavailable -ITSSBEnrollmentVariant offline -ITSSBSheet large
+  shoot schoolInvitationSignIn -ITSSBAuthScenario email \
+    -ITSSBTestInvitation 'https://example.invalid/join?token=DEMX-7K2M-9QXR-4TVW-8ZPN'
+  shoot schoolRouteInvitation -ITSSBEnrollmentScreen home \
+    -ITSSBTestInvitation 'https://example.invalid/join?token=DEMX-7K2M-9QXR-4TVW-8ZPN'
+  shoot schoolGuardianInvitation -ITSSBEnrollmentScreen home \
+    -ITSSBTestInvitation 'https://example.invalid/link?token=MMMM-NNNN-PPPP-QQQQ-RRRR'
   shoot firstUseLargeText -ITSSBScenario accessUnavailable -ITSSBEnrollmentVariant empty -ITSSBSheet large \
     -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
   for scenario in guardiansCancelled guardiansReplacementPending guardiansCompleted guardiansNoService \
