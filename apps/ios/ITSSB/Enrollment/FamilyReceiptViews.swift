@@ -141,9 +141,6 @@ struct FamilyReceiptHistory: View {
                     }
                 }
                 content
-                if dynamicTypeSize.isAccessibilitySize, showsPagination {
-                    Section { paginationButtons }
-                }
             }
             .font(AppFonts.body)
             .crosswalkList()
@@ -151,9 +148,8 @@ struct FamilyReceiptHistory: View {
             .onChange(of: model.attempt) { reader.scrollTo("receipt-history-top", anchor: .top) }
         }
         .safeAreaInset(edge: .bottom) {
-            if !dynamicTypeSize.isAccessibilitySize, showsPagination {
-                HStack(spacing: AppSpacing.sm) { paginationButtons }
-                    .buttonStyle(.secondary)
+            if showsPagination {
+                pagination
                     .padding(AppSpacing.screen)
                     .frame(maxWidth: .infinity)
                     .background(AppColors.surface)
@@ -168,6 +164,21 @@ struct FamilyReceiptHistory: View {
             model.clear()
             lastReadRevision = readRevision
             await model.watch(source: source, assignmentId: assignment.assignmentId)
+        }
+    }
+
+    @ViewBuilder private var pagination: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            Menu {
+                paginationButtons
+            } label: {
+                Text("Trip pages").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.secondary)
+            .accessibilityIdentifier("receipt-history-pages")
+        } else {
+            HStack(spacing: AppSpacing.sm) { paginationButtons }
+                .buttonStyle(.secondary)
         }
     }
 

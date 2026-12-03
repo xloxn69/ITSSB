@@ -104,20 +104,17 @@ final class FamilyReceiptUITests: ITSSBUITestCase {
         capture("receipt-recovered-history", app: app)
     }
 
-    func testLargestTextHistoryPagesFromSeparateListRows() {
+    func testLargestTextHistoryPagesWithoutScrollingToTheEnd() {
         let app = launch(variant: "receipts", history: true, largeText: true)
         let list = historyList(app)
-        XCTAssertTrue(list.waitForExistence(timeout: 10))
-        let older = list.buttons["Older trips"].firstMatch
-        for _ in 0..<16 {
-            if older.exists, older.isHittable { break }
-            list.swipeUp(velocity: .fast)
-        }
+        let pages = app.buttons["receipt-history-pages"].firstMatch
+        XCTAssertTrue(pages.waitForExistence(timeout: 10))
+        XCTAssertTrue(pages.isHittable)
+        pages.tap()
+        let older = app.buttons["Older trips"].firstMatch
+        XCTAssertTrue(older.waitForExistence(timeout: 5))
         XCTAssertTrue(older.isHittable)
         XCTAssertTrue(older.isEnabled)
-        let newer = list.buttons["Newer trips"].firstMatch
-        XCTAssertTrue(newer.exists)
-        XCTAssertLessThan(newer.frame.midY, older.frame.midY)
         capture("receipt-largest-text-pagination", app: app)
         older.tap()
         reveal(row("receipt_10", app: app), in: list)
