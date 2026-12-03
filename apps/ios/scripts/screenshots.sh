@@ -106,6 +106,23 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   done
   xcrun simctl ui "$UDID" content_size large
 
+  # Read-only family receipts: current source/correction, history and recovery states.
+  shoot receipts-guardian -ITSSBScenario guardians -ITSSBSheet large -ITSSBEnrollmentVariant receiptsCorrected
+  shoot receipts-current -ITSSBScenario eta -ITSSBSheet large -ITSSBEnrollmentVariant receipts
+  shoot receipts-waiting-run -ITSSBScenario eta -ITSSBSheet large -ITSSBEnrollmentVariant receiptsPreviousRun
+  shoot receipts-guardian-waiting-run -ITSSBScenario guardians -ITSSBSheet large \
+    -ITSSBEnrollmentVariant receiptsPreviousRun
+  for variant in receipts receiptsCorrected receiptsEmpty receiptsDenied receiptsFailure; do
+    shoot "receipts-history-$variant" -ITSSBScenario eta -ITSSBSheet large \
+      -ITSSBEnrollmentVariant "$variant" -ITSSBReceiptHistory demo_assignment_001
+  done
+  shoot receipts-history-other-child -ITSSBScenario guardians -ITSSBSheet large \
+    -ITSSBEnrollmentVariant receipts -ITSSBReceiptHistory demo_assignment_002
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  shoot receipts-history-largeText -ITSSBScenario eta -ITSSBSheet large \
+    -ITSSBEnrollmentVariant receiptsCorrected -ITSSBReceiptHistory demo_assignment_001
+  xcrun simctl ui "$UDID" content_size large
+
   # The Alerts tab: preference on with one inbox entry, and the default (off, empty).
   shoot alertsTab -ITSSBScenario alerts -ITSSBTab alerts
   shoot alertsTabEmpty -ITSSBScenario live -ITSSBTab alerts

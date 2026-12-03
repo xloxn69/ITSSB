@@ -102,6 +102,19 @@ struct AssignmentCheckInDTO: Decodable {
 }
 
 /// `checkIns:receiptsForAssignment`; read-only historical facts, never current custody.
+struct FamilyCheckInQueryArgs {
+    let assignmentId: String
+    var cursor: String?
+    var readKey: String?
+
+    var values: [String: String] {
+        var args = ["assignmentId": assignmentId]
+        args["cursor"] = cursor
+        args["readKey"] = readKey
+        return args
+    }
+}
+
 struct FamilyTripReceiptDTO: Decodable {
     let runId: String
     let routeLabel: String
@@ -129,6 +142,24 @@ enum EnrollmentMapping {
 
     static func access(_ reason: String?) -> EnrollmentAccessError {
         reason == "unauthenticated" ? .signedOut : .notPermitted
+    }
+
+    static func receipts(_ dto: FamilyTripReceiptsDTO) throws -> FamilyReceiptPage {
+        if dto.status == "access_unavailable" { throw access(dto.reason) }
+        guard dto.schemaVersion == 1, dto.status == "ready", let assignmentId = dto.assignmentId,
+              let receipts = dto.receipts else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "incomplete family receipts"))
+        }
+        return try FamilyReceiptPage(assignmentId: assignmentId, receipts: receipts.map { item in
+            let mappedRecord = item.checkIn.flatMap(record)
+            guard let state = RunState(rawValue: item.state), item.checkIn == nil || mappedRecord != nil else {
+                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "invalid family receipt"))
+            }
+            return FamilyTripReceipt(id: item.runId, routeLabel: item.routeLabel,
+                studentDisplayName: item.studentDisplayName, stopLabel: item.stopLabel, state: state,
+                rosterReceivedAt: date(item.rosterCapturedAtMs), startedAt: item.startedAtMs.map(date),
+                endedAt: item.endedAtMs.map(date), record: mappedRecord)
+        }, nextCursor: dto.nextCursor)
     }
 
     static func preview(_ dto: PreviewInvitationDTO) throws -> PreviewResult {

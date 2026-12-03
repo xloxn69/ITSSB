@@ -194,7 +194,7 @@ struct SignedInTabs: View {
                                   stop = .large
                               }, onExpandSheet: {
                                   stop = textSize.isAccessibilitySize ? .large : .medium
-                              })
+                              }, isActive: pageIsActive(.track))
                         .environment(\.sheetNavigationHeight, navigationHeight)
                         .environment(\.tabPageActivity, trackActivity)
                 }

@@ -3,15 +3,19 @@
 import Foundation
 
 /// Fictional enrollment answers for previews and screenshots only.
-struct PreviewEnrollmentSource: EnrollmentSource {
+struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
         case requestsRetry, requestsLegacyDirection, checkInRetry, tripReadRetry, checkInDirections, homeward
+        case receipts, receiptsCorrected, receiptsEmpty, receiptsDenied, receiptsFailure, receiptsRetry
+        case receiptsCollapse, receiptsPreviousRun
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
     var variant: Variant = .normal
     private let requestRecovery = PreviewRequestRecovery()
+    private let receiptRecovery = PreviewRequestRecovery()
+    private let receiptRestarts = PreviewReceiptRestarts()
     private let checkInRecovery = PreviewCheckInRecovery()
     private let tripRecovery = PreviewRequestRecovery()
 
@@ -99,6 +103,23 @@ struct PreviewEnrollmentSource: EnrollmentSource {
     }
 
     func tripCheckIn(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
+        if variant == .receiptsCollapse { return receiptRestarts.stream(assignmentId: assignmentId) }
+        if variant == .receiptsDenied {
+            return AsyncThrowingStream { $0.finish(throwing: EnrollmentAccessError.notPermitted) }
+        }
+        if variant == .receiptsFailure {
+            return AsyncThrowingStream { $0.finish(throwing: URLError(.notConnectedToInternet)) }
+        }
+        if variant == .receipts || variant == .receiptsCorrected || variant == .receiptsPreviousRun {
+            if assignmentId == "demo_assignment_002" {
+                return AsyncThrowingStream { $0.yield(TripCheckIn(runId: nil, record: nil)) }
+            }
+            let corrected = variant == .receiptsCorrected
+            let runId = variant == .receiptsPreviousRun ? "demo_previous_run" : "demo_run_001"
+            return AsyncThrowingStream { $0.yield(TripCheckIn(runId: runId, record: CheckInRecord(
+                id: "current_receipt", boarded: !corrected, source: corrected ? .staffCorrection : .studentQrClaim,
+                recordedAt: Date().addingTimeInterval(-240), receivedAt: Date().addingTimeInterval(-200)))) }
+        }
         let homeward = variant == .checkInDirections && assignmentId == Self.homewardCheckIn.id
         let record = variant == .recorded || variant == .corrected || homeward
             ? CheckInRecord(id: "c1", boarded: variant != .corrected,
@@ -114,6 +135,38 @@ struct PreviewEnrollmentSource: EnrollmentSource {
         return AsyncThrowingStream { $0.yield(trip) }
     }
 
+    func receipts(assignmentId: String, cursor: String?) -> AsyncThrowingStream<FamilyReceiptPage, Error> {
+        if variant == .receiptsDenied {
+            return AsyncThrowingStream { $0.finish(throwing: EnrollmentAccessError.notPermitted) }
+        }
+        if variant == .receiptsFailure || (variant == .receiptsRetry && receiptRecovery.failFirst()) {
+            return AsyncThrowingStream { $0.finish(throwing: URLError(.notConnectedToInternet)) }
+        }
+        let rows: [FamilyTripReceipt] = variant == .receiptsEmpty ? [] : (0..<12).map { index in
+            let received = Date(timeIntervalSince1970: 1_796_092_200 - Double(index) * 86_400)
+            let source: CheckInSource = index % 3 == 0
+                ? .staffCorrection : index % 3 == 1 ? .studentQrClaim : .staffRecorded
+            let original = received.addingTimeInterval(-300)
+            let amended = source == .staffCorrection && variant == .receiptsCorrected
+            let record = index % 4 == 3 ? nil : CheckInRecord(id: "record_\(index)", boarded: index % 3 != 0,
+                source: source, recordedAt: amended ? received.addingTimeInterval(1_900) : original,
+                receivedAt: amended ? received.addingTimeInterval(1_920) : received,
+                originalRecordedAt: amended ? original : nil)
+            let secondChild = assignmentId == "demo_assignment_002"
+            return FamilyTripReceipt(id: "receipt_\(index)",
+                routeLabel: secondChild ? "Route 4 Afternoon" : "Route 17 Morning",
+                studentDisplayName: secondChild ? "Riley Example" : "Sam Example",
+                stopLabel: index == 0 ? "Former Oak stop" : "Oak & Pine", state: .completed,
+                rosterReceivedAt: received,
+                startedAt: received.addingTimeInterval(-1800), endedAt: received.addingTimeInterval(1800),
+                record: record)
+        }
+        let page = cursor == nil ? Array(rows.prefix(10)) : Array(rows.dropFirst(10))
+        return AsyncThrowingStream { $0.yield(FamilyReceiptPage(assignmentId: assignmentId, receipts: page,
+                                                               nextCursor: cursor == nil && rows.count > 10
+                                                                ? "fictional_page_2" : nil)) }
+    }
+
     func recordCheckIn(requestId: String, token: String, runId: String) async throws -> CommandOutcome {
         if variant == .offline { throw URLError(.notConnectedToInternet) }
         if variant == .checkInRetry,
@@ -123,6 +176,26 @@ struct PreviewEnrollmentSource: EnrollmentSource {
         if token.hasPrefix("EXP") { return .problem(.expired) }
         return .recorded(CheckInRecord(id: "c9", boarded: true, source: .studentQrClaim, recordedAt: Date()),
                          alreadyRecorded: false)
+    }
+}
+
+/// A fresh source outcome is available only after the previous read actually stops.
+private final class PreviewReceiptRestarts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stoppedAssignments: Set<String> = []
+
+    func stream(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
+        let restarted = lock.withLock { stoppedAssignments.contains(assignmentId) }
+        return AsyncThrowingStream { continuation in
+            continuation.onTermination = { [self] _ in
+                _ = lock.withLock { stoppedAssignments.insert(assignmentId) }
+            }
+            continuation.yield(TripCheckIn(runId: "demo_run_001", record: CheckInRecord(
+                id: restarted ? "restarted_record" : "first_record", boarded: !restarted,
+                source: restarted ? .staffCorrection : .studentQrClaim,
+                recordedAt: Date(timeIntervalSince1970: 1_796_092_200),
+                receivedAt: Date(timeIntervalSince1970: 1_796_092_220))))
+        }
     }
 }
 

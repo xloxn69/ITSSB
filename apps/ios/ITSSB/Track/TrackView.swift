@@ -58,7 +58,9 @@ struct TrackView: View {
     let onSignIn: () -> Void
     var onSetup: ((FamilyScreen) -> Void)?
     var onExpandSheet: () -> Void = {}
+    var isActive = true
     @State private var checkingIn = false
+    @State private var receiptDestination: ReceiptDestination?
     @Environment(\.sheetCollapsedHeight) private var reportCollapsedHeight
     @State private var headerBottom: CGFloat = 0
     @State private var topInset: CGFloat = 0
@@ -79,7 +81,7 @@ struct TrackView: View {
             } else if showsDashboard, model.dashboardAvailable {
                 GuardianDashboardView(source: source, assignments: model.assignments,
                                       mapAssignmentId: model.state.displayedMapAssignmentId,
-                                      onExpand: onExpandSheet) { id in
+                                      onExpand: onExpandSheet, familyRecords: guardianRecords) { id in
                     model.select(assignmentId: id)
                     showsDashboard = false
                 }
@@ -97,6 +99,37 @@ struct TrackView: View {
         }
         .onChange(of: navigationHeight) { report() }
         .environment(\.sheetHeaderBottom) { bottom in headerBottom = bottom; report() }
+        .sheet(item: $receiptDestination) { destination in
+            if let source = enrollment as? any FamilyReceiptSource {
+                NavigationStack {
+                    FamilyReceiptHistory(assignment: destination.assignment, source: source,
+                                         connectionLost: model.connectionLost, readRevision: model.receiptReadRevision)
+                        .toolbar { Button("Done") { receiptDestination = nil } }
+                }
+            }
+        }
+        .onChange(of: model.assignments.map(\.assignmentId)) { _, ids in
+            if let destination = receiptDestination, !ids.contains(destination.id) { receiptDestination = nil }
+        }
+        .onChange(of: isActive) { _, active in
+            if !active { receiptDestination = nil }
+        }
+    }
+
+    private var guardianRecords: GuardianReceiptConfiguration? {
+        guard let source = enrollment as? any FamilyReceiptSource else { return nil }
+        return GuardianReceiptConfiguration(source: source, isActive: isActive,
+                                            connectionLost: model.connectionLost,
+                                            readRevision: model.receiptReadRevision, onHistory: showReceiptHistory)
+    }
+
+    private struct ReceiptDestination: Identifiable {
+        let assignment: AssignmentSummary
+        var id: String { assignment.assignmentId }
+    }
+
+    private func showReceiptHistory(_ assignment: AssignmentSummary) {
+        receiptDestination = ReceiptDestination(assignment: assignment)
     }
 
     private func report() {
@@ -128,6 +161,9 @@ struct TrackView: View {
                     progress: StopProgressPresentation.make(run, presentation: presentation),
                     notice: context.notices.current(at: clock.ageClock(at: timeline.date)).serviceNotice,
                     delay: ReportedDelayPresentation.line(run: run, clock: clock, now: timeline.date),
+                    receiptSource: enrollment as? any FamilyReceiptSource, receiptRunId: run.runId,
+                    receiptsAreActive: isActive, connectionLost: model.connectionLost,
+                    receiptReadRevision: model.receiptReadRevision, onReceiptHistory: showReceiptHistory,
                     checkIn: enrollment == nil ? .none
                         : CheckInEntry.make(relationship: context.assignment.relationship, run: run,
                                             presentation: presentation),
@@ -154,7 +190,10 @@ struct TrackView: View {
                           stopLabel: context.assignment.stopLabel,
                           // The notice is the title when nothing ended; otherwise it sits below.
                           notice: notices.endedRun == nil ? nil : notices.serviceNotice,
-                          noticeIsHistorical: model.connectionLost)
+                          noticeIsHistorical: model.connectionLost,
+                          receiptSource: enrollment as? any FamilyReceiptSource,
+                          receiptsAreActive: isActive, connectionLost: model.connectionLost,
+                          receiptReadRevision: model.receiptReadRevision, onReceiptHistory: showReceiptHistory)
             }
         case .noApprovedTrips:
             if let enrollment, let onSetup {

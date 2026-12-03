@@ -83,6 +83,61 @@ final class EnrollmentDecodingTests: XCTestCase {
         XCTAssertEqual(trip.record?.source, .studentQrClaim)
     }
 
+    func testReceiptMappingKeepsFrozenLabelsTimesAndMissingOutcome() throws {
+        let dto = try ContractFixture.decode(FamilyTripReceiptsDTO.self, "checkIns.receiptsForAssignment.ready")
+        let page = try EnrollmentMapping.receipts(dto)
+        XCTAssertEqual(page.assignmentId, "demo_assignment_001")
+        XCTAssertEqual(page.receipts.count, 2)
+        XCTAssertEqual(page.receipts[0].studentDisplayName, dto.receipts?[0].studentDisplayName)
+        XCTAssertEqual(page.receipts[0].stopLabel, dto.receipts?[0].stopLabel)
+        XCTAssertEqual(page.receipts[0].state, .completed)
+        let record = try XCTUnwrap(page.receipts[0].record)
+        XCTAssertEqual(record.source, .staffCorrection)
+        XCTAssertFalse(record.boarded)
+        XCTAssertEqual(record.recordedAt.timeIntervalSince1970,
+                       try XCTUnwrap(dto.receipts?[0].checkIn).recordedAtMs / 1000)
+        XCTAssertEqual(record.receivedAt?.timeIntervalSince1970,
+                       try XCTUnwrap(dto.receipts?[0].checkIn).receivedAtMs / 1000)
+        XCTAssertNil(page.receipts[1].record, "a missing outcome never becomes not boarded")
+    }
+
+    func testReceiptMappingRejectsUnknownSchemaStateAndRecordSource() throws {
+        let fixture = "checkIns.receiptsForAssignment.ready"
+        for (path, replacement): (String, Any) in [("schemaVersion", 2), ("status", "future_status")] {
+            let data = try ContractFixture.patched(fixture, path, replacement)
+            let dto = try JSONDecoder().decode(FamilyTripReceiptsDTO.self, from: data)
+            XCTAssertThrowsError(try EnrollmentMapping.receipts(dto))
+        }
+        let original = try XCTUnwrap(JSONSerialization.jsonObject(with: ContractFixture.data(fixture))
+            as? [String: Any])
+        for key in ["state", "source"] {
+            var object = original
+            var rows = try XCTUnwrap(object["receipts"] as? [[String: Any]])
+            if key == "state" { rows[0]["state"] = "future_state" } else {
+                var record = try XCTUnwrap(rows[0]["checkIn"] as? [String: Any])
+                record["source"] = "future_source"
+                rows[0]["checkIn"] = record
+            }
+            object["receipts"] = rows
+            let dto = try JSONDecoder().decode(FamilyTripReceiptsDTO.self,
+                                              from: JSONSerialization.data(withJSONObject: object))
+            XCTAssertThrowsError(try EnrollmentMapping.receipts(dto))
+        }
+    }
+
+    func testReceiptDenialNeverBecomesAnEmptyHistory() throws {
+        for (reason, expected) in [("unauthenticated", EnrollmentAccessError.signedOut),
+                                   ("not_permitted", .notPermitted)] {
+            let json = """
+            {"schemaVersion":1,"serverNowMs":1795609000000,"status":"access_unavailable","reason":"\(reason)"}
+            """
+            let dto = try JSONDecoder().decode(FamilyTripReceiptsDTO.self, from: Data(json.utf8))
+            XCTAssertThrowsError(try EnrollmentMapping.receipts(dto)) { error in
+                XCTAssertEqual(error as? EnrollmentAccessError, expected)
+            }
+        }
+    }
+
     func testSourceWordsNeverClaimVerification() {
         for source in [CheckInSource.studentQrClaim, .staffRecorded, .staffCorrection] {
             XCTAssertFalse(source.familyText.lowercased().contains("verified"))

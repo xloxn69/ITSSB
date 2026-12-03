@@ -239,7 +239,9 @@ describe("checkIns:record (student QR claim)", () => {
         checkIn: { status: "boarded", source: "student_qr_claim" },
       });
     }
-    expect(await as(t, STUDENT_2).query(api.checkIns.forAssignment, { assignmentId: a1 })).toMatchObject({
+    expect(await as(t, STUDENT_2).query(api.checkIns.forAssignment, {
+      assignmentId: a1, readKey: "reconnected",
+    })).toMatchObject({
       status: "access_unavailable",
       reason: "not_permitted",
     });

@@ -142,14 +142,18 @@ struct GuardianDashboardView: View {
     let onSelect: (String) -> Void
     @Environment(\.sheetIsCollapsed) private var collapsed
 
+    let familyRecords: GuardianReceiptConfiguration?
+
     private var children: [ChildTrips] { ChildTrips.groups(assignments) }
 
     init(source: any LiveRunSource, assignments: [AssignmentSummary], mapAssignmentId: String? = nil,
-         onExpand: @escaping () -> Void, onSelect: @escaping (String) -> Void) {
+         onExpand: @escaping () -> Void, familyRecords: GuardianReceiptConfiguration? = nil,
+         onSelect: @escaping (String) -> Void) {
         _model = State(initialValue: GuardianDashboardModel(source: source))
         self.assignments = assignments
         self.mapAssignmentId = mapAssignmentId
         self.onExpand = onExpand
+        self.familyRecords = familyRecords
         self.onSelect = onSelect
     }
 
@@ -178,6 +182,11 @@ struct GuardianDashboardView: View {
                                         }
                                         .buttonStyle(.plain)
                                         .accessibilityIdentifier("dashboard-trip-\(assignment.assignmentId)")
+                                        if let familyRecords {
+                                            let failed = model.failed.contains(assignment.assignmentId)
+                                            let snapshot = failed ? nil : model.snapshots[assignment.assignmentId]
+                                            familyRecords.summary(for: assignment, snapshot: snapshot)
+                                        }
                                     }
                                 }
                                 .cardStyle()

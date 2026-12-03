@@ -60,6 +60,7 @@ final class TrackViewModel {
     /// is true nothing is shown as fresh and the card says the phone is
     /// reconnecting. Starting up is not "lost".
     private(set) var connectionLost = false
+    private(set) var receiptReadRevision = 0
 
     private let source: any LiveRunSource
     /// Bumped on every selection change; results from older generations are dropped.
@@ -182,6 +183,7 @@ final class TrackViewModel {
         var everConnected = false
         for await connected in source.connection() {
             guard !Task.isCancelled else { return }
+            if connected, connectionLost { receiptReadRevision += 1 }
             everConnected = everConnected || connected
             connectionLost = everConnected && !connected
         }
