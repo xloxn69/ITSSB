@@ -104,7 +104,10 @@ struct AppEnvironment {
             auth.apply(to: session)
             return AppEnvironment(session: session, source: PreviewLiveRunSource(scenario: .live),
                                   notifications: PreviewNotificationSource(scenario: .live),
-                                  initialTab: auth == .account ? .account : .track, showsWelcome: auth == .welcome,
+                                  initialTab: auth == .account ? .account : .track,
+                                  showsWelcome: auth == .welcome,
+                                  enrollment: DebugLaunch.value(after: "-ITSSBTestInvitation", in: arguments) == nil
+                                    ? nil : PreviewEnrollmentSource(),
                                   schoolContact: schoolContact)
         }
         if let scenario = scenario(from: arguments) {

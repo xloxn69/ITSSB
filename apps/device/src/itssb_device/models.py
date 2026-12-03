@@ -15,6 +15,13 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class FamilyAssignmentLabels(TypedDict):
+    """Family tracking display fields. The Pi does not use this response."""
+
+    studentDisplayName: str
+    familyLabel: NotRequired[str]
+
+
 class ReviewedAssignmentStop(TypedDict):
     """Staff route-review contract mirror. The device does not submit approvals."""
 
@@ -41,6 +48,13 @@ class StartedTripIdentity(TypedDict):
     serviceDate: str
     serviceTimezone: str
     startedAtMs: int
+
+
+class EnrollmentRequestDirection(TypedDict):
+    """Family request direction fields. The Pi does not use these to authorize a roster."""
+
+    direction: Literal["to_school", "from_school"]
+    requestedDirection: NotRequired[Literal["to_school", "from_school"]]
 
 
 class StaffTripHistoryTiming(TypedDict, total=False):

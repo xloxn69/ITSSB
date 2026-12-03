@@ -273,6 +273,33 @@ export type ApproveRevisionResult =
   | { schemaVersion: typeof SCHEMA_VERSION; status: "refused"; serverNowMs: number; code: MigrationRefusalCode; message: string }
   | AccessUnavailable;
 
+/** Staff-only scheduling command. The reviewed source version and school zone are explicit. */
+export interface ScheduleRouteRevisionArgs extends Omit<ApproveRevisionArgs, "reviewedAssignmentIds" | "reviewedAssignmentStops"> {
+  requestId: string;
+  currentVersionId: string;
+  reviewedAssignmentStops: NonNullable<ApproveRevisionArgs["reviewedAssignmentStops"]>;
+  effectiveServiceDate: string;
+  serviceTimezone: string;
+}
+
+export interface RouteRevisionSchedule {
+  scheduleId: string;
+  draftId: string;
+  effectiveServiceDate: string;
+  serviceTimezone: string;
+  effectiveAtMs: number;
+  state: "scheduled" | "waiting_for_trip" | "needs_review" | "applied" | "cancelled";
+  reviewMessage?: string;
+  appliedVersionId?: string;
+}
+
+export type RouteRevisionScheduleResult =
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "ready" | "ok"; serverNowMs: number;
+      serviceTimezone: string | null; schedule: RouteRevisionSchedule | null }
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "refused"; serverNowMs: number;
+      code: MigrationRefusalCode | "invalid_effective_date" | "invalid_timezone" | "request_conflict"; message: string }
+  | AccessUnavailable;
+
 // MARK: fleet:listDevices, fleet:setBusLabel, fleet:revokeDevice, fleet:listDrivers
 
 export interface DeviceSummary {

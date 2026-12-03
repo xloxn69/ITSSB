@@ -291,6 +291,7 @@ struct AssignmentSummary: Equatable, Sendable, Identifiable {
     let stopLabel: String
     var studentId: String?
     var direction: TripDirection?
+    var familyLabel: String?
 
     var id: String { assignmentId }
 }

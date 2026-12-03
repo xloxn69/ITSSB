@@ -60,6 +60,8 @@ export interface AssignmentSummary {
   /** `self` for the student's own assignment, `guardian` for a linked student. */
   relationship: "self" | "guardian";
   studentDisplayName: string;
+  /** School-approved display context for this child, never an authorization signal. */
+  familyLabel?: string;
   routeLabel: string;
   stopLabel: string;
 }

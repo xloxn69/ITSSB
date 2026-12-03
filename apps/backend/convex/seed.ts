@@ -93,6 +93,7 @@ const SEED_GUARDED_TABLES = [
   "stops",
   "routes",
   "routeDrafts",
+  "routeRevisionSchedules",
   "students",
   "studentAssignmentRequests",
   "assignments",

@@ -145,6 +145,7 @@ export interface AssignmentSummary {
   direction?: "to_school" | "from_school";
   relationship: "self" | "guardian";
   studentDisplayName: string;
+  familyLabel?: string;
   routeLabel: string;
   stopLabel: string;
 }

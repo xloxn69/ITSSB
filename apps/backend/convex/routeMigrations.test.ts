@@ -1,8 +1,9 @@
 import { localDate } from "@itssb/contracts";
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { MAX_START_AGE_MS } from "./driverGrants";
 import { sha256Hex } from "./lib/deviceAuth";
 import schema from "./schema";
 
@@ -59,8 +60,8 @@ async function setup() {
 }
 type T = Awaited<ReturnType<typeof setup>>["t"];
 
-async function post(t: T, path: string, body: unknown) {
-  const res = await t.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SECRET}` }, body: JSON.stringify(body) });
+async function post(t: T, path: string, body: unknown, secret = SECRET) {
+  const res = await t.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` }, body: JSON.stringify(body) });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
@@ -286,5 +287,167 @@ describe("revising a route with enrolled children", () => {
       stops: [{ label: "Birch Row", latitude: 34.2, longitude: -83.9 }] }));
     expect(await office.query(api.routeMigrations.plan, { draftId: fresh })).toMatchObject({ status: "not_applicable", reason: "not_a_revision" });
     expect(await office.mutation(api.routeMigrations.approveRevision, { draftId: fresh, reviewedAssignmentIds: [], stopMapping: [] })).toMatchObject({ status: "refused", code: "not_a_revision" });
+  });
+});
+
+describe("scheduling an enrolled route revision", () => {
+  const before = Date.parse("2026-12-03T03:00:00Z");
+  const midnight = Date.parse("2026-12-03T05:00:00Z");
+  const requestId = "64869872-aaf9-4e4f-99df-621722bbac06";
+
+  async function scheduling() {
+    vi.useFakeTimers();
+    vi.setSystemTime(before);
+    const s = await setup();
+    await s.office.mutation(api.calendar.setServiceTimezone, { timezone: TZ });
+    const args = {
+      draftId: s.draftId, currentVersionId: s.v1, requestId, effectiveServiceDate: "2026-12-03", serviceTimezone: TZ,
+      reviewedAssignmentStops: reviewedStops,
+      stopMapping: [{ stopId: s.oak, toSequence: 0 }, { stopId: s.elm, toSequence: 1 }],
+    };
+    const response = await s.office.mutation(api.routeMigrations.scheduleRevision, args);
+    if (response.status !== "ok" || !response.schedule) throw Error(JSON.stringify(response));
+    const scheduleId = response.schedule.scheduleId as Id<"routeRevisionSchedules">;
+    return { ...s, args, scheduleId, schedule: response.schedule };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps the old assignment until school midnight and applies exactly once", async () => {
+    const { t, office, args, schedule, scheduleId, routeId, v1, samAssignment } = await scheduling();
+    expect(schedule).toMatchObject({ effectiveAtMs: midnight, state: "scheduled" });
+    const retry = await office.mutation(api.routeMigrations.scheduleRevision, { ...args, stopMapping: args.stopMapping.toReversed() });
+    expect(retry).toMatchObject({ status: "ok", schedule: { scheduleId, state: "scheduled" } });
+    expect(await office.mutation(api.routeMigrations.scheduleRevision, { ...args, effectiveServiceDate: "2026-12-04" }))
+      .toMatchObject({ status: "refused", code: "request_conflict" });
+    expect(await office.mutation(api.routes.rejectDraft, { draftId: args.draftId, reason: "Needs changes" }))
+      .toMatchObject({ status: "refused", code: "already_decided" });
+    expect(await t.run(ctx => ctx.db.get(samAssignment))).toMatchObject({ routeVersionId: v1 });
+    await vi.advanceTimersByTimeAsync(midnight - before - 1);
+    expect(await t.run(ctx => ctx.db.get(routeId))).toMatchObject({ currentVersionId: v1 });
+    await vi.advanceTimersByTimeAsync(1);
+    await t.finishInProgressScheduledFunctions();
+    const route = await t.run(ctx => ctx.db.get(routeId));
+    expect(route?.currentVersionId).not.toBe(v1);
+    const newVersion = route?.currentVersionId;
+    expect(await t.run(ctx => ctx.db.get(samAssignment))).toMatchObject({ routeVersionId: newVersion });
+    await t.mutation(internal.routeMigrations.activateScheduledRevision, { scheduleId });
+    expect(await t.run(ctx => ctx.db.query("assignmentMigrations").collect())).toHaveLength(2);
+    expect(await office.mutation(api.routeMigrations.scheduleRevision, args))
+      .toMatchObject({ status: "ok", schedule: { scheduleId, state: "applied", appliedVersionId: newVersion } });
+  });
+
+  it("waits for an active trip and refuses a new start on the superseded version", async () => {
+    const { t, office, draftId, routeId, v1, samAssignment } = await scheduling();
+    const start = await post(t, "/device/v1/trip-events", { schemaVersion: 1, requestId, type: "startRun",
+      driverOperatingGrant: GRANT, routeVersionId: v1, serviceDate: localDate(before, TZ), serviceTimezone: TZ, capturedAtMs: before });
+    expect(start.status).toBe(200);
+    const runId = start.body.runId as Id<"runs">;
+    await vi.advanceTimersByTimeAsync(midnight - before);
+    await t.finishInProgressScheduledFunctions();
+    expect(await office.query(api.routeMigrations.scheduledRevision, { draftId }))
+      .toMatchObject({ status: "ready", schedule: { state: "waiting_for_trip" } });
+    expect(await t.run(ctx => ctx.db.get(samAssignment))).toMatchObject({ routeVersionId: v1 });
+    expect(await t.run(ctx => ctx.db.get(runId))).toMatchObject({ state: "active", routeVersionId: v1 });
+    const end = await post(t, "/device/v1/trip-events", {
+      schemaVersion: 1, requestId: "9b1f3c2e-5d4a-4e6b-8c7d-0a1b2c3d4e5f", type: "endRun",
+      driverOperatingGrant: GRANT, runId, capturedAtMs: midnight, lastRunSequence: null,
+    });
+    expect(end.status).toBe(200);
+    const next = await post(t, "/device/v1/trip-events", {
+      schemaVersion: 1, requestId: "4102a977-bdbe-4bff-93f8-207ce7d86ebf", type: "startRun",
+      driverOperatingGrant: GRANT, routeVersionId: v1, serviceDate: localDate(midnight, TZ), serviceTimezone: TZ, capturedAtMs: midnight,
+    });
+    expect(next.status).toBe(403);
+    expect(await t.run(ctx => ctx.db.get(runId))).toMatchObject({ state: "completed", routeVersionId: v1 });
+    expect((await t.run(ctx => ctx.db.get(routeId)))?.currentVersionId).not.toBe(v1);
+  });
+
+  async function arrangeReplacement() {
+    const s = await scheduling();
+    const path = "/device/v1/trip-events";
+    const oldDay = localDate(before, TZ);
+    const initial = await post(s.t, path, { schemaVersion: 1, requestId, type: "startRun",
+      driverOperatingGrant: GRANT, routeVersionId: s.v1, serviceDate: oldDay, serviceTimezone: TZ, capturedAtMs: before });
+    expect(initial.status).toBe(200);
+    const runId = initial.body.runId as Id<"runs">;
+    const secret = "b".repeat(64);
+    const grant = "h".repeat(64);
+    const replacementDeviceId = await s.t.run(async ctx => {
+      const driverUserId = await ctx.db.insert("users", { role: "driver", tokenIdentifier: "test|second-driver", displayName: "Lee Example" });
+      const deviceId = await ctx.db.insert("devices", { label: "Bus B", credentialHash: await sha256Hex(secret), revoked: false });
+      await ctx.db.insert("driverGrants", { tokenHash: await sha256Hex(grant), deviceId, driverUserId,
+        routeVersionIds: [s.v1], issuedAtMs: before, expiresAtMs: midnight + 8 * HOUR, revoked: false });
+      return deviceId;
+    });
+    await vi.advanceTimersByTimeAsync(midnight - before);
+    await s.t.finishInProgressScheduledFunctions();
+    expect(await s.office.mutation(api.runOps.replaceDevice, { runId, replacementDeviceId, reason: "Bus out of service" }))
+      .toMatchObject({ status: "ok" });
+    return { ...s, path, oldDay, runId, secret, grant };
+  }
+
+  it("reserves the due version for the planned replacement until that run ends", async () => {
+    const s = await arrangeReplacement();
+    const start = { schemaVersion: 1, requestId: "4102a977-bdbe-4bff-93f8-207ce7d86ebf", type: "startRun",
+      routeVersionId: s.v1, serviceDate: s.oldDay, serviceTimezone: TZ, capturedAtMs: midnight - 1 };
+    // An authorized grant on a different bus cannot steal the reserved handoff.
+    expect(await post(s.t, s.path, { ...start, driverOperatingGrant: GRANT })).toMatchObject({
+      status: 409, body: { error: { code: "ACTIVE_RUN_CONFLICT" } },
+    });
+    const replacement = await post(s.t, s.path, { ...start, driverOperatingGrant: s.grant }, s.secret);
+    expect(replacement.status).toBe(200);
+    const replacementId = replacement.body.runId as Id<"runs">;
+    expect(await s.t.run(ctx => ctx.db.get(s.runId))).toMatchObject({ state: "cancelled", replacedByRunId: replacementId });
+    expect(await s.t.run(ctx => ctx.db.get(replacementId))).toMatchObject({ state: "active", replacesRunId: s.runId, routeVersionId: s.v1 });
+    expect(await s.t.run(ctx => ctx.db.get(s.samAssignment))).toMatchObject({ routeVersionId: s.v1 });
+    expect(await post(s.t, s.path, { schemaVersion: 1, requestId: "9b1f3c2e-5d4a-4e6b-8c7d-0a1b2c3d4e5f", type: "endRun",
+      driverOperatingGrant: s.grant, runId: replacementId, capturedAtMs: midnight, lastRunSequence: null }, s.secret))
+      .toMatchObject({ status: 200 });
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    await s.t.finishInProgressScheduledFunctions();
+    expect((await s.t.run(ctx => ctx.db.get(s.routeId)))?.currentVersionId).not.toBe(s.v1);
+  });
+
+  it("does not wait indefinitely for a replacement that never starts", async () => {
+    const s = await arrangeReplacement();
+    vi.setSystemTime(midnight + MAX_START_AGE_MS);
+    await s.t.mutation(internal.routeMigrations.activateScheduledRevision, { scheduleId: s.scheduleId });
+    expect(await s.office.query(api.routeMigrations.scheduledRevision, { draftId: s.draftId }))
+      .toMatchObject({ status: "ready", schedule: { state: "applied" } });
+    expect(await post(s.t, s.path, { schemaVersion: 1, requestId: "4102a977-bdbe-4bff-93f8-207ce7d86ebf", type: "startRun",
+      driverOperatingGrant: s.grant, routeVersionId: s.v1, serviceDate: localDate(Date.now(), TZ),
+      serviceTimezone: TZ, capturedAtMs: Date.now() }, s.secret)).toMatchObject({ status: 403 });
+  });
+
+  it("keeps the current version when a reviewed child changes stops before activation", async () => {
+    const { t, office, draftId, routeId, v1, samAssignment, elm } = await scheduling();
+    await t.run(ctx => ctx.db.patch(samAssignment, { stopId: elm }));
+    await vi.advanceTimersByTimeAsync(midnight - before);
+    await t.finishInProgressScheduledFunctions();
+    expect(await office.query(api.routeMigrations.scheduledRevision, { draftId }))
+      .toMatchObject({ status: "ready", schedule: { state: "needs_review", reviewMessage: expect.any(String) } });
+    const route = await t.run(ctx => ctx.db.get(routeId));
+    expect(route?.currentVersionId).toBe(v1);
+    expect(route?.scheduledRevisionId).toBeUndefined();
+    expect(await t.run(ctx => ctx.db.query("assignmentMigrations").collect())).toEqual([]);
+  });
+
+  it("keeps scheduled plans private and makes cancellation safe to retry", async () => {
+    const { t, office, draftId, routeId, v1, scheduleId, args } = await scheduling();
+    const family = t.withIdentity({ tokenIdentifier: GUARDIAN });
+    expect(await family.query(api.routeMigrations.scheduledRevision, { draftId })).toMatchObject({ status: "access_unavailable" });
+    expect(await family.mutation(api.routeMigrations.scheduleRevision, args)).toMatchObject({ status: "access_unavailable" });
+    expect(await family.mutation(api.routeMigrations.cancelScheduledRevision, { scheduleId }))
+      .toMatchObject({ status: "access_unavailable" });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await office.mutation(api.routeMigrations.cancelScheduledRevision, { scheduleId }))
+        .toMatchObject({ status: "ok", schedule: { state: "cancelled" } });
+    }
+    await vi.advanceTimersByTimeAsync(midnight - before);
+    await t.finishInProgressScheduledFunctions();
+    expect(await t.run(ctx => ctx.db.get(routeId))).toMatchObject({ currentVersionId: v1 });
+    expect(await office.mutation(api.routeMigrations.scheduleRevision, args))
+      .toMatchObject({ status: "ok", schedule: { state: "cancelled" } });
   });
 });

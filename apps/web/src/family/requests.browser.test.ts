@@ -14,6 +14,7 @@ const source={watch(name,args,onValue,onError){const entry={name,onValue,onError
    ? {schemaVersion:1,status:'ready',contact:{officeName:'Example Transport',email:'desk@example.invalid'}}
    : name==='enrollment:myRequests'?routes:links);
  if(mode==='empty'&&'requests' in value)value.requests=[];
+ if(mode==='legacy'&&name==='enrollment:myRequests')delete value.requests[0].requestedDirection;
  queueMicrotask(()=>{if(mode==='failure'&&name==='enrollment:myRequests'&&watches.filter(w=>w.name===name).length===1)onError(Error('Offline'));else onValue(value);});return()=>{entry.stopped=true;};},
  async mutate(name,args){mutations.push({name,args});throw Error('A history read must never send a command');}};
 window.requestsTest={watches,mutations,copied};
@@ -89,8 +90,19 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("request history continu
       await row.getByText("Request details copied.", { exact: true }).waitFor();
       const copied = await page.evaluate(() => window.requestsTest.copied[0]);
       expect(copied).toContain("Route 4 Afternoon"); expect(copied).toContain("Outside the service area");
+      expect(copied).toContain("From school");
       expect(copied).not.toContain("Sam Example"); expect(copied).not.toContain("Oak & Pine");
       expect(await page.evaluate(() => window.requestsTest.mutations.length)).toBe(0);
+    } finally { await page.close(); }
+  });
+
+  it("shows the saved direction and leaves legacy direction unconfirmed", async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${url}requests-test?case=legacy`);
+      await page.getByText(/Route 17 Morning · Direction unavailable/).waitFor();
+      await page.getByText(/Route 4 Afternoon · From school/).waitFor();
+      expect(await page.getByText(/Route 17 Morning · To school/).count()).toBe(0);
     } finally { await page.close(); }
   });
 
