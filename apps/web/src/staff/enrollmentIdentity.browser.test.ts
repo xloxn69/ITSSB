@@ -44,7 +44,7 @@ const studentReads=new Set();
 window.confirm=(message)=>{confirms.push(message);return true;};
 const source={
   watch(name,args,emit){
-    if(name==='routes:list') emit({schemaVersion:1,status:'ready',serverNowMs:1000,routes:[]});
+    if(name==='routes:page') emit({schemaVersion:1,status:'ready',serverNowMs:1000,routes:[],nextCursor:null});
     else if(name==='enrollment:pageRequests') emit({schemaVersion:1,status:'ready',serverNowMs:1000,requests:[request],nextCursor:null});
     else if(name==='guardianLinks:pageRequests') emit({schemaVersion:1,status:'ready',serverNowMs:1000,requests:linkRequests,nextCursor:null});
     else if(name==='students:search'||name==='students:get'){

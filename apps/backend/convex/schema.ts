@@ -383,7 +383,8 @@ export default defineSchema({
   })
     // Staff find a route's invitations by its name, and name a student's route without reading its recorded path.
     .searchIndex("search_label", { searchField: "label" })
-    .index("by_current_version", ["currentVersionId"]),
+    .index("by_current_version", ["currentVersionId"])
+    .index("by_label", ["label"]),
 
   /**
    * A driver-recorded route awaiting staff review (docs/12 §4). Approval

@@ -20,15 +20,29 @@ const snapshots={
  'checkIns:tripPage':env({runs:Array.from({length:10},(_,i)=>({runId:'fictional-run/'+i,routeLabel:'Example route '+i,busLabel:'Example bus '+i,state:'active',startedAtMs:null,endedAtMs:null,assignedCount:0,boardedCount:0})),nextCursor:'more-trips'}),
  'enrollment:pageRequests':env({requests:Array.from({length:10},()=>({status:'pending'})),nextCursor:'more-enrollments'}),
  'guardianLinks:pageRequests':env({requests:[],nextCursor:null}),
- 'routes:listDrafts':env({drafts:[...Array.from({length:100},()=>({status:'submitted'})),{status:'approved'}]})
+ 'routes:pageDrafts':env({drafts:Array.from({length:25},()=>({status:'submitted'})),nextCursor:'more-drafts'})
 };
 const source={...base,watch(name,args,value,error){calls.push({name,args});
+ if(mode==='route-paging'&&name==='routes:page'){
+ const id=args.cursor||args.text?'route-501':'route-001';
+ value(env({routes:[{routeId:id,label:id==='route-501'?'Maple Late Route':'Oak First Route',direction:'to_school',
+ currentVersion:{routeVersionId:id+'-v1',versionNumber:1,approvedAtMs:serverNowMs,approvedByName:'Example Staff',stopCount:1}}],
+ nextCursor:args.cursor||args.text?null:'route-page-2'}));return()=>{};
+ }
+ if(mode==='route-paging'&&name==='students:assignmentOptions'){
+ value(env({routeVersionId:args.routeId+'-v1',stops:[{stopId:'maple-corner',label:'Maple Corner',sequence:0}]}));return()=>{};
+ }
+ if(mode==='route-paging'&&name==='routes:pageDrafts'){
+ const id=args.cursor?'waiting-old':args.status==='approved'?'approved-one':'waiting-new';
+ value(env({drafts:[{draftId:id,label:id,direction:'to_school',status:args.status,routeId:null,submittedAtMs:serverNowMs,stopCount:1}],
+ nextCursor:id==='waiting-new'?'draft-page-2':null}));return()=>{};
+ }
  if(name in snapshots && (location.hash==='#/staff'||location.hash==='#/staff/overview')){
  callbacks.set(name,{value,error});
  if(mode==='failed')error(Error('Fictional connection failure'));
  else if(mode==='denied')value({schemaVersion:1,status:'access_unavailable',reason:'not_permitted'});
- else if(mode==='review-failed'&&name==='routes:listDrafts'&&!window.reviewFailedOnce){window.reviewFailedOnce=true;error(Error('Fictional route review outage'));}
- else if(mode==='empty')value(env(name==='calendar:listDays'?{days:[],serviceTimezone:null}:name==='checkIns:tripPage'?{runs:[],nextCursor:null}:name==='routes:listDrafts'?{drafts:[]}:{requests:[],nextCursor:null}));
+ else if(mode==='review-failed'&&name==='routes:pageDrafts'&&!window.reviewFailedOnce){window.reviewFailedOnce=true;error(Error('Fictional route review outage'));}
+ else if(mode==='empty')value(env(name==='calendar:listDays'?{days:[],serviceTimezone:null}:name==='checkIns:tripPage'?{runs:[],nextCursor:null}:name==='routes:pageDrafts'?{drafts:[],nextCursor:null}:{requests:[],nextCursor:null}));
  else if(mode!=='loading')value(snapshots[name]);
  return()=>callbacks.delete(name);
  }return base.watch(name,args,value,error);
@@ -50,7 +64,7 @@ async function capture(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (process.env.STAFF_NAV_SCREENSHOTS) {
     mkdirSync(process.env.STAFF_NAV_SCREENSHOTS, { recursive: true });
-    await page.screenshot({ path: join(process.env.STAFF_NAV_SCREENSHOTS, `${name}.png`), fullPage: true });
+    await page.screenshot({ path: join(process.env.STAFF_NAV_SCREENSHOTS, `${name}.png`), fullPage: true, animations: "disabled", timeout: 15000 });
   }
 }
 
@@ -85,7 +99,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff task navigation a
         expect(await nav(page).isVisible()).toBe(width >= 1024);
         expect(await trips(page).innerText()).toContain("10+ active trips");
         expect(await reviews(page).innerText()).toContain("10+ pending");
-        expect(await reviews(page).innerText()).toContain("100+ waiting for review");
+        expect(await reviews(page).innerText()).toContain("25+ waiting for review");
         expect(await page.getByText("Fictional weather delay", { exact: true }).count()).toBe(1);
         expect(await page.getByText("Future closure, not the snapshot day", { exact: true }).count()).toBe(0);
         expect(await trips(page).getByRole("link", { name: "Example route 0", exact: true }).getAttribute("href")).toBe("#/staff/attendance/fictional-run%2F0");
@@ -146,6 +160,63 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff task navigation a
       } finally { await page.close(); }
     });
   }
+  for (const colorScheme of ["light", "dark"] as const) {
+    it(`reaches an off-page route and pending draft, including in route pickers (${colorScheme})`, async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme });
+      page.setDefaultTimeout(4000);
+      try {
+        await page.goto(`${url}staff-navigation-test?mode=route-paging#/staff/routes`);
+        await page.getByText("Oak First Route", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Next routes page", exact: true }).press("Enter");
+        await page.getByText("Maple Late Route", { exact: true }).waitFor();
+        await capture(page, `route-inventory-${colorScheme}`);
+        await page.getByRole("button", { name: "Previous routes page", exact: true }).press("Enter");
+        await page.getByText("Oak First Route", { exact: true }).waitFor();
+
+        await page.goto(`${url}staff-navigation-test?mode=route-paging#/staff/review`);
+        await page.getByRole("link", { name: "waiting-new", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Next drafts page", exact: true }).press("Enter");
+        await page.getByRole("link", { name: "waiting-old", exact: true }).waitFor();
+        await capture(page, `route-review-page-${colorScheme}`);
+        await page.getByLabel("Draft status").selectOption("approved");
+        await page.getByRole("link", { name: "approved-one", exact: true }).waitFor();
+        expect(await page.getByRole("button", { name: "Previous drafts page", exact: true }).isDisabled()).toBe(true);
+
+        await page.goto(`${url}staff-navigation-test?mode=route-paging#/staff/invitations`);
+        const invite = page.getByRole("region", { name: "Route invitation", exact: true });
+        const lookup = invite.getByRole("searchbox", { name: "Search routes by name" });
+        await lookup.fill("Maple");
+        await lookup.press("Enter");
+        const route = invite.getByRole("combobox", { name: "Route", exact: true });
+        await route.selectOption("route-501");
+        expect(await invite.getByRole("button", { name: "Create invitation", exact: true }).isEnabled()).toBe(true);
+        await capture(page, `route-picker-${colorScheme}`);
+        await invite.getByRole("button", { name: "Clear search", exact: true }).press("Enter");
+        expect(await route.inputValue()).toBe("route-501");
+
+        await page.goto(`${url}staff-navigation-test?mode=route-paging#/staff/enrollment`);
+        const enrollmentRoute = page.getByRole("combobox", { name: "Route", exact: true });
+        await page.getByRole("button", { name: "Next routes page", exact: true }).press("Enter");
+        await enrollmentRoute.selectOption("route-501");
+        await page.getByRole("button", { name: "Apply filters", exact: true }).press("Enter");
+        await page.getByText(/Selected route only/).waitFor();
+        const calls = await page.evaluate(() => window.staffNavigationTest.calls);
+        expect(calls).toContainEqual(expect.objectContaining({
+          name: "enrollment:pageRequests", args: expect.objectContaining({ routeId: "route-501" }),
+        }));
+        await capture(page, `route-history-filter-${colorScheme}`);
+
+        await page.goto(`${url}staff-navigation-test?mode=route-paging#/staff/students`);
+        await page.getByRole("button", { name: "Add a student without an account", exact: true }).press("Enter");
+        const studentRoute = page.getByRole("combobox", { name: "Approved route and direction", exact: true });
+        await studentRoute.locator('option[value="route-001"]').waitFor({ state: "attached" });
+        await page.locator('[aria-label="Routes pages"]').getByRole("button", { name: "Next routes page", exact: true }).press("Enter");
+        await studentRoute.selectOption("route-501");
+        await page.getByRole("combobox", { name: "Approved stop", exact: true }).selectOption("maple-corner");
+        await capture(page, `student-route-picker-${colorScheme}`);
+      } finally { await page.close(); }
+    }, 45000);
+  }
   it("keeps the other sections usable when only route review fails, and retries it there", async () => {
     const page = await browser.newPage(); page.setDefaultTimeout(4000);
     try {
@@ -156,8 +227,8 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("staff task navigation a
       expect(await page.getByRole("heading", { name: "Something went wrong", exact: true }).count()).toBe(0);
       await capture(page, "review-failed-1280-light");
       await reviews(page).getByRole("button", { name: "Retry route review", exact: true }).click();
-      await reviews(page).getByText("100+").waitFor();
-      expect(await page.evaluate(() => window.staffNavigationTest.calls.filter((c) => c.name === "routes:listDrafts").length)).toBe(2);
+      await reviews(page).getByText("25+").waitFor();
+      expect(await page.evaluate(() => window.staffNavigationTest.calls.filter((c) => c.name === "routes:pageDrafts").length)).toBe(2);
     } finally { await page.close(); }
   });
   it("ages a silent snapshot without inventing a current status", async () => {

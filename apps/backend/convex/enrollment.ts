@@ -458,12 +458,14 @@ export const insertInvitation = internalMutation({
       return refuse("invalid_ttl", "Choose a lifetime between one hour and the allowed maximum.");
     }
     let scope: { routeId: Id<"routes"> } | { studentId: Id<"students"> };
+    let routeDetails: { routeLabel: string; routeDirection: Doc<"routes">["direction"] } | undefined;
     if (purpose === "route_enrollment") {
       const id = ctx.db.normalizeId("routes", scopeId);
       const route = id ? await ctx.db.get(id) : null;
       if (!route) return refuse("not_found", "That route doesn't exist.");
       if (!route.currentVersionId) return refuse("route_unavailable", "Approve a route version before inviting families.");
       scope = { routeId: route._id };
+      routeDetails = { routeLabel: route.label, routeDirection: route.direction };
     } else {
       const id = ctx.db.normalizeId("students", scopeId);
       const student = id ? await ctx.db.get(id) : null;
@@ -482,7 +484,10 @@ export const insertInvitation = internalMutation({
       singleUse: purpose === "guardian_link",
     });
     await audit(ctx, caller.user, auditAction, "scopedTokens", invitationId, "allowed", { source: "staff_web" });
-    return { schemaVersion: SCHEMA_VERSION, status: "created", serverNowMs: t, invitationId, token: "", expiresAtMs: t + ttlMs };
+    return {
+      schemaVersion: SCHEMA_VERSION, status: "created", serverNowMs: t, invitationId, token: "",
+      expiresAtMs: t + ttlMs, ...routeDetails,
+    };
   },
 });
 

@@ -1,5 +1,6 @@
-import { MAX_STUDENT_NAME_LENGTH, type ListRoutesResult, type StudentAssignmentOptionsResult } from "@itssb/contracts";
+import { MAX_STUDENT_NAME_LENGTH, type RouteSummary, type StudentAssignmentOptionsResult } from "@itssb/contracts";
 import { useState, useSyncExternalStore } from "react";
+import { RoutePicker } from "./RouteInventory";
 import { DIRECTION_LABEL } from "./format";
 import { mutationOutcome, type StaffSource } from "./source";
 import { StudentRecordCommand, type StudentRecordCommands } from "./studentRecordCommand";
@@ -21,13 +22,13 @@ function StudentRecordForm({ source, command, student, onClose }: { source: Staf
   const state = useSyncExternalStore(command.subscribe, command.getSnapshot);
   const saved = state.submission?.args;
   const [displayName, setDisplayName] = useState(String(saved?.displayName ?? ""));
-  const [routeId, setRouteId] = useState(String(saved?.routeId ?? ""));
+  const [route, setRoute] = useState<RouteSummary | null>(null);
+  const routeId = route?.routeId ?? "";
   const [stopId, setStopId] = useState(String(saved?.stopId ?? ""));
-  const routes = useStaffQuery<Ready<ListRoutesResult>>(source, "routes:list");
   const locked = state.submission !== null;
   const accessUnavailable = (state.answer as { status?: string } | null)?.status === "access_unavailable";
   const accepted = state.resolved && (state.answer as { status?: string } | null)?.status === "accepted";
-  const reset = () => { if (command.reset()) { setDisplayName(""); setRouteId(""); setStopId(""); } };
+  const reset = () => { if (command.reset()) { setDisplayName(""); setRoute(null); setStopId(""); } };
   return <section className="card stack">
     <h3>{student ? `Add a route for ${student.displayName}` : "New school student record"}</h3>
     <p className="muted small">{student ? "Existing routes and guardian links stay unchanged." : "No email, phone or student login is needed. Check the student list first to avoid a duplicate child record. After saving, create a guardian invitation from their card; the school approves each guardian link separately."}</p>
@@ -40,14 +41,9 @@ function StudentRecordForm({ source, command, student, onClose }: { source: Staf
         <button type="button" className="btn" disabled={state.busy} onClick={() => void command.send(source, state.submission!)}>Retry same request</button>}
     </> : <>
       {!student && <label>Student's name<input required maxLength={MAX_STUDENT_NAME_LENGTH} value={displayName} onChange={e => setDisplayName(e.target.value)} /></label>}
-      <Loaded state={routes.state}>{({ routes: values }) => <>
-        <label>Approved route and direction<select value={routeId} onChange={e => { setRouteId(e.target.value); setStopId(""); }}>
-          <option value="">Choose a route</option>
-          {values.filter(r => r.currentVersion).map(r => <option key={r.routeId} value={r.routeId}>{r.label} · {DIRECTION_LABEL[r.direction]}</option>)}
-        </select></label>
-        {values.every(r => !r.currentVersion) && <p>No approved routes yet. Approve a route before assigning a student.</p>}
+      <RoutePicker source={source} label="Approved route and direction" empty="Choose a route"
+        approvedOnly selection={route} onChange={next => { setRoute(next); setStopId(""); }} />
         {routeId && <StopChoice key={routeId} source={source} routeId={routeId} stopId={stopId} onStop={setStopId} canSave={!!student || !!displayName.trim()} onSave={(version, stopLabel) => {
-          const route = values.find(r => r.routeId === routeId);
           if (!route) return;
           void command.send(source, {
             name: student ? "students:assign" : "students:createAndAssign",
@@ -55,7 +51,6 @@ function StudentRecordForm({ source, command, student, onClose }: { source: Staf
             summary: `${student?.displayName ?? displayName} · ${route.label} · ${DIRECTION_LABEL[route.direction]} · ${stopLabel}`,
           });
         }} />}
-      </>}</Loaded>
       <button type="button" className="btn" onClick={onClose}>Cancel</button>
     </>}
   </section>;

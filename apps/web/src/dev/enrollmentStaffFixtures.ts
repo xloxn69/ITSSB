@@ -545,10 +545,12 @@ export function enrollmentAct(state: State, name: string, args: Record<string, s
   const expiresAtMs = Date.now() + Number(args.ttlMs);
   const token = "DEMX7K2M9QXR4TVW8ZPN"; // Fictional; not a real code.
   if (name === "enrollment:createRouteInvitation") {
+    const homeward = args.routeId === "demo_route_004";
+    const routeLabel = homeward ? "Route 4 Afternoon" : "Route 17 Morning";
     state.invitations.unshift({
       invitationId: `demo_invitation_${state.invitations.length + 10}`,
       purpose: "route_enrollment",
-      routeLabel: args.routeId === "demo_route_004" ? "Route 4 Afternoon" : "Route 17 Morning",
+      routeLabel,
       studentDisplayName: null,
       issuedAtMs: Date.now(),
       issuedByName: "Riley Staff",
@@ -556,6 +558,8 @@ export function enrollmentAct(state: State, name: string, args: Record<string, s
       revoked: false,
       usedAtMs: null,
     });
+    return env({ status: "created", invitationId: "demo_invitation_new", token, expiresAtMs,
+      routeLabel, routeDirection: homeward ? "from_school" : "to_school" });
   }
   return env({ status: "created", invitationId: "demo_invitation_new", token, expiresAtMs });
 }

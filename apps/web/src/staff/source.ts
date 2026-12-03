@@ -6,6 +6,8 @@ import { isCalendarDate, type AccessUnavailableReason } from "@itssb/contracts";
 import type { Unsubscribe } from "../tracking/store";
 
 export type StaffQueryName =
+  | "routes:page"
+  | "routes:pageDrafts"
   | "routes:list"
   | "routes:listDrafts"
   | "routes:getDraft"

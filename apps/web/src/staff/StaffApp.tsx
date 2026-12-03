@@ -14,8 +14,8 @@ import type {
   DraftDetail,
   GetDraftResult,
   ListDevicesResult,
-  ListDraftsResult,
-  ListRoutesResult,
+  DraftInventoryPageResult,
+  RouteInventoryPageResult,
   RouteRevisionSchedule,
 } from "@itssb/contracts";
 import { useEffect, useState } from "react";
@@ -57,6 +57,7 @@ import { StaffTeamPage } from "./StaffTeamPage";
 import { Empty, Loaded, Outcome, type Ready, useMutation, useNow, useStaffConnected, useStaffQuery } from "./ui";
 import { STAFF_SNAPSHOT_LIMIT } from "@itssb/contracts";
 import { PagedInventory } from "./PagedInventory";
+import { InventoryPageContent, InventoryPageControls } from "./RouteInventory";
 import { useInventoryPages } from "./useInventoryPages";
 
 /** Staff console (docs/12 §3–4). The server checks the staff role on every call. */
@@ -102,15 +103,16 @@ function useHashRoute(): string {
 // MARK: Routes
 
 function RoutesPage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListRoutesResult>>(source, "routes:list");
+  const inventory = useInventoryPages<Ready<RouteInventoryPageResult>>(source, "routes:page", "routes");
   return (
     <section className="card stack">
       <h1>Routes</h1>
       <p className="muted small">The approved version is the one a new run uses. Approved versions never change.</p>
-      <Loaded state={state}>
+      <InventoryPageControls inventory={inventory} label="Routes" search />
+      <InventoryPageContent inventory={inventory}>
         {({ routes }) =>
           routes.length === 0 ? (
-            <Empty text="No approved routes yet. Approve a recorded draft in Route review." />
+            <Empty text="No routes on this page." />
           ) : (
             <table className="responsive-table">
               <thead>
@@ -142,7 +144,7 @@ function RoutesPage({ source }: { source: StaffSource }) {
             </table>
           )
         }
-      </Loaded>
+      </InventoryPageContent>
     </section>
   );
 }
@@ -152,15 +154,27 @@ function RoutesPage({ source }: { source: StaffSource }) {
 const STATUS_LABEL = { submitted: "Waiting for review", approved: "Approved", rejected: "Rejected" } as const;
 
 function ReviewQueuePage({ source }: { source: StaffSource }) {
-  const { state } = useStaffQuery<Ready<ListDraftsResult>>(source, "routes:listDrafts");
+  const [status, setStatus] = useState<keyof typeof STATUS_LABEL>("submitted");
   return (
     <section className="card stack">
       <h1>Route review</h1>
       <p className="muted small">Drivers record routes on the bus. Each draft stays private until you approve it.</p>
-      <Loaded state={state}>
+      <label>Draft status<select value={status} onChange={event => setStatus(event.target.value as keyof typeof STATUS_LABEL)}>
+        {Object.entries(STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      <DraftInventory key={status} source={source} status={status} />
+    </section>
+  );
+}
+
+function DraftInventory({ source, status }: { source: StaffSource; status: keyof typeof STATUS_LABEL }) {
+  const inventory = useInventoryPages<Ready<DraftInventoryPageResult>>(source, "routes:pageDrafts", "drafts", { status });
+  return <>
+      <InventoryPageControls inventory={inventory} label="Drafts" />
+      <InventoryPageContent inventory={inventory}>
         {({ drafts }) =>
           drafts.length === 0 ? (
-            <Empty text="No recorded drafts. They appear here when a driver submits one." />
+            <Empty text="No drafts on this page." />
           ) : (
             <table className="responsive-table">
               <thead>
@@ -192,9 +206,8 @@ function ReviewQueuePage({ source }: { source: StaffSource }) {
             </table>
           )
         }
-      </Loaded>
-    </section>
-  );
+      </InventoryPageContent>
+  </>;
 }
 
 function DraftPage({ source, draftId }: { source: StaffSource; draftId: string }) {

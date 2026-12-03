@@ -68,3 +68,32 @@ struct RouteRevisionScheduleDTO: Decodable {
     let reviewMessage: String?
     let appliedVersionId: String?
 }
+
+/// Staff inventory paging. The family app does not request these pages.
+struct RouteInventoryPageArgsDTO: Decodable {
+    let text: String?
+    let cursor: String?
+}
+
+struct DraftInventoryPageArgsDTO: Decodable {
+    enum Status: String, Decodable {
+        case submitted, approved, rejected
+    }
+
+    let status: Status
+    let cursor: String?
+}
+
+struct RouteInventoryPageFieldsDTO: Decodable {
+    let nextCursor: String?
+}
+
+struct IssuedRouteInvitationFieldsDTO: Decodable {
+    enum Direction: String, Decodable {
+        case toSchool = "to_school"
+        case fromSchool = "from_school"
+    }
+
+    let routeLabel: String?
+    let routeDirection: Direction?
+}

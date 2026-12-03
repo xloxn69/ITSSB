@@ -27,7 +27,7 @@ if(params.has('terminal')){
 }
 const source={
  watch(name,args,emit){
-  const send=()=>emit(envelope(name==='routes:list'?{routes:[]}:name==='staffAccess:list'?{members:[]}:
+  const send=()=>emit(envelope(name==='routes:page'?{routes:[],nextCursor:null}:name==='staffAccess:list'?{members:[]}:
     name==='staffInvitations:list'?{invitations:staffInvitations}:{invitations}));
   callbacks.push(send);send();return()=>{};
  },
