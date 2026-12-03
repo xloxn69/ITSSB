@@ -248,6 +248,8 @@ For V1, cache approved route geometry, the assigned stop, and a small last-known
 
 Clear account-bound caches on sign-out and known revocation. An offline cache cannot discover a new remote revocation immediately, so define limited cache lifetime and minimum stored fields. Never cache the entire school roster to simplify guardian search. Keep sensitive enrollment drafts short-lived and protected if saved at all.
 
+**Account → Privacy and data** opens the school's published policy in the system browser. Configure the policy's HTTPS address on the iOS build. With no valid address, the screen directs the family to the school. Opening the policy sends only the configured URL, with no account or trip parameters added by the app.
+
 **Pending:** Delete account isn't built yet. It waits on an owner decision about which records must be kept after deletion. I22 includes an easily found **Delete account** action. Confirm identity and intent, initiate deletion, and explain its completion status and any information that must be retained. Merely providing temporary deactivation is insufficient for the account-deletion feature Apple describes. [Apple account deletion guidance](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion).
 
 Deleting the app account, removing one route assignment, and revoking one guardian link are different operations. Explain the effect before confirmation, and let the backend perform the applicable authorized workflow.

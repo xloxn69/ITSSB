@@ -31,7 +31,7 @@ Convex supports development and production deployments, with options for preview
 | Pi `/etc/itssb/device.env` | Device secret and any approved session-related environment inputs. |
 | Pi `/var/lib/itssb/` | Durable local database and permitted caches. |
 | Backend environment | Identity-provider configuration (`CLERK_JWT_ISSUER_DOMAIN`, per deployment), permitted link domain, APNs settings, delivery credentials, optional prediction-service access. |
-| iOS build configuration | Backend URL, bundle identifier, associated domain, build environment, supported protocol version. |
+| iOS build configuration | Backend URL, bundle identifier, associated domain, privacy policy URL, build environment, supported protocol version. |
 | Web configuration | Backend URL, permitted origin, map authorization configuration, environment label. |
 
 For native invitation scanning, set `ITSSB_INVITATION_LINK_HOSTS` in the private iOS build configuration to the exact school website host(s), separated by commas, without schemes or paths. Test a school-issued route and guardian QR against that installed build. The following association steps are required for native links. With no school host configured, families can still type the school code after signing in.
@@ -54,6 +54,8 @@ For native invitation scanning, set `ITSSB_INVITATION_LINK_HOSTS` in the private
 
 3. Install that signed build. Open a fictional route link and guardian link from another app while signed in and while signed out. Verify the signed-out link survives sign-in, each link shows its own review, and choosing Use invitation fills a draft without sending. Check web fallback, wrong-host rejection, and sign-out from the pending review. Hosted fixtures exercise the app flow; only a signed physical install proves website association.
 
+
+Before distributing the iOS build, set `ITSSB_PRIVACY_POLICY_URL` in `apps/ios/Config/Secrets.xcconfig` to the school's published HTTPS policy on a public DNS hostname. The app rejects IP literals and local hostnames. The build embeds only the address. On the installed build, verify **Account → Privacy and data → Open privacy policy** reaches the policy without signing into the website. Confirm the policy and retention decisions with the school before distribution.
 
 In the initial device arrangement, an authorized administrator installs `device.env` as a root-owned `0600` file. The system service manager reads it and supplies the required environment to the non-root `itssb` process. The application does not receive sudo access or rewrite `/etc` in order to provision itself. An eventual pairing flow needs a separately reviewed privileged installation mechanism; the concept screen does not implement that mechanism.
 

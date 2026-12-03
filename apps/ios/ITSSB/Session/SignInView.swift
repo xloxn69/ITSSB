@@ -218,7 +218,7 @@ struct AccountView: View {
     @State private var confirmingSignOut = false
     @State private var path: [AccountScreen] = AccountView.initialPath
 
-    enum AccountScreen: Hashable { case display, profile, linkStudent, requests, transportHelp }
+    enum AccountScreen: Hashable { case display, profile, linkStudent, requests, transportHelp, privacyData }
 
     var linkStudentModel: LinkStudentViewModel? {
         enrollment.flatMap { session.guardianLinkModel(source: $0) }
@@ -258,6 +258,9 @@ struct AccountView: View {
                     }
                     NavigationLink(value: AccountScreen.display) {
                         Label("Display and accessibility", systemImage: "textformat.size")
+                    }
+                    NavigationLink(value: AccountScreen.privacyData) {
+                        Label("Privacy and data", systemImage: AppSymbols.noAccess)
                     }
                 }
                 Section {
@@ -300,6 +303,7 @@ struct AccountView: View {
                 case .display: DisplaySettingsView()
                 case .profile: ProfileView(profile: ProfileStore(account: session.accountLabel))
                 case .transportHelp: SchoolHelpView()
+                case .privacyData: PrivacyDataView()
                 case .linkStudent:
                     if let model = linkStudentModel { LinkStudentView(model: model, onViewTrips: onViewTrips) }
                 case .requests:
@@ -368,6 +372,7 @@ extension AccountView {
         case "display": [.display]
         case "profile": [.profile]
         case "transportHelp": [.transportHelp]
+        case "privacyData": [.privacyData]
         default: []
         }
         #else
@@ -375,25 +380,3 @@ extension AccountView {
         #endif
     }
 }
-
-#if DEBUG
-@MainActor
-private func authPreview(_ scenario: PreviewAuthScenario) -> some View {
-    let session = SessionStore(auth: PreviewAuthSession(configured: scenario != .notConfigured))
-    scenario.apply(to: session)
-    return AppRootView(session: session, source: PreviewLiveRunSource(scenario: .live),
-                       notifications: PreviewNotificationSource(), initialTab: scenario == .account ? .account : .track,
-                       showsWelcome: scenario == .welcome)
-}
-
-#Preview("Welcome") { authPreview(.welcome) }
-#Preview("Email") { authPreview(.email) }
-#Preview("Email invalid") { authPreview(.emailInvalid) }
-#Preview("Sending") { authPreview(.sending) }
-#Preview("Code") { authPreview(.code) }
-#Preview("Code wrong") { authPreview(.codeWrong) }
-#Preview("Tracking rejected") { authPreview(.trackingRejected) }
-#Preview("Restore failed") { authPreview(.restoreFailed) }
-#Preview("Not configured") { authPreview(.notConfigured) }
-#Preview("Account") { authPreview(.account) }
-#endif
