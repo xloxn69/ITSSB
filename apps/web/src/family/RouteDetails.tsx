@@ -10,7 +10,7 @@ import { walkingDirectionsUrl } from "./routeLinks";
  */
 export function RouteDetails({ context }: { context: TrackContext }) {
   const route = context.route;
-  if (!route) return null;
+  if (!route || context.routeNeedsConfirmation) return null;
   const stop = route.assignedStop;
   const direction = context.assignment.direction;
   const stopTitle = direction === "to_school" ? "Pickup stop" : direction === "from_school" ? "Drop-off stop" : "Assigned stop";

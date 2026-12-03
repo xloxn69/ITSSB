@@ -183,20 +183,29 @@ describe("connection loss (no error from the SDK)", () => {
     expect(store.state).toMatchObject({ kind: "tracking", context: { route: { assignedStop: {} } } });
 
     setConnected(false);
-    expect(store.state).toMatchObject({ kind: "tracking", context: { route: null } });
+    expect(store.state).toMatchObject({ kind: "tracking", context: { routeNeedsConfirmation: true, route: { assignedStop: {} } } });
     setConnected(true);
     const [next] = activeRoute()!;
     expect(next).not.toBe(first);
     deliverOldAnswer();
-    expect(store.state).toMatchObject({ kind: "tracking", context: { route: null } });
+    expect(store.state).toMatchObject({ kind: "tracking", context: { routeNeedsConfirmation: true, route: { assignedStop: {} } } });
 
     if (myRouteReady.status !== "ready") throw new Error("Expected ready route fixture");
     push(query, args(next), {
       value: { ...myRouteReady, assignedStop: { ...myRouteReady.assignedStop, instructions: "Use the south gate" } },
     });
     expect(store.state).toMatchObject({
-      kind: "tracking", context: { route: { assignedStop: { instructions: "Use the south gate" } } },
+      kind: "tracking",
+      context: { routeNeedsConfirmation: false, route: { assignedStop: { instructions: "Use the south gate" } } },
     });
+    setConnected(false);
+    setConnected(true);
+    const [afterRevocation] = activeRoute()!;
+    push(query, args(afterRevocation), {
+      value: { schemaVersion: 1, status: "access_unavailable", reason: "not_permitted" },
+    });
+    expect(store.state).toEqual({ kind: "access_unavailable" });
+    expect(activeRoute()).toBeUndefined();
     store.stop();
   });
 

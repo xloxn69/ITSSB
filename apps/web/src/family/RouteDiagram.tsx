@@ -10,12 +10,14 @@ export function RouteDiagram({
   position,
   dimBus,
   busLabel,
+  stopLabel,
 }: {
   route: RouteGeometry;
   /** Null hides the marker: no believable position, never an invented one. */
   position: LivePosition | null;
   dimBus: boolean;
   busLabel: string;
+  stopLabel: string;
 }) {
   const points: Coordinate[] = [...route.path, route.assignedStop, ...(position ? [position] : [])];
   const lats = points.map((p) => p.latitude);
@@ -41,7 +43,7 @@ export function RouteDiagram({
   const line = route.path.map(project).map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
   const stop = project(route.assignedStop);
   const bus = position ? project(position) : null;
-  const description = `${route.routeLabel}. Your stop, ${route.assignedStop.label}, is marked.${
+  const description = `${route.routeLabel}. ${stopLabel}, ${route.assignedStop.label}, is marked.${
     position ? ` ${busLabel}'s ${dimBus ? "last known" : "latest"} position is shown.` : " No bus position is shown."
   }`;
 
@@ -57,7 +59,7 @@ export function RouteDiagram({
           <i className="swatch swatch-line" aria-hidden /> Approved route
         </span>
         <span>
-          <i className="swatch swatch-stop" aria-hidden /> Your stop
+          <i className="swatch swatch-stop" aria-hidden /> {stopLabel}
         </span>
         {position && (
           <span>

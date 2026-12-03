@@ -63,6 +63,8 @@ export interface TrackContext {
   assignment: AssignmentSummary;
   /** Null until `tracking:myRoute` answers, or if it answered for another route version. */
   route: RouteGeometry | null;
+  /** After a disconnect, remembered geometry is for map context only. */
+  routeNeedsConfirmation?: boolean;
   /** Today's ended trip and calendar notice; retained as history while disconnected. */
   notices: TripNotices;
   /** Recorded device receipt; never used as proof of freshness. */
@@ -113,6 +115,7 @@ export class TrackStore {
   private unsubSelection: Unsubscribe[] = [];
   private unsubRoute: Unsubscribe | null = null;
   private routeGeneration = 0;
+  private routeNeedsConfirmation = false;
   private route: RouteGeometry | null = null;
   private snapshot: { value: RunSnapshot; receivedAtWallMs: number } | null = null;
   private verified: ServerClock | null = null;
@@ -144,7 +147,8 @@ export class TrackStore {
           this.verifyServerTime();
           if (this.selectedAssignmentId) this.observeRoute(this.selectedAssignmentId);
         } else {
-          this.clearRoute();
+          this.routeNeedsConfirmation = true;
+          this.stopRouteSubscription();
         }
         if (this.selectedAssignmentId) this.render();
         else this.set(this.state);
@@ -296,11 +300,10 @@ export class TrackStore {
     else unsubscribe();
   }
 
-  private clearRoute(): void {
+  private stopRouteSubscription(): void {
     this.routeGeneration += 1;
     this.unsubRoute?.();
     this.unsubRoute = null;
-    this.route = null;
   }
 
   private applyRoute(assignmentId: string, raw: unknown): void {
@@ -308,6 +311,7 @@ export class TrackStore {
       const snapshot = routeSnapshot(raw);
       if (snapshot.kind === "ready") {
         this.route = snapshot.route.assignmentId === assignmentId ? snapshot.route : null;
+        if (this.route) this.routeNeedsConfirmation = false;
       } else {
         this.snapshot = { value: snapshot, receivedAtWallMs: this.now().wallMs };
       }
@@ -364,6 +368,7 @@ export class TrackStore {
   ): TrackContext {
     return {
       assignment, route: this.route?.routeVersionId === routeVersionId ? this.route : null, notices,
+      routeNeedsConfirmation: this.routeNeedsConfirmation,
       receivedAtWallMs: this.snapshot?.receivedAtWallMs,
     };
   }
@@ -378,7 +383,9 @@ export class TrackStore {
     this.unsubSelection = [];
     this.generation += 1;
     this.selectedAssignmentId = null;
-    this.clearRoute();
+    this.stopRouteSubscription();
+    this.route = null;
+    this.routeNeedsConfirmation = this.connectionLost;
     this.snapshot = null;
   }
 

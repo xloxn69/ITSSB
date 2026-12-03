@@ -12,7 +12,7 @@ function subscribeVisibility(changed: () => void) {
 const documentIsVisible = () => !document.hidden;
 
 /** Street context is optional; approved geometry and truthful text survive tile failures. */
-export function RouteMap(props: MapFacts) {
+export function RouteMap(props: MapFacts & { stopIsHistorical?: boolean | undefined }) {
   const visible = useContext(FamilyTrackingVisibility);
   const documentVisible = useSyncExternalStore(subscribeVisibility, documentIsVisible);
   const active = visible && documentVisible;
@@ -40,7 +40,8 @@ export function RouteMap(props: MapFacts) {
     return () => { cancelled = true; controller.current?.destroy(); controller.current = null; };
   }, [active]);
 
-  const description = `${props.route.routeLabel}. Your stop, ${props.route.assignedStop.label}, is marked. ${props.position
+  const stopLabel = props.stopIsHistorical ? "Last confirmed stop" : "Your stop";
+  const description = `${props.route.routeLabel}. ${stopLabel}, ${props.route.assignedStop.label}, is marked. ${props.position
     ? `${props.busLabel}'s ${props.dimBus ? "last known" : "latest"} position is shown. ${props.positionAge ?? ""}`
     : "No bus position is shown."}`;
   const followLabel = props.dimBus ? "Show last position" : "Follow bus";
@@ -48,7 +49,8 @@ export function RouteMap(props: MapFacts) {
     <figure className="stack street-figure" data-renderer={failed ? "failed" : ready ? "ready" : "loading"} data-streets={streets}>
       <div className="street-map-frame">
         <div ref={host} className="street-map" role="region" aria-label={`Street map. ${description}`} hidden={failed} />
-        {failed && <RouteDiagram route={props.route} position={props.position} dimBus={props.dimBus} busLabel={props.busLabel} />}
+        {failed && <RouteDiagram route={props.route} position={props.position} dimBus={props.dimBus}
+          busLabel={props.busLabel} stopLabel={stopLabel} />}
       </div>
       <div className="street-map-controls" role="group" aria-label="Map controls">
         <div className="street-map-zoom">
@@ -67,7 +69,7 @@ export function RouteMap(props: MapFacts) {
       </div>
       <figcaption className="legend">
         <span><i className="swatch swatch-line swatch-route" aria-hidden /> Approved route</span>
-        <span><i className="swatch swatch-stop" aria-hidden /> Your stop: {props.route.assignedStop.label}</span>
+        <span><i className="swatch swatch-stop" aria-hidden /> {stopLabel}: {props.route.assignedStop.label}</span>
         {props.position && <span><i className={`swatch swatch-bus${props.dimBus ? " dim" : ""}`} aria-hidden />
           {props.dimBus ? "Last known bus position" : props.busLabel}{props.positionAge ? ` · ${props.positionAge}` : ""}</span>}
       </figcaption>
