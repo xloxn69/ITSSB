@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import freshnessPolicy from "../fixtures/freshnessPolicy.json" with { type: "json" };
+import myAssignmentsFamilyLabels from "../fixtures/myAssignments.familyLabels.json" with { type: "json" };
 import myAssignmentsReady from "../fixtures/myAssignments.ready.json" with { type: "json" };
 import myRouteAccessUnavailable from "../fixtures/myRoute.accessUnavailable.json" with { type: "json" };
 import myRouteReady from "../fixtures/myRoute.ready.json" with { type: "json" };
@@ -21,6 +22,7 @@ import { endOfLocalDayMs, localDate } from "./tripEvents.js";
 
 const json: Record<keyof typeof trackingFixtureFiles, unknown> = {
   "myAssignments.ready": myAssignmentsReady,
+  "myAssignments.familyLabels": myAssignmentsFamilyLabels,
   "myRun.ready": myRunReady,
   "myRun.readyNoPosition": myRunReadyNoPosition,
   "myRun.stale": myRunStale,

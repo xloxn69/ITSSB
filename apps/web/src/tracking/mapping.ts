@@ -349,6 +349,7 @@ export function assignmentsSnapshot(raw: unknown): AssignmentsSnapshot {
             ...(item.direction === undefined ? {} : { direction: oneOf(item.direction, ["to_school", "from_school"] as const, "assignments.direction") }),
             relationship: oneOf(item.relationship, ["self", "guardian"] as const, "assignments.relationship"),
             studentDisplayName: str(item.studentDisplayName, "assignments.studentDisplayName"),
+            ...(typeof item.familyLabel === "string" && item.familyLabel ? { familyLabel: item.familyLabel } : {}),
             routeLabel: str(item.routeLabel, "assignments.routeLabel"),
             stopLabel: str(item.stopLabel, "assignments.stopLabel"),
           };

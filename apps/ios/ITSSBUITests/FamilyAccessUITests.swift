@@ -87,12 +87,13 @@ final class FamilyAccessUITests: ITSSBUITestCase {
         let scroll = app.scrollViews["track-state-message"].firstMatch
         XCTAssertTrue(scroll.staticTexts["Tracking not available"].firstMatch.waitForExistence(timeout: 15))
         let link = scroll.buttons.matching(identifier: "family-invitation-link").firstMatch
-        for _ in 0..<4 where !link.isHittable { scroll.swipeUp() }
+        for _ in 0..<4 where !link.isHittable || !scroll.frame.contains(link.frame) { scroll.swipeUp() }
         // Dismiss only the system setup banner observed during this installed flow.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let banner = system.staticTexts["Ready for Apple Intelligence"].firstMatch
         if banner.exists { banner.swipeUp() }
         XCTAssertTrue(link.isHittable)
+        XCTAssertTrue(scroll.frame.contains(link.frame), "The full invitation action should fit inside the scroll view")
         capture("first-use-denied-largest-text-actions", app: app)
         link.tap()
         XCTAssertTrue(app.navigationBars["Link a student"].firstMatch.waitForExistence(timeout: 5))

@@ -160,7 +160,7 @@ struct MyRouteView: View {
                 }
             } else {
                 Text(assignment.relationship == .guardian
-                     ? "Only \(assignment.studentDisplayName) can check in, from their own account."
+                     ? "Only \(assignment.familyStudentTitle) can check in, from their own account."
                      : "Check-in isn't available here right now.")
                     .foregroundStyle(AppColors.textSecondary)
             }

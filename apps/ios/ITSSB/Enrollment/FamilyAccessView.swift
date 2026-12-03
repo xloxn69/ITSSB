@@ -20,8 +20,8 @@ struct FamilyAccessView: View {
         Group {
             if tabIsActive {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                        requestStatus
+                    VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                        VStack(alignment: .leading, spacing: AppSpacing.md) { requestStatus }
                         if model.state != .signedOut {
                             FamilyInvitationActions(onOpen: onOpen)
                             Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
@@ -31,6 +31,7 @@ struct FamilyAccessView: View {
                     }
                     .padding(AppSpacing.screen)
                 }
+                .background(AppColors.background)
                 .accessibilityIdentifier("family-access-setup")
             }
         }
@@ -77,18 +78,62 @@ struct FamilyAccessView: View {
 
 private struct FamilyInvitationActions: View {
     let onOpen: (FamilyScreen) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
             Text("Have an invitation?").font(AppFonts.headline)
-            Button("Join a route") { onOpen(.join) }.buttonStyle(.secondary)
-            Text("For a student or guardian with a route invitation from the school.")
-                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
-            Button("Link a student") { onOpen(.link) }.buttonStyle(.secondary)
-                .accessibilityIdentifier("family-invitation-link")
-            Text("For a parent or guardian with a one-use student code from the school.")
-                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+            invitation("Join a route",
+                       detail: "For a student or guardian with a route invitation from the school.",
+                       destination: .join)
+            invitation("Link a student",
+                       detail: "For a parent or guardian with a one-use student code from the school.",
+                       destination: .link)
         }
+    }
+
+    @ViewBuilder
+    private func invitation(_ title: String, detail: String, destination: FamilyScreen) -> some View {
+        let identifier = destination == .link ? "family-invitation-link" : "family-invitation-join"
+        if dynamicTypeSize.isAccessibilitySize {
+            // Keep the whole action visible and tappable while its explanation wraps below it.
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Button(title) { onOpen(destination) }
+                    .buttonStyle(.secondary)
+                    .accessibilityIdentifier(identifier)
+                invitationDetail(detail)
+            }
+        } else {
+            Button { onOpen(destination) } label: {
+                HStack(spacing: AppSpacing.md) {
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        Text(title)
+                            .font(AppFonts.headline)
+                            .foregroundStyle(AppColors.textPrimary)
+                        invitationDetail(detail)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: AppSymbols.chevron)
+                        .font(AppFonts.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: AppSpacing.touchTarget)
+                .cardStyle()
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityHint(detail)
+            .accessibilityIdentifier(identifier)
+        }
+    }
+
+    private func invitationDetail(_ detail: String) -> some View {
+        Text(detail)
+            .font(AppFonts.callout)
+            .foregroundStyle(AppColors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
