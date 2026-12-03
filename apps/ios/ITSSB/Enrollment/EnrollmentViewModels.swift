@@ -65,7 +65,10 @@ final class JoinRouteViewModel {
     }
 
     var canSend: Bool {
-        guard case .form = phase, !fieldsLocked, outcome != .sent else { return false }
+        // Send only the invitation on screen: a half-edited or different code blocks it.
+        guard case let .form(token, _) = phase, parsedCode == token, !fieldsLocked, outcome != .sent else {
+            return false
+        }
         return relationship != nil && (relationship != .guardian || !applicantName.trimmed.isEmpty)
             && !studentName.trimmed.isEmpty && !address.trimmed.isEmpty && stop != nil
     }
@@ -90,10 +93,14 @@ final class JoinRouteViewModel {
     func checkCode() async {
         guard !fieldsLocked, phase != .checking else { return }
         guard let token = parsedCode else { phase = .problem(.invalid); return }
+        let reviewed: String? = if case let .form(previous, _) = phase { previous } else { nil }
         phase = .checking
         do {
             switch try await source.preview(token: token) {
-            case .ready(let preview): phase = .form(token: token, preview: preview)
+            case .ready(let preview):
+                // A chosen stop belongs to the invitation it came from; a different one starts over.
+                if reviewed != token { dropRouteStop() }
+                phase = .form(token: token, preview: preview)
             case .problem(let problem): phase = .problem(problem)
             case .signedOut, .notPermitted: phase = .signedOut
             }
@@ -143,6 +150,34 @@ final class JoinRouteViewModel {
         stop = nil
         phase = .enterCode
         return true
+    }
+
+    /// The code text changed. A different invitation invalidates the checked preview and
+    /// its stop, so the old route can never be sent under a new code; names, address and
+    /// note stay. Reformatting the same code (case, dashes) keeps the review, including
+    /// the incomplete steps while a character is retyped.
+    func codeEdited() {
+        edited()
+        guard !fieldsLocked else { return }
+        switch phase {
+        case let .form(token, _):
+            // Mid-edit (not yet a whole code) keeps the review; Send stays blocked until the
+            // code matches again. A whole different code discards the review and its stop.
+            if let code = parsedCode, code != token {
+                phase = .enterCode
+                dropRouteStop()
+            }
+        case .problem, .failed, .signedOut:
+            // An answer about the previous code must not stay under a new one.
+            phase = .enterCode
+        case .enterCode, .checking:
+            break
+        }
+    }
+
+    /// A specific stop belongs to one route. "Let the school choose" applies to any route, so it stays.
+    private func dropRouteStop() {
+        if case .stop = stop { stop = nil }
     }
 
     /// Only a definitive refusal permits a new draft and a new command identity.

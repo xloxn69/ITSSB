@@ -82,7 +82,7 @@ struct JoinRouteView: View {
             Text("From your school or the bus. You'll see bus tracking after the school approves.")
         }
         .disabled(model.fieldsLocked)
-        .onChange(of: model.codeText) { model.edited() }
+        .onChange(of: model.codeText) { model.codeEdited() }
     }
 
     @ViewBuilder private var phaseSection: some View {
