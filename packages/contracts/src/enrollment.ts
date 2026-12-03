@@ -225,6 +225,9 @@ export type MyGuardianLinkRequestsResult = Ready<{ requests: MyGuardianLinkReque
 
 export interface CreatedInvitation {
   invitationId: string;
+  /** The route named by the server when it issued a route enrollment invitation. */
+  routeLabel?: string;
+  routeDirection?: RouteDirection;
   /** Shown once; only its hash is stored. */
   token: string;
   expiresAtMs: number;

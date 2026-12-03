@@ -79,7 +79,7 @@ const source={serverTime:async()=>Date.now(),
   throw Error('Unexpected command '+name);},
  async act(name,args){calls.push({name,args});const t=Date.now();
   if(name==='enrollment:createRouteInvitation'){const r=routes.find(x=>x.routeId===args.routeId);const created={...row('route_enrollment',r.routeId,r.label,0),issuedAtMs:t,expiresAtMs:t+args.ttlMs};
-   invitations=[...invitations,created];setTimeout(emitAll,0);return{schemaVersion:1,status:'created',serverNowMs:t,invitationId:created.invitationId,token:'FKST7K2M9QXR4TVW8ZPN',expiresAtMs:created.expiresAtMs};}
+   invitations=[...invitations,created];setTimeout(emitAll,0);return{schemaVersion:1,status:'created',serverNowMs:t,invitationId:created.invitationId,token:'FKST7K2M9QXR4TVW8ZPN',expiresAtMs:created.expiresAtMs,routeLabel:r.label,routeDirection:r.direction};}
   if(name==='staffInvitations:create'){
    // A creation can be held, then answered or failed, to test what stays on screen meanwhile.
    if(createGate)await createGate.promise;
@@ -89,6 +89,7 @@ const source={serverTime:async()=>Date.now(),
   throw Error('Unexpected action '+name);}};
 window.invitationTest={calls,searched,mismatches,
  nth(purpose,n){const list=purpose==='staff'?newest(staffInvitations):newest(invitations.filter(i=>i.purpose===purpose));return list[n-1];},
+ renameRoute(id,label){routes.find(r=>r.routeId===id).label=label;emitAll();},
  scopeOf(id){return invitations.find(i=>i.invitationId===id)?.scopeId??null;},
  changeStudent(id,patch){Object.assign(students.find(x=>x.studentId===id).student,patch);emitAll();},
  holdCreate(){let release;const promise=new Promise(r=>{release=r;});createGate={promise,release};},
@@ -109,6 +110,7 @@ declare global {
       calls: { name: string; args: Record<string, unknown> }[];
       searched: string[]; mismatches: string[];
       nth(purpose: string, n: number): Row;
+      renameRoute(routeId: string, label: string): void;
       scopeOf(invitationId: string): string | null;
       changeStudent(studentId: string, patch: Record<string, unknown>): void;
       holdCreate(): void; finishCreate(failed: boolean): void;
@@ -380,6 +382,19 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("paged route, guardian a
       // Every invitation is one deliberate choice away.
       await page.getByRole("button", { name: "Show all guardian invitations", exact: true }).click();
       await status(page, "Page 1 · 25 invitations on this page · More available.");
+    } finally { await page.close(); }
+  });
+
+  it("uses the confirmed route name on an invitation after an office rename", async () => {
+    const page = await open();
+    try {
+      await page.getByRole("combobox", { name: "Route", exact: true }).selectOption("fictional-route-busy");
+      await page.evaluate(() => window.invitationTest.renameRoute("fictional-route-busy", "Renamed Office Route"));
+      await page.getByRole("button", { name: "Create invitation", exact: true }).press("Enter");
+      const handoff = page.getByRole("region", { name: "Route enrollment invitation", exact: true });
+      const printableLabel = handoff.locator("[data-invitation-paper]").first();
+      await printableLabel.waitFor();
+      expect(await printableLabel.textContent()).toMatch(/^For Renamed Office Route · /);
     } finally { await page.close(); }
   });
 

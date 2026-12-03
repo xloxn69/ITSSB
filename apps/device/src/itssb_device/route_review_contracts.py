@@ -77,3 +77,8 @@ class DraftInventoryPageArgs(TypedDict):
 
 class RouteInventoryPageFields(TypedDict):
     nextCursor: str | None
+
+
+class IssuedRouteInvitationFields(TypedDict):
+    routeLabel: NotRequired[str]
+    routeDirection: NotRequired[Literal["to_school", "from_school"]]

@@ -704,7 +704,6 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
   const clock = useInvitationClock(source);
   const { busy, outcome, last, act } = useMutation(source);
   const [route, setRoute] = useState<RouteSummary | null>(null);
-  const [issuedFor, setIssuedFor] = useState("");
   const [days, setDays] = useState("7");
   return (
     <div className="stack">
@@ -717,7 +716,6 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
         <form className="stack" onSubmit={event => {
           event.preventDefault();
           if (!route?.currentVersion) return;
-          setIssuedFor(`${route.label} · ${DIRECTION_LABEL[route.direction]}`);
           void act("enrollment:createRouteInvitation", { routeId: route.routeId, ttlMs: Number(days) * DAY }, "Invitation created.");
         }}>
           <RoutePicker source={source} label="Route" empty="Choose a route…" approvedOnly selection={route} onChange={setRoute} />
@@ -733,7 +731,7 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
             Create invitation
           </button>
         </form>
-        <CreatedInvitationHandoff raw={last} purpose="route_enrollment" scope={issuedFor} />
+        <CreatedInvitationHandoff raw={last} purpose="route_enrollment" scope="the selected route" />
         <Outcome outcome={outcome} />
       </section>
       <section className="card stack">

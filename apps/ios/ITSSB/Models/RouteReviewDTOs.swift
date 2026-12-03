@@ -87,3 +87,13 @@ struct DraftInventoryPageArgsDTO: Decodable {
 struct RouteInventoryPageFieldsDTO: Decodable {
     let nextCursor: String?
 }
+
+struct IssuedRouteInvitationFieldsDTO: Decodable {
+    enum Direction: String, Decodable {
+        case toSchool = "to_school"
+        case fromSchool = "from_school"
+    }
+
+    let routeLabel: String?
+    let routeDirection: Direction?
+}

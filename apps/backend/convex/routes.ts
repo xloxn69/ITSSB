@@ -11,6 +11,7 @@ import {
   type RouteInventoryPageResult,
   type DraftInventoryPageResult,
   STAFF_INVENTORY_PAGE_SIZE,
+  MAX_INVENTORY_SEARCH_LENGTH,
   inventorySearchRunnable,
   type RejectDraftResult,
   type ReviewRefusalCode,
@@ -164,11 +165,15 @@ export const page = query({
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
     const term = text?.trim() ?? "";
-    if (!inventorySearchRunnable(term)) return searchRefused();
+    if (term.length > MAX_INVENTORY_SEARCH_LENGTH) return searchRefused();
     const options = { numItems: STAFF_INVENTORY_PAGE_SIZE, cursor: cursor ?? null };
-    const rows = term
-      ? await ctx.db.query("routes").withSearchIndex("search_label", q => q.search("label", term)).paginate(options)
-      : await ctx.db.query("routes").withIndex("by_label").paginate(options);
+    const listing = ctx.db.query("routes");
+    const rows = !term
+      ? await listing.withIndex("by_label").paginate(options)
+      : inventorySearchRunnable(term)
+        ? await listing.withSearchIndex("search_label", q => q.search("label", term)).paginate(options)
+        // The recording contract permits labels that the full-text index cannot search.
+        : await listing.withIndex("by_label", q => q.eq("label", term)).paginate(options);
     const routes: RouteSummary[] = [];
     for (const row of rows.page) routes.push(await routeSummary(ctx, row));
     return {

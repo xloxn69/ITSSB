@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 
+const exactLabel = "A B C D E F G H I J K L M N O P Q";
 const modules = import.meta.glob("./**/*.ts");
 
 it("reaches every route and submitted draft beyond the former staff inventory limits", async () => {
@@ -14,7 +15,7 @@ it("reaches every route and submitted draft beyond the former staff inventory li
     let oldestDraftId = "";
     for (let index = 0; index < 501; index++) {
       lastRouteId = await ctx.db.insert("routes", {
-        label: `Fictional Route ${String(index + 1).padStart(3, "0")}`,
+        label: index === 0 ? exactLabel : `Fictional Route ${String(index + 1).padStart(3, "0")}`,
         direction: "to_school",
         createdAtMs: index + 1,
       });
@@ -69,7 +70,10 @@ it("reaches every route and submitted draft beyond the former staff inventory li
   expect(await staff.query(api.routes.pageDrafts, { status: "approved" }))
     .toMatchObject({ status: "ready", drafts: [], nextCursor: null });
 
-  expect(await staff.query(api.routes.page, { text: "???" })).toMatchObject({ status: "refused" });
+  expect(await staff.query(api.routes.page, { text: exactLabel })).toMatchObject({
+    status: "ready", routes: [{ label: exactLabel }], nextCursor: null,
+  });
+  expect(await staff.query(api.routes.page, { text: "a".repeat(81) })).toMatchObject({ status: "refused" });
   expect(await t.query(api.routes.page, { text: "???" })).toMatchObject({ status: "access_unavailable" });
   expect(await t.query(api.routes.pageDrafts, { status: "submitted" })).toMatchObject({ status: "access_unavailable" });
 });
