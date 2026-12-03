@@ -18,6 +18,7 @@ Python service that runs on the bus Raspberry Pi. Spec:
 | `status.py` | Thread-safe health snapshot: GPS, network, backend, outbox, run kept separate |
 | `api.py` | Local API on `127.0.0.1:8765`: `GET /health` (JSON), the built driver UI (or a status page), and `/api/*` |
 | `driver_api.py` | Driver touchscreen routes: session, unlock, parked, route recording; static UI files |
+| `shifts.py` | Durable pairing, staff approval, explicit download/install receipts, registry replacement and bounded offline expiry |
 | `local_auth.py` | Origin/CSRF/session checks for the local API; scrypt driver PINs with a device-wide lockout |
 | `motion.py` | Moving / stopped / unknown from fresh fixes; the driver-confirmed **Parked** state |
 | `drafts.py` | Route recording into a local draft: a point every ≤ 25 m and at every turn over 20°, none while stopped, gap flags, ≤ 2,000 points (straight runs thinned, corners kept), service-ordered stops |
@@ -29,9 +30,7 @@ Python service that runs on the bus Raspberry Pi. Spec:
 | `devtools/fake_gpsd.py` | Fake GPSD with **fictional** data for tests and indoor demos |
 | `devtools/fake_backend.py` | Local fake of the telemetry, trip-event, QR, roster, roster-action and route-draft endpoints with outage modes (`down`, `drop_response`, `partial`, ...) and fictional students |
 
-Still to build (see [roadmap](../../docs/15_BUILD_ROADMAP.md)): driver
-sign-in through `/device/v1/driver-session` (grants are provisioned by an
-administrator until then).
+Staff-approved driver shifts use `/device/v1/driver-session`; initial device credential provisioning remains owner-controlled. See [roadmap](../../docs/15_BUILD_ROADMAP.md).
 
 ## Driver touchscreen
 
@@ -46,6 +45,7 @@ Local API (all on `127.0.0.1:8765`, same origin as the UI):
 |---|---|---|
 | `GET /api/session` | same-origin | Kiosk session cookie, CSRF token, provisioned driver names (never hashes) |
 | `GET /api/status` | session | `/health` plus `motion`, `session`, `capabilities`, and the recording (unlocked only) |
+| `GET /api/status/trip-closeout` | session | Same status with optional `tripCloseout` for the active run while parked and unlocked on an authorized route. It contains the run ID, persisted location counts, and waiting/refused counts for student changes and reports. No student names or report contents are included. |
 | `POST /api/session/unlock` `{driverId, pin}` | session + CSRF, not moving | PIN check; 5 wrong PINs lock the device for 30 s, doubling to 15 min |
 | `POST /api/session/lock` | session + CSRF | Ends the driver session |
 | `POST /api/motion/parked` | driver | Confirms Parked; refused unless a fresh fix shows the bus stopped |
@@ -62,12 +62,18 @@ Local API (all on `127.0.0.1:8765`, same origin as the UI):
 | `GET /api/roster` | driver + parked, grant, active run | The run's students in stop order and this device's queued changes; served `stale: true` with its `fetchedAtMs` when the server does not answer; deleted on a 401/403 |
 | `POST /api/roster-actions` `{requestId, type, assignmentId, ...}` | driver + parked, grant, active run, student on the cached roster | Saves the change with its capture time, answers `sync: "pending"`, and the sync thread sends it; `synced` or `rejected` (with `code` and `problem`) once the server answers |
 
+`run` and `lastEndedRun` may include the immutable `tripIdentity` from an accepted start (docs/08 §6). It is shown only while the current unlock authorizes that route. A definitive roster authorization refusal suppresses the labels for that grant, including after restart. Older runs omit it. The health endpoint does not include it.
+
 Every `POST` needs `Origin: http://127.0.0.1:8765` (or `localhost`), a JSON
 body, the `itssb_kiosk` cookie, and `X-ITSSB-CSRF`. Moving or unknown motion
 (no fresh fix) clears Parked; the driver confirms it again after stopping.
 Points keep recording while driving.
 
-Drivers come from `ITSSB_DRIVERS_FILE` (default `/etc/itssb/drivers.json`):
+Routine shifts use **Set up shift** on Driver unlock: choose/confirm a PIN, save the pairing request, then have staff approve the expected bus, named driver, routes and expiry in Drivers. `shifts.py` saves the candidate secret and PIN hash in the protected SQLite state directory, downloads approval, acknowledges durable installation and updates the in-process registry. No restart or file edit is needed. The browser sees only the locator and receipt. A new request locks previous sessions. New shifts require internet; installed offline authority ends at its original expiry. Restart with a backwards clock requires a server check. Known revocation clears access without deleting telemetry. Finish/cancel trips before renewal, relief or forgotten-PIN recovery.
+
+If an expired shift or forgotten PIN leaves a recording open, locked-screen setup offers **Save recording and pair**. After staff approve, the safely stopped bus finishes only that selected recording, preserving all points, stops and its original author; another recording or an active trip blocks installation.
+
+Legacy technical provisioning can still read `ITSSB_DRIVERS_FILE` (default `/etc/itssb/drivers.json`), until the first managed shift request. Managed mode never falls back to it:
 
 ```json
 {"drivers": [{
@@ -81,7 +87,7 @@ Drivers come from `ITSSB_DRIVERS_FILE` (default `/etc/itssb/drivers.json`):
 can record routes but not start runs. Starting also needs
 `ITSSB_SERVICE_TIMEZONE`. The grant never reaches the browser.
 
-No file means nobody can unlock. There is no default or override PIN.
+Without an installed shift or an applicable legacy file, nobody can unlock. There is no default or override PIN.
 
 Bench demo with the fake GPSD switched live (`drive`, `stop`, `nofix`):
 

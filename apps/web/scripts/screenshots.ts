@@ -10,6 +10,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { colors } from "@itssb/ui";
 import { FIXTURE_SCREENS } from "../src/dev/screens";
 
 const outDir = process.argv[2] ?? "build/screenshots";
@@ -31,6 +32,12 @@ try {
       for (const screen of screens) {
         // A fresh load per screen, so one screen's clicks never leak into the next.
         await page.goto("about:blank");
+        await page.unroute("https://tile.openstreetmap.org/**");
+        if (screen.streetTiles) {
+          const palette = colors[colorScheme];
+          await page.route("https://tile.openstreetmap.org/**", route => screen.streetTiles === "unavailable" ? route.abort()
+            : route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${palette.surfaceMuted}"/><path d="M0 100H256M90 0V256" stroke="${palette.surface}" stroke-width="24"/><text x="5" y="90" fill="${palette.textPrimary}">Fictional road tile</text></svg>` }));
+        }
         await page.goto(`http://localhost:${port}/${screen.path}`);
         await page.waitForSelector(screen.ready ?? "main h1, main h2");
         for (const selector of screen.steps?.open ?? []) await page.locator(selector).first().click();
@@ -42,6 +49,18 @@ try {
           await page.locator(selector).first().click();
         }
         if (screen.after) await page.waitForSelector(screen.after);
+        if (await page.locator(".street-figure:visible").count()) {
+          await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".street-figure")]
+            .filter(figure => figure.checkVisibility()).every(figure => figure.dataset.renderer !== "loading"));
+          try {
+            await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".street-figure")]
+              .filter(figure => figure.checkVisibility()).every(figure => figure.dataset.renderer === "failed"
+                || figure.dataset.streets !== "loading"), undefined, { timeout: 4000 });
+          } catch (error) {
+            if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
+            console.warn(`Street tiles still loading in ${screen.name}; capture keeps the loading message.`);
+          }
+        }
         await page.waitForTimeout(150);
         await page.screenshot({ path: join(outDir, `${screen.name}-${size}-${colorScheme}.png`), fullPage: true });
       }

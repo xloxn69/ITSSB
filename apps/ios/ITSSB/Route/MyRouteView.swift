@@ -8,7 +8,12 @@ struct MyRouteView: View {
     var enrollment: (any EnrollmentSource)?
     var selectedAssignmentId: String?
     var onSelectAssignment: ((String) -> Void)?
-    @State private var showsStop = MyRouteView.opensStop
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
+    @Environment(\.tabRefresh) private var tabRefresh
+    @State private var selectedStopId: String?
+    @State private var checkInAssignment: OwnAssignment?
+    @State private var opensInitialStop = MyRouteView.opensStop
 
     init(source: any LiveRunSource, enrollment: (any EnrollmentSource)? = nil,
          selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil) {
@@ -23,12 +28,31 @@ struct MyRouteView: View {
             .navigationTitle("My route")
             .navigationBarTitleDisplayMode(.inline)
             .background(AppColors.background)
+            .navigationDestination(item: $selectedStopId) { stopId in
+                StopDetailsView(model: model, stopId: stopId)
+                    .environment(\.tabPageActivity, tabPageActivity)
+                    .tabPageVisibility()
+            }
+            .navigationDestination(item: $checkInAssignment) { assignment in
+                if let enrollment {
+                    CheckInView(model: CheckInViewModel(source: enrollment, assignment: assignment))
+                        .environment(\.tabPageActivity, tabPageActivity)
+                        .tabPageVisibility()
+                }
+            }
+            .onChange(of: model.state, initial: true) { _, state in
+                if opensInitialStop, case .ready(_, let route) = state {
+                    opensInitialStop = false
+                    selectedStopId = route.assignedStop.stopId
+                }
+            }
             // Not stopped on disappear: Stop details is pushed on top and must keep
             // following access. The subscriptions end when this screen is popped.
-            .onAppear {
+            .onChange(of: tabIsActive, initial: true) { _, active in
                 if onSelectAssignment != nil { model.prefer(assignmentId: selectedAssignmentId) }
-                model.startIfNeeded()
+                model.setVisible(active)
             }
+            .onChange(of: tabRefresh) { if tabIsActive, model.state == .failed { model.start() } }
             .onChange(of: selectedAssignmentId) { _, id in model.prefer(assignmentId: id) }
     }
 
@@ -41,11 +65,14 @@ struct MyRouteView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
             FitOrScroll {
-                EmptyStateView(model.assignments.isEmpty ? "No approved route" : "Choose a current trip",
-                               symbol: AppSymbols.noAccess,
-                               detail: model.assignments.isEmpty
-                                   ? "This account isn't on an approved route yet. Join a route for school review."
-                                   : "Choose a current trip on Track to see its approved route and stop.")
+                VStack(spacing: AppSpacing.md) {
+                    EmptyStateView(model.assignments.isEmpty ? "No approved route" : "Choose a current trip",
+                                   symbol: AppSymbols.noAccess,
+                                   detail: model.assignments.isEmpty
+                                       ? "This account isn't on an approved route yet. Join a route for school review."
+                                       : "Choose a current trip on Track to see its approved route and stop.")
+                    SchoolHelpLink().buttonStyle(.secondary)
+                }
             }
         case .sessionExpired:
             FitOrScroll {
@@ -54,9 +81,12 @@ struct MyRouteView: View {
             }
         case .failed:
             FitOrScroll {
-                EmptyStateView("Couldn't load your route", symbol: AppSymbols.failed,
-                               detail: "Check your connection and try again.", tint: AppColors.statusOffline,
-                               action: ("Try again", { model.start() }))
+                VStack(spacing: AppSpacing.md) {
+                    EmptyStateView("Couldn't load your route", symbol: AppSymbols.failed,
+                                   detail: "Check your connection and try again.", tint: AppColors.statusOffline,
+                                   action: ("Try again", { model.start() }))
+                    SchoolHelpLink().buttonStyle(.secondary)
+                }
             }
         case let .ready(assignment, route):
             ready(assignment, route)
@@ -76,11 +106,12 @@ struct MyRouteView: View {
                 LabeledContent("Student", value: ChildTrips.label(for: assignment, in: model.assignments))
                 LabeledContent("Direction", value: assignment.directionTitle)
                 LabeledContent("Route", value: route.routeLabel)
-                NavigationLink {
-                    StopDetailsView.destination(model: model, stop: route.assignedStop)
+                Button {
+                    selectedStopId = route.assignedStop.stopId
                 } label: {
                     LabeledContent("Stop", value: route.assignedStop.label)
                 }
+                .accessibilityIdentifier("approved-stop-details")
                 if model.assignments.count > 1 {
                     AssignmentPicker(assignments: model.assignments, selected: model.selectedAssignmentId) {
                         model.select(assignmentId: $0)
@@ -88,44 +119,55 @@ struct MyRouteView: View {
                     }
                 }
             }
-            Section("Your stop") {
-                Label(route.assignedStop.label, systemImage: AppSymbols.stop)
-                    .font(AppFonts.headline)
-                Button {
-                    WalkingDirections.open(to: route.assignedStop)
-                } label: {
-                    Label("Walking directions", systemImage: "figure.walk")
-                }
-            }
+            assignedStopSection(route)
             checkInSection(assignment)
             Section("Help") {
+                SchoolHelpLink()
                 DisclosureGroup("About your route") {
                     Text("The blue line is the route your school approved. The live bus is on Track.")
                     Text("Walking directions open Apple Maps, which plans the walk. "
                          + "ITSSB doesn't check the walking path or its timing.")
+                    Text("Trip records follow each school approval. "
+                         + "Ask the school for records from an earlier approval.")
                 }
                 .font(AppFonts.callout)
             }
         }
         .font(AppFonts.body)
         .crosswalkList()
-        .navigationDestination(isPresented: $showsStop) {
-            StopDetailsView.destination(model: model, stop: route.assignedStop)
+    }
+
+    private func assignedStopSection(_ route: RouteGeometry) -> some View {
+        Section("Your stop") {
+            Label(route.assignedStop.label, systemImage: AppSymbols.stop)
+                .font(AppFonts.headline)
+            if let change = route.stopChange {
+                Text("School changed this stop from \(change.previousStopLabel) on "
+                     + "\(change.effectiveAt.formatted(date: .abbreviated, time: .shortened)). "
+                     + "Earlier trip records keep their original stop.")
+                    .font(AppFonts.callout)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .accessibilityIdentifier("approved-stop-change")
+            }
+            Button {
+                WalkingDirections.open(to: route.assignedStop)
+            } label: {
+                Label("Walking directions", systemImage: "figure.walk")
+            }
         }
     }
 
     private func checkInSection(_ assignment: AssignmentSummary) -> some View {
         Section("Trip check-in") {
-            if assignment.relationship == .self, let enrollment {
-                NavigationLink {
-                    CheckInView(model: CheckInViewModel(source: enrollment, assignment: OwnAssignment(
-                        id: assignment.assignmentId, routeLabel: assignment.routeLabel)))
+            if assignment.relationship == .self, enrollment != nil {
+                Button {
+                    checkInAssignment = OwnAssignment(assignment, in: model.assignments)
                 } label: {
                     Label("Check in on the bus", systemImage: AppSymbols.checkIn)
                 }
             } else {
                 Text(assignment.relationship == .guardian
-                     ? "Only \(assignment.studentDisplayName) can check in, from their own account."
+                     ? "Only \(assignment.familyStudentTitle) can check in, from their own account."
                      : "Check-in isn't available here right now.")
                     .foregroundStyle(AppColors.textSecondary)
             }
@@ -149,6 +191,7 @@ struct StopDetailsView: View {
     /// What the screen shows. Derived from the live model on every read; never a copy.
     enum Content: Equatable {
         case available(AssignedStop, routeLabel: String)
+        case checking
         /// Access was removed or the assignment changed: no map, no directions.
         case noLongerAvailable
     }
@@ -163,6 +206,7 @@ struct StopDetailsView: View {
     }
 
     var content: Content {
+        if model.state == .loading { return .checking }
         guard let current = model.currentStop(id: stopId) else { return .noLongerAvailable }
         return .available(current.stop, routeLabel: current.routeLabel)
     }
@@ -171,10 +215,16 @@ struct StopDetailsView: View {
         switch content {
         case let .available(stop, routeLabel):
             StopDetailsContent(stop: stop, routeLabel: routeLabel)
+        case .checking:
+            ProgressView("Checking your stop…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .noLongerAvailable:
             FitOrScroll {
-                EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,
-                               detail: "This account can no longer see this route.")
+                VStack(spacing: AppSpacing.md) {
+                    EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,
+                                   detail: "This account can no longer see this route.")
+                    SchoolHelpLink().buttonStyle(.secondary)
+                }
             }
         }
     }
@@ -209,6 +259,7 @@ private struct StopDetailsContent: View {
             } footer: {
                 Text("Opens Apple Maps. Maps plans the walk; ITSSB doesn't check the path or how long it takes.")
             }
+            Section("Help") { SchoolHelpLink() }
         }
         .font(AppFonts.body)
         .crosswalkList()

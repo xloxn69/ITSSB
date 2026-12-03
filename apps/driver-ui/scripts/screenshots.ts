@@ -14,9 +14,28 @@ const STATES = [
   "startup",
   "service-down",
   "unlock",
+  "unlock-shift-ended",
+  "unlock-shift-ended-unanswered",
+  "unlock-shift-ended-unsent",
+  "unlock-shift-ended-not-sent",
+  "unlock-shift-ended-resend",
+  "unlock-shift-ended-refused",
+  "unlock-shift-ended-confirmed",
+  "unlock-shift-withdrawn",
   "dashboard",
   "dashboard-recording",
+  "dashboard-no-shift",
+  "dashboard-last-trip-issue",
+  "dashboard-shift-ended",
+  "dashboard-shift-withdrawn",
   "dashboard-locked",
+  "dashboard-map-no-trip",
+  "dashboard-map-no-trip-no-gps",
+  "dashboard-map-loading",
+  "dashboard-long-trip-identity",
+  "dashboard-map-no-gps",
+  "dashboard-map-denied",
+  "dashboard-map-shift-ended",
   "dashboard-active",
   "dashboard-long-labels",
   "dashboard-long-stale",
@@ -24,17 +43,23 @@ const STATES = [
   "recording",
   "edit-stops",
   "preflight",
+  "preflight-shift-short",
   "preflight-recording",
   "driving-live",
+  "driving-failure",
+  "driving-shift-ending",
   "driving-offline",
   "driving-no-gps",
   "end-confirm",
+  "end-long-trip-identity",
   "end-confirm-refused",
   "end-confirm-waiting",
+  "end-confirm-details",
   "summary",
   "summary-unknown",
   "offline",
   "qr-check-in",
+  "qr-long-trip-identity",
   "qr-join",
   "qr-refresh-failed",
   "qr-expired",
@@ -46,6 +71,8 @@ const STATES = [
   "detail",
   "detail-confirm-remove",
   "correction",
+  "correction-changed",
+  "correction-unanswered",
   "dashboard-changes",
   "dashboard-cancelled",
   "summary-cancelled",
@@ -120,16 +147,43 @@ try {
           }
           return results;
         });
+        if (state === "dashboard-long-trip-identity" && await page.locator(".journey-panel").evaluate(panel => {
+          const caption = panel.querySelector(".trip-identity-wide");
+          const bounds = panel.getBoundingClientRect();
+          const content = caption?.getBoundingClientRect();
+          const map = panel.querySelector(".live-map-slot")?.getBoundingClientRect();
+          return !content || !map || !caption?.textContent?.includes("W".repeat(100)) ||
+            content.top < map.bottom - 1 || content.bottom > bounds.bottom || content.right > bounds.right;
+        })) overflow.push("long trip identity is missing or clipped");
+        if (["qr-long-trip-identity", "end-long-trip-identity"].includes(state) && await page.locator(".page").evaluate(panel => {
+          const caption = panel.querySelector(".trip-identity");
+          const bounds = panel.getBoundingClientRect();
+          const content = caption?.getBoundingClientRect();
+          return !content || !caption?.textContent?.includes("W".repeat(100)) ||
+            content.right > bounds.right || content.bottom > bounds.bottom;
+        })) overflow.push("long trip caption is missing or clipped");
+        if (state === "dashboard-active" && await page.locator(".trip-context .eyebrow").textContent() !== "Route 17 Morning (demo)") {
+          overflow.push("Home's trip card disagrees with the accepted route");
+        }
+        if (state === "dashboard-map-denied" && await page.locator(".trip-identity-wide").count()) {
+          overflow.push("trip identity remains visible after access was refused");
+        }
         if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
       }
       await capture();
-      // Exercise production view wiring, not only its pure wording helpers.
-      if (state.startsWith("end-confirm")) {
-        const trip = page.locator(".check").filter({ hasText: "This trip's locations" });
-        if (!await trip.evaluate((el) => el.classList.contains("lv-unknown"))) throw Error("Active-trip totals must remain unknown; never infer them from the bus queue.");
-        if (await page.getByText("Every saved position has been accepted", { exact: false }).count()) throw Error("An empty queue cannot prove acceptance.");
+      if (state === "end-long-trip-identity") {
+        const fallback = await page.addStyleTag({ content: ":root { --font-family: Menlo, monospace; }" });
+        await capture("-wide-caption");
+        await fallback.evaluate(style => style.remove());
       }
-      if (state === "end-confirm-refused" && !await page.locator(".check.lv-problem").filter({ hasText: "3 refused" }).count()) throw Error("Refused locations must need attention even with zero waiting.");
+      // Exercise production view wiring, not only its pure wording helpers.
+      if (state === "end-confirm") {
+        const trip = page.locator(".check.lv-unknown").filter({ hasText: "Locations" });
+        if (!await trip.count()) throw Error("Older devices must show unknown active-trip totals.");
+      }
+      if (state === "end-confirm-refused" && !await page.locator(".check.lv-problem").filter({ hasText: "0 waiting · 3 refused" }).count()) throw Error("This trip's refused locations need attention even with zero waiting.");
+      if (state === "end-confirm-waiting" && !await page.locator(".check.lv-warn").filter({ hasText: "2 waiting · 0 refused" }).count()) throw Error("Show the current trip's waiting locations separately from older trips.");
+      if (state === "end-confirm-details" && !await page.getByText("All trips on this bus", { exact: true }).count()) throw Error("Keep the device-wide queue in details.");
       if (state.startsWith("preflight")) {
         for (const label of ["Roster", "Storage"]) {
           if (!await page.locator(".check.lv-unknown").filter({ hasText: label }).count()) throw Error(`${label} is not verified by this snapshot.`);

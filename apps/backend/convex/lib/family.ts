@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, type TokenProblem } from "@itssb/contracts";
+import { type EnrollmentApplicantAccount, SCHEMA_VERSION, type TokenProblem } from "@itssb/contracts";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
@@ -13,6 +13,19 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 export async function callerIdentity(ctx: QueryCtx | MutationCtx): Promise<string | null> {
   const identity = await ctx.auth.getUserIdentity();
   return identity?.tokenIdentifier ?? null;
+}
+
+/**
+ * What staff can check about the caller's sign-in: the identity provider's
+ * name and an email only when the provider says it is verified. Read from
+ * the verified token, never from anything the client typed.
+ */
+export async function signedInAccount(ctx: QueryCtx | MutationCtx): Promise<EnrollmentApplicantAccount> {
+  const identity = await ctx.auth.getUserIdentity();
+  return {
+    displayName: typeof identity?.name === "string" ? identity.name : null,
+    verifiedEmail: identity?.emailVerified === true && typeof identity.email === "string" ? identity.email : null,
+  };
 }
 
 export function tokenProblem(problem: TokenProblem) {
@@ -33,19 +46,21 @@ export function isRequestId(raw: string): boolean {
 
 /**
  * The approved family account for `tokenIdentifier`, creating it if absent.
- * Called only from staff approval. Refuses an identity that already belongs
- * to a staff or driver account: approval never changes someone's role.
+ * Called only from staff approval. Enrollment refuses work accounts.
+ * An independently reviewed guardian link can reuse one without changing
+ * its role, name, or staff access.
  */
 export async function approvedFamilyUser(
   ctx: MutationCtx,
   tokenIdentifier: string,
   displayName: string,
+  { allowExistingWorkAccount = false } = {},
 ): Promise<Doc<"users"> | null> {
   const existing = await ctx.db
     .query("users")
     .withIndex("by_token", (q) => q.eq("tokenIdentifier", tokenIdentifier))
     .unique();
-  if (existing) return existing.role === "family" ? existing : null;
+  if (existing) return existing.role === "family" || allowExistingWorkAccount ? existing : null;
   const id: Id<"users"> = await ctx.db.insert("users", { tokenIdentifier, role: "family", displayName });
   return await ctx.db.get(id);
 }

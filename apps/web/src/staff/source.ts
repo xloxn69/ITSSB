@@ -2,7 +2,7 @@
  * Staff console data (docs/08 §11). The server decides access on every
  * call; these pages only display what it returns, including a denial.
  */
-import type { AccessUnavailableReason } from "@itssb/contracts";
+import { isCalendarDate, type AccessUnavailableReason } from "@itssb/contracts";
 import type { Unsubscribe } from "../tracking/store";
 
 export type StaffQueryName =
@@ -11,10 +11,14 @@ export type StaffQueryName =
   | "routes:getDraft"
   | "fleet:listDevices"
   | "fleet:listDrivers"
+  | "fleet:pageDevices"
+  | "fleet:pageDrivers"
   | "fleet:diagnostics"
   | "enrollment:listRequests"
   | "enrollment:pageRequests"
   | "enrollment:listInvitations"
+  | "enrollment:invitationScopes"
+  | "enrollment:pageInvitations"
   | "guardianLinks:listRequests"
   | "guardianLinks:pageRequests"
   | "students:list"
@@ -22,20 +26,32 @@ export type StaffQueryName =
   | "students:search"
   | "students:get"
   | "students:assignmentOptions"
+  | "students:stopChangeOptions"
   | "checkIns:recentRuns"
   | "checkIns:tripPage"
+  | "checkIns:tripRouteChoices"
+  | "checkIns:tripBusChoices"
   | "checkIns:runAttendance"
   | "audit:list"
   | "audit:page"
   | "fleet:listMaintenance"
+  | "schoolContact:get"
   | "calendar:listDays"
   | "driverGrants:listForStaff"
+  | "driverGrants:forDriver"
+  | "driverGrants:routeChoices"
+  | "driverSessions:forStaff"
   | "staffInvitations:list"
-  | "staffAccess:list";
+  | "staffInvitations:page"
+  | "staffAccess:list"
+  | "routeMigrations:plan"
+  | "routeMigrations:scheduledRevision";
 
 export type StaffMutationName =
   | "students:createAndAssign"
   | "students:assign"
+  | "students:setFamilyLabel"
+  | "students:changeStop"
   | "routes:approveDraft"
   | "routes:rejectDraft"
   | "fleet:setBusLabel"
@@ -53,15 +69,23 @@ export type StaffMutationName =
   | "fleet:cancelMaintenance"
   | "runOps:cancelRun"
   | "runOps:replaceDevice"
+  | "schoolContact:save"
+  | "schoolContact:clear"
   | "calendar:setServiceTimezone"
   | "calendar:setDay"
   | "calendar:removeDay"
   | "fleet:addDriver"
   | "driverGrants:revokeForStaff"
+  | "driverSessions:approve"
   | "staffInvitations:revoke"
-  | "staffAccess:set";
+  | "staffAccess:set"
+  | "routeMigrations:approveRevision"
+  | "routeMigrations:scheduleRevision"
+  | "routeMigrations:cancelScheduledRevision";
 
-export type StaffArgs = Record<string, string | number | string[]>;
+/** One row of a structured argument, such as a route revision's stop mapping. */
+export type StaffArgRecord = Record<string, string | number | null>;
+export type StaffArgs = Record<string, string | number | boolean | string[] | StaffArgRecord[]>;
 
 /** Actions create invitation codes and secrets, which need real randomness on the server. */
 export type StaffActionName =
@@ -83,6 +107,8 @@ export interface StaffSource {
   ): Unsubscribe;
   mutate(name: StaffMutationName, args: StaffArgs): Promise<unknown>;
   act(name: StaffActionName, args: StaffArgs): Promise<unknown>;
+  /** Whether live updates are flowing (false once a connection drops); absent means always connected, as in fixtures. */
+  connection?(onChange: (connected: boolean) => void): Unsubscribe;
 }
 
 export type QueryState<T> =
@@ -98,6 +124,10 @@ function availabilityValid(row: unknown): boolean {
   return marker === undefined || typeof marker === "boolean";
 }
 
+function optionalTimestampValid(value: unknown): boolean {
+  return value === undefined || (typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 8.64e15);
+}
+
 /**
  * Checks a staff envelope before showing it. A malformed or unexpected
  * answer is a failure, never an empty list.
@@ -108,12 +138,21 @@ export function queryState<T>(raw: unknown, name?: StaffQueryName): QueryState<T
   if (env.schemaVersion !== 1) return { kind: "failed" };
   if (env.status === "ready") {
     const result = raw as Record<string, unknown>;
-    if (name === "checkIns:runAttendance" && !availabilityValid(result)) return { kind: "failed" };
+    if (name === "checkIns:runAttendance" && (!availabilityValid(result) || !optionalTimestampValid(result.startCapturedAtMs))) {
+      return { kind: "failed" };
+    }
+    if (name === "checkIns:tripPage" && Array.isArray(result.runs) && result.runs.some(row => {
+      if (!row || typeof row !== "object") return true;
+      return (row.serviceDate !== undefined && !isCalendarDate(row.serviceDate))
+        || ![row.startCapturedAtMs, row.receivedAtMs].every(optionalTimestampValid);
+    })) return { kind: "failed" };
     if ((name === "checkIns:recentRuns" || name === "checkIns:tripPage") && (!Array.isArray(result.runs) || !result.runs.every(availabilityValid))) {
       return { kind: "failed" };
     }
     return { kind: "ready", value: raw as T };
   }
+  // A plan that does not apply (no enrolled children) is an answer, not a failure.
+  if (name === "routeMigrations:plan" && env.status === "not_applicable") return { kind: "ready", value: raw as T };
   if (env.status === "not_found") return { kind: "not_found" };
   if (env.status === "access_unavailable" && (env.reason === "unauthenticated" || env.reason === "not_permitted")) {
     return { kind: "access_unavailable", reason: env.reason };

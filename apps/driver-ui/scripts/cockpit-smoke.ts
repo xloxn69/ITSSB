@@ -93,7 +93,7 @@ try {
  await page.locator('.map-bus.old').waitFor();
  if(!await page.locator('.map-bus').innerText().then(x=>x.includes('Last known')))throw Error('stale marker missing age');
  denied=true;
- await page.getByRole('heading',{name:'Map unavailable'}).waitFor();
+ await page.getByRole('heading',{name:'Driver access unavailable'}).waitFor();
  if(await page.locator('.map-bus').count())throw Error('denied map retained');
  locked=true;
  await page.getByRole('heading',{name:'Unlock to see the map'}).waitFor();

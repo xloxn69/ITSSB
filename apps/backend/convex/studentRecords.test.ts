@@ -114,11 +114,12 @@ describe("school records without phone accounts", () => {
     if (created.status !== "accepted") throw Error("Creation failed");
     const token = "AAAA-BBBB-CCCC-DDDD-EEEE";
     await s.office.mutation(internal.enrollment.insertInvitation, { tokenHash: (await tokenHash(token))!, purpose: "guardian_link", scopeId: created.studentId, ttlMs: 3600000 });
-    const guardian = s.t.withIdentity({ tokenIdentifier: "test|guardian" });
+    // Email-code sign-in always verifies the address; approval needs that evidence.
+    const guardian = s.t.withIdentity({ tokenIdentifier: "test|guardian", email: "pat@example.invalid", emailVerified: true });
     const request = await guardian.mutation(api.guardianLinks.request, { requestId: "guardian-request-001", token, guardianName: "Pat Example" });
     if (request.status !== "submitted") throw Error("Guardian request failed");
     expect(await guardian.query(api.tracking.myAssignments, {})).toMatchObject({ status: "access_unavailable" });
-    await s.office.mutation(api.guardianLinks.approve, { linkRequestId: request.linkRequestId });
+    await s.office.mutation(api.guardianLinks.approve, { linkRequestId: request.linkRequestId, identityVerified: true });
     expect(await guardian.query(api.tracking.myAssignments, {})).toMatchObject({ status: "ready", assignments: [{ assignmentId: created.assignmentId, relationship: "guardian" }] });
     const run = await s.t.run(async ctx => {
       const device = await ctx.db.insert("devices", { label: "Fictional Bus", credentialHash: "fictional", revoked: false });
@@ -129,5 +130,93 @@ describe("school records without phone accounts", () => {
     expect(await s.office.mutation(api.checkIns.staffRecord, { runId: run, assignmentId: created.assignmentId, status: "boarded" })).toMatchObject({ status: "accepted" });
     expect(await guardian.query(api.checkIns.forAssignment, { assignmentId: created.assignmentId })).toMatchObject({ status: "ready", checkIn: { source: "staff_recorded", status: "boarded" } });
     expect((await s.t.run(ctx => ctx.db.get(created.studentId as Id<"students">)))?.userId).toBeUndefined();
+  });
+});
+
+describe("changing an approved student's stop", () => {
+  async function assigned() {
+    const s = await setup();
+    const saved = await s.office.mutation(api.students.createAndAssign, s.command);
+    if (saved.status !== "accepted") throw Error("Creation failed");
+    const student = saved.studentId as Id<"students">;
+    const assignment = saved.assignmentId as Id<"assignments">;
+    const ids = await s.t.run(async ctx => {
+      const destination = await ctx.db.insert("stops", {
+        routeVersionId: s.version, label: "Oak Corner", latitude: 34.105, longitude: -83.91,
+      });
+      const guardian = await ctx.db.insert("users", { tokenIdentifier: "test|guardian", role: "family", displayName: "Jordan Example" });
+      await ctx.db.insert("guardianLinks", { guardianUserId: guardian, studentId: student, status: "approved" });
+      const device = await ctx.db.insert("devices", { label: "Fictional Bus", credentialHash: "fictional", revoked: false });
+      const run = await ctx.db.insert("runs", {
+        deviceId: device, routeVersionId: s.version, state: "completed", startRequestId: "fictional-start",
+        startedAtMs: 1000, endedAtMs: 2000,
+      });
+      await captureRunRoster(ctx, run, s.version, 1000);
+      return { destination, device, run };
+    });
+    const move = {
+      requestId: "fictional-stop-change", assignmentId: assignment,
+      routeVersionId: s.version, expectedStopId: s.stop, stopId: ids.destination,
+    };
+    return { ...s, ...ids, student, assignment, move };
+  }
+
+  it("preserves the same assignment and past family receipts, and captures the new stop in future rosters", async () => {
+    const s = await assigned();
+    const family = s.t.withIdentity({ tokenIdentifier: "test|guardian" });
+    const before = await family.query(api.checkIns.receiptsForAssignment, { assignmentId: s.assignment });
+    expect(before).toMatchObject({ status: "ready", receipts: [{ runId: s.run, stopLabel: "Maple Court" }] });
+    expect(await s.office.query(api.students.stopChangeOptions, { assignmentId: s.assignment })).toMatchObject({
+      status: "ready", currentStopId: s.stop, routeVersionId: s.version,
+      stops: expect.arrayContaining([{ stopId: s.destination, label: "Oak Corner", sequence: expect.any(Number), instructions: null }]),
+    });
+    const [answer, retry] = await Promise.all([
+      s.office.mutation(api.students.changeStop, s.move), s.office.mutation(api.students.changeStop, s.move),
+    ]);
+    expect(answer).toMatchObject({ status: "accepted", studentId: s.student, assignmentId: s.assignment });
+    expect(retry).toEqual(answer);
+    expect(await family.query(api.tracking.myRoute, { assignmentId: s.assignment })).toMatchObject({
+      status: "ready", assignedStop: { stopId: s.destination, label: "Oak Corner" },
+      stopChange: { previousStopLabel: "Maple Court", effectiveAtMs: answer.serverNowMs },
+    });
+    expect(await s.t.withIdentity({ tokenIdentifier: "test|stranger" }).query(api.tracking.myRoute, { assignmentId: s.assignment }))
+      .toMatchObject({ status: "access_unavailable" });
+    expect(await s.t.run(ctx => ctx.db.query("assignments").collect())).toMatchObject([{ _id: s.assignment, stopId: s.destination }]);
+    expect(await s.t.run(ctx => ctx.db.query("assignmentStopChanges").collect())).toMatchObject([{
+      assignmentId: s.assignment, fromStopId: s.stop, toStopId: s.destination, byUserId: s.staff,
+    }]);
+    const futureRun = await s.t.run(async ctx => {
+      const run = await ctx.db.insert("runs", {
+        deviceId: s.device, routeVersionId: s.version, state: "completed", startRequestId: "fictional-later-start",
+        startedAtMs: 3000, endedAtMs: 4000,
+      });
+      await captureRunRoster(ctx, run, s.version, 3000);
+      return run;
+    });
+    expect(await family.query(api.checkIns.receiptsForAssignment, { assignmentId: s.assignment })).toMatchObject({
+      status: "ready", receipts: [{ runId: futureRun, stopLabel: "Oak Corner" }, { runId: s.run, stopLabel: "Maple Court" }],
+    });
+  });
+
+  it("refuses active trips, stale reviewed stops, cross-route stops and offboarded staff", async () => {
+    const s = await assigned();
+    const active = await s.t.run(ctx => ctx.db.insert("runs", {
+      deviceId: s.device, routeVersionId: s.version, state: "active", startRequestId: "fictional-active",
+    }));
+    const refused = await s.office.mutation(api.students.changeStop, s.move);
+    expect(refused).toMatchObject({ status: "refused", code: "route_trip_active" });
+    await s.t.run(ctx => ctx.db.patch(active, { state: "completed" }));
+    expect(await s.office.mutation(api.students.changeStop, s.move)).toEqual(refused);
+    expect(await s.office.mutation(api.students.changeStop, { ...s.move, requestId: "fictional-cross-route", stopId: s.otherStop }))
+      .toMatchObject({ status: "refused", code: "stop_not_eligible" });
+    const confirmed = { ...s.move, requestId: "fictional-retry-reviewed" };
+    expect(await s.office.mutation(api.students.changeStop, confirmed)).toMatchObject({ status: "accepted" });
+    expect(await s.office.mutation(api.students.changeStop, { ...s.move, requestId: "fictional-old-review" }))
+      .toMatchObject({ status: "refused", code: "assignment_changed" });
+    await s.t.run(ctx => ctx.db.patch(s.staff, { staffAccessActive: false }));
+    expect(await s.office.mutation(api.students.changeStop, confirmed)).toMatchObject({ status: "access_unavailable" });
+    expect(await s.office.query(api.students.stopChangeOptions, { assignmentId: s.assignment }))
+      .toMatchObject({ status: "access_unavailable" });
+    expect(await s.t.run(ctx => ctx.db.query("assignmentStopChanges").collect())).toHaveLength(1);
   });
 });

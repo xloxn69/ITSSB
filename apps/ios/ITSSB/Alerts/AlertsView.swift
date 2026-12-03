@@ -12,7 +12,9 @@ struct AlertsView: View {
     @State private var path: [String] = []
     @State private var readMarks = AlertReadMarks()
     @State private var section = AlertSection.activity
-    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
+    @Environment(\.tabRefresh) private var tabRefresh
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
 
@@ -45,22 +47,36 @@ struct AlertsView: View {
                                         tracking: tracking, childLabel: ChildTrips.groups(model.assignments).first {
                                             $0.trips.contains { $0.assignmentId == alert.assignmentId }
                                         }?.label)
-                            .onAppear { readMarks.markRead(alertId) }
+                            .environment(\.tabPageActivity, tabPageActivity)
+                            .tabPageVisibility()
+                            .onChange(of: tabIsActive, initial: true) { _, active in
+                                if active { readMarks.markRead(alertId) }
+                            }
+                    } else {
+                        if model.state == .loading {
+                            ProgressView("Checking this alert…")
+                        } else {
+                            FitOrScroll {
+                                EmptyStateView("Alert unavailable", symbol: AppSymbols.noAccess,
+                                               detail: "Return to Alerts to check the latest available entries.")
+                            }
+                        }
                     }
                 }
         }
         #if DEBUG
         // `-ITSSBOpen alert` opens the first alert (I21), for screenshots.
+        .onAppear {
+            if DebugLaunch.opens == "missingAlert" { path = ["fictional_missing_alert"] }
+            if DebugLaunch.opens == "alertPreferences" { section = .preferences }
+        }
         .onChange(of: model.alerts.first?.alertId) { _, id in
             if DebugLaunch.opens == "alert", path.isEmpty, let id { path = [id] }
         }
         #endif
-        .onAppear { model.start() }
+        .onChange(of: tabIsActive, initial: true) { _, active in model.setVisible(active) }
+        .onChange(of: tabRefresh) { if tabIsActive, model.needsRecovery { model.reload() } }
         .onDisappear { model.stop() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, model.needsRecovery { model.reload() }
-        }
-        .task { await registrar?.refresh() }
     }
 
     @ViewBuilder
@@ -105,7 +121,15 @@ struct AlertsView: View {
                                     unavailable: model.preferenceUnavailable.contains(assignment.assignmentId),
                                     loadFailed: model.preferenceFailed.contains(assignment.assignmentId),
                                     onRetry: { Task { await model.retrySave(assignmentId: assignment.assignmentId) } },
-                                    onReload: { model.reloadPreference(assignmentId: assignment.assignmentId) }
+                                    onReload: { model.reloadPreference(assignmentId: assignment.assignmentId) },
+                                    onTripUpdates: { enabled in
+                                        guard let preference = model.preferences[assignment.assignmentId]
+                                        else { return }
+                                        Task { await model.save(assignmentId: assignment.assignmentId,
+                                                                enabled: preference.approachingEnabled,
+                                                                minutes: preference.approachingMinutes,
+                                                                tripUpdatesEnabled: enabled) }
+                                    }
                                 ) { enabled, minutes in
                                         Task { await model.save(assignmentId: assignment.assignmentId, enabled: enabled,
                                                                 minutes: minutes) }
@@ -195,6 +219,7 @@ private struct PreferenceSection: View {
     let loadFailed: Bool
     let onRetry: () -> Void
     let onReload: () -> Void
+    let onTripUpdates: (Bool) -> Void
     let onChange: (Bool, Int) -> Void
 
     private static let choices = [2, 3, 5, 7, 10, 15]
@@ -202,6 +227,13 @@ private struct PreferenceSection: View {
     var body: some View {
         Section(contextLabel) {
             if let preference {
+                Toggle("Phone alerts for cancellations and replacement starts", isOn: Binding(
+                    get: { preference.tripUpdatesEnabled }, set: onTripUpdates))
+                    .disabled(pending != nil)
+                    .accessibilityIdentifier("trip-update-preference-\(assignment.assignmentId)")
+                Text("Trip updates stay in Activity even when phone notifications are off. "
+                     + "Phone delivery also needs notification permission.")
+                    .foregroundStyle(AppColors.textSecondary)
                 Toggle("Alert me when the bus is about to reach \(assignment.stopLabel)", isOn: Binding(
                     get: { preference.approachingEnabled },
                     set: { onChange($0, preference.approachingMinutes) }))
@@ -218,6 +250,11 @@ private struct PreferenceSection: View {
                     Text("Requested: \(choice(pending.enabled, pending.minutes)). "
                          + "Last confirmed: \(choice(preference.approachingEnabled, preference.approachingMinutes)).")
                         .foregroundStyle(AppColors.textSecondary)
+                    if let updates = pending.tripUpdatesEnabled {
+                        Text("Trip updates requested: \(updates ? "On" : "Off"). "
+                             + "Last confirmed: \(preference.tripUpdatesEnabled ? "On" : "Off").")
+                            .foregroundStyle(AppColors.textSecondary)
+                    }
                 }
                 if rejected {
                     Banner("Change refused.", message: "Check the available choices and try again.", tone: .stale)
@@ -226,6 +263,8 @@ private struct PreferenceSection: View {
                 if failed && !saving {
                     let matches = pending?.enabled == preference.approachingEnabled
                         && pending?.minutes == preference.approachingMinutes
+                        && (pending?.tripUpdatesEnabled == nil
+                            || pending?.tripUpdatesEnabled == preference.tripUpdatesEnabled)
                     Banner(matches ? "Saved choice updated." : "Save not confirmed.",
                            message: matches
                             ? "The school now reports your requested choice. Retry save to finish before editing again."
@@ -271,17 +310,27 @@ private struct AlertRow: View {
                         .frame(width: AppSpacing.sm, height: AppSpacing.sm)
                         .accessibilityLabel("Unread")
                 }
-                Text("Bus approaching \(alert.stopLabel)")
+                Text(alert.title)
                     .font(unread ? AppFonts.headline : AppFonts.body)
                     .foregroundStyle(AppColors.textPrimary)
             }
-            Text("\(unread ? "Unread" : "Read") · Sent \(dateTime(alert.createdAt))")
+            Text("\(unread ? "Unread" : "Read") · "
+                 + "\(alert.tripUpdate == nil ? "Sent" : "Recorded") \(dateTime(alert.createdAt))")
                 .font(AppFonts.footnote)
                 .foregroundStyle(AppColors.textSecondary)
-            Text("Estimated arrival \(dateTime(alert.predictedArrivalAt)), "
-                 + "from an estimate made at \(dateTime(alert.predictionGeneratedAt)).")
-                .font(AppFonts.footnote)
-                .foregroundStyle(AppColors.textSecondary)
+            if let estimate = alert.estimate {
+                Text("Estimated arrival \(dateTime(estimate.arrivalAt)), "
+                     + "from an estimate made at \(dateTime(estimate.generatedAt)).")
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            } else if let update = alert.tripUpdate {
+                Text(update.serviceDate.map {
+                    "Service date \($0). Earlier school update; view current trip for status."
+                }
+                     ?? "Earlier school update; view current trip for status.")
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
         }
         .accessibilityElement(children: .combine)
     }

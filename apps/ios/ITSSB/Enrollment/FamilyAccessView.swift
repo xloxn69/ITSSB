@@ -12,23 +12,35 @@ struct FamilyAccessView: View {
     @State private var attempt = 0
     @State private var foreground = ForegroundRefresh()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
+    @Environment(\.tabRefresh) private var tabRefresh
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                requestStatus
-                if model.state != .signedOut {
-                    FamilyInvitationActions(onOpen: onOpen)
-                    Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
-                    RequestSchoolHelp(details: "I need help getting approved school-bus access or checking my request.")
+        Group {
+            if tabIsActive {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                        VStack(alignment: .leading, spacing: AppSpacing.md) { requestStatus }
+                        if model.state != .signedOut {
+                            FamilyInvitationActions(onOpen: onOpen)
+                            Button("Reload approved trips", action: onReload).buttonStyle(.secondary)
+                            RequestSchoolHelp(
+                                details: "I need help getting approved school-bus access or checking my request.")
+                        }
+                    }
+                    .padding(AppSpacing.screen)
                 }
+                .background(AppColors.background)
+                .accessibilityIdentifier("family-access-setup")
             }
-            .padding(AppSpacing.screen)
         }
-        .accessibilityIdentifier("family-access-setup")
-        .task(id: attempt) { await model.watch() }
+        .task(id: tabIsActive ? attempt : nil) {
+            if tabIsActive { await model.watch() }
+        }
+        .onChange(of: tabRefresh) { if tabIsActive, model.state == .failed { attempt += 1 } }
         .onChange(of: scenePhase) { _, phase in
-            if foreground.shouldRefresh(on: phase), model.state == .failed { attempt += 1 }
+            if foreground.shouldRefresh(on: phase), tabIsActive, model.state == .failed { attempt += 1 }
         }
     }
 
@@ -66,17 +78,62 @@ struct FamilyAccessView: View {
 
 private struct FamilyInvitationActions: View {
     let onOpen: (FamilyScreen) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
             Text("Have an invitation?").font(AppFonts.headline)
-            Button("Join a route") { onOpen(.join) }.buttonStyle(.secondary)
-            Text("For a student or guardian with a route invitation from the school.")
-                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
-            Button("Link a student") { onOpen(.link) }.buttonStyle(.secondary)
-            Text("For a parent or guardian with a one-use student code from the school.")
-                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+            invitation("Join a route",
+                       detail: "For a student or guardian with a route invitation from the school.",
+                       destination: .join)
+            invitation("Link a student",
+                       detail: "For a parent or guardian with a one-use student code from the school.",
+                       destination: .link)
         }
+    }
+
+    @ViewBuilder
+    private func invitation(_ title: String, detail: String, destination: FamilyScreen) -> some View {
+        let identifier = destination == .link ? "family-invitation-link" : "family-invitation-join"
+        if dynamicTypeSize.isAccessibilitySize {
+            // Keep the whole action visible and tappable while its explanation wraps below it.
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Button(title) { onOpen(destination) }
+                    .buttonStyle(.secondary)
+                    .accessibilityIdentifier(identifier)
+                invitationDetail(detail)
+            }
+        } else {
+            Button { onOpen(destination) } label: {
+                HStack(spacing: AppSpacing.md) {
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        Text(title)
+                            .font(AppFonts.headline)
+                            .foregroundStyle(AppColors.textPrimary)
+                        invitationDetail(detail)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: AppSymbols.chevron)
+                        .font(AppFonts.footnote)
+                        .foregroundStyle(AppColors.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: AppSpacing.touchTarget)
+                .cardStyle()
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityHint(detail)
+            .accessibilityIdentifier(identifier)
+        }
+    }
+
+    private func invitationDetail(_ detail: String) -> some View {
+        Text(detail)
+            .font(AppFonts.callout)
+            .foregroundStyle(AppColors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

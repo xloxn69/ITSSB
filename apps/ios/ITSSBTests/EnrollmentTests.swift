@@ -60,9 +60,20 @@ final class EnrollmentDecodingTests: XCTestCase {
                                                "enrollment.myRequests.ready"),
             links: ContractFixture.decode(RequestListDTO<MyLinkRequestDTO>.self, "guardianLinks.myRequests.ready"))
         XCTAssertEqual(snapshot.enrollment.map(\.status), [.pending, .rejected])
+        XCTAssertEqual(snapshot.enrollment.map(\.requestedDirection), [.toSchool, .fromSchool])
         XCTAssertEqual(snapshot.enrollment[1].decisionReason, "Outside the service area")
         XCTAssertNil(snapshot.links[0].studentDisplayName, "a pending link reveals no student")
         XCTAssertEqual(snapshot.links[1].studentDisplayName, "Sam Example")
+    }
+
+    func testOlderRequestDoesNotTreatCompatibilityDirectionAsKnown() throws {
+        let payload = Data("""
+        {"status":"ready","requests":[{"enrollmentRequestId":"request","routeLabel":"Route",
+        "direction":"to_school","studentName":"Sam Example","status":"pending","submittedAtMs":1000}]}
+        """.utf8)
+        let dto = try JSONDecoder().decode(RequestListDTO<MyEnrollmentRequestDTO>.self, from: payload)
+        let request = try XCTUnwrap(EnrollmentMapping.enrollmentItems(dto).first)
+        XCTAssertNil(request.requestedDirection)
     }
 
     func testTripCheckInDecodes() throws {

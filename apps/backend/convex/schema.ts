@@ -37,7 +37,10 @@ export default defineSchema({
     staffAccessActive: v.optional(v.boolean()),
   })
     .index("by_token", ["tokenIdentifier"])
-    .index("by_role", ["role"]),
+    .index("by_role", ["role"])
+    // Staff driver directory: name order, and name search within one role.
+    .index("by_role_display_name", ["role", "displayName"])
+    .searchIndex("search_display_name", { searchField: "displayName", filterFields: ["role"] }),
 
   /** Immutable access commands and their original answers, scoped to the actor. */
   staffAccessRequests: defineTable({
@@ -61,7 +64,12 @@ export default defineSchema({
     revoked: v.boolean(),
     /** Family-facing name of the bus this Pi is installed in ("Bus 12"). */
     busLabel: v.optional(v.string()),
-  }).index("by_credential_hash", ["credentialHash"]),
+  })
+    .index("by_credential_hash", ["credentialHash"])
+    // Staff device inventory: device-name order, and search by either name.
+    .index("by_label", ["label"])
+    .searchIndex("search_label", { searchField: "label" })
+    .searchIndex("search_bus_label", { searchField: "busLabel" }),
 
   /**
    * One execution of an approved route version. Started and ended only by
@@ -86,9 +94,24 @@ export default defineSchema({
     serviceDate: v.optional(v.string()),
     serviceTimezone: v.optional(v.string()),
     startCapturedAtMs: v.optional(v.number()),
+    /** Driver-visible labels frozen in the accepted start, even after a rename. */
+    tripIdentity: v.optional(v.object({
+      routeVersionId: v.string(),
+      routeLabel: v.string(),
+      direction: v.union(routeDirection, v.null()),
+      busLabel: v.union(v.string(), v.null()),
+      serviceDate: v.string(),
+      serviceTimezone: v.string(),
+      startedAtMs: v.number(),
+    })),
     endRequestId: v.optional(v.string()),
     endCapturedAtMs: v.optional(v.number()),
     endedByDriverUserId: v.optional(v.id("users")),
+    /**
+     * Set when the end arrived after the ending (= starting) grant expired and
+     * was accepted under the narrow completion rule (docs/08 §6): that grant's expiry.
+     */
+    endGrantExpiredAtMs: v.optional(v.number()),
     /** Final `runSequence` boundary from the end request; bounds late history. */
     lastRunSequence: v.optional(v.union(v.number(), v.null())),
     /** Staff cancellation (docs/12 §7): who, when, and why. `endedAtMs` is set too. */
@@ -97,16 +120,31 @@ export default defineSchema({
     cancelReason: v.optional(v.string()),
     /** The bus staff sent to take over this cancelled run's route. */
     replacementDeviceId: v.optional(v.id("devices")),
+    /** Bus name at staff selection. Older plans may not have recorded it. */
+    replacementBusLabelAtSelection: v.optional(v.union(v.string(), v.null())),
     /** The replacement bus's run that took over, and on it, the run it replaced. */
     replacedByRunId: v.optional(v.id("runs")),
     replacesRunId: v.optional(v.id("runs")),
   })
     .index("by_state", ["state"])
+    .index("by_service_date", ["serviceDate"])
+    .index("by_route_version_receipt", ["routeVersionId"])
+    .index("by_accepted_bus_receipt", ["tripIdentity.busLabel"])
+    .index("by_accepted_bus_service_date", ["tripIdentity.busLabel", "serviceDate"])
+    .index("by_device_receipt", ["deviceId"])
+    .index("by_route_version_service_date", ["routeVersionId", "serviceDate"])
+    .index("by_device_service_date", ["deviceId", "serviceDate"])
     .index("by_device_state", ["deviceId", "state"])
     .index("by_route_version_state", ["routeVersionId", "state"])
+    .index("by_route_version_state_cancelled_at", ["routeVersionId", "state", "cancelledAtMs"])
     .index("by_device_start_request", ["deviceId", "startRequestId"])
     .index("by_device_end_request", ["deviceId", "endRequestId"])
     .index("by_replacement_device", ["replacementDeviceId"]),
+
+  /** Exact labels observed at accepted trip starts, searchable after device renames. */
+  tripBusNames: defineTable({ label: v.string() })
+    .index("by_label", ["label"])
+    .searchIndex("search_label", { searchField: "label" }),
 
   /** Expected riders at accepted start; never rebuilt from current assignments. */
   runRoster: defineTable({
@@ -119,6 +157,7 @@ export default defineSchema({
     driverNote: v.optional(v.string()),
   })
     .index("by_run", ["runId"])
+    .index("by_run_student", ["runId", "studentId"])
     .index("by_assignment_student", ["assignmentId", "studentId"]),
 
   /**
@@ -166,7 +205,31 @@ export default defineSchema({
     issuedByUserId: v.optional(v.id("users")),
   })
     .index("by_token_hash", ["tokenHash"])
-    .index("by_expires", ["expiresAtMs"]),
+    .index("by_expires", ["expiresAtMs"])
+    // One driver's unrevoked grants by expiry: the scoped "current grants" lookup.
+    .index("by_driver_revoked_expires", ["driverUserId", "revoked", "expiresAtMs"]),
+
+  /** Bus-created request material contains hashes only; approval still requires staff. */
+  driverSessions: defineTable({
+    deviceId: v.id("devices"),
+    credentialHash: v.string(),
+    requestId: v.string(),
+    candidateHash: v.string(),
+    pairingHash: v.string(),
+    createdAtMs: v.number(),
+    pairingExpiresAtMs: v.number(),
+    grantId: v.optional(v.id("driverGrants")),
+    approvalIntent: v.optional(v.string()),
+    downloadedAtMs: v.optional(v.number()),
+    installedAtMs: v.optional(v.number()),
+    lastCheckedAtMs: v.optional(v.number()),
+  })
+    .index("by_device_request", ["deviceId", "requestId"])
+    .index("by_pairing_hash", ["pairingHash"])
+    .index("by_candidate_hash", ["candidateHash"])
+    .index("by_grant", ["grantId"])
+    .index("by_device_created", ["deviceId", "createdAtMs"])
+    .index("by_device_installed", ["deviceId", "installedAtMs"]),
 
   /** Accepted telemetry history. `eventId` makes delivery idempotent. */
   telemetryEvents: defineTable({
@@ -294,7 +357,7 @@ export default defineSchema({
     approvedByUserId: v.optional(v.id("users")),
     approvedAtMs: v.optional(v.number()),
     effectiveFromMs: v.optional(v.number()),
-  }).index("by_route", ["routeId"]),
+  }).index("by_route", ["routeId"]).searchIndex("search_label", { searchField: "label" }),
 
   stops: defineTable({
     routeVersionId: v.id("routeVersions"),
@@ -304,7 +367,8 @@ export default defineSchema({
     /** Travel order within the version, from 0. */
     sequence: v.optional(v.number()),
     instructions: v.optional(v.string()),
-  }).index("by_route_version", ["routeVersionId"]),
+  }).index("by_route_version", ["routeVersionId"])
+    .index("by_route_version_sequence", ["routeVersionId", "sequence"]),
 
   /**
    * A stable route (docs/07 `routes`). Its approved versions are immutable;
@@ -314,8 +378,12 @@ export default defineSchema({
     label: v.string(),
     direction: routeDirection,
     currentVersionId: v.optional(v.id("routeVersions")),
+    scheduledRevisionId: v.optional(v.id("routeRevisionSchedules")),
     createdAtMs: v.number(),
-  }),
+  })
+    // Staff find a route's invitations by its name, and name a student's route without reading its recorded path.
+    .searchIndex("search_label", { searchField: "label" })
+    .index("by_current_version", ["currentVersionId"]),
 
   /**
    * A driver-recorded route awaiting staff review (docs/12 §4). Approval
@@ -369,8 +437,12 @@ export default defineSchema({
   /** A student record. `userId` is the student's own account, if they have one. */
   students: defineTable({
     displayName: v.string(),
+    familyLabel: v.optional(v.string()),
+    familyLabelRevision: v.optional(v.number()),
     userId: v.optional(v.id("users")),
-  }).index("by_user", ["userId"]).searchIndex("search_display_name", { searchField: "displayName" }),
+  }).index("by_user", ["userId"]).searchIndex("search_display_name", { searchField: "displayName" })
+    // Other records named exactly the same, so staff are warned wherever they fall in a list.
+    .index("by_display_name", ["displayName"]),
 
   /** A staff-approved student → route version → stop relationship (docs/07). */
   assignments: defineTable({
@@ -392,7 +464,65 @@ export default defineSchema({
     seatNoteCapturedAtMs: v.optional(v.number()),
   })
     .index("by_student", ["studentId"])
+    // A student's approved routes, read exactly however many ended before them.
+    .index("by_student_status", ["studentId", "status"])
     .index("by_route_version", ["routeVersionId"]),
+
+  /**
+   * Immutable log of assignments moved onto, or removed by, an approved route
+   * revision (docs/08 §11). A moved assignment keeps its ID; this row keeps
+   * where it was, so history and queued trip actions stay attributable.
+   */
+  assignmentMigrations: defineTable({
+    assignmentId: v.id("assignments"),
+    studentId: v.id("students"),
+    /** The revision whose approval made this change. */
+    newRouteVersionId: v.id("routeVersions"),
+    fromRouteVersionId: v.id("routeVersions"),
+    fromStopId: v.id("stops"),
+    /** Absent when the assignment was removed from the route instead of moved. */
+    toStopId: v.optional(v.id("stops")),
+    action: v.union(v.literal("moved"), v.literal("removed")),
+    reason: v.optional(v.string()),
+    byUserId: v.id("users"),
+    atMs: v.number(),
+  })
+    .index("by_assignment", ["assignmentId", "atMs"])
+    .index("by_new_version", ["newRouteVersionId"]),
+
+  /** A staff-reviewed plan stays separate from approved versions until activation. */
+  routeRevisionSchedules: defineTable({
+    draftId: v.id("routeDrafts"),
+    routeId: v.id("routes"),
+    fromVersionId: v.id("routeVersions"),
+    requestId: v.string(),
+    reviewedByUserId: v.id("users"),
+    reviewedAtMs: v.number(),
+    effectiveServiceDate: v.string(),
+    serviceTimezone: v.string(),
+    effectiveAtMs: v.number(),
+    reviewedAssignmentStops: v.array(v.object({ assignmentId: v.string(), stopId: v.string() })),
+    stopMapping: v.array(v.object({ stopId: v.string(), toSequence: v.union(v.number(), v.null()) })),
+    removalReason: v.optional(v.string()),
+    reviewReason: v.optional(v.string()),
+    state: v.union(v.literal("scheduled"), v.literal("waiting_for_trip"), v.literal("needs_review"),
+      v.literal("applied"), v.literal("cancelled")),
+    reviewMessage: v.optional(v.string()),
+    appliedVersionId: v.optional(v.id("routeVersions")),
+  })
+    .index("by_draft", ["draftId"])
+    .index("by_draft_request", ["draftId", "requestId"]),
+
+  /** An office stop change retains the assignment identity and both stops. */
+  assignmentStopChanges: defineTable({
+    assignmentId: v.id("assignments"),
+    routeVersionId: v.id("routeVersions"),
+    fromStopId: v.id("stops"),
+    fromStopLabel: v.string(),
+    toStopId: v.id("stops"),
+    byUserId: v.id("users"),
+    atMs: v.number(),
+  }).index("by_assignment", ["assignmentId", "atMs"]),
 
   /** A school-approved guardian → student link. Never created by a name search. */
   guardianLinks: defineTable({
@@ -408,7 +538,9 @@ export default defineSchema({
   })
     .index("by_guardian", ["guardianUserId"])
     .index("by_guardian_student", ["guardianUserId", "studentId"])
-    .index("by_student", ["studentId"]),
+    .index("by_student", ["studentId"])
+    // A student's approved guardians, read exactly however many links ended before them.
+    .index("by_student_status", ["studentId", "status"]),
 
   /**
    * A scoped opaque token (docs/09 §2–§3): a route enrollment invitation, a
@@ -445,7 +577,11 @@ export default defineSchema({
   })
     .index("by_token_hash", ["tokenHash"])
     .index("by_purpose", ["purpose", "issuedAtMs"])
-    .index("by_run", ["runId"]),
+    .index("by_run", ["runId"])
+    // Staff invitation lists: one route's or one student's invitations, newest first, and staff codes by name.
+    .index("by_route_issued", ["routeId", "issuedAtMs"])
+    .index("by_student_issued", ["studentId", "issuedAtMs"])
+    .searchIndex("search_display_name", { searchField: "displayName", filterFields: ["purpose"] }),
 
   /**
    * Attendance records (docs/09 §6–§9). Append-only: a correction is a new
@@ -464,12 +600,14 @@ export default defineSchema({
     viaDeviceId: v.optional(v.id("devices")),
     challengeId: v.optional(v.id("scopedTokens")),
     correctsCheckInId: v.optional(v.id("checkIns")),
+    originalRecordedAtMs: v.optional(v.number()),
     reason: v.optional(v.string()),
     /** When it happened (device capture time for a queued action). */
     recordedAtMs: v.number(),
     receivedAtMs: v.number(),
   })
     .index("by_run_student_phase", ["runId", "studentId", "phase"])
+    .index("by_run_student_phase_source", ["runId", "studentId", "phase", "source"])
     .index("by_run_assignment_phase", ["runId", "assignmentId", "phase"])
     .index("by_run_assignment_phase_source", ["runId", "assignmentId", "phase", "source"])
     .index("by_run", ["runId"]),
@@ -508,6 +646,8 @@ export default defineSchema({
     routeId: v.id("routes"),
     /** The route version whose stops were offered. */
     routeVersionId: v.id("routeVersions"),
+    /** Direction offered when submitted. Older requests can resolve it from the route. */
+    requestedDirection: v.optional(routeDirection),
     studentName: v.string(),
     /** Private. Returned only to staff review, never to drivers or other families. */
     address: v.string(),
@@ -535,7 +675,10 @@ export default defineSchema({
     requestId: v.string(),
     invitationId: v.id("scopedTokens"),
     studentId: v.id("students"),
+    /** Typed by the requester; a claim for staff to check. */
     guardianName: v.string(),
+    /** Verified sign-in claims captured at request time. Absent on older rows. */
+    applicantAccount: v.optional(v.object({ displayName: v.union(v.string(), v.null()), verifiedEmail: v.union(v.string(), v.null()) })),
     status: v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")),
     submittedAtMs: v.number(),
     reviewedByUserId: v.optional(v.id("users")),
@@ -555,6 +698,7 @@ export default defineSchema({
     userId: v.id("users"),
     assignmentId: v.id("assignments"),
     approachingEnabled: v.boolean(),
+    tripUpdatesEnabled: v.optional(v.boolean()),
     approachingMinutes: v.number(),
     updatedAtMs: v.number(),
     lastRequestId: v.string(),
@@ -606,6 +750,18 @@ export default defineSchema({
     .index("by_logical_key", ["logicalKey"])
     .index("by_user_created", ["userId", "createdAtMs"]),
 
+  /** Historical operational facts, separate from estimate-only alerts for older clients. */
+  tripAlerts: defineTable({
+    logicalKey: v.string(),
+    type: v.union(v.literal("trip_cancelled"), v.literal("replacement_started")),
+    userId: v.id("users"),
+    assignmentId: v.id("assignments"),
+    runId: v.id("runs"),
+    createdAtMs: v.number(),
+  })
+    .index("by_logical_key", ["logicalKey"])
+    .index("by_user_created", ["userId", "createdAtMs"]),
+
   /**
    * The delivery outbox (docs/10 §9): one job per alert and push token,
    * written in the same transaction as the alert, before any send. A worker
@@ -613,7 +769,7 @@ export default defineSchema({
    * preference, and token.
    */
   notificationJobs: defineTable({
-    alertId: v.id("alerts"),
+    alertId: v.union(v.id("alerts"), v.id("tripAlerts")),
     userId: v.id("users"),
     runId: v.id("runs"),
     pushTokenId: v.id("pushTokens"),
@@ -641,6 +797,15 @@ export default defineSchema({
     .index("by_run_state", ["runId", "state"])
     // Convex orders every index by _creationTime last: oldest job per state.
     .index("by_state_created", ["state"]),
+
+  /** Office information published by active staff to signed-in families. */
+  schoolTransportContact: defineTable({
+    scope: v.literal("school"),
+    officeName: v.string(),
+    phone: v.union(v.string(), v.null()),
+    email: v.union(v.string(), v.null()),
+    hours: v.union(v.string(), v.null()),
+  }).index("by_scope", ["scope"]),
 
   /** Staff-configured service zone for this deployment's single school. */
   schoolServiceSettings: defineTable({

@@ -12,6 +12,8 @@ struct InvitationCodeInput: View {
     @State private var problem = false
     @State private var wantsManualEntry = false
     @FocusState private var manualFocused: Bool
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.scenePhase) private var scenePhase
 
     init(purpose: ScopedToken.Purpose, codeText: Binding<String>, locked: Bool,
@@ -30,9 +32,13 @@ struct InvitationCodeInput: View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             switch cameraEntry.access {
             case .ready, .needsRequest:
-                Button { Task { await cameraEntry.open { !locked } } } label: {
+                Button {
+                    if manualFocused { manualFocused = false }
+                    Task { await cameraEntry.open { !locked } }
+                } label: {
                     Label(purpose.scanTitle, systemImage: AppSymbols.checkIn)
                 }
+                .buttonStyle(.borderless)
             case .denied:
                 Text("Camera access is off. Enter the school code below, or enable the camera in Settings.")
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
@@ -44,7 +50,7 @@ struct InvitationCodeInput: View {
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             case nil: EmptyView()
             }
-            TextField("ABCD-EFGH-JKMN-PQRS-TVWX", text: $codeText)
+            TextField("Enter school code", text: $codeText)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
@@ -52,28 +58,41 @@ struct InvitationCodeInput: View {
                 .accessibilityLabel(purpose == .routeEnrollment ? "Route invitation code" : "Guardian invitation code")
                 .accessibilityIdentifier(purpose == .routeEnrollment
                                          ? "invitation.manual.route" : "invitation.manual.guardian")
+                .accessibilityHidden(!tabIsActive)
+                .tabInputVisibility()
             if problem {
                 Text("That isn't a supported \(purpose == .routeEnrollment ? "route" : "guardian") invitation. "
                      + "Enter the matching code from your school. Your previous code hasn't changed.")
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+                    .accessibilityIdentifier("invitation.scan.rejection")
             }
         }
-        .disabled(locked)
-        .onAppear { cameraEntry.appear() }
+        .disabled(locked || !tabIsActive)
+        .onChange(of: tabIsActive, initial: true) { _, active in
+            if active { cameraEntry.appear() } else {
+                manualFocused = false
+                wantsManualEntry = false
+                cameraEntry.disappear()
+            }
+        }
         .task {
             #if DEBUG
             if DebugLaunch.opens == "invitationCamera" { await cameraEntry.open { !locked } }
             #endif
         }
-        .onDisappear { cameraEntry.disappear() }
+        .onDisappear {
+            manualFocused = false
+            cameraEntry.disappear()
+        }
         .onChange(of: locked) { _, value in if value { cameraEntry.cancel() } }
         .onChange(of: codeText) { problem = false }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { cameraEntry.cancel() }
-            if phase == .active { cameraEntry.refresh() }
+            if tabIsActive, phase == .active { cameraEntry.refresh() }
         }
         .sheet(isPresented: $cameraEntry.isPresented, onDismiss: {
-            if wantsManualEntry { manualFocused = true; wantsManualEntry = false }
+            if wantsManualEntry, tabIsActive { manualFocused = true }
+            wantsManualEntry = false
         }) {
             QRScannerView(driver: scannerDriver(), purpose: purpose,
                           onCancel: { cameraEntry.cancel() }, onManual: {

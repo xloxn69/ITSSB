@@ -11,6 +11,8 @@
 import type { SCHEMA_VERSION } from "./index.js";
 import type { TokenProblem } from "./enrollment.js";
 import type { StaffRunReport } from "./runReports.js";
+import type { RouteDirection } from "./staff.js";
+import type { InventorySearchRefused } from "./staffInventory.js";
 import type { AccessUnavailable, Eta } from "./tracking.js";
 
 type Envelope = { schemaVersion: typeof SCHEMA_VERSION; serverNowMs: number };
@@ -44,6 +46,8 @@ export interface CheckInRecord {
   recordedAtMs: number;
   /** When the server accepted it. */
   receivedAtMs: number;
+  /** Present on a post-trip amendment. The original event time, separate from this amendment. */
+  originalRecordedAtMs?: number;
 }
 
 // MARK: checkIns:record (student)
@@ -233,6 +237,8 @@ export interface CorrectAttendanceAction extends RosterActionBase {
   status: AttendanceStatus;
   /** The record being corrected; kept, never erased. */
   correctsCheckInId: string;
+  /** Optional compare-before-correct guard for a quick correction of a specific tap. */
+  expectedCurrentCheckInId?: string;
   reason: string;
 }
 
@@ -337,6 +343,10 @@ export function validateRosterAction(body: unknown): Checked<RosterAction> {
       if (typeof b.correctsCheckInId !== "string" || !ID.test(b.correctsCheckInId)) {
         return { ok: false, message: "Bad correctsCheckInId." };
       }
+      if (b.expectedCurrentCheckInId !== undefined &&
+          (typeof b.expectedCurrentCheckInId !== "string" || !ID.test(b.expectedCurrentCheckInId) || b.expectedCurrentCheckInId !== b.correctsCheckInId)) {
+        return { ok: false, message: "Bad expectedCurrentCheckInId." };
+      }
       if (!optText(b.reason, MAX_DRIVER_NOTE_LENGTH) || b.reason === null) return { ok: false, message: "A reason is required." };
       break;
     case "setSeatNote":
@@ -357,6 +367,8 @@ export function validateRosterAction(body: unknown): Checked<RosterAction> {
 
 export interface RunAttendanceStudent {
   assignmentId: string;
+  /** On a completed trip when the recorded event used a different assignment from the roster. */
+  amendmentAssignmentId?: string;
   studentDisplayName: string;
   stopLabel: string;
   seatLabel: string | null;
@@ -385,8 +397,10 @@ export type RunHistoryEvent =
       atMs: number;
       byName: string | null;
       reason: string | null;
-      /** The bus staff sent to take over, or null for a plain cancellation. */
+      /** The bus name when staff made the selection, or null when unrecorded. */
       replacementBusLabel: string | null;
+      /** Present for a selection even when the original name is unavailable. */
+      replacementSelected?: boolean;
     }
   /** This run took over a cancelled run's route; `atMs` is this run's start. */
   | { kind: "replaces"; atMs: number; run: LinkedRun }
@@ -410,7 +424,10 @@ export type RunAttendanceResult =
       runId: string;
       routeLabel: string;
       runState: "scheduled" | "active" | "completed" | "cancelled";
+      /** Server acceptance time. */
       startedAtMs: number | null;
+      /** Original start time on the bus, omitted if unrecorded. */
+      startCapturedAtMs?: number;
       students: RunAttendanceStudent[];
       /** True only with a captured expected roster; false or omitted means unknown.
        * When false, students contains recorded events only, never inferred members. */
@@ -425,13 +442,38 @@ export type RunAttendanceResult =
   | (Envelope & { status: "not_found" })
   | AccessUnavailable;
 
-export interface RecentRun {
+/** Optional context of a staff-only history result, based on the saved trip IDs. */
+export interface StaffTripContext {
+  /** Undefined for older runs. Null means the device had no bus name when the start was accepted. */
+  busLabelAtAcceptance?: string | null;
+  routeVersionId?: string;
+  deviceId?: string;
+  direction?: RouteDirection;
+}
+
+export const STAFF_TRIP_RECORD_CONTEXTS = ["recorded_boarded", "recorded_not_boarded", "no_record"] as const;
+export type StaffTripRecordContext = (typeof STAFF_TRIP_RECORD_CONTEXTS)[number];
+
+/** Evidence for a selected student, never inferred from their current assignment. */
+export interface StaffTripStudentAttendance {
+  roster: { studentDisplayName: string; stopLabel: string } | null;
+  checkIn: CheckInRecord | null;
+}
+
+export interface RecentRun extends StaffTripContext {
+  studentAttendance?: StaffTripStudentAttendance;
   runId: string;
   routeLabel: string;
   busLabel: string | null;
   state: "scheduled" | "active" | "completed" | "cancelled";
   startedAtMs: number | null;
   endedAtMs: number | null;
+  /** Original school day, absent on legacy runs with no recorded day. */
+  serviceDate?: string;
+  /** Bus-reported start time, when recorded separately from server acceptance. */
+  startCapturedAtMs?: number;
+  /** Server creation time, independent of the trip start and service date. */
+  receivedAtMs?: number;
   /** Captured expected roster size only when expectedRosterAvailable is true.
    * With false, 0 is a compatibility placeholder, not a known empty roster. */
   assignedCount: number;
@@ -447,6 +489,25 @@ export type StaffTripPageResult =
   | (Envelope & { status: "ready"; runs: RecentRun[]; nextCursor: string | null })
   | AccessUnavailable;
 
+/** One immutable version available to staff for filtering trip history. */
+export interface StaffTripRouteChoice {
+  routeVersionId: string;
+  label: string;
+  terminalStopLabel?: string;
+  direction?: RouteDirection;
+  versionNumber?: number;
+}
+
+export type StaffTripRouteChoicesResult =
+  | (Envelope & { status: "ready"; versions: StaffTripRouteChoice[]; nextCursor: string | null })
+  | InventorySearchRefused
+  | AccessUnavailable;
+
+export type StaffTripBusChoicesResult =
+  | (Envelope & { status: "ready"; names: { label: string }[]; nextCursor: string | null })
+  | InventorySearchRefused
+  | AccessUnavailable;
+
 export type StaffActionResult =
   | (Envelope & { status: "accepted" | "already_recorded"; checkIn: CheckInRecord | null })
   | (Envelope & { status: "refused"; code: "not_found" | "run_not_active" | "reason_required" | "already_removed" | "correction_target_invalid"; message: string })
@@ -454,6 +515,8 @@ export type StaffActionResult =
 
 /** Office-only command. A submitted identity always keeps its exact payload. */
 export interface StaffAttendanceCorrection {
+  /** Explicitly amend a completed trip. Omit for an active-trip correction. */
+  historicalAmendment?: true;
   requestId: string;
   runId: string;
   assignmentId: string;

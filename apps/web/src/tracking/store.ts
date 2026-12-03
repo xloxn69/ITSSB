@@ -36,6 +36,7 @@ export interface TrackingSource {
     requestId: string;
     assignmentId: string;
     approachingEnabled: boolean;
+    tripUpdatesEnabled?: boolean;
     approachingMinutes: number;
   }): Promise<unknown>;
   /**

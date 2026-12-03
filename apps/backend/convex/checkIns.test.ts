@@ -299,6 +299,26 @@ describe("device roster and QR codes", () => {
     expect(res.body.error?.code).toBe(code);
   });
 
+  it.each(["completed", "cancelled"] as const)("does not serve new stop assignments for a %s trip", async state => {
+    const { t, runA, a1, a2 } = await setup();
+    const request = { schemaVersion: 1, driverOperatingGrant: GRANT_A, runId: runA };
+    const ready = await post(t, "/device/v1/roster", SECRET_A, request);
+    expect(ready.status).toBe(200);
+    expect(ready.body.students).toEqual(expect.arrayContaining([
+      expect.objectContaining({ assignmentId: a1, stopLabel: "Maple Court" }),
+    ]));
+    await t.run(async ctx => {
+      await ctx.db.patch(runA, { state });
+      const different = await ctx.db.get(a2);
+      if (!different) throw new Error("Missing fixture stop");
+      await ctx.db.patch(a1, { stopId: different.stopId });
+    });
+    const denied = await post(t, "/device/v1/roster", SECRET_A, request);
+    expect(denied.status).toBe(403);
+    expect(denied.body.error?.code).toBe("RUN_NOT_AUTHORIZED");
+    expect(denied.body.students).toBeUndefined();
+  });
+
   it("the roster lists the run's students in stop order, without private fields", async () => {
     const { t, runA } = await setup();
     await scan(t, STUDENT_1, runA);
@@ -409,6 +429,38 @@ describe("driver roster actions", () => {
       capturedAtMs: Date.now() - HOUR,
     });
     expect(res.body).toMatchObject({ status: "rejected", code: "run_not_authorized" });
+  });
+
+  it("a guarded quick correction refuses a newer record instead of replacing it", async () => {
+    const { t, runA, a1 } = await setup();
+    const scanned = (await scan(t, STUDENT_1, runA)) as { checkIn: { checkInId: string } };
+    const initial = scanned.checkIn.checkInId;
+    const newer = await post(t, "/device/v1/roster-actions", SECRET_A, {
+      ...action("correctAttendance", { runId: runA, assignmentId: a1, status: "not_boarded", correctsCheckInId: initial, reason: "Office checked" }, "office-before-undo"),
+      capturedAtMs: Date.now() - 1000,
+    });
+    expect(newer.body).toMatchObject({ status: "accepted" });
+    const command = action("correctAttendance", { runId: runA, assignmentId: a1, status: "boarded", correctsCheckInId: initial,
+      expectedCurrentCheckInId: initial, reason: "Recorded the wrong attendance" }, "guarded-undo-request");
+    const refused = await post(t, "/device/v1/roster-actions", SECRET_A, command);
+    expect(refused.body).toMatchObject({ status: "rejected", code: "correction_target_invalid" });
+    expect((await post(t, "/device/v1/roster-actions", SECRET_A, command)).body).toMatchObject({ status: "rejected", code: "correction_target_invalid" });
+    const view = await as(t, STAFF).query(api.checkIns.runAttendance, { runId: runA });
+    expect((view as { students: { current: { status: string } | null }[] }).students.filter(s => s.current).map(s => s.current?.status)).toEqual(["not_boarded"]);
+  });
+
+  it("a guarded correction appends once while keeping the original record", async () => {
+    const { t, runA, a1 } = await setup();
+    const scanned = (await scan(t, STUDENT_1, runA)) as { checkIn: { checkInId: string } };
+    const target = scanned.checkIn.checkInId;
+    const command = action("correctAttendance", { runId: runA, assignmentId: a1, status: "not_boarded", correctsCheckInId: target,
+      expectedCurrentCheckInId: target, reason: "Recorded the wrong attendance" }, "guarded-accepted-request");
+    const first = await post(t, "/device/v1/roster-actions", SECRET_A, command);
+    expect(first.body).toMatchObject({ status: "accepted", checkIn: { source: "staff_correction", status: "not_boarded" } });
+    expect((await post(t, "/device/v1/roster-actions", SECRET_A, command)).body).toMatchObject({ status: first.body.status, checkIn: first.body.checkIn });
+    const history = await t.run(ctx => ctx.db.query("checkIns").collect());
+    expect(history).toHaveLength(2);
+    expect(history.some(row => row._id === target)).toBe(true);
   });
 
   it("an older queued correction does not override a newer one", async () => {

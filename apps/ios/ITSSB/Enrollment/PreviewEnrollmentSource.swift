@@ -6,7 +6,7 @@ import Foundation
 struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
-        case requestsRetry
+        case requestsRetry, requestsLegacyDirection, checkInRetry, tripReadRetry, checkInDirections
         case receipts, receiptsCorrected, receiptsEmpty, receiptsDenied, receiptsFailure, receiptsRetry
         case receiptsCollapse, receiptsPreviousRun
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
@@ -16,6 +16,8 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
     private let requestRecovery = PreviewRequestRecovery()
     private let receiptRecovery = PreviewRequestRecovery()
     private let receiptRestarts = PreviewReceiptRestarts()
+    private let checkInRecovery = PreviewCheckInRecovery()
+    private let tripRecovery = PreviewRequestRecovery()
 
     static let stops = [
         EligibleStop(id: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner"),
@@ -27,6 +29,14 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
     func preview(token: String) async throws -> PreviewResult {
         if token.hasPrefix("EXP") { return .problem(.expired) }
         if token.hasPrefix("GRD") { return .problem(.wrongPurpose) }
+        if token.hasPrefix("AFT") {
+            return .ready(InvitationPreview(routeLabel: "Route 17 Afternoon", towardSchool: false,
+                                            expiresAt: Date().addingTimeInterval(3 * 86_400),
+                                            stops: [EligibleStop(id: "demo_stop_011", label: "Cedar Park",
+                                                                 sequence: 0, instructions: nil)],
+                                            applicantAccount: EnrollmentApplicantAccount(
+                                                displayName: "Alex Fictional", verifiedEmail: "alex@example.invalid")))
+        }
         return .ready(InvitationPreview(routeLabel: "Route 17 Morning", towardSchool: true,
                                         expiresAt: Date().addingTimeInterval(3 * 86_400), stops: Self.stops,
                                         applicantAccount: variant == .noAccountInfo ? nil : EnrollmentApplicantAccount(
@@ -59,11 +69,12 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
                 EnrollmentRequestItem(id: "r1", studentName: "Alex Fictional", routeLabel: "Route 17 Morning",
                                       requestedStopLabel: "Oak & Pine", status: .pending,
                                       submittedAt: now.addingTimeInterval(-1_800), decisionReason: nil,
-                                      relationship: .guardian),
+                                      relationship: .guardian,
+                                      requestedDirection: variant == .requestsLegacyDirection ? nil : .toSchool),
                 EnrollmentRequestItem(id: "r2", studentName: "Alex Fictional", routeLabel: "Route 4 Afternoon",
                                       requestedStopLabel: nil, status: .rejected,
                                       submittedAt: now.addingTimeInterval(-90_000),
-                                      decisionReason: "Outside the service area")
+                                      decisionReason: "Outside the service area", requestedDirection: .fromSchool)
             ],
             links: [
                 LinkRequestItem(id: "l1", status: .approved, submittedAt: now.addingTimeInterval(-200_000),
@@ -74,8 +85,20 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
         return AsyncThrowingStream { $0.yield(snapshot) }
     }
 
+    static let defaultCheckIn = OwnAssignment(PreviewFixtures.assignment, in: [PreviewFixtures.assignment])
+    static let schoolwardCheckIn = OwnAssignment(id: "demo_assignment_001", routeLabel: "Route 17",
+                                                 studentLabel: "Sam Example", direction: .toSchool,
+                                                 stopLabel: "Oak & Pine")
+    static let homewardCheckIn = OwnAssignment(id: "demo_assignment_homeward", routeLabel: "Route 17",
+                                               studentLabel: "Sam Example", direction: .fromSchool,
+                                               stopLabel: "Maple Court")
+
     func ownAssignments() -> AsyncThrowingStream<[OwnAssignment], Error> {
-        let own = variant == .guardian ? [] : [OwnAssignment(id: "demo_assignment_001", routeLabel: "Route 17 Morning")]
+        let own: [OwnAssignment] = switch variant {
+        case .guardian: []
+        case .checkInDirections: [Self.schoolwardCheckIn, Self.homewardCheckIn]
+        default: [Self.defaultCheckIn]
+        }
         return AsyncThrowingStream { $0.yield(own) }
     }
 
@@ -97,12 +120,18 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
                 id: "current_receipt", boarded: !corrected, source: corrected ? .staffCorrection : .studentQrClaim,
                 recordedAt: Date().addingTimeInterval(-240), receivedAt: Date().addingTimeInterval(-200)))) }
         }
-        let record = variant == .recorded || variant == .corrected
+        let homeward = variant == .checkInDirections && assignmentId == Self.homewardCheckIn.id
+        let record = variant == .recorded || variant == .corrected || homeward
             ? CheckInRecord(id: "c1", boarded: variant != .corrected,
                             source: variant == .corrected ? .staffCorrection : .studentQrClaim,
                             recordedAt: Date().addingTimeInterval(-240))
             : nil
-        let trip = TripCheckIn(runId: variant == .noTrip ? nil : "demo_run_001", record: record)
+        let runId = homeward ? "demo_run_homeward" : "demo_run_001"
+        let trip = TripCheckIn(runId: variant == .noTrip ? nil : runId, record: record)
+        // The first read fails; Try again on the same screen reads the current trip.
+        if variant == .tripReadRetry, tripRecovery.failFirst() {
+            return AsyncThrowingStream { $0.finish(throwing: URLError(.networkConnectionLost)) }
+        }
         return AsyncThrowingStream { $0.yield(trip) }
     }
 
@@ -136,6 +165,10 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
 
     func recordCheckIn(requestId: String, token: String, runId: String) async throws -> CommandOutcome {
         if variant == .offline { throw URLError(.notConnectedToInternet) }
+        if variant == .checkInRetry,
+           try !checkInRecovery.matchesOriginal(requestId: requestId, token: token, runId: runId) {
+            return .refused(code: "changed_command", message: "The retry didn't match the original check-in.")
+        }
         if token.hasPrefix("EXP") { return .problem(.expired) }
         return .recorded(CheckInRecord(id: "c9", boarded: true, source: .studentQrClaim, recordedAt: Date()),
                          alreadyRecorded: false)
@@ -158,6 +191,28 @@ private final class PreviewReceiptRestarts: @unchecked Sendable {
                 source: restarted ? .staffCorrection : .studentQrClaim,
                 recordedAt: Date(timeIntervalSince1970: 1_796_092_200),
                 receivedAt: Date(timeIntervalSince1970: 1_796_092_220))))
+        }
+    }
+}
+
+/// A lost first acknowledgement; only an identical command can produce the fictional receipt.
+private final class PreviewCheckInRecovery: @unchecked Sendable {
+    private struct Command: Equatable {
+        let requestId: String
+        let token: String
+        let runId: String
+    }
+    private let lock = NSLock()
+    private var original: Command?
+
+    func matchesOriginal(requestId: String, token: String, runId: String) throws -> Bool {
+        try lock.withLock {
+            let command = Command(requestId: requestId, token: token, runId: runId)
+            guard let original else {
+                self.original = command
+                throw URLError(.networkConnectionLost)
+            }
+            return original == command
         }
     }
 }
@@ -195,8 +250,7 @@ enum PreviewScreens {
             JoinRouteView(model: JoinRouteViewModel(source: source), camera: camera(source),
                           scannerDriver: { scanner(source) })
         case .linkScan:
-            LinkStudentView(model: LinkStudentViewModel(source: source), camera: camera(source),
-                            scannerDriver: { scanner(source) })
+            PreviewLinkDraft(source: source, camera: camera(source), scannerDriver: { scanner(source) })
         case .joinForm: JoinRouteView(model: join(source, code: "DEMX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinExpired: JoinRouteView(model: join(source, code: "EXPX-7K2M-9QXR-4TVW-8ZPN"))
         case .joinSent, .joinUnconfirmed:
@@ -207,17 +261,17 @@ enum PreviewScreens {
             DrivenLink(model: LinkStudentViewModel(source: source, initialCode: "MMMM-NNNN-PPPP-QQQQ-RRRR"),
                        onViewTrips: onViewTrips)
         case .checkInRoute:
+            let homeward = (source as? PreviewEnrollmentSource)?.variant == .checkInDirections
             CheckInView(model: CheckInViewModel(source: source,
-                                                assignment: OwnAssignment(id: "demo_assignment_001",
-                                                                          routeLabel: "Route 17 Morning")),
+                                                assignment: homeward ? PreviewEnrollmentSource.homewardCheckIn
+                                                    : PreviewEnrollmentSource.defaultCheckIn),
                         camera: camera(source), scannerDriver: {
                 let variant = (source as? PreviewEnrollmentSource)?.variant ?? .normal
                 return variant.usesPreviewCamera ? PreviewScannerDriver(variant: variant) : CameraCapture()
             })
         case .checkInAccepted:
             DrivenCheckIn(model: CheckInViewModel(source: source,
-                                                  assignment: OwnAssignment(id: "demo_assignment_001",
-                                                                            routeLabel: "Route 17 Morning")))
+                                                  assignment: PreviewEnrollmentSource.defaultCheckIn))
         default: EmptyView()
         }
     }
@@ -244,6 +298,24 @@ enum PreviewScreens {
         model.relationship = (source as? PreviewEnrollmentSource)?.guardianEnrollment == true ? .guardian : .student
         model.applicantName = model.relationship == .guardian ? "Jordan Guardian" : ""
         return model
+    }
+}
+
+/// A preview destination owns the same draft across shell and focus updates.
+private struct PreviewLinkDraft: View {
+    @State private var model: LinkStudentViewModel
+    let camera: CameraPermission
+    let scannerDriver: () -> any ScannerDriver
+
+    init(source: any EnrollmentSource, camera: CameraPermission,
+         scannerDriver: @escaping () -> any ScannerDriver) {
+        _model = State(initialValue: LinkStudentViewModel(source: source))
+        self.camera = camera
+        self.scannerDriver = scannerDriver
+    }
+
+    var body: some View {
+        LinkStudentView(model: model, camera: camera, scannerDriver: scannerDriver)
     }
 }
 

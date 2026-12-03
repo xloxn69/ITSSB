@@ -28,6 +28,7 @@ class CheckInRecord:
     source: CheckInSource
     recorded_at_ms: int
     received_at_ms: int
+    original_recorded_at_ms: int | None = None
 
     @staticmethod
     def from_wire(d: dict[str, Any]) -> CheckInRecord:
@@ -37,6 +38,9 @@ class CheckInRecord:
             source=d["source"],
             recorded_at_ms=int(d["recordedAtMs"]),
             received_at_ms=int(d["receivedAtMs"]),
+            original_recorded_at_ms=(
+                int(d["originalRecordedAtMs"]) if "originalRecordedAtMs" in d else None
+            ),
         )
 
 
@@ -170,6 +174,7 @@ class RosterAction:
     captured_at_ms: int
     assignment_id: str
     fields: tuple[tuple[str, Any], ...] = ()
+    expected_current_check_in_id: str | None = None
 
     def to_wire(self, driver_operating_grant: str) -> dict[str, Any]:
         body: dict[str, Any] = {
@@ -181,6 +186,8 @@ class RosterAction:
             "assignmentId": self.assignment_id,
         }
         body.update(dict(self.fields))
+        if self.expected_current_check_in_id is not None:
+            body["expectedCurrentCheckInId"] = self.expected_current_check_in_id
         return body
 
 

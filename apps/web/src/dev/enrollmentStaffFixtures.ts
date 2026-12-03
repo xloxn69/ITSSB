@@ -4,6 +4,7 @@
  * rules mirrored loosely so each page state can be seen. The real rules live
  * in apps/backend/convex/{enrollment,guardianLinks,checkIns,routes}.ts.
  */
+import { localDate } from "@itssb/contracts";
 import type {
   AuditEntry,
   CheckInRecord,
@@ -109,6 +110,7 @@ export function enrollmentFixtureState(empty: boolean) {
     {
       linkRequestId: "demo_link_request_001",
       guardianName: "Jordan Guardian",
+      applicantAccount: { displayName: "Jordan Guardian", verifiedEmail: "jordan.guardian@example.invalid" },
       studentId: "demo_student_001",
       studentDisplayName: "Sam Example",
       status: "pending",
@@ -177,10 +179,17 @@ export function enrollmentFixtureState(empty: boolean) {
   const runs: RecentRun[] = [
     {
       runId: "demo_run_001",
+      routeVersionId: "demo_route_version_003",
+      deviceId: "demo_device_001",
+      busLabelAtAcceptance: "Bus 12",
+      direction: "to_school",
       routeLabel: "Route 17 Morning",
       busLabel: "Bus 12",
       state: "active",
+      serviceDate: localDate(now - 22 * MIN, "America/New_York"),
       startedAtMs: now - 22 * MIN,
+      startCapturedAtMs: now - 27 * MIN,
+      receivedAtMs: now - 22 * MIN,
       endedAtMs: null,
       expectedRosterAvailable: true,
       assignedCount: 3,
@@ -210,6 +219,8 @@ export function enrollmentFixtureState(empty: boolean) {
     },
     {
       runId: "demo_run_000",
+      routeVersionId: "demo_route_version_unrecorded",
+      deviceId: "demo_device_002",
       routeLabel: "Route 4 Afternoon",
       busLabel: "Bus 7",
       state: "completed",
@@ -315,6 +326,7 @@ export function enrollmentFixtureState(empty: boolean) {
     },
   ];
   const histories = new Map<string, RunHistoryEvent[]>([
+    ["demo_run_001", [{ kind: "started", atMs: now - 27 * MIN, driverName: "Dana Driver", busLabel: "Bus 12" }]],
     [
       "demo_run_002",
       [
@@ -328,7 +340,8 @@ export function enrollmentFixtureState(empty: boolean) {
           reason: "Family moved to another school.",
           source: "driver_device",
         },
-        { kind: "cancelled", atMs: now - 55 * MIN, byName: "Riley Staff", reason: "Flat tire at Cedar Park.", replacementBusLabel: "Bus 30" },
+        { kind: "cancelled", atMs: now - 55 * MIN, byName: "Riley Staff", reason: "Flat tire at Cedar Park.",
+          replacementBusLabel: null, replacementSelected: true },
         { kind: "replaced_by", atMs: now - 40 * MIN, run: { runId: "demo_run_003", busLabel: "Bus 30", state: "active" } },
       ],
     ],
@@ -369,11 +382,39 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
       return env({ status: "ready", invitations: state.invitations });
     case "students:list":
       return env({ status: "ready", students: state.students });
-    case "checkIns:tripPage": {
-      const matches = state.runs.filter(run => !args.state || run.state === args.state);
+    case "checkIns:tripBusChoices": {
+      const names = [...new Set(state.runs.flatMap(run => run.busLabelAtAcceptance ? [run.busLabelAtAcceptance] : []))]
+        .filter(label => !args.text || label.toLowerCase().includes(args.text.toLowerCase()))
+        .sort().map(label => ({ label }));
       const offset = Number(args.cursor ?? 0);
-      return env({ status: "ready", runs: matches.slice(offset, offset + 10),
-        nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });
+      return env({ status: "ready", names: names.slice(offset, offset + 10),
+        nextCursor: offset + 10 < names.length ? String(offset + 10) : null });
+    }
+    case "checkIns:tripPage": {
+      const dated = args.order === "service" || args.fromServiceDate || args.throughServiceDate;
+      const matches = state.runs.filter(run => (!args.state || run.state === args.state)
+        && (!args.routeVersionId || run.routeVersionId === args.routeVersionId)
+        && (!args.deviceId || run.deviceId === args.deviceId)
+        && (!args.busLabelAtAcceptance || run.busLabelAtAcceptance === args.busLabelAtAcceptance)
+        && (!dated || (run.serviceDate && run.serviceDate >= (args.fromServiceDate ?? "0001-01-01")
+          && run.serviceDate <= (args.throughServiceDate ?? "9999-12-31"))));
+      if (args.order === "service") matches.sort((a, b) => b.serviceDate!.localeCompare(a.serviceDate!));
+      const offset = Number(args.cursor ?? 0);
+      const student = args.studentId ? state.students.find(person => person.studentId === args.studentId) : null;
+      const page = matches.slice(offset, offset + 10);
+      const runs = args.studentId ? page.flatMap(run => {
+        const rider = state.attendance.get(run.runId)?.find(row =>
+          student?.assignments.some(assignment => assignment.assignmentId === row.assignmentId));
+        if (!rider || (!run.expectedRosterAvailable && !rider.current)) return [];
+        if (args.recordContext === "no_record" && (!run.expectedRosterAvailable || rider.current)) return [];
+        if (args.recordContext === "recorded_boarded" && rider.current?.status !== "boarded") return [];
+        if (args.recordContext === "recorded_not_boarded" && rider.current?.status !== "not_boarded") return [];
+        return [{ ...run, studentAttendance: {
+          roster: run.expectedRosterAvailable ? { studentDisplayName: rider.studentDisplayName, stopLabel: rider.stopLabel } : null,
+          checkIn: rider.current,
+        } }];
+      }) : page;
+      return env({ status: "ready", runs, nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });
     }
     case "checkIns:recentRuns":
       return env({ status: "ready", runs: state.runs });
@@ -386,6 +427,7 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
         routeLabel: run.routeLabel,
         runState: run.state,
         startedAtMs: run.startedAtMs,
+        ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
         expectedRosterAvailable: run.expectedRosterAvailable,
         students: state.attendance.get(run.runId) ?? [],
         history: state.histories.get(run.runId) ?? [],
@@ -443,6 +485,7 @@ export function enrollmentMutate(state: State, name: string, args: Record<string
       const r = state.links.find((x) => x.linkRequestId === args.linkRequestId);
       if (!r) return refuse("not_found", "That request doesn't exist.");
       const approved = name === "guardianLinks:approve";
+      if (approved && args.identityVerified !== "true") return refuse("verification_required", "Confirm you checked this sign-in, the child's school record and the relationship against school records.");
       Object.assign(r, { status: approved ? "approved" : "rejected", decidedAtMs: Date.now(), reviewerName: "Riley Staff", decisionReason: args.reason ?? null });
       return env(approved ? { status: "approved", assignmentId: null, guardianLinkId: "demo_link_new" } : { status: "rejected" });
     }
@@ -461,7 +504,8 @@ export function enrollmentMutate(state: State, name: string, args: Record<string
       return env({ status: "accepted", checkIn: null });
     }
     case "checkIns:staffCorrect": {
-      const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason]);
+      const historical = args.historicalAmendment === "true";
+      const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason, historical]);
       const prior = state.correctionReceipts.get(args.requestId ?? "");
       if (prior) return prior.fingerprint === fingerprint ? prior.result : refuse("request_id_conflict", "This request was already used for different details.");
       const trip = state.runs.find((r) => r.runId === args.runId);
@@ -471,10 +515,13 @@ export function enrollmentMutate(state: State, name: string, args: Record<string
         return result;
       };
       if (!trip || !row) return remember(refuse("not_found", "That student isn't on this trip."));
-      if (trip.state !== "active") return remember(refuse("run_not_active", "This trip isn't running. Office corrections are only available during active trips."));
+      if (trip.state !== (historical ? "completed" : "active")) return remember(refuse("run_not_active", historical
+        ? "Historical amendments are only available after a trip is completed."
+        : "This trip isn't running. Office corrections are only available during active trips."));
       if (!args.reason?.trim()) return remember(refuse("reason_required", "Give a reason for the correction."));
       if (!row.current || row.current.checkInId !== args.correctsCheckInId) return remember(refuse("correction_target_invalid", "Attendance changed. Review the latest record before starting a new correction."));
       const rec = record({ checkInId: `demo_office_correction_${state.correctionReceipts.size}`, status: args.status === "not_boarded" ? "not_boarded" : "boarded", source: "staff_correction", recordedAtMs: Date.now(), receivedAtMs: Date.now() });
+      if (historical) rec.originalRecordedAtMs = row.history[0]?.recordedAtMs ?? row.current.recordedAtMs;
       row.current = rec;
       row.history.push({ ...rec, recordedByName: "Riley Staff", reason: args.reason.trim() });
       trip.boardedCount = state.attendance.get(trip.runId)?.filter((s) => s.current?.status === "boarded").length ?? 0;

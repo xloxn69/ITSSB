@@ -6,6 +6,7 @@ an observation is either fully saved and queued, or not saved at all.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import uuid
@@ -14,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .drafts_schema import DRAFTS_MIGRATION, REVIEW_ROTATION_MIGRATION, SUBMISSIONS_MIGRATION
-from .models import Fix, TelemetryEvent
+from .models import Fix, StartedTripIdentity, TelemetryEvent
 
 MIGRATIONS: list[str] = [
     # 1: runs, telemetry, outbox
@@ -124,6 +125,45 @@ MIGRATIONS: list[str] = [
     """,
 ]
 
+# Optional display data can be added without blocking a rollback of the Pi release.
+TRIP_IDENTITIES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS trip_identities (
+    run_id TEXT PRIMARY KEY REFERENCES local_runs(run_id) ON DELETE CASCADE,
+    body TEXT NOT NULL
+)
+"""
+
+# Ends for a trip that outlived its driver shift (docs/08 §6). Saved and sent
+# BEFORE the run completes here: only the school's acceptance of this exact
+# command stops recording. At most one live (unanswered or accepted) end per
+# run; a refused one stays as the record of that attempt. The shift desk creates
+# it with IF NOT EXISTS, like its own table, so the numbered schema (and a
+# rollback to the previous release) is unchanged. `run_shift_end_blocks` counts
+# ends for a trip that the bus refused before sending anything (the bus moved
+# or its fix went stale), with the trip's send count at that moment, so a
+# screen that timed out still learns why nothing went.
+SHIFT_ENDS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS run_shift_ends (
+    request_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES local_runs(run_id),
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','accepted','rejected')),
+    code TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at_ms INTEGER NOT NULL,
+    resolved_at_ms INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS run_shift_ends_live ON run_shift_ends(run_id)
+    WHERE status IN ('pending','accepted');
+CREATE TABLE IF NOT EXISTS run_shift_end_blocks (
+    run_id TEXT PRIMARY KEY REFERENCES local_runs(run_id),
+    blocked INTEGER NOT NULL,
+    sends_then INTEGER NOT NULL,
+    at_ms INTEGER NOT NULL
+);
+"""
+
 # The most recently ended run, by driver end or school cancellation. Runs are
 # inserted at start and only one is active at a time, so start order is end
 # order. The trip summary and pruning share this so they agree.
@@ -135,6 +175,47 @@ LAST_ENDED_RUN_SQL = (
 
 class RunNotActive(Exception):
     pass
+
+
+def _end_payload(
+    tx: sqlite3.Connection, run_id: str, request_id: str, grant: str, captured_at_ms: int
+) -> dict:
+    """The endRun command for the active run: its final sequence boundary and a
+    capture time that covers every saved observation. GPS time can run slightly
+    ahead of this clock, and the server rejects telemetry captured after the
+    end as late history."""
+    row = tx.execute(
+        "SELECT next_run_sequence FROM local_runs WHERE run_id=? AND state='active'",
+        (run_id,),
+    ).fetchone()
+    if row is None:
+        raise RunNotActive(run_id)
+    last = row["next_run_sequence"] - 1
+    newest = tx.execute(
+        "SELECT MAX(captured_at_ms) AS m FROM telemetry_events WHERE run_id=?", (run_id,)
+    ).fetchone()["m"]
+    return {
+        "schemaVersion": 1,
+        "requestId": request_id,
+        "type": "endRun",
+        "driverOperatingGrant": grant,
+        "runId": run_id,
+        "capturedAtMs": max(captured_at_ms, newest or 0),
+        "lastRunSequence": last if last >= 0 else None,
+    }
+
+
+def _shift_end(row: sqlite3.Row | None) -> dict | None:
+    if row is None:
+        return None
+    return {
+        "requestId": row["request_id"],
+        "runId": row["run_id"],
+        "payload": json.loads(row["payload"]),
+        "status": row["status"],
+        "code": row["code"],
+        "attempts": row["attempts"],
+    }
 
 
 class GuardRefused(Exception):
@@ -211,6 +292,37 @@ class Database:
             "nextRunSequence": row["next_run_sequence"],
         }
 
+    def remember_trip_grant_denial(self, tx: sqlite3.Connection, grant: str) -> None:
+        tx.execute("CREATE TABLE IF NOT EXISTS trip_label_denials (grant_hash TEXT PRIMARY KEY)")
+        tx.execute(
+            "INSERT OR IGNORE INTO trip_label_denials(grant_hash) VALUES(?)",
+            (hashlib.sha256(grant.encode()).hexdigest(),),
+        )
+
+    def trip_grant_denied(self, grant: str) -> bool:
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trip_label_denials'"
+        ).fetchone():
+            return False
+        return (
+            self.conn.execute(
+                "SELECT 1 FROM trip_label_denials WHERE grant_hash=?",
+                (hashlib.sha256(grant.encode()).hexdigest(),),
+            ).fetchone()
+            is not None
+        )
+
+    def trip_identity(self, run_id: str) -> StartedTripIdentity | None:
+        exists = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trip_identities'"
+        ).fetchone()
+        if not exists:
+            return None
+        row = self.conn.execute(
+            "SELECT body FROM trip_identities WHERE run_id=?", (run_id,)
+        ).fetchone()
+        return json.loads(row["body"]) if row else None
+
     def last_captured_at_ms(self, run_id: str, at_most: int | None = None) -> int | None:
         """Newest saved capture time for the run. `at_most` ignores implausible
         future rows (saved before plausibility checks existed or under a wrong
@@ -250,6 +362,7 @@ class Database:
         *,
         prepared_roster: dict | None = None,
         fetched_at_ms: int | None = None,
+        trip_identity: StartedTripIdentity | None = None,
     ) -> None:
         """Accepted: record the server-issued run as active in the same transaction.
         Rejected: keep the request with its reason. Never creates a run otherwise."""
@@ -268,6 +381,14 @@ class Database:
                     "WHERE local_runs.state='scheduled'",
                     (accepted_run_id,),
                 )
+                if trip_identity is not None:
+                    tx.execute(TRIP_IDENTITIES_SCHEMA)
+                    tx.execute(
+                        "INSERT INTO trip_identities(run_id, body) "
+                        "SELECT run_id, ? FROM local_runs WHERE run_id=? AND state='active' "
+                        "ON CONFLICT(run_id) DO NOTHING",
+                        (json.dumps(trip_identity, separators=(",", ":")), accepted_run_id),
+                    )
                 if prepared_roster is not None and fetched_at_ms is not None:
                     # Persist the manifest with the accepted run, before the
                     # UI can report success or a restart can lose its roster.
@@ -350,36 +471,169 @@ class Database:
             ).fetchone()
             if existing is not None:
                 return json.loads(existing["payload"])
-            row = tx.execute(
-                "SELECT next_run_sequence FROM local_runs WHERE run_id=? AND state='active'",
-                (run_id,),
-            ).fetchone()
-            if row is None:
-                raise RunNotActive(run_id)
-            last = row["next_run_sequence"] - 1
-            # The end's capture time must cover every saved observation: GPS
-            # time can run slightly ahead of this clock, and the server rejects
-            # telemetry captured after the end as late history.
-            newest = tx.execute(
-                "SELECT MAX(captured_at_ms) AS m FROM telemetry_events WHERE run_id=?", (run_id,)
-            ).fetchone()["m"]
-            captured_at_ms = max(captured_at_ms, newest or 0)
-            payload = {
-                "schemaVersion": 1,
-                "requestId": request_id,
-                "type": "endRun",
-                "driverOperatingGrant": grant,
-                "runId": run_id,
-                "capturedAtMs": captured_at_ms,
-                "lastRunSequence": last if last >= 0 else None,
-            }
+            payload = _end_payload(tx, run_id, request_id, grant, captured_at_ms)
             tx.execute("UPDATE local_runs SET state='completed' WHERE run_id=?", (run_id,))
             tx.execute(
                 "INSERT INTO run_end_requests(request_id, run_id, payload, created_at_ms) "
                 "VALUES(?, ?, ?, ?)",
+                (
+                    request_id,
+                    run_id,
+                    json.dumps(payload, separators=(",", ":")),
+                    payload["capturedAtMs"],
+                ),
+            )
+        return payload
+
+    # ── Ending a trip that outlived its shift (docs/08 §6) ────────────
+
+    def save_shift_end(self, run_id: str, request_id: str, grant: str, captured_at_ms: int) -> dict:
+        """Saves the endRun command for the active run BEFORE it is sent. The run
+        stays active and keeps recording; only the school's acceptance of these
+        exact bytes completes it (`complete_shift_end`). The write guard runs
+        after any wait for another writer. `attempts` counts actual sends."""
+        with self.transaction() as tx:
+            payload = _end_payload(tx, run_id, request_id, grant, captured_at_ms)
+            tx.execute(
+                "INSERT INTO run_shift_ends(request_id, run_id, payload, created_at_ms) "
+                "VALUES(?, ?, ?, ?)",
                 (request_id, run_id, json.dumps(payload, separators=(",", ":")), captured_at_ms),
             )
         return payload
+
+    def shift_end(self, request_id: str) -> dict | None:
+        return _shift_end(
+            self.conn.execute(
+                "SELECT * FROM run_shift_ends WHERE request_id=?", (request_id,)
+            ).fetchone()
+        )
+
+    def pending_shift_end(self, run_id: str) -> dict | None:
+        """The run's saved end the school has not answered (or that was never sent)."""
+        return _shift_end(
+            self.conn.execute(
+                "SELECT * FROM run_shift_ends WHERE run_id=? AND status='pending'", (run_id,)
+            ).fetchone()
+        )
+
+    def shift_end_sends(self, run_id: str) -> int:
+        """How many times an end for this trip was sent, across its saved ends.
+        Never goes down, so the screen can tell a new answer from an old one."""
+        return self.conn.execute(
+            "SELECT COALESCE(SUM(attempts), 0) FROM run_shift_ends WHERE run_id=?", (run_id,)
+        ).fetchone()[0]
+
+    def note_shift_end_not_sent(self, run_id: str, now_ms: int) -> None:
+        """An end for this trip was refused on the bus before anything was sent.
+        Counted (never down) with the trip's send count now: while no end has
+        been sent since, this refusal is the trip's latest end outcome."""
+        with self.transaction() as tx:
+            sends = tx.execute(
+                "SELECT COALESCE(SUM(attempts), 0) FROM run_shift_ends WHERE run_id=?", (run_id,)
+            ).fetchone()[0]
+            tx.execute(
+                "INSERT INTO run_shift_end_blocks(run_id, blocked, sends_then, at_ms) "
+                "VALUES(?, 1, ?, ?) ON CONFLICT(run_id) DO UPDATE SET "
+                "blocked=blocked+1, sends_then=excluded.sends_then, at_ms=excluded.at_ms",
+                (run_id, sends, now_ms),
+            )
+
+    def shift_end_not_sent(self, run_id: str) -> dict | None:
+        """How many ends for this trip were refused before sending, and whether
+        the latest of them is still the trip's latest end outcome."""
+        row = self.conn.execute(
+            "SELECT blocked, sends_then FROM run_shift_end_blocks WHERE run_id=?", (run_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "count": row["blocked"],
+            "latest": row["sends_then"] == self.shift_end_sends(run_id),
+        }
+
+    def latest_shift_end(self, run_id: str) -> dict | None:
+        return _shift_end(
+            self.conn.execute(
+                "SELECT * FROM run_shift_ends WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                (run_id,),
+            ).fetchone()
+        )
+
+    def shift_end_refused(self, run_id: str, code: str) -> bool:
+        return (
+            self.conn.execute(
+                "SELECT 1 FROM run_shift_ends WHERE run_id=? AND status='rejected' AND code=?",
+                (run_id, code),
+            ).fetchone()
+            is not None
+        )
+
+    def resolve_shift_end(
+        self,
+        request_id: str,
+        status: str | None,
+        code: str | None,
+        now_ms: int,
+        *,
+        denied_grant: str | None = None,
+    ) -> None:
+        """The school's answer to one send, other than acceptance. `status` None =
+        no answer: it stays pending, and only these exact bytes may be sent for
+        this run until the school answers them."""
+        with self.transaction() as tx:
+            if status is None:
+                tx.execute(
+                    "UPDATE run_shift_ends SET attempts=attempts+1, code=? "
+                    "WHERE request_id=? AND status='pending'",
+                    (code, request_id),
+                )
+            else:
+                tx.execute(
+                    "UPDATE run_shift_ends SET attempts=attempts+1, status=?, code=?, "
+                    "resolved_at_ms=? WHERE request_id=? AND status='pending'",
+                    (status, code, now_ms, request_id),
+                )
+                if denied_grant is not None:
+                    self.remember_trip_grant_denial(tx, denied_grant)
+
+    def complete_shift_end(self, request_id: str, now_ms: int) -> bool:
+        """The school accepted this saved end. In ONE transaction: complete the run
+        here with exactly the accepted command, record that command as accepted
+        (it is never resent), and close the saved end. Unconditional: the school
+        already ended the trip, so the bus never keeps recording it, wherever it
+        is now. Returns False if the run was no longer active here (only the
+        school's answer is then recorded)."""
+        with self.transaction() as tx:
+            row = tx.execute(
+                "SELECT run_id, payload, attempts FROM run_shift_ends "
+                "WHERE request_id=? AND status='pending'",
+                (request_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            ended = tx.execute(
+                "UPDATE local_runs SET state='completed' WHERE run_id=? AND state='active'",
+                (row["run_id"],),
+            ).rowcount
+            if ended:
+                tx.execute(
+                    "INSERT INTO run_end_requests(request_id, run_id, payload, status, attempts, "
+                    "created_at_ms, resolved_at_ms) VALUES(?, ?, ?, 'accepted', ?, ?, ?)",
+                    (
+                        request_id,
+                        row["run_id"],
+                        row["payload"],
+                        row["attempts"] + 1,
+                        json.loads(row["payload"])["capturedAtMs"],
+                        now_ms,
+                    ),
+                )
+            tx.execute(
+                "UPDATE run_shift_ends SET attempts=attempts+1, status='accepted', code=NULL, "
+                "resolved_at_ms=? WHERE request_id=?",
+                (now_ms, request_id),
+            )
+        return bool(ended)
 
     def pending_end_payloads(self) -> list[dict]:
         rows = self.conn.execute(
@@ -388,7 +642,13 @@ class Database:
         return [json.loads(r["payload"]) for r in rows]
 
     def resolve_end_request(
-        self, request_id: str, status: str | None, error: str | None, now_ms: int
+        self,
+        request_id: str,
+        status: str | None,
+        error: str | None,
+        now_ms: int,
+        *,
+        denied_grant: str | None = None,
     ) -> None:
         """`status` None = no answer: count the attempt and keep it pending."""
         with self.transaction() as tx:
@@ -404,6 +664,8 @@ class Database:
                     "attempts=attempts+1 WHERE request_id=? AND status='pending'",
                     (status, error, now_ms, request_id),
                 )
+                if denied_grant is not None:
+                    self.remember_trip_grant_denial(tx, denied_grant)
 
     def cancel_run_locally(
         self, run_id: str, cancelled_at_ms: int | None, noted_at_ms: int, source: str
@@ -454,9 +716,10 @@ class Database:
         server never accepted; that attempt stays visible as `driverEndedAtMs`
         with its `endSync`. With no driver attempt, `endSync` is `not_needed`."""
         last = self.conn.execute(LAST_ENDED_RUN_SQL).fetchone()
-        if last is None:
-            return None
-        run_id = last["run_id"]
+        return None if last is None else self.ended_run(last["run_id"])
+
+    def run_position_counts(self, run_id: str) -> dict[str, int]:
+        """Persisted delivery outcomes for one active or ended run."""
         counts = self.conn.execute(
             "SELECT COUNT(*) AS events, "
             "COALESCE(SUM(o.status='pending'), 0) AS pending, "
@@ -466,12 +729,16 @@ class Database:
             "WHERE t.run_id=?",
             (run_id,),
         ).fetchone()
-        positions = {
+        return {
             "positionsRecorded": counts["events"],
             "positionsWaiting": counts["pending"],
             "positionsAccepted": counts["acknowledged"],
             "positionsRejected": counts["rejected"],
         }
+
+    def ended_run(self, run_id: str) -> dict | None:
+        """The same summary for one named run, or None if it has not ended here.
+        A retried end answers from its own run, never from a later trip."""
         end = self.conn.execute(
             "SELECT status, last_error, attempts, payload FROM run_end_requests WHERE run_id=?",
             (run_id,),
@@ -479,6 +746,9 @@ class Database:
         c = self.conn.execute(
             "SELECT cancelled_at_ms, noted_at_ms FROM run_cancellations WHERE run_id=?", (run_id,)
         ).fetchone()
+        if end is None and c is None:
+            return None
+        positions = self.run_position_counts(run_id)
         if c is None and end is not None:
             return {
                 "runId": run_id,

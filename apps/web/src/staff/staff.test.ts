@@ -433,6 +433,12 @@ describe("runHistoryLines", () => {
     expect(line?.link).toBeNull();
   });
 
+  it("distinguishes an unnamed replacement selection from a plain cancellation", () => {
+    const [line] = runHistoryLines([{ ...cancelled, replacementSelected: true, replacementBusLabel: null }]);
+    expect(line?.text).toContain("Replacement bus selected (name unrecorded, not started yet)");
+    expect(line?.link).toBeNull();
+  });
+
   it("never guesses a missing name or reason", () => {
     const lines = runHistoryLines([
       { kind: "started", atMs: 1, driverName: null, busLabel: null },

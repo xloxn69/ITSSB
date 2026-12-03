@@ -113,6 +113,7 @@ struct QRScannerView: View {
                         }
                     }
                     Button("Enter code") { model.stop(); onManual() }.buttonStyle(.primary)
+                        .accessibilityIdentifier("scanner.manual-entry")
                 }
                 .padding(AppSpacing.screen)
             }

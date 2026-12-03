@@ -1,7 +1,10 @@
+import { ShiftFlow } from "./shifts.js";
 import { DraftLibrary } from "./draftLibrary.js";
 import { clearLiveMap, mountLiveMap, type LiveMapResponse, type MapObservation } from "./liveMap.js";
 import { ApiError, api, currentSession, fetchSession, fetchSnapshot, noAnswer, refreshExpiredLockout, RequestIds, sessionLockout } from "./api.js";
 import {
+  afterShiftAnswered,
+  afterShiftCounts,
   cancelledBanner,
   awaitingView,
   type Controller,
@@ -13,17 +16,22 @@ import {
   reviewView,
   parkedControl,
   SENT_STATES,
+  shiftEndingLine,
+  shiftEndingNotice,
   preflightView,
   summaryView,
+  type EndCounts,
   type UiState,
   unlockView,
 } from "./flows.js";
-import { type ActionId, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed } from "./screens.js";
+import {
+  type ActionId, homePlan, type HomePlan, type HomeTask, lastTripNeedsReview, parked as parkedNow, STUDENT_SCREENS, type ScreenId, selectScreen, unlockSubmitAllowed,
+} from "./screens.js";
 import type { DeviceSnapshot, DraftSummary, Observed } from "./snapshot.js";
-import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController } from "./studentViews.js";
+import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, selectedCorrection, undoRecord, type StudentController, type StudentUi } from "./studentViews.js";
 import { type AttendanceStatus, type QrPurpose, type RosterAction, rosterRows, studentChangeLines, syncLabel } from "./students.js";
 import { emptyReportUi, reportLines, reportView, type ReportController, type StopController, type StopResponse, stopView } from "./stopViews.js";
-import { emptyPreparation, preparationView, type PreparationController } from "./preparation.js";
+import { emptyPreparation, preparationExpired, preparationView, type PreparationController } from "./preparation.js";
 import { css } from "./styles.js";
 import { clearPages, paginateLists } from "./pagination.js";
 import { guardPressTargets, reconcile } from "./render.js";
@@ -51,10 +59,19 @@ let pollFailed = false;
 let requested: ScreenId | null = null;
 let showingNotices = false;
 let shown: ScreenId = "D01";
+let closeoutVisit = 0;
 const ids = new RequestIds();
+/**
+ * An end after the shift that this screen sent but got no answer for (the
+ * device may still be waiting on the school or the connection): the trip's end
+ * counts then, and the message shown. A poll that shows that attempt's outcome
+ * (an answer, or a refusal before sending) clears it.
+ */
+let endWatch: { runId: string; since: EndCounts; message: UiState["message"] } | null = null;
 
 const library = new DraftLibrary(() => render());
 
+const shiftFlow = new ShiftFlow(render);
 const ui: UiState = {
   draftId: null,
   detail: null,
@@ -71,12 +88,40 @@ const ui: UiState = {
   message: null,
   busy: false,
   routeVersionId: null,
+  endingRunId: null,
+  reviewTripDelivery: false,
+  tripCloseoutReady: false,
 };
 
 /** QR codes and the roster (D15-D19). Cleared on lock: a locked screen keeps no roster. */
 let sui = emptyStudentUi();
+/**
+ * Unanswered corrections, per driver. A lock or a new screen state never drops
+ * one, so the same driver can only retry it exactly; another driver gets their
+ * own. Requests, record IDs and the typed reason only, never shown while locked.
+ */
+const correctionsByDriver = new Map<string, StudentUi["corrections"]>();
+function studentUiFor(data: DeviceSnapshot | null): StudentUi {
+  const fresh = emptyStudentUi();
+  const driverId = data?.session?.unlocked ? data.session.driverId : undefined;
+  if (driverId) {
+    const held = correctionsByDriver.get(driverId) ?? fresh.corrections;
+    correctionsByDriver.set(driverId, held);
+    fresh.corrections = held;
+  }
+  return fresh;
+}
+/** Transfer only this accepted start's confirmation into its new run context. */
+let startNotice: { runId: string; driverContext: string; message: NonNullable<typeof sui.message> } | null = null;
+let driverContextRevision = 0;
+function driverContext(data: DeviceSnapshot | null): string {
+  return JSON.stringify([data?.process.bootId, data?.session?.unlocked,
+    data?.session?.driverId, data?.session?.driverName]);
+}
+const PREPARATION_PAGE_SCOPE = "home:D25";
 let preparation = emptyPreparation();
 let preparationGeneration = 0;
+let preparationExpiry: ReturnType<typeof setTimeout> | undefined;
 /** D14: where the parked bus is, from the device (its own fix and the run's stops). */
 let stop: StopResponse | null = null;
 let stopAt: number | null = null;
@@ -92,9 +137,19 @@ let qrLoading = false;
 let qrLastTry = -Infinity;
 const QR_RETRY_MS = 5_000;
 
+function withoutTripIdentity<T extends { tripIdentity?: unknown }>(trip: T): T {
+  const result = { ...trip };
+  delete result.tripIdentity;
+  return result;
+}
+
 function observed(): Observed {
   return {
-    snapshot,
+    snapshot: live.denied && snapshot ? {
+      ...snapshot,
+      run: snapshot.run && withoutTripIdentity(snapshot.run),
+      ...(snapshot.lastEndedRun ? { lastEndedRun: withoutTripIdentity(snapshot.lastEndedRun) } : {}),
+    } : snapshot,
     elapsedMs: receivedAt === null ? null : performance.now() - receivedAt,
     pollFailed,
   };
@@ -208,6 +263,8 @@ const ctl: Controller & Nav = {
     ui.message = null;
     ui.renameStopId = null;
     ui.confirmRemoveStopId = null;
+    if (screen !== "D04") ui.endingRunId = null;
+    if (screen === "D26") void shiftFlow.refresh();
     if (screen === "D04") {
       ui.pin = "";
       void fetchSession().then(render, render);
@@ -243,6 +300,7 @@ const ctl: Controller & Nav = {
       return;
     }
     if (id === "showStudents") {
+      sui.rosterPanel = "list";
       this.go("D17");
       void loadRoster().then(render);
       return;
@@ -282,6 +340,14 @@ const ctl: Controller & Nav = {
     });
   },
   lock() {
+    preparationGeneration++;
+    preparation = emptyPreparation();
+    clearTimeout(preparationExpiry);
+    closeoutVisit++;
+    ui.tripCloseoutReady = false;
+    ui.reviewTripDelivery = false;
+    driverContextRevision++;
+    startNotice = null;
     sui = emptyStudentUi();
     stop = null;
     mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
@@ -383,18 +449,66 @@ const ctl: Controller & Nav = {
   startRun() {
     const route = ui.routeVersionId;
     if (!route) return;
+    const origin = driverContext(snapshot);
+    const revision = driverContextRevision, generation = mapGeneration, previousRun = snapshot?.run?.runId;
+    let acceptedRun: string | undefined;
+    const current = () => driverContext(snapshot) === origin && driverContextRevision === revision
+      && ((snapshot?.run?.runId === previousRun && mapGeneration === generation)
+        || (acceptedRun !== undefined && snapshot?.run?.runId === acceptedRun));
     void run("startRun", async () => {
       const r = await api.startRun(ids.for("startRun"), route);
-      if (r.status === "accepted") sui.message = { kind: r.rosterPrepared ? "ok" : "problem", text: r.message ?? "Trip started. Roster availability is not confirmed." };
+      acceptedRun = r.runId ?? undefined;
+      if (r.status === "accepted" && r.runId && current()) {
+        const message = { kind: r.rosterPrepared ? "ok" as const : "problem" as const,
+          text: r.message ?? "Trip started. Roster availability is not confirmed." };
+        startNotice = { runId: r.runId, driverContext: origin, message };
+        sui.message = message;
+      }
       if (r.status !== "accepted") {
         // No answer: keep this requestId; the device keeps the pending request too.
         throw new ApiError(503, "SERVER_NO_ANSWER", r.message ?? "No answer from the school server.");
       }
     }).then((ok) => {
-      if (ok) { ctl.go("D17"); void loadRoster().then(render); }
+      if (ok && current()) { ctl.go("D17"); void loadRoster().then(render); }
+    });
+  },
+  endAfterShift() {
+    const after = snapshot?.run?.state === "active" ? snapshot.capabilities?.endAfterShift : undefined;
+    const pin = ui.pin;
+    ui.pin = ""; // one attempt per PIN entry, as with unlock
+    if (!after?.available) { render(); return; }
+    const lockout = sessionLockout();
+    if (lockout.remainingS > 0 || lockout.checking) { render(); return; }
+    // One requestId per trip until the device answers, so a retry never ends twice.
+    const key = `endAfterShift:${after.runId}`;
+    ui.endingRunId = after.runId;
+    const since = afterShiftCounts(observed(), after.runId);
+    endWatch = null;
+    let schoolAnswered = false, deviceSilent = false;
+    void run(key, async () => {
+      let r: Awaited<ReturnType<typeof api.endAfterShift>>;
+      try {
+        r = await api.endAfterShift(after.runId, ids.for(key), pin);
+      } catch (err) {
+        deviceSilent = noAnswer(err);
+        throw err;
+      }
+      schoolAnswered = true;
+      // No answer from the school: keep this requestId; the device resends the same end.
+      if (r.endSync === "unknown") throw new ApiError(503, "SCHOOL_NO_ANSWER", r.message ?? "No answer from the school.");
+    }).then(async () => {
+      await fetchSession().catch(() => null); // a wrong PIN may have started the lockout
+      // The school's answer is read from the polled state for this trip, so it
+      // follows later changes instead of freezing this reply on screen.
+      if (schoolAnswered) ui.message = null;
+      // The device may still be waiting on the school: its answer replaces this
+      // timeout as soon as a poll shows it.
+      else if (deviceSilent) endWatch = { runId: after.runId, since, message: ui.message };
+      render();
     });
   },
   endRun() {
+    if (!ui.tripCloseoutReady || selectScreen(observed(), requested) !== "D23") return;
     const runId = snapshot?.run?.runId;
     if (!runId) return;
     void run("endRun", async () => {
@@ -419,13 +533,17 @@ async function loadPreparation(): Promise<void> {
   const route = ui.routeVersionId;
   const driver = currentSession()?.driver;
   const generation = ++preparationGeneration;
+  clearTimeout(preparationExpiry);
   preparation = { ...emptyPreparation(), loading: true };
   render();
   if (!route || !driver) { preparation.loading = false; render(); return; }
   try {
     const data = await api.routeRoster(route);
     if (generation === preparationGeneration && ui.routeVersionId === route && currentSession()?.driver === driver && snapshot?.session?.unlocked) {
-      preparation = { data, receivedAt: performance.now(), error: null, loading: false, assignmentId: null };
+      preparation = { ...emptyPreparation(), data, receivedAt: performance.now() };
+      preparationExpiry = setTimeout(() => {
+        if (generation === preparationGeneration) render();
+      }, Math.ceil(data.remainingMs));
     }
   } catch (error) {
     if (generation === preparationGeneration) preparation = { ...emptyPreparation(), error: error instanceof ApiError ? error.message : "No answer from the device. Refresh the route roster." };
@@ -440,6 +558,12 @@ const preparationCtl: PreparationController = {
   reload() { void loadPreparation(); },
   enrollment() { sctl.chooseQr("route_enrollment"); },
   details(assignmentId) { preparation.assignmentId = assignmentId; render(); },
+  panel(panel) { preparation.panel = panel; render(); },
+  filter(query) {
+    preparation.query = { ...preparation.query, ...query };
+    clearPages(`${PREPARATION_PAGE_SCOPE}:roster`);
+    render();
+  },
 };
 
 // ── QR codes and roster (D15-D19) ───────────────────────────────────
@@ -486,13 +610,16 @@ function qrDue(now: number): boolean {
 }
 
 async function loadRoster(): Promise<void> {
+  const state = sui;
   try {
     const r = await api.roster();
+    if (sui !== state || r.runId !== snapshot?.run?.runId) return;
     sui.roster = r;
     sui.rosterAt = performance.now();
     sui.rosterError = null;
     sui.orphanActions = [];
   } catch (err) {
+    if (sui !== state) return;
     if (err instanceof ApiError) {
       // Refused, locked, or nothing cached: show no roster at all.
       sui.roster = null;
@@ -505,8 +632,20 @@ async function loadRoster(): Promise<void> {
   }
 }
 
-function studentAction(key: string, body: Record<string, unknown>, after?: () => void): void {
+/**
+ * The device's gates (session, request token, lock, parking, motion) refuse
+ * before it looks the request up, so their refusal says nothing about it: like
+ * no answer, the same request ID is retried and an unanswered correction stays.
+ */
+const GATE_REFUSALS = new Set(["NO_SESSION", "CSRF", "LOCKED", "NOT_PARKED", "MOVING"]);
+function settles(err: unknown): boolean {
+  return !noAnswer(err) && !(err instanceof ApiError && GATE_REFUSALS.has(err.code));
+}
+
+function studentAction(key: string, body: Record<string, unknown>, after?: (action: RosterAction) => void,
+  refused?: () => void): void {
   if (sui.busy) return;
+  const state = sui;
   sui.busy = true;
   sui.message = { kind: "pending", text: "Saving on this device…" };
   render();
@@ -514,6 +653,7 @@ function studentAction(key: string, body: Record<string, unknown>, after?: () =>
     .rosterAction({ requestId: ids.for(key), ...body })
     .then((r) => {
       ids.answered(key);
+      if (sui !== state) return;
       const msg = { kind: "pending" as const, text: `Saved on this device. ${syncLabel(r.action)}.` };
       sui.message = msg;
       setTimeout(() => {
@@ -522,16 +662,19 @@ function studentAction(key: string, body: Record<string, unknown>, after?: () =>
           render();
         }
       }, 5_000);
-      after?.();
+      after?.(r.action);
     })
     .catch((err: unknown) => {
-      if (!noAnswer(err)) ids.answered(key);
+      if (settles(err)) ids.answered(key);
+      if (sui !== state) return;
+      if (settles(err)) refused?.();
       sui.message = {
         kind: "problem",
         text: err instanceof ApiError ? err.message : "No answer from the device. Tap again to retry the same change.",
       };
     })
     .finally(() => {
+      if (sui !== state) return;
       sui.busy = false;
       void loadRoster().then(render);
     });
@@ -540,8 +683,10 @@ function studentAction(key: string, body: Record<string, unknown>, after?: () =>
 // ── D14 stop and D20 delay report ───────────────────────────────────
 
 async function loadStop(): Promise<void> {
+  const state = sui;
   try {
     const s = await api.stop();
+    if (sui !== state || s.runId !== snapshot?.run?.runId) return;
     stop = s;
     stopAt = performance.now();
     stopError = null;
@@ -550,6 +695,7 @@ async function loadStop(): Promise<void> {
     sui.rosterAt = stopAt;
     sui.rosterError = null;
   } catch (err) {
+    if (sui !== state) return;
     if (err instanceof ApiError) {
       stop = null; // refused or nothing cached: show no names at all
       stopError = err.message;
@@ -583,6 +729,10 @@ const stopCtl: StopController & ReportController = {
     ctl.action("showQr");
   },
   openStudents() {
+    const current = stop?.nearStop;
+    sui.currentStop = current ? { stopId: current.stopId, label: current.label } : null;
+    sui.query = { stopId: current?.stopId ?? null, search: "", filter: "all" };
+    clearPages();
     ctl.action("showStudents");
   },
   setReport(patch) {
@@ -622,15 +772,19 @@ const stopCtl: StopController & ReportController = {
 const sctl: StudentController = {
   go(screen) {
     sui.message = null;
-    if (screen === "D19") {
+    if (screen === "D19" && !selectedCorrection(sui)) {
+      // Pin the record the driver is looking at now. An unanswered correction
+      // for this student keeps its own frozen target instead.
       const row = sui.roster && sui.assignmentId ? rosterRows(sui.roster).find((r) => r.assignmentId === sui.assignmentId) : undefined;
       sui.reason = "";
+      sui.correctionBaseline = row?.checkIn ?? null;
       sui.correctStatus = row?.checkIn?.status === "boarded" ? "not_boarded" : "boarded";
     }
     if (screen === "D18") sui.confirmRemove = false;
     ctl.go(screen);
   },
   setStudents(patch) {
+    if (patch.query && JSON.stringify(patch.query) !== JSON.stringify(sui.query)) clearPages();
     Object.assign(sui, patch);
     render();
   },
@@ -650,6 +804,8 @@ const sctl: StudentController = {
     const row = sui.roster ? rosterRows(sui.roster).find((r) => r.assignmentId === assignmentId) : undefined;
     Object.assign(sui, {
       assignmentId,
+      editingStudent: false,
+      historyOpen: false,
       seat: row?.seatLabel ?? "",
       note: row?.driverNote ?? "",
       field: "seat",
@@ -659,7 +815,44 @@ const sctl: StudentController = {
     this.go("D18");
   },
   record(assignmentId: string, status: AttendanceStatus) {
-    studentAction(`record:${assignmentId}:${status}`, { type: "recordAttendance", assignmentId, status });
+    if (sui.busy) return;
+    const row = sui.roster ? rosterRows(sui.roster).find(r => r.assignmentId === assignmentId) : null;
+    if (!row?.onRoster || row.checkIn || row.attendancePending) return;
+    const key = `record:${snapshot?.run?.runId}:${assignmentId}:${status}`;
+    sui.lastTap = { requestId: ids.for(key), assignmentId, name: row.name, status, at: performance.now() };
+    studentAction(key, { type: "recordAttendance", assignmentId, status });
+  },
+  undoTap() {
+    const tap = sui.lastTap;
+    const runId = snapshot?.run?.runId;
+    if (!tap || sui.busy || !runId || sui.roster?.runId !== runId) return;
+    // Held with the student's corrections: another student's tap replaces this
+    // shortcut, but the unanswered command keeps its exact retry in Details.
+    const key = correctionKey(runId, tap.assignmentId);
+    let held = sui.corrections.get(key);
+    if (held && held.command.requestId !== tap.correction?.requestId) {
+      // A full-form correction for this student is waiting: open it, frozen.
+      // This shortcut shows other details, so it never sends that command.
+      sui.assignmentId = tap.assignmentId;
+      sui.rosterPanel = "list";
+      this.go("D19");
+      return;
+    }
+    if (!held) {
+      const row = undoRecord(sui, performance.now());
+      if (!row?.checkIn) return;
+      held = { command: { requestId: crypto.randomUUID(), assignmentId: tap.assignmentId, expectedCurrentCheckInId: row.checkIn.checkInId,
+        status: tap.status === "boarded" ? "not_boarded" : "boarded", reason: "Recorded the wrong attendance" }, reviewed: row.checkIn };
+      sui.corrections.set(key, held);
+    }
+    const pending = held, command = held.command;
+    tap.correction = { requestId: command.requestId, expectedCurrentCheckInId: command.expectedCurrentCheckInId, status: command.status };
+    const settle = () => {
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
+      sui.lastTap = null;
+      sui.rosterPanel = "list";
+    };
+    studentAction(`undo:${command.requestId}`, { ...command, type: "correctAttendance" }, settle, settle);
   },
   saveSeatNote() {
     const id = sui.assignmentId;
@@ -670,13 +863,50 @@ const sctl: StudentController = {
   },
   correct() {
     const id = sui.assignmentId;
-    const reason = sui.reason.trim();
-    if (!id || !reason) return;
-    const status = sui.correctStatus;
-    studentAction(`correct:${id}:${status}:${reason}`, { type: "correctAttendance", assignmentId: id, status, reason }, () => {
-      sui.reason = "";
-      ctl.go("D18");
+    const runId = snapshot?.run?.runId;
+    if (!id || !runId || sui.busy || sui.roster?.runId !== runId) return;
+    const key = correctionKey(runId, id);
+    let pending = sui.corrections.get(key);
+    if (!pending) {
+      const reason = sui.reason.trim();
+      const baseline = sui.correctionBaseline;
+      const row = rosterRows(sui.roster).find((r) => r.assignmentId === id);
+      // Never retarget: a record that changed since review must be reviewed again first.
+      if (!reason || !baseline || row?.checkIn?.checkInId !== baseline.checkInId) return;
+      const command = { requestId: crypto.randomUUID(), assignmentId: id,
+        expectedCurrentCheckInId: baseline.checkInId, status: sui.correctStatus, reason };
+      pending = { command, reviewed: baseline };
+      sui.corrections.set(key, pending);
+    }
+    const { command: sent, reviewed } = pending;
+    const stillEditing = () => requested === "D19" && sui.assignmentId === id;
+    // An answered command also retires the quick-undo shortcut that sent it.
+    const retireTap = () => { if (sui.lastTap?.correction?.requestId === sent.requestId) sui.lastTap = null; };
+    studentAction(`correct:${sent.requestId}`, { ...sent, type: "correctAttendance" }, () => {
+      retireTap();
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
+      if (stillEditing()) {
+        sui.reason = "";
+        ctl.go("D18");
+      }
+    }, () => {
+      // A definite refusal ends this command; the typed reason stays for a reviewed retry.
+      retireTap();
+      if (sui.corrections.get(key) === pending) sui.corrections.delete(key);
+      if (stillEditing()) {
+        sui.correctionBaseline = reviewed;
+        sui.correctStatus = sent.status;
+        sui.reason = sent.reason;
+      }
     });
+  },
+  reviewCorrectionTarget() {
+    const row = sui.roster && sui.assignmentId ? rosterRows(sui.roster).find((r) => r.assignmentId === sui.assignmentId) : undefined;
+    if (!row?.checkIn || selectedCorrection(sui)) return;
+    sui.correctionBaseline = row.checkIn;
+    sui.correctStatus = row.checkIn.status === "boarded" ? "not_boarded" : "boarded";
+    sui.message = null;
+    render();
   },
   remove() {
     const id = sui.assignmentId;
@@ -690,41 +920,51 @@ const sctl: StudentController = {
   },
 };
 
-function dashboardControls(o: Observed): (HTMLElement | null)[] {
+/** Home's lead tasks open the screens and actions that already enforce their gates. */
+function homeTask(task: HomeTask | "endRun"): void {
+  switch (task) {
+    case "setupShift": return ctl.go("D26");
+    case "unlock":
+    case "endAfterShift": return ctl.go("D04");
+    case "confirmParked": return ctl.confirmParked();
+    case "continueRecording": return ctl.action("recordRoute");
+    case "reviewLastTrip": return ctl.go("D24");
+    case "startRoute": return ctl.action("startRoute");
+    case "atStop": return openStop();
+    case "endRun": return ctl.go("D23");
+  }
+}
+
+/** The refused trip whose summary the driver opened while it showed the refusal: Home stops leading with it. */
+let reviewedEndedRun: string | null = null;
+
+function homePlanNow(o: Observed): HomePlan {
+  // Before the first session answer the driver count is unknown, never "no shift".
+  return homePlan(o, currentSession()?.drivers.length ?? null, reviewedEndedRun);
+}
+
+function dashboardControls(o: Observed, plan: HomePlan): (HTMLElement | null)[] {
   const s = o.snapshot?.session;
   if (!s) return [];
-  const driver = document.createElement("button"); driver.className = "btn driver-control";
-  driver.textContent = s.unlocked ? "Lock driver" : "Unlock driver";
-  driver.onclick = () => s.unlocked ? ctl.lock() : ctl.go("D04");
-  const extra: (HTMLElement | null)[] = [driver, !parkedNow(o) ? parkedControl(o, ctl, ui) : null];
-  if (s.unlocked && o.snapshot?.run?.state === "active") {
-    // The stop screen and delay reports need the bus parked (the device checks too).
-    for (const [label, open] of [
-      ["At this stop", () => openStop()],
-    ] as const) {
-      const b = document.createElement("button");
-      b.className = "btn";
-      b.textContent = label;
-      b.disabled = !parkedNow(o);
-      b.onclick = open;
-      extra.push(b);
-    }
-    const end = document.createElement("button");
-    end.className = "btn";
-    end.textContent = "End run";
-    end.disabled = !parkedNow(o);
-    end.onclick = () => ctl.go("D23");
-    extra.push(end);
+  // Unlock, Set up shift, Confirm parked, At this stop and End run live in the
+  // plan's lead and tiles now; the heading keeps Lock driver and notices.
+  const extra: (HTMLElement | null)[] = [];
+  if (s.unlocked) {
+    const driver = document.createElement("button"); driver.className = "btn driver-control";
+    driver.textContent = "Lock driver";
+    driver.onclick = () => ctl.lock();
+    extra.push(driver);
+    if (!parkedNow(o) && plan.primary !== "confirmParked") extra.push(parkedControl(o, ctl, ui));
   }
   // Student changes still waiting, and any rejection, even after the run ended.
-  for (const line of [cancelledBanner(o), ...studentChangeLines(o.snapshot?.studentChanges), ...reportLines(o.snapshot?.runReports)]) {
+  for (const line of [cancelledBanner(o), shiftEndingLine(o), ...studentChangeLines(o.snapshot?.studentChanges), ...reportLines(o.snapshot?.runReports)]) {
     if (!line) continue;
     const note = document.createElement("div");
     note.className = `banner lv-${line.level}`;
     note.textContent = line.text;
     extra.push(note);
   }
-  if (s.unlocked && o.snapshot?.lastEndedRun && !o.snapshot.run) {
+  if (s.unlocked && o.snapshot?.lastEndedRun && !o.snapshot.run && plan.primary !== "reviewLastTrip") {
     const last = document.createElement("button");
     last.className = "btn";
     last.textContent = "Last trip";
@@ -740,7 +980,16 @@ function render(): void {
   guardPressTargets(app);
   const o = observed();
   const screen = selectScreen(o, requested);
+  // Reviewed only once the summary on screen shows the refusal: the summary also opens right
+  // after ending a trip, before the school has answered.
+  if (screen === "D24" && lastTripNeedsReview(o) && o.snapshot?.lastEndedRun) reviewedEndedRun = o.snapshot.lastEndedRun.runId;
   if (screen !== shown) {
+    if (shown === "D26") shiftFlow.leave();
+    if (screen === "D23" || shown === "D23") {
+      closeoutVisit++;
+      ui.reviewTripDelivery = false;
+      ui.tripCloseoutReady = false;
+    }
     // A forced change (the bus moved, the service restarted) drops half-typed input.
     if (DETAIL_SCREENS.has(screen) && !DETAIL_SCREENS.has(shown)) void refreshDetail().then(render);
     if (screen === "D04") void fetchSession().then(render, () => undefined);
@@ -759,6 +1008,7 @@ function render(): void {
       sui = emptyStudentUi();
       preparation = emptyPreparation();
       preparationGeneration++;
+      clearTimeout(preparationExpiry);
       stop = null;
     }
     showingNotices = false;
@@ -768,6 +1018,8 @@ function render(): void {
     switch (screen) {
       case "D01":
         return startupView(o);
+      case "D26":
+        return shiftFlow.view(() => ctl.go("D04"));
       case "D04":
         return unlockView(o, currentSession(), ui, ctl, sessionLockout());
       case "D06":
@@ -784,10 +1036,16 @@ function render(): void {
         return awaitingView(o, ui, ctl, deviceNowMs(o));
       case "D12":
         return preflightView(o, currentSession(), ui, ctl);
-      case "D25":
-        return preparationView(currentSession(), ui.routeVersionId, preparation, preparationCtl, performance.now());
+      case "D25": {
+        const now = performance.now();
+        if (preparationExpired(preparation, now)) {
+          preparation = { ...emptyPreparation(), error: "The saved roster expired. Refresh to check again." };
+          clearPages();
+        }
+        return preparationView(currentSession(), ui.routeVersionId, preparation, preparationCtl, now);
+      }
       case "D13":
-        return drivingView(o, ctl, [parkedControl(o, ctl, ui)], live);
+        return drivingView(o, ctl, [parkedControl(o, ctl, ui), shiftEndingNotice(o)], live);
       case "D15":
       case "D16":
         return qrView(o, sui, sctl, performance.now(), routeLabel(sui.qr?.routeVersionId ?? null));
@@ -796,7 +1054,7 @@ function render(): void {
       case "D18":
         return detailView(sui, sctl, routeLabel(sui.roster?.routeVersionId ?? null));
       case "D14":
-        return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt);
+        return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt, o.snapshot?.run);
       case "D20":
         return reportView(o, rep, stopCtl, deviceNowMs(o));
       case "D19":
@@ -809,15 +1067,20 @@ function render(): void {
         return diagnosticsView(o, ctl);
       case "D22":
         return offlineView(o, ctl);
-      default:
+      default: {
+        const plan = homePlanNow(o);
         return showingNotices
-          ? noticesView(dashboardControls(o).filter((x): x is HTMLElement => x !== null && x.tagName !== "BUTTON"), () => { showingNotices = false; render(); })
-          : dashboardView(o, ctl, dashboardControls(o), live, () => { showingNotices = true; render(); });
+          ? noticesView(dashboardControls(o, plan).filter((x): x is HTMLElement => x !== null && x.tagName !== "BUTTON"), () => { showingNotices = false; render(); })
+          : dashboardView(o, ctl, plan, homeTask, dashboardControls(o, plan), live, () => { showingNotices = true; render(); });
+      }
     }
   })();
   view.dataset["screen"] = screen;
   if (STUDENT_SCREENS.has(screen)) view.dataset.renderKey = mapContext;
-  paginateLists(view, `${snapshot?.run?.runId ?? "home"}:${screen}:${sui.assignmentId ?? ""}`, render);
+  const pageScope = screen === "D25"
+    ? `${PREPARATION_PAGE_SCOPE}:${preparation.panel}`
+    : `${snapshot?.run?.runId ?? "home"}:${screen}:${sui.assignmentId ?? ""}`;
+  paginateLists(view, pageScope, render);
   swap(app, 0, statusBar(o, ctl, deviceNowMs(o)));
   swap(app, 1, view);
   const hasNav = ["D05", "D06", "D20", "D21", "D22"].includes(screen);
@@ -848,18 +1111,20 @@ async function loadLiveMap(): Promise<void> {
   try {
     const response = await fetch("/api/map", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(4_000) });
     if (!response.ok) {
-      if (current()) live = { data: null, receivedAt: 0, error: response.status === 403 ? "Driver access is unavailable. Unlock again." : "The device could not load this map." };
+      if (current()) live = { data: null, receivedAt: 0, error: response.status === 403 ? "Driver access is unavailable. Unlock again." : "The device could not load this map.",
+        denied: response.status === 403 };
       return;
     }
     const data = await response.json() as LiveMapResponse;
     if (current() && data.runId === runId) live = { data, receivedAt: performance.now(), error: null };
   } catch {
-    if (current()) live.error = "Map update failed. The position below is last known.";
+    if (current()) live.error = "Map update failed. Trying again.";
   } finally { mapLoading = false; render(); }
 }
 
 let polling = false;
 let polls = 0;
+let lockedSessionPolls = 0;
 let reviewPolls = 0;
 
 async function poll(): Promise<void> {
@@ -867,7 +1132,11 @@ async function poll(): Promise<void> {
   polling = true;
   try {
     const previousBoot = snapshot?.process.bootId;
-    snapshot = await fetchSnapshot();
+    const previousDriverContext = driverContext(snapshot);
+    const previousRun = snapshot?.run?.runId;
+    const closeoutRequest = shown === "D23" ? closeoutVisit : null;
+    snapshot = await fetchSnapshot(closeoutRequest !== null);
+    if (previousDriverContext !== driverContext(snapshot)) driverContextRevision++;
     if (previousBoot !== undefined && previousBoot !== snapshot.process.bootId) {
       ui.pin = "";
       if (shown === "D04") ui.message = null;
@@ -875,15 +1144,36 @@ async function poll(): Promise<void> {
     }
     receivedAt = performance.now();
     pollFailed = false;
+    if (endWatch && (ui.message !== endWatch.message || afterShiftAnswered(observed(), endWatch.runId, endWatch.since))) {
+      if (ui.message === endWatch.message) ui.message = null;
+      endWatch = null;
+    }
     const context = JSON.stringify([snapshot.process.bootId, snapshot.run?.runId, snapshot.session?.unlocked, snapshot.session?.driverId, snapshot.session?.driverName]);
     if (context !== mapContext) {
+      closeoutVisit++;
+      ui.reviewTripDelivery = false;
+      ui.tripCloseoutReady = false;
       preparationGeneration++;
       preparation = emptyPreparation();
+      clearTimeout(preparationExpiry);
       void fetchSession().then(() => { if (requested === "D25") void loadPreparation(); else render(); }, render);
       library.reset();
       if (shown === "D06" && snapshot.session?.unlocked) void refreshDrafts();
       mapContext = context; clearPages(); mapGeneration++; live = { data: null, receivedAt: 0, error: null }; clearLiveMap();
+      const confirmation = startNotice?.runId === snapshot.run?.runId
+        && startNotice?.driverContext === driverContext(snapshot) ? startNotice.message : null;
+      sui = studentUiFor(snapshot);
+      sui.message = confirmation;
+      startNotice = null;
+      stop = null; stopAt = null; stopError = null;
     }
+    if (closeoutRequest === closeoutVisit && snapshot.run?.runId === previousRun) {
+      ui.tripCloseoutReady = true;
+    }
+    if (shown === "D26" && ++polls % 3 === 0) void shiftFlow.refresh();
+    // Locked Home leads with Set up shift or Unlock from the session's drivers,
+    // which a background shift installation changes: read it again.
+    if (shown === "D05" && snapshot.session?.unlocked !== true && ++lockedSessionPolls % 3 === 0) void fetchSession().then(render, () => undefined);
     void loadLiveMap();
     // Keep the open draft current while recording (every few seconds).
     if (DETAIL_SCREENS.has(shown) && ++polls % 3 === 0) await refreshDetail();

@@ -182,6 +182,15 @@ For a material implementation decision, add a short record with: date, decision,
 - **Affected:** docs/08 §9, `packages/contracts/src/enrollment.ts`, `apps/backend/convex/{enrollment,guardianLinks,students,audit}.ts`.
 - **Verification:** backend tests with fictional identities. Live sign-in now works (identity record above), but enrollment and guardian linking have not been run against a deployment.
 
+### Record: completing a trip after the driver shift expires (1 December 2026)
+
+- **Decision:** a trip that began under a valid driver shift can still be ended by that shift's grant after the shift expires, for at most 6 hours after expiry. The rule covers only `endRun` of the run that grant started on that device. A revoked (withdrawn) shift gets no such allowance: the office ends that trip by cancelling it.
+- **Reason:** a shift could expire mid-trip. The end was then refused, and a new shift was refused while the run stayed active, so the bus had no normal way to finish and the office had to record a completed journey as a cancellation. Extending expired credentials broadly, or letting the screen pretend a shift is still valid, would weaken authorization.
+- **Alternatives considered:** extending the grant automatically (rejected: silently extends a credential); a staff "completed in service" action (not built: it would be a new office authority over a trip the office did not observe, so it needs an owner decision); cancellation only (kept as the fallback, but it misstates a completed trip).
+- **Affected:** docs/08 §6, `apps/backend/convex/tripEvents.ts` (`END_AFTER_GRANT_EXPIRY_MS`), `runs.endGrantExpiredAtMs`, audit action `runs.endAfterShiftExpiry`, `fleet:listDevices` `activeRun.startShift`. The Pi and driver screen offer the end with the shift PIN while parked (separate change).
+- **Migration:** additive optional fields only.
+- **Verification:** convex-test: the expired grant ends its own run once (idempotent retry, capture and receipt times kept); it cannot start, read a roster, record attendance, prepare a route or end another grant's run; revoked and past-window grants are refused and the run stays active; a cancelled run still reports its cancellation. Not run against a deployment.
+
 ### Record: route-draft upload (28 November 2026)
 
 - **Decision:** the Pi submits a finished route draft in one bounded request (`POST /device/v1/route-drafts`, at most 384 KiB). It does not use chunks or an upload object.
@@ -200,6 +209,15 @@ For a material implementation decision, add a short record with: date, decision,
   - convex-test: auth denials, idempotent retry, conflicts, size limits including a full-size draft, no auto-approval, and submit → approve → a new run pins it.
   - Device pytest against the fake backend: queue, retry, restart, refusal, frozen edits.
   - Not run against a deployment or on the Pi.
+
+### Record: revising a route with enrolled children (1 December 2026)
+
+- **Decision:** a route revision whose route has enrolled children is approved together with an explicit plan: every current stop with children maps to one stop of the revision, or its children are removed from the route with a reason. One transaction creates the immutable new version and moves each assignment onto it in place (same assignment ID, approval, seat and note), logging every move and removal in `assignmentMigrations`. Approval waits while a trip runs on the current version. Driver shifts are not extended. Future dates reserve one reviewed plan per route. Route and assignment version pointers change together at activation after active trips end. Activation rechecks the original review and leaves the old version in service if it no longer matches.
+- **Reason:** approval was refused for any route with enrolled children, so changing a stop after enrollment meant removing and re-enrolling every child. Moving assignments in place keeps family history, alert choices and app selections attached to the same assignment, while versions stay immutable and the log keeps where each child was.
+- **Alternatives considered:** new assignment rows with the old ones revoked (rejected: every family's selection, alert preference and history would break, and clients would need a lineage contract); automatic stop matching (rejected: suggestions only, staff confirm); extending driver shifts to the new version (rejected: silently expands authority).
+- **Affected:** docs/08 §9.2 and §11, `apps/backend/convex/routeMigrations.ts`, `lib/routeVersions.ts` (`assignmentVersionIds`), `checkIns:receiptsForAssignment`, `deviceRoster` attendance authority, and the staff route review's decision panel (`apps/web/src/staff/RouteMigrationReview.tsx`).
+- **Migration:** additive table and contract types; existing data unchanged.
+- **Verification:** convex-test: plan with name and distance suggestions and shift impact; moves in place and removals with reason, logged and idempotent; incomplete or invalid mappings refused with nothing changed; a running trip blocks approval and keeps its roster; earlier trips stay in the guardian's history and late queued attendance for them is accepted, while the old shift cannot change the moved child; a child enrolled after staff reviewed the plan blocks approval; queued attendance for a removed child is accepted only for a trip whose frozen roster listed them. Chromium: choosing and removing stops, the required reason, the running-trip block, and a stop's choice clearing when its children change during review, captured at phone and desktop widths in both themes. Not run against a deployment.
 
 Keep documented plans, executed checks, and measured outcomes separate. A finished Markdown guide is useful implementation work; it is not a substitute for the application and pilot evidence defined in [13_TESTING_AND_ACCEPTANCE.md](13_TESTING_AND_ACCEPTANCE.md).
 

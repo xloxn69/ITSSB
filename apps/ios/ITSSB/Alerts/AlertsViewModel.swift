@@ -26,6 +26,7 @@ final class AlertsViewModel {
     @ObservationIgnored private var preferenceTasks: [String: Task<Void, Never>] = [:]
     /// Bumped by `stop`; answers for an earlier session (a signed-out account) are dropped.
     @ObservationIgnored private var session = 0
+    @ObservationIgnored private var visible = false
 
     init(tracking: any LiveRunSource, notifications: any NotificationSource) {
         self.tracking = tracking
@@ -48,7 +49,21 @@ final class AlertsViewModel {
         watch()
     }
 
+    /// Suspending reads keeps an unanswered mutation's identity, but drops private read state.
+    func setVisible(_ active: Bool) {
+        guard active != visible else { return }
+        if active {
+            reload()
+        } else {
+            let held = pending
+            stop()
+            pending = held
+            saveFailed = Set(held.keys)
+        }
+    }
+
     private func watch() {
+        visible = true
         watchAssignments()
         watchInbox()
         watchConnection()
@@ -103,6 +118,7 @@ final class AlertsViewModel {
     /// Cancels the subscriptions and drops this account's assignments, inbox,
     /// and preferences (docs/13 §5 A10).
     func stop() {
+        visible = false
         tasks.forEach { $0.cancel() }
         tasks = []
         preferenceTasks.values.forEach { $0.cancel() }
@@ -123,21 +139,20 @@ final class AlertsViewModel {
     }
 
     /// An uncertain save retains its exact command; another edit cannot replace it.
-    func save(assignmentId: String, enabled: Bool, minutes: Int) async {
+    func save(assignmentId: String, enabled: Bool, minutes: Int, tripUpdatesEnabled: Bool? = nil) async {
         guard !saving.contains(assignmentId), let authorized = access[assignmentId],
               preferences[assignmentId] != nil else { return }
         let current = session
         let observed = preferences[assignmentId]
         let command = pending[assignmentId] ?? AlertPreferenceCommand(
-            requestId: UUID().uuidString.lowercased(), assignmentId: assignmentId, enabled: enabled, minutes: minutes)
+            requestId: UUID().uuidString.lowercased(), assignmentId: assignmentId, enabled: enabled,
+            minutes: minutes, tripUpdatesEnabled: tripUpdatesEnabled)
         pending[assignmentId] = command
         let wasUncertain = saveFailed.contains(assignmentId)
         saving.insert(assignmentId)
         saveRejected.remove(assignmentId)
         do {
-            let saved = try await notifications.savePreference(
-                requestId: command.requestId, assignmentId: assignmentId, enabled: command.enabled,
-                minutes: command.minutes)
+            let saved = try await notifications.savePreference(command)
             guard session == current, pending[assignmentId] == command else { return }
             guard access[assignmentId] == authorized, saved.assignmentId == assignmentId else {
                 saveFailed.insert(assignmentId)

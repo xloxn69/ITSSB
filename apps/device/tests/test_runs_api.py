@@ -1,11 +1,13 @@
 """Run start and end from the touchscreen, against the local fake backend
 (real HTTP, FICTIONAL grants and route versions)."""
 
+import http.client
 import json
 import uuid
 
 import pytest
 
+from itssb_device.api import LocalApiServer
 from itssb_device.database import Database, RunNotActive
 from itssb_device.devtools.fake_backend import FakeBackend
 from itssb_device.driver_api import DriverApi
@@ -13,6 +15,7 @@ from itssb_device.local_auth import Driver, RouteChoice, SessionManager, allowed
 from itssb_device.models import Fix
 from itssb_device.motion import MotionJudge, ObservedFixHolder
 from itssb_device.status import StatusBoard
+from itssb_device.students import DeviceGrantClient, StudentDesk, ensure_schema
 from itssb_device.trips import EndRetryThread, HttpTripEvents
 from itssb_device.uploader import HttpTransport
 
@@ -139,6 +142,72 @@ def test_lost_response_then_retry_reuses_the_request_and_makes_one_run(tmp_path,
     assert (code, body["status"]) == (200, "accepted")
     assert len(backend.runs) == 1
     assert env.status()["runStart"]["pending"] is False
+
+
+def test_accepted_identity_survives_offline_restart_and_is_scoped(tmp_path, pin_hash, backend):
+    backend.trip_identity_on_start = True
+    env = Env(tmp_path, pin_hash, events_for(backend), relief_routes=("other_route",))
+    request = {"requestId": rid(), "routeVersionId": ROUTE}
+    backend.mode = "drop_response"
+    assert env.post("/api/runs/start", request)[0] == 202
+    assert env.status()["run"] is None
+    backend.mode = "ok"
+    code, result = env.post("/api/runs/start", request)
+    assert code == 200
+    run_id = result["runId"]
+    sent, reply = next(iter(backend.trip_requests.values()))
+    identity = reply["tripIdentity"]
+    assert json.loads(sent)["serviceDate"] == identity["serviceDate"]
+    assert env.status()["run"]["tripIdentity"] == identity
+
+    offline = Env(tmp_path, pin_hash, None, relief_routes=("other_route",))
+    assert offline.status()["run"]["tripIdentity"] == identity
+    assert offline.post("/api/session/lock")[0] == 200
+    assert "tripIdentity" not in offline.status()["run"]
+    sign_in_relief(offline)
+    assert "tripIdentity" not in offline.status()["run"]
+    assert offline.post("/api/session/lock")[0] == 200
+    assert offline.post("/api/session/unlock", {"driverId": "drv_demo", "pin": PIN})[0] == 200
+    assert offline.post("/api/motion/parked")[0] == 200
+    assert offline.post(f"/api/runs/{run_id}/end", {"requestId": rid()})[0] == 200
+    assert offline.status()["lastEndedRun"]["tripIdentity"] == identity
+    sign_in_relief(offline)
+    assert "tripIdentity" not in offline.status()["lastEndedRun"]
+
+
+def test_map_grant_denial_hides_saved_trip_name_even_after_restart(tmp_path, pin_hash, backend):
+    backend.trip_identity_on_start = True
+    env = Env(tmp_path, pin_hash, events_for(backend))
+    env.api.students = StudentDesk(
+        env.db_path, DeviceGrantClient(HttpTransport(backend.origin, 3.0), "fake-dev-token")
+    )
+    assert env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})[0] == 200
+    assert "tripIdentity" in env.status()["run"]
+    backend.grants.clear()
+    reply = env.api.handle("GET", "/api/map", {"Cookie": env.cookie}, b"")
+    assert reply.status == 403
+    assert "tripIdentity" not in env.status()["run"]
+    restarted = Env(tmp_path, pin_hash, None)
+    assert "tripIdentity" not in restarted.status()["run"]
+
+
+def test_end_grant_denial_hides_saved_trip_name_even_after_restart(tmp_path, pin_hash, backend):
+    backend.trip_identity_on_start = True
+    env = Env(tmp_path, pin_hash, events_for(backend), relief_routes=(ROUTE,))
+    _, result = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    run_id = result["runId"]
+    assert "tripIdentity" in env.status()["run"]
+    backend.grants.clear()
+    code, body = env.post(f"/api/runs/{run_id}/end", {"requestId": rid()})
+    assert (code, body["endSync"]) == (200, "rejected")
+    assert body["summary"]["endError"] == "GRANT_NOT_AUTHORIZED"
+    assert "tripIdentity" not in env.status()["lastEndedRun"]
+
+    offline = Env(tmp_path, pin_hash, None, relief_routes=(ROUTE,))
+    assert offline.status()["lastEndedRun"]["endError"] == "GRANT_NOT_AUTHORIZED"
+    assert "tripIdentity" not in offline.status()["lastEndedRun"]
+    sign_in_relief(offline)
+    assert "tripIdentity" in offline.status()["lastEndedRun"]
 
 
 def test_rejected_grant_records_nothing(tmp_path, pin_hash, backend):
@@ -303,6 +372,109 @@ def test_summary_counts_rejected_positions(tmp_path):
     s = db.last_ended_run()
     assert (s["positionsRejected"], s["positionsWaiting"], s["positionsAccepted"]) == (1, 1, 0)
     db.close()
+
+
+def test_trip_closeout_counts_only_persisted_rows_for_the_authorized_active_run(
+    tmp_path, pin_hash, backend
+):
+    env = Env(tmp_path, pin_hash, events_for(backend))
+    fix = Fix(T0, 34.1, -83.98, 0.0, 0.0, 6.0, 3)
+    db = env.db()
+    ensure_schema(db)
+    db.save_run("older", "active")
+    db.record_observation("older", fix, "boot", 0)
+    db.save_run("older", "completed")
+    db.close()
+
+    code, body = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    assert code == 200
+    run_id = body["runId"]
+    db = env.db()
+    for i, status in enumerate(("acknowledged", "pending", "rejected"), start=1):
+        event = db.record_observation(run_id, fix, "boot", i)
+        db.conn.execute("UPDATE outbox SET status=? WHERE event_id=?", (status, event.event_id))
+    for target in (run_id, "older"):
+        for status in ("pending", "rejected") if target == run_id else ("pending",):
+            db.conn.execute(
+                "INSERT INTO roster_actions(request_id, run_id, assignment_id, "
+                "student_display_name, type, intent, payload, sync, captured_at_ms) "
+                "VALUES(?, ?, 'demo', 'Fictional Student', 'recordAttendance', '{}', '{}', ?, ?)",
+                (rid(), target, status, T0),
+            )
+        db.conn.execute(
+            "INSERT INTO run_reports(request_id, run_id, category, payload, sync, captured_at_ms) "
+            "VALUES(?, ?, 'traffic', '{}', ?, ?)",
+            (rid(), target, "rejected" if target == run_id else "pending", T0),
+        )
+    db.close()
+
+    with LocalApiServer("127.0.0.1", 0, env.api.board, env.api) as server:
+        server.start()
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+
+        def get(path="/api/status/trip-closeout"):
+            conn.request("GET", path, headers={"Cookie": env.cookie})
+            response = conn.getresponse()
+            assert response.status == 200
+            return json.loads(response.read())
+
+        try:
+            assert "tripCloseout" not in get("/api/status")
+            data = get()
+            assert data["outbox"]["pending"] == 2
+            assert data["tripCloseout"] == {
+                "runId": run_id,
+                "positions": {
+                    "positionsRecorded": 3,
+                    "positionsWaiting": 1,
+                    "positionsAccepted": 1,
+                    "positionsRejected": 1,
+                },
+                "studentChanges": {"waiting": 1, "refused": 1},
+                "reports": {"waiting": 0, "refused": 1},
+            }
+            env.latest.set(Fix(T0, 34.1, -83.98, 10.0, 0.0, 6.0, 3), env.mono)
+            assert "tripCloseout" not in get()
+            env.park()
+            assert env.post("/api/motion/parked")[0] == 200
+            assert env.post("/api/session/lock")[0] == 200
+            assert "tripCloseout" not in get()
+            sign_in_relief(env)
+            assert "tripCloseout" not in get()
+        finally:
+            conn.close()
+            server.shutdown()
+
+
+@pytest.mark.parametrize("change", ["moving", "locked", "trip ended"])
+def test_closeout_discards_counts_when_authority_changes_during_read(
+    tmp_path, pin_hash, backend, monkeypatch, change
+):
+    env = Env(tmp_path, pin_hash, events_for(backend))
+    code, body = env.post("/api/runs/start", {"requestId": rid(), "routeVersionId": ROUTE})
+    assert code == 200
+    run_id = body["runId"]
+    original = Database.run_position_counts
+
+    def change_while_reading(db, requested_run):
+        counts = original(db, requested_run)
+        if change == "moving":
+            env.latest.set(Fix(T0, 34.1, -83.98, 10.0, 0.0, 6.0, 3), env.mono)
+        elif change == "locked":
+            assert env.post("/api/session/lock")[0] == 200
+        else:
+            db.save_run(run_id, "completed")
+        return counts
+
+    monkeypatch.setattr(Database, "run_position_counts", change_while_reading)
+    result = env.api.handle("GET", "/api/status/trip-closeout", {"Cookie": env.cookie}, b"")
+    assert result.status == 200
+    status = json.loads(result.body)
+    assert "tripCloseout" not in status
+    if change == "locked":
+        assert status["session"]["unlocked"] is False
+    if change == "trip ended":
+        assert status["run"] is None
 
 
 def sign_in_relief(env):

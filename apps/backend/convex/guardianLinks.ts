@@ -15,7 +15,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { action, mutation, query, type QueryCtx } from "./_generated/server";
 import { refusedDecision } from "./enrollment";
-import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, tokenProblem } from "./lib/family";
+import { approvedFamilyUser, boundedText, callerIdentity, isRequestId, signedInAccount, tokenProblem } from "./lib/family";
 import { audit, denied, insertAudit, staffCaller } from "./lib/staff";
 import { requestPageArgs, requestDateRange } from "./lib/requestHistory";
 import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
@@ -25,9 +25,17 @@ import { generateToken, resolveToken, tokenHash } from "./lib/tokens";
  * invitation for one student. Redeeming it makes a pending request that
  * reveals nothing about the student; staff approval creates the link.
  * Knowing a student's name grants nothing: no function takes one.
+ *
+ * Review uses the same identity standard as route enrollment: the request
+ * keeps the verified sign-in claims next to the typed name, and approval
+ * links exactly the requesting account only after staff confirm they checked
+ * it against school records.
  */
 
 const now = () => Date.now();
+
+const NO_ACCOUNT_EVIDENCE = "No verified sign-in email was recorded for this request, so the account can't be told apart from another. Reject it with a reason and issue a new guardian code.";
+const ANOTHER_REVIEWER = "Ask another active staff member to review your own guardian-link request.";
 
 function submitted(row: Doc<"guardianLinkRequests">): GuardianLinkRequestResult {
   return { schemaVersion: SCHEMA_VERSION, status: "submitted", serverNowMs: now(), linkRequestId: row._id, requestStatus: row.status };
@@ -93,6 +101,7 @@ export const request = mutation({
       invitationId: invitation._id,
       studentId: student._id,
       guardianName,
+      applicantAccount: await signedInAccount(ctx),
       status: "pending",
       submittedAtMs: t,
     });
@@ -185,6 +194,7 @@ async function reviewRequest(ctx: QueryCtx, r: Doc<"guardianLinkRequests">): Pro
   return {
     linkRequestId: r._id,
     guardianName: r.guardianName,
+    ...(r.applicantAccount ? { applicantAccount: r.applicantAccount } : {}),
     studentId: r.studentId,
     studentDisplayName: student?.displayName ?? "Student",
     status: r.status,
@@ -196,8 +206,9 @@ async function reviewRequest(ctx: QueryCtx, r: Doc<"guardianLinkRequests">): Pro
 }
 
 export const approve = mutation({
-  args: { linkRequestId: v.string() },
-  handler: async (ctx, { linkRequestId }): Promise<DecisionResult> => {
+  // Optional on the wire so an older staff page gets a clear refusal, not a validator error.
+  args: { linkRequestId: v.string(), identityVerified: v.optional(v.boolean()) },
+  handler: async (ctx, { linkRequestId, identityVerified }): Promise<DecisionResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) {
       await audit(ctx, caller.user, "guardianLink.approve", "guardianLinkRequests", linkRequestId, "denied");
@@ -207,9 +218,24 @@ export const approve = mutation({
     const r = id ? await ctx.db.get(id) : null;
     if (!r) return refusedDecision("not_found", "That request doesn't exist.");
     if (r.status !== "pending") return refusedDecision("already_decided", "This request has already been decided.");
+    if (r.guardianTokenIdentifier === caller.user.tokenIdentifier) {
+      await audit(ctx, caller.user, "guardianLink.approve", "guardianLinkRequests", r._id, "denied", { source: "staff_web" });
+      return refusedDecision("account_conflict", ANOTHER_REVIEWER);
+    }
+    if (identityVerified !== true) {
+      return refusedDecision("verification_required", "Confirm you checked this sign-in, the child's school record and the relationship against school records.");
+    }
+    // Staff can only verify an account they can tell apart. A verified email is
+    // account-bound evidence; a typed or display name is not. Older requests
+    // without one are rejected and the guardian redeems a new code.
+    if (!r.applicantAccount?.verifiedEmail) {
+      return refusedDecision("verification_required", NO_ACCOUNT_EVIDENCE);
+    }
     if (!(await ctx.db.get(r.studentId))) return refusedDecision("not_found", "That student no longer exists.");
-    const account = await approvedFamilyUser(ctx, r.guardianTokenIdentifier, r.guardianName);
-    if (!account) return refusedDecision("account_conflict", "This sign-in belongs to a staff or driver account.");
+    const account = await approvedFamilyUser(ctx, r.guardianTokenIdentifier, r.guardianName, {
+      allowExistingWorkAccount: true,
+    });
+    if (!account) return refusedDecision("account_conflict", "Couldn't match the request to its sign-in.");
 
     const t = now();
     // One row per guardian and student, so the access check's `.first()`
@@ -244,6 +270,10 @@ export const reject = mutation({
     const r = id ? await ctx.db.get(id) : null;
     if (!r) return refusedDecision("not_found", "That request doesn't exist.");
     if (r.status !== "pending") return refusedDecision("already_decided", "This request has already been decided.");
+    if (r.guardianTokenIdentifier === caller.user.tokenIdentifier) {
+      await audit(ctx, caller.user, "guardianLink.reject", "guardianLinkRequests", r._id, "denied", { source: "staff_web" });
+      return refusedDecision("account_conflict", ANOTHER_REVIEWER);
+    }
     const why = boundedText(reason, MAX_REASON_LENGTH);
     if (!why) return refusedDecision("reason_required", "Give the guardian a reason.");
     await ctx.db.patch(r._id, { status: "rejected", reviewedByUserId: caller.user._id, reviewedAtMs: now(), decisionReason: why });

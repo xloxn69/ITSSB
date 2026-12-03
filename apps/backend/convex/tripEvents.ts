@@ -9,16 +9,38 @@ import {
   validateTripEventRequest,
 } from "@itssb/contracts";
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { grantForDevice } from "./driverGrants";
+import { END_AFTER_GRANT_EXPIRY_MS, grantForDevice, MAX_START_AGE_MS } from "./driverGrants";
 import { rosterForRun } from "./deviceRoster";
 import { stillAuthorized } from "./lib/deviceAuth";
 import { captureRunRoster } from "./lib/attendance";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
+import { reconcileDueRouteRevision } from "./routeMigrations";
 import { stopJobsForRun } from "./notificationJobs";
 import { linkReplacement } from "./runOps";
 import { cancelledAt } from "./telemetry";
+
+async function rememberBusName(ctx: MutationCtx, label: string): Promise<void> {
+  const known = await ctx.db.query("tripBusNames").withIndex("by_label", q => q.eq("label", label)).first();
+  if (!known) await ctx.db.insert("tripBusNames", { label });
+}
+
+/** Populate the staff search catalog for starts already saved before the catalog existed. */
+export const backfillTripBusNames = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("runs")
+      .withIndex("by_accepted_bus_receipt", q => q.gt("tripIdentity.busLabel", null))
+      .paginate({ cursor: cursor ?? null, numItems: 100 });
+    const labels = new Set(page.page.flatMap(run => run.tripIdentity?.busLabel ? [run.tripIdentity.busLabel] : []));
+    for (const label of labels) await rememberBusName(ctx, label);
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.tripEvents.backfillTripBusNames, { cursor: page.continueCursor });
+    }
+  },
+});
 
 /**
  * Online run start and end (docs/07 §8, docs/08 §6), committed in one
@@ -26,9 +48,6 @@ import { cancelledAt } from "./telemetry";
  * parses the body; this mutation rechecks the device, the driver grant, the
  * run scope, and the single-active-run rule against current state.
  */
-
-/** How far before the server clock a start may have been captured. */
-export const MAX_START_AGE_MS = 6 * 60 * 60 * 1000;
 
 export type TripEventOutcome =
   | { ok: true; body: TripEventAccepted }
@@ -74,6 +93,7 @@ function accepted(
       startedAtMs: run.startedAtMs ?? run._creationTime,
       endedAtMs: operation === "startRun" ? null : (run.endedAtMs ?? null),
       serverNowMs: nowMs,
+      ...(operation === "startRun" && run.tripIdentity ? { tripIdentity: run.tripIdentity } : {}),
     },
   };
 }
@@ -160,7 +180,8 @@ async function startRun(
   if (grant.expiresAtMs <= nowMs) return GRANT_DENIED;
   const routeVersionId = ctx.db.normalizeId("routeVersions", r.routeVersionId);
   if (!routeVersionId || !grant.routeVersionIds.includes(routeVersionId)) return GRANT_DENIED;
-  if (!(await ctx.db.get(routeVersionId))) return GRANT_DENIED;
+  const version = await ctx.db.get(routeVersionId);
+  if (!version) return GRANT_DENIED;
   // A version superseded by a later approval can't start a new run, even if
   // an older grant still names it (docs/08 §11).
   if (!(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
@@ -171,6 +192,14 @@ async function startRun(
   const today = localDate(nowMs, r.serviceTimezone);
   if (r.serviceDate !== today && r.serviceDate !== localDate(r.capturedAtMs, r.serviceTimezone)) {
     return fail(400, "SERVICE_DATE_OUT_OF_RANGE", "serviceDate is not today in serviceTimezone.");
+  }
+
+  // A due revision and a new trip must agree on which version owns the roster.
+  const reconciled = await reconcileDueRouteRevision(ctx, version);
+  if (reconciled && !(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
+  const replacement = reconciled?.replacement;
+  if (replacement && (replacement.replacementDeviceId !== device._id || replacement.serviceDate !== r.serviceDate)) {
+    return fail(409, "ACTIVE_RUN_CONFLICT", "The school has a replacement planned for this route. Contact the office before starting.");
   }
 
   const [deviceActive, routeActive] = await Promise.all([
@@ -189,6 +218,7 @@ async function startRun(
     return fail(409, "ACTIVE_RUN_CONFLICT", "This bus or route already has an active run.");
   }
 
+  const route = version.routeId ? await ctx.db.get(version.routeId) : null;
   const runId = await ctx.db.insert("runs", {
     deviceId: device._id,
     routeVersionId,
@@ -200,7 +230,17 @@ async function startRun(
     serviceDate: r.serviceDate,
     serviceTimezone: r.serviceTimezone,
     startCapturedAtMs: r.capturedAtMs,
+    tripIdentity: {
+      routeVersionId,
+      routeLabel: version.label,
+      direction: route?.direction ?? null,
+      busLabel: device.busLabel ?? null,
+      serviceDate: r.serviceDate,
+      serviceTimezone: r.serviceTimezone,
+      startedAtMs: nowMs,
+    },
   });
+  if (device.busLabel) await rememberBusName(ctx, device.busLabel);
   await captureRunRoster(ctx, runId, routeVersionId, nowMs);
   await ctx.db.insert("auditLog", {
     actor: { kind: "device", deviceId: device._id },
@@ -213,10 +253,33 @@ async function startRun(
   const run = await ctx.db.get(runId);
   if (!run) throw new Error("run vanished inside its own transaction");
   // Staff sent this bus to replace a cancelled run on this route today.
-  await linkReplacement(ctx, run);
+  await linkReplacement(ctx, run, replacement);
   const result = accepted(run, "startRun", r.requestId, nowMs);
   if (result.ok) result.body.preparedRoster = await rosterForRun(ctx, device, run, nowMs);
   return result;
+}
+
+/**
+ * The saved answer to an exact retry of an end this device already got
+ * accepted with this grant, after the grant was withdrawn (or its driver or
+ * delivery no longer qualifies). The trip has already ended; a bus whose
+ * answer was lost must learn that to stop recording it. Anything else,
+ * including a different end, stays refused: nothing new is authorized, and
+ * only the device that sent this exact command can see its answer.
+ */
+async function acceptedEndRetry(
+  ctx: MutationCtx,
+  device: Doc<"devices">,
+  grantHash: string,
+  r: EndRunRequest,
+  nowMs: number,
+): Promise<TripEventOutcome | null> {
+  const grant = await ctx.db.query("driverGrants").withIndex("by_token_hash", (q) => q.eq("tokenHash", grantHash)).unique();
+  if (!grant || grant.deviceId !== device._id) return null;
+  const { end: run } = await receiptsFor(ctx, device, r.requestId);
+  if (!run || run.state !== "completed" || run._id !== r.runId) return null;
+  const same = run.endCapturedAtMs === r.capturedAtMs && run.lastRunSequence === r.lastRunSequence && run.endGrantId === grant._id;
+  return same ? accepted(run, "endRun", r.requestId, nowMs) : null;
 }
 
 async function endRun(
@@ -229,7 +292,7 @@ async function endRun(
   // Check the grant before anything that depends on the run, so a device
   // credential alone cannot probe which runs exist.
   const grant = await grantForDevice(ctx, grantHash, device);
-  if (!grant) return GRANT_DENIED;
+  if (!grant) return (await acceptedEndRetry(ctx, device, grantHash, r, nowMs)) ?? GRANT_DENIED;
 
   const runId = ctx.db.normalizeId("runs", r.runId);
   const run = runId ? await ctx.db.get(runId) : null;
@@ -246,7 +309,10 @@ async function endRun(
     return accepted(run, "endRun", r.requestId, nowMs);
   }
 
-  if (grant.expiresAtMs <= nowMs) return GRANT_DENIED;
+  // An expired grant may still end the one run it started (narrow completion);
+  // it never starts, reads, records or ends anything else.
+  const expired = grant.expiresAtMs <= nowMs;
+  if (expired && (run.startGrantId !== grant._id || nowMs > grant.expiresAtMs + END_AFTER_GRANT_EXPIRY_MS)) return GRANT_DENIED;
   const routeVersionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
   if (!routeVersionId || !grant.routeVersionIds.includes(routeVersionId)) return GRANT_DENIED;
   if (run.state === "cancelled") {
@@ -282,16 +348,20 @@ async function endRun(
     lastRunSequence: r.lastRunSequence,
     endedByDriverUserId: grant.driverUserId,
     endGrantId: grant._id,
+    ...(expired ? { endGrantExpiredAtMs: grant.expiresAtMs } : {}),
   });
   // A completed run's alerts are obsolete; stop their delivery jobs now.
   await stopJobsForRun(ctx, run._id, nowMs);
   await ctx.db.insert("auditLog", {
     actor: { kind: "device", deviceId: device._id },
-    action: "runs.end",
+    // A distinct action, with the bus capture time, so staff history shows the
+    // trip was completed under the narrow rule rather than a current shift.
+    action: expired ? "runs.endAfterShiftExpiry" : "runs.end",
     resourceType: "runs",
     resourceId: run._id,
     result: "allowed",
     atMs: nowMs,
+    ...(expired ? { capturedAtMs: r.capturedAtMs } : {}),
   });
   const ended = await ctx.db.get(run._id);
   if (!ended) throw new Error("run vanished inside its own transaction");

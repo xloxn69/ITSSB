@@ -1,3 +1,4 @@
+import type { ShiftStatus } from "./shifts.js";
 import type { PreparationState } from "./preparation.js";
 import type { DraftFilter, DraftPage } from "./draftLibrary.js";
 import type { DeviceSnapshot, DraftDetail, DraftStop, DraftSummary } from "./snapshot.js";
@@ -119,11 +120,18 @@ export async function refreshExpiredLockout(): Promise<boolean> {
  * software that only has the health endpoint. A 401 means the kiosk session
  * is gone (service restarted): get a new one and ask again.
  */
-export async function fetchSnapshot(): Promise<DeviceSnapshot> {
-  let res = await call("/api/status");
+export async function fetchSnapshot(includeCloseout = false): Promise<DeviceSnapshot> {
+  async function status() {
+    if (includeCloseout) {
+      const closeout = await call("/api/status/trip-closeout");
+      if (closeout.status !== 404) return closeout;
+    }
+    return call("/api/status");
+  }
+  let res = await status();
   if (res.status === 401) {
     await fetchSession();
-    res = await call("/api/status");
+    res = await status();
   }
   if (res.status === 404) res = await call("/health");
   if (!res.ok) throw new Error(`device service answered HTTP ${res.status}`);
@@ -165,6 +173,8 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const api = {
+  shiftStatus: () => get<ShiftStatus>("/api/shift"),
+  beginShift: (requestId: string, pin: string, recordingToSave: string | null) => post<ShiftStatus>("/api/shift", { requestId, pin, recordingToSave }),
   unlock: (driverId: string, pin: string) => post("/api/session/unlock", { driverId, pin }),
   lock: () => post("/api/session/lock"),
   confirmParked: () => post("/api/motion/parked"),
@@ -204,6 +214,13 @@ export const api = {
   report: (requestId: string, category: string, minutes: number | null) =>
     post<{ report: RunReport }>("/api/run-reports", { requestId, category, minutes }),
   rosterAction: (body: Record<string, unknown>) => post<{ action: RosterAction }>("/api/roster-actions", body),
+  /**
+   * The school answers first (docs/08 §6): `accepted` with `completedLocally` ends the trip here too;
+   * `rejected` and `unknown` (HTTP 202, no answer) leave it active and reporting.
+   */
+  endAfterShift: (runId: string, requestId: string, pin: string) =>
+    post<{ completedLocally: boolean; endSync: "accepted" | "rejected" | "unknown"; code?: string | null; message?: string }>(
+      `/api/runs/${runId}/end-after-shift`, { requestId, pin }),
   endRun: (runId: string, requestId: string) =>
     post<{ completedLocally: boolean; endSync: string; message?: string }>(`/api/runs/${runId}/end`, { requestId }),
 };

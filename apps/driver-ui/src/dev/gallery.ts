@@ -1,3 +1,4 @@
+import { preparedStartRun } from "@itssb/contracts/fixtures";
 /**
  * Development-only gallery of the driver screen's student states (D15–D18)
  * and route review states (D06, D10, D11),
@@ -16,6 +17,7 @@ import {
   preflightView,
   recordingView,
   reviewView,
+  shiftEndingNotice,
   summaryView,
   type UiState,
   unlockView,
@@ -23,8 +25,8 @@ import {
 import type { SessionInfo } from "../api.js";
 import type { DraftDetail, DraftSummary, EndedRun, SubmissionDetail } from "../snapshot.js";
 import { css } from "../styles.js";
-import type { ScreenId } from "../screens.js";
-import { correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController, type StudentUi } from "../studentViews.js";
+import { homePlan, type ScreenId } from "../screens.js";
+import { correctionKey, correctionView, detailView, emptyStudentUi, qrView, rosterView, type StudentController, type StudentUi } from "../studentViews.js";
 import { type DeviceQrCode, type RosterAction, type RosterResponse, studentChangeLines } from "../students.js";
 import type { StoragePart } from "../snapshot.js";
 import { dashboardView, noticesView, diagnosticsView, drivingView, h, offlineView, startupView, statusBar, navigation } from "../views.js";
@@ -34,8 +36,14 @@ import { mountLiveMap, type MapObservation } from "../liveMap.js";
 import { observed, snapshot } from "../testing.js";
 
 const RUN = "demo_run_001";
+const tripIdentity = preparedStartRun.tripIdentity;
+const activeTrip = { runId: RUN, state: "active" as const, tripIdentity };
 const NOW = 1_795_608_600_000;
-const o = observed(snapshot({ run: { runId: RUN, state: "active" }, session: { unlocked: true, driverName: "Dana Driver" } }));
+const longTrip = { ...activeTrip, tripIdentity: {
+  ...tripIdentity, busLabel: "車".repeat(60), routeLabel: "W".repeat(100),
+  serviceDate: "2026-11-25", startedAtMs: Date.UTC(2026, 10, 26, 5, 1),
+} };
+const o = observed(snapshot({ run: activeTrip, session: { unlocked: true, driverName: "Dana Driver" } }));
 
 const checkInCode: DeviceQrCode = {
   purpose: "trip_check_in",
@@ -128,6 +136,7 @@ const roster = (actions: RosterAction[], stale = false): RosterResponse => ({
 });
 
 const pending = action({ requestId: "r1" });
+const reviewedRecord = { checkInId: "c1", status: "boarded" as const, source: "student_qr_claim" as const, recordedAtMs: at(6), receivedAtMs: at(6) };
 const synced = action({
   requestId: "r2",
   assignmentId: "demo_assignment_004",
@@ -152,6 +161,7 @@ const rejected = action({
 
 const states: Record<string, Partial<StudentUi>> = {
   "qr-check-in": { qrPurpose: "trip_check_in", qr: checkInCode, qrAt: NOW },
+  "qr-long-trip-identity": { qrPurpose: "trip_check_in", qr: checkInCode, qrAt: NOW },
   "qr-join": { qrPurpose: "route_enrollment", qr: joinCode, qrAt: NOW },
   "qr-refresh-failed": { qrPurpose: "trip_check_in", qr: { ...checkInCode, refreshFailed: true, remainingMs: 70_000 }, qrAt: NOW },
   "qr-expired": { qrPurpose: "trip_check_in", qr: { ...checkInCode, remainingMs: 0 }, qrAt: NOW },
@@ -162,15 +172,28 @@ const states: Record<string, Partial<StudentUi>> = {
   "roster-rejected": { roster: roster([rejected]), rosterAt: NOW },
   detail: { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", seat: "4A", note: "Sits near the front" },
   "detail-confirm-remove": { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_002", confirmRemove: true, field: "reason", reason: "Moved schools" },
-  correction: { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctStatus: "not_boarded", field: "reason", reason: "Scanned but stayed home" },
+  correction: { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctStatus: "not_boarded", field: "reason", reason: "Scanned but stayed home",
+    correctionBaseline: reviewedRecord },
+  // School staff changed the record after the driver opened the form: Save waits for review.
+  "correction-changed": { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctStatus: "not_boarded", field: "reason", reason: "Scanned but stayed home",
+    correctionBaseline: { ...reviewedRecord, checkInId: "c0", source: "staff_recorded", recordedAtMs: at(9), receivedAtMs: at(9) } },
+  // The device never answered: the exact command is locked for an identical retry.
+  "correction-unanswered": { roster: roster([]), rosterAt: NOW, assignmentId: "demo_assignment_001", correctionBaseline: reviewedRecord,
+    corrections: new Map([[correctionKey(RUN, "demo_assignment_001"), {
+      reviewed: reviewedRecord,
+      command: { requestId: "fictional-correction", assignmentId: "demo_assignment_001", expectedCurrentCheckInId: "c1", status: "not_boarded", reason: "Scanned but stayed home" },
+    }]]),
+    message: { kind: "problem", text: "No answer from the device. Tap again to retry the same change." } },
 };
 
 const noop: StudentController = {
+  reviewCorrectionTarget: () => {},
   go: (_s: ScreenId | null) => {},
   setStudents: () => {},
   chooseQr: () => {},
   openStudent: () => {},
   record: () => {},
+  undoTap: () => {},
   saveSeatNote: () => {},
   correct: () => {},
   remove: () => {},
@@ -187,6 +210,7 @@ if (params.has("maximumText") && ["detail", "detail-confirm-remove", "correction
   ui.note = maximumText;
   ui.reason = maximumText;
   ui.field = name === "detail" ? "note" : "reason";
+  if (name === "detail") ui.editingStudent = true;
 }
 const dashboard = () => {
   // After the run ended: one change still waiting, one rejected.
@@ -240,9 +264,9 @@ const button = (label: string, primary = false) => h("button", { class: primary 
 const cancelledDashboard = () => {
   const nav = { go: () => {}, action: () => {} };
   const line = cancelledBanner(cancelledO);
-  // The same controls main.ts adds: Lock, the banner, and Last trip.
-  const controls = [button("Lock"), line ? h("div", { class: `banner lv-${line.level}` }, line.text) : null, button("Last trip")];
-  return h("div", {}, statusBar(cancelledO, nav), dashboardView(cancelledO, nav, controls));
+  // The same controls main.ts adds: Lock driver, the banner, and Last trip.
+  const controls = [button("Lock driver"), line ? h("div", { class: `banner lv-${line.level}` }, line.text) : null, button("Last trip")];
+  return h("div", {}, statusBar(cancelledO, nav), dashboardView(cancelledO, nav, homePlan(cancelledO, 1), () => {}, controls));
 };
 const cancelledSummary = (so: typeof cancelledO) => h("div", {}, statusBar(so, { go: () => {}, action: () => {} }), summaryView(so, draftUi(null), draftCtl));
 // D12: low space (warning) and nearly full (critical, recording reduced), during a run.
@@ -329,7 +353,7 @@ const drafts: Record<string, DraftDetail> = {
     submission: "refused",
     submissionDetail: sub({
       code: "grant_not_authorized",
-      problem: "Your driver authorization had ended or was withdrawn before this reached the school server. Unlock with your PIN and submit again.",
+      problem: "Your driver shift had ended or was withdrawn when this reached the school server. Ask the office to approve a new shift; once it is installed, submit again.",
     }),
   },
   "review-awaiting": { ...base, submission: "submitted", submissionDetail: sub({ reviewCheckedAtMs: at(2) }) },
@@ -365,6 +389,9 @@ const draftUi = (detail: DraftDetail | null): UiState => ({
   message: null,
   busy: false,
   routeVersionId: null,
+  endingRunId: null,
+  reviewTripDelivery: false,
+  tripCloseoutReady: true,
 });
 const draftCtl: Controller = {
   go: () => {},
@@ -385,6 +412,7 @@ const draftCtl: Controller = {
   removeStop: () => {},
   startRun: () => {},
   endRun: () => {},
+  endAfterShift: () => {},
 };
 const reviewState = (): HTMLElement => {
   if (name === "review-library") {
@@ -483,7 +511,7 @@ const stopObservation = () => observed(
     snapshot({
       generatedAtMs: NOW,
       gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: 300, lastValidFixAgeMs: 400, lastValidFixCapturedAtMs: NOW - 400, lastValidFixMode: 3 },
-      run: { runId: RUN, state: "active" },
+      run: activeTrip,
       motion: { state: "stopped", parked: true },
       session: { unlocked: true, driverName: "Dana Driver" },
       runReports: reportStates[name]?.reports ?? [],
@@ -493,7 +521,7 @@ const stopScreen = (): HTMLElement => {
   const parkedRun = stopObservation();
   const nav = { go: () => {}, action: () => {} };
   const body = name.startsWith("stop")
-    ? stopView(stopStates[name] ?? null, null, stopNav, 0)
+    ? stopView(stopStates[name] ?? null, null, stopNav, 0, parkedRun.snapshot?.run)
     : reportView(parkedRun, reportStates[name]?.ui ?? emptyReportUi(), stopNav, NOW);
   return h("div", {}, statusBar(parkedRun, nav), body);
 };
@@ -544,17 +572,82 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "startup": () => observed(null),
   "service-down": () => observed(null, 0, true),
   "unlock": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false } }),
+  // The trip outlived the shift that started it: only ending it is offered (docs/08 §6).
+  "unlock-shift-ended": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: false }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000 } } }),
+  // The school's answer for this trip comes from the device's polled state.
+  "unlock-shift-ended-unanswered": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      end: { status: "pending", code: "HTTP_503", message: "No answer from the school. The trip is still active on this bus and keeps reporting. Stop safely and try again." } } } }),
+  // Saved on the bus, never sent (the bus moved, or the service restarted): nothing goes on its own.
+  "unlock-shift-ended-unsent": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      end: { status: "pending", code: null, sent: false, attempts: 0, message: "The end is saved on this bus but has not reached the school. The trip is still active; stop safely and end again to send it." } } } }),
+  // The bus refused the end before sending anything (it moved during a slow reconnect).
+  "unlock-shift-ended-not-sent": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      end: { status: "pending", code: null, sent: false, attempts: 0, message: "The end is saved on this bus but has not reached the school. The trip is still active; stop safely and end again to send it." },
+      notSent: { count: 1, latest: true, message: "Not sent: the bus moved or GPS went stale before this attempt could leave. Stop safely and end again." } } } }),
+  // Withdrawn after the end was sent with no answer: only that saved end may go again.
+  "unlock-shift-ended-resend": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, resendOnly: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      reason: "The office withdrew this shift. Only the end already saved on this bus can be sent again, to learn whether the school accepted it.",
+      end: { status: "pending", code: "HTTP_503", sent: true, attempts: 1, message: "No answer from the school. The trip is still active on this bus and keeps reporting. Stop safely and try again." } } } }),
+  "unlock-shift-ended-refused": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000,
+      end: { status: "rejected", code: "INVALID_REQUEST", message: "The school asked for an updated end because the bus kept reporting. The trip is still active; stop safely and end again." } } } }),
+  "unlock-shift-ended-confirmed": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: null, session: { unlocked: false },
+    capabilities: allActions, lastEndedRun: { runId: RUN, endedBy: "driver", endedAtMs: NOW - 60_000, endSync: "accepted", endError: null, endAttempts: 1,
+      positionsRecorded: 412, positionsWaiting: 0, positionsAccepted: 412, positionsRejected: 0 } }),
+  "unlock-shift-withdrawn": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: false }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: false, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: null, reason: "The office withdrew this shift. Ask the office to end this trip." } } }),
+  // Read-only on the road: the shift ends during this trip (D13).
+  "driving-shift-ending": () => coreSnap({ gps: fix(400), ...online, outbox: { pending: 1, acknowledged: 220, rejected: 0, oldestPendingCapturedAtMs: NOW - 1_000 }, run: { runId: RUN, state: "active" },
+    motion: { state: "moving", parked: false }, session: { ...driver, shiftEndsAtMs: NOW + 20 * 60_000, shiftRemainingMs: 20 * 60_000 }, capabilities: allActions }),
+  "preflight-shift-short": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true },
+    session: { ...driver, shiftEndsAtMs: NOW + 25 * 60_000, shiftRemainingMs: 25 * 60_000 }, capabilities: allActions }),
   "dashboard": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "dashboard-recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions, recording: recordingDraft }),
-  "dashboard-long-stale": () => coreObserved["dashboard-active"]!(),
-  "dashboard-long-labels": () => coreObserved["dashboard-active"]!(),
-  "dashboard-active": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: driver, capabilities: { ...allActions, startRoute: { available: false, reason: "A run is already active." }, recordRoute: { available: false, reason: "End this run before recording a route." } } }),
+  "dashboard-long-stale": () => coreObserved["dashboard-long-labels"]!(),
+  "dashboard-long-labels": () => {
+    const base = coreObserved["dashboard-active"]!();
+    return { ...base, snapshot: { ...base.snapshot!, run: { runId: RUN, state: "active" } } };
+  },
+  "dashboard-active": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: activeTrip, session: driver, capabilities: { ...allActions, startRoute: { available: false, reason: "A run is already active." }, recordRoute: { available: false, reason: "End this run before recording a route." } } }),
+  // Map placeholders (A2-DRV-06): trip identity from the run, GPS wording from the fix only.
+  "dashboard-map-no-trip": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "dashboard-map-no-trip-no-gps": () => coreSnap({ gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null },
+    ...online, motion: { state: "unknown", parked: false }, session: driver, capabilities: allActions }),
+  "dashboard-long-trip-identity": () => {
+    const base = coreObserved["dashboard-active"]!();
+    return { ...base, snapshot: { ...base.snapshot!, run: longTrip } };
+  },
+  "dashboard-map-loading": () => coreObserved["dashboard-active"]!(),
+  "dashboard-map-no-gps": () => ({ ...coreObserved["dashboard-active"]!(), snapshot: { ...coreObserved["dashboard-active"]!().snapshot!,
+    gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: 95_000, lastValidFixCapturedAtMs: NOW - 95_000 } } }),
+  "dashboard-map-denied": () => coreObserved["dashboard-active"]!(),
+  "dashboard-map-shift-ended": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: false }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000 } } }),
+  // Home leads with the stage's next permitted task (A2-DRV-05).
+  "dashboard-no-shift": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false },
+    capabilities: { ...allActions, manageShift: { available: true } } }),
+  "dashboard-last-trip-issue": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions,
+    lastEndedRun: { runId: RUN, endedBy: "driver", endedAtMs: NOW - 20 * 60_000, endSync: "rejected", endError: "RUN_NOT_AUTHORIZED", endAttempts: 2,
+      positionsRecorded: 410, positionsWaiting: 0, positionsAccepted: 410, positionsRejected: 0 } }),
+  "dashboard-shift-ended": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: true, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: NOW - 12 * 60_000 } } }),
+  "dashboard-shift-withdrawn": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, run: { runId: RUN, state: "active" }, session: { unlocked: false },
+    capabilities: { ...allActions, endAfterShift: { available: false, runId: RUN, driverName: "Dana Example", shiftEndedAtMs: null,
+      reason: "The office withdrew this shift. Ask the office to end this trip." } } }),
   "dashboard-locked": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: { unlocked: false }, capabilities: allActions }),
   "record-new": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "recording": () => coreSnap({ gps: fix(400), ...online, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions, recording: recordingDraft }),
   "edit-stops": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
   "preflight-recording": () => ({ ...coreObserved["preflight"]!(), snapshot: { ...coreObserved["preflight"]!().snapshot!, recording: recordingDraft } }),
   "preflight": () => coreSnap({ gps: fix(400), ...online, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  // A failure the driver must act on is promoted while moving; normal health stays in the status bar.
+  "driving-failure": () => coreSnap({ gps: fix(400), ...online, outbox: { pending: 3, acknowledged: 220, rejected: 0, oldestPendingCapturedAtMs: NOW - 4_000 }, run: { runId: RUN, state: "active" },
+    motion: { state: "moving", parked: false }, session: driver, capabilities: allActions, recorder: { fault: "disk full" } }),
   "driving-live": () => coreSnap({ gps: fix(400), ...online, outbox: { pending: 1, acknowledged: 220, rejected: 0, oldestPendingCapturedAtMs: NOW - 1_000 }, run: { runId: RUN, state: "active" }, motion: { state: "moving", parked: false }, session: driver, capabilities: allActions }),
   "driving-offline": () => coreSnap({
     gps: fix(400),
@@ -569,16 +662,32 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   "driving-no-gps": () => coreSnap({
     gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: 95_000, lastValidFixCapturedAtMs: NOW - 95_000, lastValidFixMode: 3 },
     ...online,
-    run: { runId: RUN, state: "active" },
+    run: activeTrip,
     motion: { state: "unknown", parked: false },
     session: driver,
     capabilities: allActions,
   }),
   "driving-gps-office": () => ({ ...coreObserved["driving-no-gps"]!(), snapshot: { ...coreObserved["driving-no-gps"]!().snapshot!, operatingHelp: { busLabel: "Example Bus 12", officeContact: "Example transport office: radio dispatch channel 2" } } }),
   "driving-gps-restarted": () => ({ ...coreObserved["driving-gps-office"]!(), snapshot: { ...coreObserved["driving-gps-office"]!().snapshot!, gps: { status: "receiver_missing", gpsd: "connected", receivers: 0, lastValidFixAgeMs: null, lastValidFixCapturedAtMs: null }, network: { status: "offline" }, backend: { status: "unreachable" } } }),
-  "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: { runId: RUN, state: "active" }, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
-  "end-confirm-refused": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 0, acknowledged: 20, rejected: 3 } } }),
-  "end-confirm-waiting": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, outbox: { pending: 8, rejected: 0 } } }),
+  "end-confirm": () => coreSnap({ gps: fix(400), ...online, run: activeTrip, motion: { state: "stopped", parked: true }, session: driver, capabilities: allActions }),
+  "end-long-trip-identity": () => ({ ...coreObserved["end-confirm"]!(), snapshot: { ...coreObserved["end-confirm"]!().snapshot!, run: longTrip } }),
+  "end-confirm-refused": () => coreSnap({
+    ...coreObserved["end-confirm"]!().snapshot!,
+    outbox: { pending: 8, acknowledged: 20, rejected: 5 },
+    tripCloseout: {
+      runId: RUN, positions: { positionsRecorded: 17, positionsWaiting: 0, positionsAccepted: 14, positionsRejected: 3 },
+      studentChanges: { waiting: 2, refused: 1 }, reports: { waiting: 0, refused: 1 },
+    },
+  }),
+  "end-confirm-waiting": () => coreSnap({
+    ...coreObserved["end-confirm"]!().snapshot!,
+    outbox: { pending: 8, rejected: 2 },
+    tripCloseout: {
+      runId: RUN, positions: { positionsRecorded: 3, positionsWaiting: 2, positionsAccepted: 1, positionsRejected: 0 },
+      studentChanges: { waiting: 1, refused: 0 }, reports: { waiting: 1, refused: 0 },
+    },
+  }),
+  "end-confirm-details": () => coreObserved["end-confirm-refused"]!(),
   "summary-unknown": () => ({ ...coreObserved["summary"]!(), snapshot: { ...coreObserved["summary"]!().snapshot!, lastEndedRun: { runId: RUN, endedAtMs: NOW, endSync: "pending", endError: null, endAttempts: 0, positionsRecorded: 20, positionsWaiting: 0 } } }),
   "summary": () => coreSnap({
     gps: fix(400),
@@ -586,7 +695,7 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
     motion: { state: "stopped", parked: true },
     session: driver,
     capabilities: allActions,
-    lastEndedRun: { runId: RUN, endedBy: "driver", endedAtMs: at(2), endSync: "accepted", endError: null, endAttempts: 1, positionsRecorded: 412, positionsWaiting: 0, positionsAccepted: 412, positionsRejected: 0 },
+    lastEndedRun: { runId: RUN, tripIdentity, endedBy: "driver", endedAtMs: at(2), endSync: "accepted", endError: null, endAttempts: 1, positionsRecorded: 412, positionsWaiting: 0, positionsAccepted: 412, positionsRejected: 0 },
   }),
   "offline": () => coreSnap({
     gps: fix(400),
@@ -598,6 +707,8 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
   }),
 };
 const coreNav = { go: () => {}, action: () => {} };
+/** The heading buttons main.ts adds on Home: Lock driver once unlocked; tasks are in the plan. */
+const homeControls = (shown: ReturnType<typeof observed>): HTMLElement[] => shown.snapshot?.session?.unlocked ? [button("Lock driver")] : [];
 // Fictional geometry only, exercising the production map renderer.
 const galleryMap: MapObservation = {
   receivedAt: performance.now(), error: null,
@@ -626,13 +737,42 @@ const coreScreen = (): HTMLElement => {
       return withBar(startupView(co));
     case "unlock":
       return withBar(unlockView(co, coreSession, { ...du, pinDriverId: "demo_driver_001", pin: "12" }, draftCtl));
+    case "unlock-shift-ended":
+    case "unlock-shift-ended-unanswered":
+    case "unlock-shift-ended-unsent":
+    case "unlock-shift-ended-not-sent":
+    case "unlock-shift-ended-resend":
+    case "unlock-shift-ended-refused":
+    case "unlock-shift-withdrawn":
+      return withBar(unlockView(co, { ...coreSession, drivers: [] }, { ...du, pin: "1234" }, draftCtl));
+    case "unlock-shift-ended-confirmed":
+      return withBar(unlockView(co, { ...coreSession, drivers: [] }, { ...du, endingRunId: RUN }, draftCtl));
+    case "dashboard-map-no-trip":
+    case "dashboard-map-no-trip-no-gps":
+    case "dashboard-map-loading":
+    case "dashboard-long-trip-identity":
+    case "dashboard-map-no-gps":
+    case "dashboard-map-shift-ended":
+      // No map answer yet: the placeholder, not a drawn map.
+      return withBar(dashboardView(co, coreNav, homePlan(co, coreSession.drivers.length), () => {}, homeControls(co), { data: null, receivedAt: 0, error: null }));
+    case "dashboard-map-denied":
+      return withBar(dashboardView(co, coreNav, homePlan(co, coreSession.drivers.length), () => {}, homeControls(co),
+        { data: null, receivedAt: 0, error: "Driver access is unavailable. Unlock again.", denied: true }));
+    case "dashboard-no-shift":
+      return withBar(dashboardView(co, coreNav, homePlan(co, 0), () => {}, homeControls(co), { data: null, receivedAt: 0, error: null }));
+    case "dashboard-shift-ended":
+    case "dashboard-shift-withdrawn":
+      return withBar(dashboardView(co, coreNav, homePlan(co, coreSession.drivers.length), () => {}, homeControls(co), { data: null, receivedAt: 0, error: null }));
+    case "dashboard-last-trip-issue":
+      return withBar(dashboardView(co, coreNav, homePlan(co, coreSession.drivers.length), () => {}, homeControls(co), galleryMap));
     case "dashboard":
     case "dashboard-recording":
     case "dashboard-locked":
     case "dashboard-active":
     case "dashboard-long-labels":
     case "dashboard-long-stale":
-      return withBar(dashboardView(co, coreNav, name.startsWith("dashboard-active") || name.startsWith("dashboard-long") ? [button("Lock driver"), button("At this stop"), button("End run"), h("div", { class: "banner lv-warn" }, "A change is waiting to send.")] : [], name.startsWith("dashboard-long") ? {
+      return withBar(dashboardView(co, coreNav, homePlan(co, coreSession.drivers.length), () => {},
+        [...homeControls(co), ...(name.startsWith("dashboard-active") || name.startsWith("dashboard-long") ? [h("div", { class: "banner lv-warn" }, "A change is waiting to send.")] : [])], name.startsWith("dashboard-long") ? {
         ...galleryMap, data: { ...galleryMap.data!, routeStale: name === "dashboard-long-stale", routeMap: { ...galleryMap.data!.routeMap!, routeLabel: "Route 24 · Maple Grove Morning pickup (fictional)" },
           stops: galleryMap.data!.stops.map((stop) => ({ ...stop, label: "Maple Grove Community Center (fictional stop)" })) }
       } : galleryMap));
@@ -644,18 +784,21 @@ const coreScreen = (): HTMLElement => {
       return withBar(editStopsView(co, du, draftCtl));
     case "preflight-recording":
     case "preflight":
+    case "preflight-shift-short":
       return withBar(preflightView(co, coreSession, { ...du, routeVersionId: "demo_route_version_003" }, draftCtl));
     case "end-confirm-refused":
     case "end-confirm-waiting":
     case "end-confirm":
-      return withBar(endConfirmView(co, du, draftCtl));
+    case "end-long-trip-identity":
+    case "end-confirm-details":
+      return withBar(endConfirmView(co, { ...du, reviewTripDelivery: name === "end-confirm-details" }, draftCtl));
     case "summary-unknown":
     case "summary":
       return withBar(summaryView(co, du, draftCtl));
     case "offline":
       return withBar(offlineView(co, coreNav));
     default:
-      return withBar(drivingView(co, coreNav, [], galleryMap));
+      return withBar(drivingView(co, coreNav, [shiftEndingNotice(co)], galleryMap));
   }
 };
 
@@ -678,7 +821,7 @@ const buildView = (): HTMLElement => name in coreObserved
   : name.startsWith("storage-")
   ? storageScreen(name.includes("warning") ? "warning" : "critical", name.includes("unknown-disk"))
   : name.startsWith("qr")
-  ? qrView(o, ui, noop, NOW, "Route 17 Morning")
+  ? qrView(name === "qr-long-trip-identity" ? { ...o, snapshot: { ...o.snapshot!, run: longTrip } } : o, ui, noop, NOW, "Route 17 Morning")
   : name.startsWith("roster")
     ? rosterView(ui, noop, NOW)
     : name === "correction"
@@ -699,7 +842,8 @@ function renderGallery(): void {
   }
   paginateLists(shell, name, renderGallery);
   document.getElementById("app")?.replaceChildren(shell);
-  if (name in coreObserved) mountLiveMap(shell, co, galleryMap, performance.now());
+  // The map-placeholder states have no map answer yet; every other core state draws the sample map.
+  if (name in coreObserved && !name.startsWith("dashboard-map-")) mountLiveMap(shell, co, galleryMap, performance.now());
   document.body.dataset.ready = "true";
 }
 renderGallery();

@@ -56,6 +56,7 @@ targets:
         ConvexURL: $(CONVEX_URL)
         ClerkPublishableKey: $(CLERK_PUBLISHABLE_KEY)
         InvitationLinkHosts: $(ITSSB_INVITATION_LINK_HOSTS)
+        PrivacyPolicyURL: $(ITSSB_PRIVACY_POLICY_URL)
         # Build identity (App/BuildInfo.swift, docs/14 §1-2).
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

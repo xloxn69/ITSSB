@@ -1,3 +1,5 @@
+import type { StartedTripIdentity } from "@itssb/contracts";
+
 /**
  * The device service's local snapshot (`GET /health`, docs/04 §12; the
  * field table is in apps/device/README.md). This is a local API between the
@@ -52,6 +54,7 @@ export interface RunPart {
   runId: string;
   state: RunState;
   nextRunSequence?: number;
+  tripIdentity?: StartedTripIdentity;
 }
 
 export type StorageLevel = "unknown" | "ok" | "warning" | "critical";
@@ -105,6 +108,10 @@ export interface SessionPart {
   driverId?: string;
   unlocked: boolean;
   driverName?: string | null;
+  /** Managed shift end (school server time), shown as a clock time. */
+  shiftEndsAtMs?: number | null;
+  /** Time left on the managed shift by the device's monotonic clock when the snapshot was made. */
+  shiftRemainingMs?: number;
 }
 
 /** What this device software and its server connection can do today. */
@@ -114,6 +121,7 @@ export interface Capability {
 }
 
 export interface CapabilitiesPart {
+  manageShift?: Capability;
   prepareRoute?: { available: boolean; reason?: string | null };
   recordRoute?: Capability;
   startRoute?: Capability;
@@ -122,6 +130,32 @@ export interface CapabilitiesPart {
   submitRoute?: Capability;
   reviseRoute?: Capability;
   reportDelay?: Capability;
+  /**
+   * The active trip outlived the managed shift that started it (docs/08 §6).
+   * `available`: the driver can end only that trip with the shift PIN while
+   * stopped; otherwise `reason` says who must act.
+   */
+  endAfterShift?: {
+    available: boolean; reason?: string | null; runId: string; driverName?: string | null; shiftEndedAtMs?: number | null;
+    /**
+     * The shift was withdrawn: only the end already saved on this bus may be sent again, to learn
+     * whether the school accepted it. Nothing new is built, and it still needs the shift PIN.
+     */
+    resendOnly?: boolean;
+    /**
+     * The latest end saved for this still-active trip; absent until one is saved. `pending`: not
+     * sent yet (`sent: false`) or no answer yet (the same end goes again); `rejected`: refused
+     * (`message` says what to do). An accepted end completes the trip, so it never shows here.
+     * `attempts` counts every send for this trip and never goes down.
+     */
+    end?: { status: "pending" | "rejected"; code?: string | null; message?: string; sent?: boolean; attempts?: number };
+    /**
+     * Ends for this trip the bus refused before sending anything (the bus moved or its fix went
+     * stale): never a send, never a school answer. `count` never goes down; `latest` while no end
+     * has been sent since, so it is the trip's latest end outcome.
+     */
+    notSent?: { count: number; latest: boolean; message?: string };
+  };
 }
 
 /**
@@ -231,10 +265,33 @@ export interface DeviceSnapshot {
   studentChanges?: import("./students.js").StudentChanges | null;
   /** This driver's recent delay reports and their sync state; null while locked. Absent on older software. */
   runReports?: import("./stopViews.js").RunReport[] | null;
+  /** The current trip's persisted closeout counts, provided only on request. */
+  tripCloseout?: TripCloseout;
 }
 
-export interface EndedRun {
+export interface PositionCounts {
+  positionsRecorded: number;
+  positionsWaiting: number;
+  /** Absent on older device software. */
+  positionsAccepted?: number;
+  positionsRejected?: number;
+}
+
+export interface TripDeliveryCounts {
+  waiting: number;
+  refused: number;
+}
+
+export interface TripCloseout {
   runId: string;
+  positions: PositionCounts;
+  studentChanges: TripDeliveryCounts | null;
+  reports: TripDeliveryCounts;
+}
+
+export interface EndedRun extends PositionCounts {
+  runId: string;
+  tripIdentity?: StartedTripIdentity;
   /** `school`: staff cancelled the run and the Pi ended it (docs/13 D14). Absent on older device software: the driver ended it. */
   endedBy?: "driver" | "school";
   /** For `school`: when staff cancelled it (null if the server gave no time), and when this bus heard. */
@@ -247,11 +304,6 @@ export interface EndedRun {
   endSync: "pending" | "accepted" | "rejected" | "not_needed";
   endError: string | null;
   endAttempts: number;
-  positionsRecorded: number;
-  positionsWaiting: number;
-  /** Absent on older device software. */
-  positionsAccepted?: number;
-  positionsRejected?: number;
 }
 
 /**

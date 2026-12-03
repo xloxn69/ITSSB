@@ -148,6 +148,12 @@ glare and color blindness: ✓ ok, ▲ warning, ✕ problem, ○ unknown.
 | List page | `.crosswalkList()` | — | Lists and forms on `background` |
 | Fit or scroll | `FitOrScroll { … }` | — | Centers an empty state; scrolls it at large text so its action is never cut off |
 
+### Welcome and first-use setup (iOS)
+
+Welcome leads with the brand mark, one heading and the location explanation. Alerts, school-controlled access and estimate limits stay in supporting text. Get started is the primary action; Sign in remains a separate, plainly styled action. At accessibility text sizes, actions scroll with the introduction.
+
+Sign-in keeps one step per screen: email entry, then Check your email with the destination address beside the code field. Email, Apple sign-in, resend cooldown, different-email recovery, errors and school-approval wording remain available. The mark and environment badge share a compact top row. First-use setup keeps the current request decision above invitation choices; each choice contains its own audience explanation. A request is never presented as approved tracking access.
+
 ### Layout (iOS, signed in)
 
 Map-first with a persistent sheet. The map fills the screen behind
@@ -164,7 +170,7 @@ Follow is an icon-only native navigation-toolbar item above the map, so iOS
 26 supplies its Liquid Glass and earlier systems use their native toolbar.
 Account opens from the top-right person icon as a dismissible sheet; it is
 not a tab. When the trip sheet covers the map, the same account action stays
-reachable at its top right. The three bottom tabs are Track, My Route and Alerts. Switching from Track to My Route or Alerts expands to large, and those task pages cannot be collapsed. Track uses three sheet heights at standard text sizes and compact/full heights at accessibility sizes, where its compact summary can exceed the system middle stop. Its smallest height includes the measured summary and navigation space without subtracting the screen inset. The tab bar reserves layout space below every page, so the final list row remains reachable above it. Changing tabs keeps form and navigation state mounted.
+reachable at its top right. The three bottom tabs are Track, My Route and Alerts. Switching from Track to My Route or Alerts expands to large, and those task pages cannot be collapsed. Track uses three sheet heights at standard text sizes and compact/full heights at accessibility sizes, where its compact summary can exceed the system middle stop. Its smallest height includes the measured summary and navigation space without subtracting the screen inset. The tab bar reserves layout space below every page, so the final list row remains reachable above it. Changing tabs keeps form and navigation state mounted. Mounted is not visible: approved-route and Alerts reads run only for the selected page while the app is foreground and Account is closed. Returning rechecks access before showing those reads; selecting an already selected failed tab retries its reads. Shared tracking remains at the signed-in shell so the map and its ages keep updating. A pushed check-in retains its run subscription until popped, even offscreen, so a changed run invalidates an unanswered command. Hidden form keyboards and camera entry close without discarding drafts or unanswered commands. Inactive pages remove native text editors and the first-use scroll surface; the form models, bound drafts and navigation remain mounted. Returning recreates editors without restoring keyboard focus.
 
 Track measures the intrinsic compact summary independently of scroll position and expanded content, so scrolling or expanding the estimate cannot inflate the collapsed height. Collapsing returns the summary to the top. Empty/error states center in the available expanded space and scroll when needed.
 

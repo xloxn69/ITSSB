@@ -218,7 +218,9 @@ describe("tracking.myRoute", () => {
     const { t, assignmentId, routeVersionId } = await setup();
     const r = await t.withIdentity({ tokenIdentifier: GUARDIAN }).query(api.tracking.myRoute, { assignmentId });
     expect(r).toMatchObject({ status: "ready", routeVersionId, routeLabel: "Route 17 Morning" });
-    expect(shape(r)).toEqual(shape(myRouteReady));
+    if (myRouteReady.status !== "ready") throw Error("Missing route fixture");
+    const { stopChange: _change, ...routeWithoutChange } = myRouteReady;
+    expect(shape(r)).toEqual(shape(routeWithoutChange));
   });
 
   it("denies an unrelated person", async () => {
@@ -230,6 +232,37 @@ describe("tracking.myRoute", () => {
 });
 
 describe("tracking.myAssignments", () => {
+  it("publishes a staff label only to an approved child and guardian, and fences stale staff edits", async () => {
+    const { t, assignmentId } = await setup();
+    const studentId = await t.run(async ctx => {
+      await ctx.db.insert("users", { tokenIdentifier: "test|staff", role: "staff", displayName: "Casey Example" });
+      return (await ctx.db.get(assignmentId))!.studentId;
+    });
+    const staff = t.withIdentity({ tokenIdentifier: "test|staff" });
+    const own = t.withIdentity({ tokenIdentifier: STUDENT });
+    const guardian = t.withIdentity({ tokenIdentifier: GUARDIAN });
+    const stranger = t.withIdentity({ tokenIdentifier: STRANGER });
+    const first = { studentId, expectedFamilyLabelRevision: 0, familyLabel: "Sam A" };
+    expect(await guardian.mutation(api.students.setFamilyLabel, first)).toMatchObject({ status: "access_unavailable" });
+    expect(await staff.mutation(api.students.setFamilyLabel, first)).toMatchObject({ status: "accepted" });
+    expect(await staff.mutation(api.students.setFamilyLabel, first)).toMatchObject({ status: "accepted" });
+    expect(await staff.mutation(api.students.setFamilyLabel, { ...first, familyLabel: "Sam B" })).toMatchObject({ code: "label_changed" });
+    for (const caller of [own, guardian]) {
+      expect(await caller.query(api.tracking.myAssignments, {})).toMatchObject({
+        assignments: [{ assignmentId, studentDisplayName: "Sam Example", familyLabel: "Sam A" }],
+      });
+    }
+    expect(await stranger.query(api.tracking.myAssignments, {})).toMatchObject({ assignments: [] });
+    await t.run(ctx => ctx.db.patch(assignmentId, { status: "revoked" }));
+    expect(await guardian.query(api.tracking.myAssignments, {})).toMatchObject({ assignments: [] });
+    expect(await staff.mutation(api.students.setFamilyLabel, { ...first, expectedFamilyLabelRevision: 1, familyLabel: " " }))
+      .toMatchObject({ status: "accepted" });
+    expect(await staff.mutation(api.students.setFamilyLabel, first)).toMatchObject({ code: "label_changed" });
+    const saved = await t.run(ctx => ctx.db.get(studentId));
+    expect(saved).not.toHaveProperty("familyLabel");
+    expect(saved?.familyLabelRevision).toBe(2);
+  });
+
   it("identifies one child's two directions separately from a same-name sibling", async () => {
     const { t, assignmentId, routeVersionId } = await setup();
     const ids = await t.run(async ctx => {

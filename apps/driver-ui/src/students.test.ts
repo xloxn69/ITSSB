@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { qrMatrix } from "./qr.js";
 import { selectScreen } from "./screens.js";
 import type { DeviceSnapshot } from "./snapshot.js";
@@ -13,10 +13,12 @@ import {
   qrRemainingMs,
   qrShowable,
   rosterRows,
+  filteredRoster,
   SOURCE_LABELS,
   studentChangeLines,
   syncLabel,
 } from "./students.js";
+import { emptyStudentUi, undoRecord } from "./studentViews.js";
 import { observed, snapshot } from "./testing.js";
 
 const RUN = "demo_run_001";
@@ -93,6 +95,38 @@ const roster: RosterResponse = {
   actions: [],
 };
 
+describe("roster workload", () => {
+  it("combines stop, name and record filters without merging duplicate first names", () => {
+    const rows = rosterRows({ ...roster, students: [...roster.students,
+      { ...roster.students[1]!, assignmentId: "another_assignment", studentDisplayName: "Blake Other", stopId: "demo_stop_002" }] });
+    expect(filteredRoster(rows, { stopId: "demo_stop_001", search: "  BLAKE  ", filter: "needs_record" }).map(r => r.assignmentId)).toEqual(["demo_assignment_002"]);
+    expect(filteredRoster(rows, { stopId: null, search: "Blake", filter: "all" })).toHaveLength(2);
+    expect(filteredRoster(rows, { stopId: null, search: "missing", filter: "all" })).toHaveLength(0);
+  });
+
+  it("attention retains removed and refused rows while pending records leave Needs record", () => {
+    const rows = rosterRows({ ...roster, actions: [action(), action({ assignmentId: "removed_assignment", sync: "rejected", code: "already_removed" })] });
+    expect(filteredRoster(rows, { stopId: null, search: "", filter: "needs_record" })).toHaveLength(0);
+    expect(filteredRoster(rows, { stopId: null, search: "", filter: "needs_attention" }).map(r => r.assignmentId)).toEqual(["demo_assignment_002", "removed_assignment"]);
+  });
+
+  it("quick correction requires this tap's accepted, unchanged record and expires monotonically", () => {
+    const checkIn = { checkInId: "the_tapped_record", status: "boarded", source: "staff_recorded", receivedAtMs: 5, recordedAtMs: 5 } as const;
+    const ui = { ...emptyStudentUi(), roster: { ...roster, actions: [action({ requestId: "tap", sync: "synced", result: "accepted", checkIn })] },
+      lastTap: { requestId: "tap", assignmentId: "demo_assignment_002", name: "Blake Example", status: "boarded" as const, at: 100 } };
+    expect(undoRecord(ui, 20_100)?.checkIn?.checkInId).toBe("the_tapped_record");
+    expect(undoRecord(ui, 20_101)).toBeNull();
+    ui.roster.actions[0]!.result = "already_recorded";
+    expect(undoRecord(ui, 100)).toBeNull();
+    ui.roster.actions[0]!.result = "accepted";
+    ui.roster.actions[0]!.sync = "pending";
+    expect(undoRecord(ui, 100)).toBeNull();
+    ui.roster.actions[0]!.sync = "synced";
+    ui.roster.students[1] = { ...ui.roster.students[1]!, checkIn: { ...checkIn, checkInId: "office_record", receivedAtMs: 6 } };
+    expect(undoRecord(ui, 100)).toBeNull();
+  });
+});
+
 describe("QR modes", () => {
   it("has two distinct, labeled purposes and never one generic code", () => {
     expect(QR_MODES.map((m) => m.label)).toEqual(["Check in for this trip", "Join this route"]);
@@ -132,7 +166,11 @@ describe("roster wording", () => {
       staff_recorded: "Staff recorded",
       staff_correction: "Staff correction",
     });
-    expect(checkInText(roster.students[0]?.checkIn ?? null)).toBe("Boarded · Student QR claim");
+    const scan = roster.students[0]?.checkIn;
+    assert(scan);
+    expect(checkInText(scan)).toBe("Checked in · Student QR claim");
+    expect(checkInText({ ...scan, source: "staff_recorded" })).toBe("Boarded · Staff recorded");
+    expect(checkInText({ ...scan, source: "staff_correction", status: "not_boarded" })).toBe("Not boarded · Staff correction");
     expect(checkInText(null)).toBe("Expected · no record yet");
   });
 
@@ -185,7 +223,7 @@ describe("roster wording", () => {
       details: { status: "not_boarded" },
       checkIn: { checkInId: "demo_check_in_001", status: "boarded", source: "student_qr_claim", recordedAtMs: 1, receivedAtMs: 1 },
     });
-    expect(syncLabel(a)).toBe("Synced · already recorded: Boarded · Student QR claim");
+    expect(syncLabel(a)).toBe("Synced · already recorded: Checked in · Student QR claim");
   });
 });
 

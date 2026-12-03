@@ -13,7 +13,38 @@ export interface LiveMapResponse {
   routeStale: boolean;
   position: { latitude: number; longitude: number; capturedAtMs: number; ageMs: number; current: boolean } | null;
 }
-export interface MapObservation { data: LiveMapResponse | null; receivedAt: number; error: string | null }
+export interface MapObservation {
+  data: LiveMapResponse | null; receivedAt: number; error: string | null;
+  /** The device refused the map for this driver session (HTTP 403). */
+  denied?: boolean;
+}
+
+/**
+ * What the map area says while no map is drawn. Trip identity comes from the
+ * authoritative active-run state, and only GPS-specific wording comes from the
+ * GPS observation: valid GPS without a trip never reads as waiting for GPS.
+ * Each state names the control on screen that moves it on.
+ */
+export function mapPlaceholder(o: Observed, live?: MapObservation): { title: string; detail: string } {
+  const s = o.snapshot;
+  const trip = s?.run?.state === "active";
+  const gps = s?.gps.status === "valid";
+  if (s?.session?.unlocked !== true) {
+    return trip && s?.capabilities?.endAfterShift
+      ? { title: "Driver access ended", detail: "The shift that started this trip has ended. The map needs a current driver shift." }
+      : { title: "Unlock to see the map", detail: "Your driver PIN opens the live map." };
+  }
+  if (live?.denied) return { title: "Driver access unavailable", detail: "This bus refused the map for this driver. Unlock again with your driver PIN." };
+  if (live?.error) return { title: "Map unavailable", detail: live.error };
+  if (!trip) {
+    return { title: "No active trip", detail: gps
+      ? "This bus's position appears here once loaded. Start Route begins a trip."
+      : "GPS has no current fix, so this bus's position cannot be shown. Start Route begins a trip." };
+  }
+  if (!gps) return { title: "Waiting for GPS", detail: "No current fix from this bus's GPS. The approved route appears here once it arrives." };
+  if (!live?.data) return { title: "Loading the trip map", detail: "Getting this trip's approved route and the bus position." };
+  return { title: "Approved route unavailable", detail: "The map checks for the school route automatically." };
+}
 
 /** Ages continue advancing if either HTTP poll stalls. No old fix keeps a live marker. */
 export function mapPositionCurrent(o: Observed, map: MapObservation, now: number): boolean {

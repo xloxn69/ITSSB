@@ -99,6 +99,24 @@ export interface DraftDetail extends DraftSummary {
   gapBeforeIndexes?: number[];
   stops: DraftStop[];
   checks: RouteCheck[];
+  /** Staff-only comparison. Omitted by older servers; null when no approved version exists. */
+  currentApprovedVersion?: ApprovedRouteReview | null;
+}
+
+export interface ApprovedRouteReview {
+  routeVersionId: string;
+  label: string;
+  versionNumber: number | null;
+  approvedAtMs: number | null;
+  path: RoutePoint[];
+  /** A null sequence means a legacy stop has no recorded order. */
+  stops: (Omit<DraftStop, "sequence"> & { sequence: number | null })[];
+}
+
+export interface ApproveDraftArgs {
+  draftId: string;
+  /** Optional for older clients; saved as decisionReason, never changes an earlier decision. */
+  reason?: string;
 }
 
 export type ListDraftsResult = Ready<{ drafts: DraftSummary[] }> | AccessUnavailable;
@@ -118,9 +136,9 @@ export const REVIEW_REFUSAL_CODES = [
   /** A blocking check failed; see `routes:getDraft`. */
   "blocking_checks",
   /**
-   * Approved assignments still point at the route's current version, and
-   * assignment migration does not exist yet. Approving would leave those
-   * families without a visible trip, so it is refused.
+   * Approved assignments still point at the route's current version. Plain
+   * approval would leave those families without a visible trip, so it is
+   * refused; `routeMigrations:approveRevision` moves or removes them with it.
    */
   "route_has_assignments",
   /** A revision's direction differs from its route's; record it as a new route instead. */
@@ -141,7 +159,7 @@ export type ReviewRefused = {
 export type ApproveDraftResult =
   | {
       schemaVersion: typeof SCHEMA_VERSION;
-      /** Also returned when the draft was already approved: approval is idempotent. */
+      /** Also returned when replaying an ordinary approval. Enrolled-stop approvals use the migration entry point. */
       status: "approved";
       serverNowMs: number;
       routeId: string;
@@ -156,6 +174,132 @@ export type RejectDraftResult =
   | ReviewRefused
   | AccessUnavailable;
 
+// MARK: routeMigrations:plan, routeMigrations:approveRevision
+
+/**
+ * Revising a route that already has enrolled children (docs/08 §11). The new
+ * version is immutable like every other. Each approved assignment on the
+ * current version moves onto it at a stop staff chose, keeping its assignment
+ * ID, so family history, alert choices and app selections continue; or it is
+ * removed from the route with a reason. Every change is kept in an immutable
+ * migration log. Staff web and backend only; the Pi and iOS never call these.
+ */
+export interface MigrationStopPlan {
+  /** A current-version stop that has approved assignments. */
+  stopId: string;
+  label: string;
+  sequence: number;
+  students: { assignmentId: string; studentDisplayName: string }[];
+  /** A revision stop with the same name, else the nearest within 75 m. Staff still confirm it. */
+  suggestedSequence: number | null;
+}
+
+export type RouteMigrationPlanResult =
+  | Ready<{
+      draftId: string;
+      routeId: string;
+      routeLabel: string;
+      currentVersionId: string;
+      currentVersionNumber: number | null;
+      /** Current stops with approved assignments, in travel order. */
+      stops: MigrationStopPlan[];
+      /** The revision's stops; a mapping names them by `sequence`. */
+      newStops: { sequence: number; label: string }[];
+      /** A trip running on the current version; approval waits until it ends. */
+      activeRunId: string | null;
+      /**
+       * Current driver shifts (unexpired, unrevoked) that name the current
+       * version. They cannot start the new version: the office approves new
+       * shifts for it. Nothing is extended automatically.
+       */
+      shiftsNamingCurrentVersion: number;
+    }>
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "not_applicable"; serverNowMs: number;
+      reason: "not_found" | "already_decided" | "not_a_revision" | "no_assignments" }
+  | AccessUnavailable;
+
+export interface StopMappingEntry {
+  /** A current-version stop with approved assignments. */
+  stopId: string;
+  /** The revision stop (`sequence`) its children move to, or `null` to remove them from the route. */
+  toSequence: number | null;
+}
+
+export interface ApproveRevisionArgs {
+  draftId: string;
+  /** Exactly one entry for every current stop that has approved assignments. */
+  stopMapping: StopMappingEntry[];
+  /**
+   * Every assignment the plan showed (`stops[].students[].assignmentId`). The
+   * server refuses when the enrolled children changed since, so no child is
+   * moved or removed without review.
+   */
+  reviewedAssignmentIds: string[];
+  /** Each assignment's reviewed source stop. Older accepted approvals can be retried without it. */
+  reviewedAssignmentStops?: { assignmentId: string; stopId: string }[];
+  /** Required when any entry removes children; stored on each removed assignment. */
+  removalReason?: string;
+  /** Optional for older staff clients; kept as the route decision reason. */
+  reviewReason?: string;
+}
+
+export const MIGRATION_REFUSAL_CODES = [
+  ...REVIEW_REFUSAL_CODES,
+  /**
+   * A stop with children has no valid mapping, a mapping names a stop or
+   * sequence that does not exist, or the enrolled children changed since review.
+   */
+  "assignment_mapping_required",
+  /** A trip is running on the current version. It keeps that version; approve after it ends. */
+  "route_trip_active",
+  /** The draft is not a revision of a route with enrolled children; use `routes:approveDraft`. */
+  "not_a_revision",
+] as const;
+export type MigrationRefusalCode = (typeof MIGRATION_REFUSAL_CODES)[number];
+
+export type ApproveRevisionResult =
+  | {
+      schemaVersion: typeof SCHEMA_VERSION;
+      /** Also returned when retrying the same recorded migration decisions. */
+      status: "approved";
+      serverNowMs: number;
+      routeId: string;
+      routeVersionId: string;
+      versionNumber: number;
+      /** Assignments moved onto the new version, and removed from the route, by this approval. */
+      moved: number;
+      removed: number;
+    }
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "refused"; serverNowMs: number; code: MigrationRefusalCode; message: string }
+  | AccessUnavailable;
+
+/** Staff-only scheduling command. The reviewed source version and school zone are explicit. */
+export interface ScheduleRouteRevisionArgs extends Omit<ApproveRevisionArgs, "reviewedAssignmentIds" | "reviewedAssignmentStops"> {
+  requestId: string;
+  currentVersionId: string;
+  reviewedAssignmentStops: NonNullable<ApproveRevisionArgs["reviewedAssignmentStops"]>;
+  effectiveServiceDate: string;
+  serviceTimezone: string;
+}
+
+export interface RouteRevisionSchedule {
+  scheduleId: string;
+  draftId: string;
+  effectiveServiceDate: string;
+  serviceTimezone: string;
+  effectiveAtMs: number;
+  state: "scheduled" | "waiting_for_trip" | "needs_review" | "applied" | "cancelled";
+  reviewMessage?: string;
+  appliedVersionId?: string;
+}
+
+export type RouteRevisionScheduleResult =
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "ready" | "ok"; serverNowMs: number;
+      serviceTimezone: string | null; schedule: RouteRevisionSchedule | null }
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "refused"; serverNowMs: number;
+      code: MigrationRefusalCode | "invalid_effective_date" | "invalid_timezone" | "request_conflict"; message: string }
+  | AccessUnavailable;
+
 // MARK: fleet:listDevices, fleet:setBusLabel, fleet:revokeDevice, fleet:listDrivers
 
 export interface DeviceSummary {
@@ -163,7 +307,29 @@ export interface DeviceSummary {
   label: string;
   busLabel: string | null;
   revoked: boolean;
-  activeRun: { runId: string; routeLabel: string | null; startedAtMs: number | null } | null;
+  activeRun: {
+    runId: string;
+    routeLabel: string | null;
+    startedAtMs: number | null;
+    /**
+     * The driver shift (grant) that started this run. After `expiresAtMs` the
+     * driver can still end only this run for a bounded time (docs/08 §6);
+     * `withdrawn` means the office revoked it and only staff can end the trip.
+     * Absent for runs started before grants were recorded.
+     */
+    startShift?: {
+      expiresAtMs: number;
+      withdrawn: boolean;
+      /**
+       * Last moment the driver can still end this trip on the bus with this
+       * shift (narrow completion, docs/08 §6). Present only while the bus
+       * could: absent when the shift is withdrawn, its driver is no longer a
+       * driver, or the bus credential was revoked or replaced since a managed
+       * shift was installed. Then only the office can end the trip.
+       */
+      endableUntilMs?: number;
+    };
+  } | null;
   /** Last telemetry receipt for the active run; null when unknown. Never shown as live without its age. */
   lastContactAtMs: number | null;
 }
@@ -447,6 +613,12 @@ export interface DriverGrantSummary {
   expiresAtMs: number;
   /** Null for grants issued from the command line or the dev seed. */
   issuedByName: string | null;
+  /**
+   * Present only on an expired grant that may still end the one active trip
+   * it started (narrow completion, docs/08 §6) until `endableUntilMs`.
+   * Revoking the grant stops that; the office can also cancel the trip.
+   */
+  finishingTrip?: { runId: string; routeLabel: string | null; endableUntilMs: number };
 }
 
 /** A route version a new run may start on, so a grant may name it. */

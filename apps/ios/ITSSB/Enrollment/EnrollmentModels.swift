@@ -11,23 +11,66 @@ enum TokenProblem: String, Sendable, Equatable {
     case alreadyUsed = "already_used"
     case unavailable
 
-    var title: String {
-        switch self {
-        case .invalid: "That code didn't work"
-        case .expired: "This code has expired"
-        case .wrongPurpose: "That's a different kind of code"
-        case .alreadyUsed: "This code was already used"
-        case .unavailable: "This route isn't open yet"
+    typealias Wording = (title: String, detail: String)
+
+    /// Words for this problem with the code's own next step (matches family web, #159).
+    /// Without a known purpose, the generic text points back to whoever gave the code.
+    func text(for purpose: ScopedToken.Purpose?) -> Wording {
+        switch purpose {
+        case .routeEnrollment: routeText
+        case .guardianLink: guardianText
+        case .tripCheckIn: checkInText
+        case nil: genericText
         }
     }
 
-    var detail: String {
+    private var routeText: Wording {
         switch self {
-        case .invalid: "Check the code and try again, or scan it again."
-        case .expired: "Ask for a new code, or scan the one on the bus again."
-        case .wrongPurpose: "This code is for something else. Use the code meant for this step."
-        case .alreadyUsed: "Guardian codes work once. Ask the school for a new one."
-        case .unavailable: "The school hasn't approved this route yet. Try again later."
+        case .invalid: ("That code didn't work", "Check the route code and try again.")
+        case .expired: ("This route code has expired", "Ask the school or the driver for a current route code.")
+        case .wrongPurpose:
+            ("That isn't a route code", "Joining a route needs a route code from the school or the driver.")
+        case .alreadyUsed:
+            ("This route code can't be used again", "Ask the school or the driver for a current route code.")
+        case .unavailable: ("This code can't be used right now", "Try again later, or ask the school.")
+        }
+    }
+
+    private var guardianText: Wording {
+        switch self {
+        case .invalid: ("That code didn't work", "Check the guardian code from the school and try again.")
+        case .expired: ("This guardian code has expired", "Ask the school for a new guardian code for your child.")
+        case .wrongPurpose:
+            ("That isn't a guardian code",
+             "Connecting to your child needs the guardian code the school gave you for that child.")
+        case .alreadyUsed:
+            ("This guardian code was already used", "Guardian codes work once. Ask the school for a new one.")
+        case .unavailable: ("This code can't be used right now", "Ask the school for help.")
+        }
+    }
+
+    private var checkInText: Wording {
+        let fallback = "Scan the current code on the bus screen, or ask the driver to record you."
+        return switch self {
+        case .invalid:
+            ("That code didn't work",
+             "Scan the check-in code on the bus screen again, or ask the driver to record you.")
+        case .expired: ("This check-in code has expired", fallback)
+        case .wrongPurpose:
+            ("That isn't a check-in code",
+             "Checking in needs the code on the bus screen. You can also ask the driver to record you.")
+        case .alreadyUsed: ("This check-in code was already used", fallback)
+        case .unavailable: ("Check-in isn't available right now", "Ask the driver to record you.")
+        }
+    }
+
+    private var genericText: Wording {
+        switch self {
+        case .invalid: ("That code didn't work", "Check the code and try again.")
+        case .expired: ("This code has expired", "Ask whoever gave you the code for a new one.")
+        case .wrongPurpose: ("That's a different kind of code", "This code is for something else.")
+        case .alreadyUsed: ("This code was already used", "Ask whoever gave you the code for a new one.")
+        case .unavailable: ("This code can't be used right now", "Try again later.")
         }
     }
 }
@@ -85,15 +128,32 @@ struct CheckInRecord: Sendable, Equatable {
     let boarded: Bool
     let source: CheckInSource
     let recordedAt: Date
+
+    /// One recorded event: what was recorded, when and by whom, in the words staff and trip
+    /// records use. It never says where the student is now: a boarding record is not
+    /// occupancy, and "not boarded" is not "off the bus" (matches family web, #161).
+    func familyLine(time: String) -> String {
+        let what = !boarded ? "Recorded as not boarded"
+            : source == .studentQrClaim ? "Checked in" : "Boarding recorded"
+        if let originalRecordedAt {
+            let amended = recordedAt.formatted(date: .abbreviated, time: .shortened)
+            let original = originalRecordedAt.formatted(date: .abbreviated, time: .shortened)
+            return "\(what) · Historical amendment by staff \(amended). Original record \(original)."
+        }
+        return "\(what) at \(time), \(source.familyText)"
+    }
     /// Server acceptance time orders corrections, including actions captured offline.
     let receivedAt: Date?
+    let originalRecordedAt: Date?
 
-    init(id: String, boarded: Bool, source: CheckInSource, recordedAt: Date, receivedAt: Date? = nil) {
+    init(id: String, boarded: Bool, source: CheckInSource, recordedAt: Date,
+         receivedAt: Date? = nil, originalRecordedAt: Date? = nil) {
         self.id = id
         self.boarded = boarded
         self.source = source
         self.recordedAt = recordedAt
         self.receivedAt = receivedAt
+        self.originalRecordedAt = originalRecordedAt
     }
 }
 
@@ -131,6 +191,7 @@ struct EnrollmentRequestItem: Sendable, Equatable, Identifiable {
     let submittedAt: Date
     let decisionReason: String?
     var relationship: EnrollmentRelationship?
+    var requestedDirection: TripDirection?
 }
 
 struct LinkRequestItem: Sendable, Equatable, Identifiable {
@@ -147,9 +208,22 @@ struct RequestsSnapshot: Sendable, Equatable {
 }
 
 /// One of the signed-in student's own approved assignments.
-struct OwnAssignment: Sendable, Equatable, Identifiable {
+struct OwnAssignment: Sendable, Hashable, Identifiable {
     let id: String
     let routeLabel: String
+    var studentLabel: String?
+    var direction: TripDirection?
+    var stopLabel: String?
+
+    var tripTitle: String { "\(direction?.title ?? "Direction unavailable") · \(routeLabel)" }
+}
+
+extension OwnAssignment {
+    init(_ assignment: AssignmentSummary, in assignments: [AssignmentSummary]) {
+        self.init(id: assignment.assignmentId, routeLabel: assignment.routeLabel,
+                  studentLabel: ChildTrips.label(for: assignment, in: assignments),
+                  direction: assignment.direction, stopLabel: assignment.stopLabel)
+    }
 }
 
 /// The active run on an assignment's route and its current record.

@@ -17,7 +17,7 @@ export const QR_MODES = [
     purpose: "trip_check_in",
     label: "Check in for this trip",
     screen: "D16",
-    explain: "Students scan this in the ITSSB app to record that they boarded this trip. It works for this trip only.",
+    explain: "Students scan this in the ITSSB app. It records a check-in claim for this trip only.",
   },
   {
     purpose: "route_enrollment",
@@ -134,7 +134,9 @@ export const STATUS_WORDS: Record<AttendanceStatus, string> = { boarded: "Boarde
 
 /** The current record and where it came from. No record means expected, not absent. */
 export function checkInText(c: CheckIn | null): string {
-  return c ? `${STATUS_WORDS[c.status]} · ${SOURCE_LABELS[c.source]}` : "Expected · no record yet";
+  if (!c) return "Expected · no record yet";
+  const status = c.source === "student_qr_claim" && c.status === "boarded" ? "Checked in" : STATUS_WORDS[c.status];
+  return `${status} · ${SOURCE_LABELS[c.source]}`;
 }
 
 /** Sync state of one queued change, in the words the screen shows. */
@@ -195,6 +197,7 @@ export function studentChangeLines(
 export interface RosterRow {
   assignmentId: string;
   name: string;
+  stopId: string | null;
   stopLabel: string | null;
   stopSequence: number | null;
   seatLabel: string | null;
@@ -238,6 +241,7 @@ export function rosterRows(r: RosterResponse): RosterRow[] {
   const rows = students.map((s) =>
     rowFor(s.assignmentId, {
       name: s.studentDisplayName,
+      stopId: s.stopId,
       stopLabel: s.stopLabel,
       stopSequence: s.stopSequence,
       seatLabel: s.seatLabel,
@@ -252,6 +256,7 @@ export function rosterRows(r: RosterResponse): RosterRow[] {
     rows.push(
       rowFor(id, {
         name: actions[0].studentDisplayName,
+        stopId: null,
         stopLabel: null,
         stopSequence: null,
         seatLabel: null,
@@ -262,4 +267,33 @@ export function rosterRows(r: RosterResponse): RosterRow[] {
     );
   }
   return rows;
+}
+
+export type RosterFilter = "all" | "needs_record" | "needs_attention";
+export interface RosterQuery { stopId: string | null; search: string; filter: RosterFilter }
+
+export function needsAttention(row: RosterRow): boolean {
+  return !row.onRoster || row.actions.some(a => a.sync === "pending" || a.sync === "rejected");
+}
+
+/** Filters keep assignment identity and stop order; a missing record never means absent. */
+export function rosterSearch(search: string): (value: string) => boolean {
+  const words = search.trim().normalize("NFKC").toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return value => {
+    const normalized = value.normalize("NFKC").toLocaleLowerCase();
+    return words.every(word => normalized.includes(word));
+  };
+}
+
+export function assignedStops<T extends { stopId: string; stopSequence: number }>(students: T[]): T[] {
+  return [...new Map(students.toSorted((a, b) => a.stopSequence - b.stopSequence)
+    .map(student => [student.stopId, student])).values()];
+}
+
+export function filteredRoster(rows: RosterRow[], query: RosterQuery): RosterRow[] {
+  const matches = rosterSearch(query.search);
+  return rows.filter(row => (query.stopId === null || row.stopId === query.stopId)
+    && matches(row.name)
+    && (query.filter === "all" || (query.filter === "needs_attention" ? needsAttention(row)
+      : row.onRoster && row.checkIn === null && !row.attendancePending && row.removal !== "Removal pending sync")));
 }

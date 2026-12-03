@@ -10,6 +10,10 @@ struct JoinRouteView: View {
     var checksInitialCode = true
     var camera: CameraPermission = .system
     var scannerDriver: () -> any ScannerDriver = { CameraCapture() }
+    private enum Field: Hashable { case student, address, note, applicant }
+    @FocusState private var focusedField: Field?
+    @Environment(\.tabPageActivity) private var tabPageActivity
+    private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -34,6 +38,8 @@ struct JoinRouteView: View {
             }
         }
         .navigationTitle("Join a route")
+        .tabPageVisibility()
+        .onChange(of: tabIsActive) { if !tabIsActive { focusedField = nil } }
         .task {
             if checksInitialCode, model.parsedCode != nil, model.phase == .enterCode { await model.checkCode() }
         }
@@ -76,7 +82,7 @@ struct JoinRouteView: View {
             Text("From your school or the bus. You'll see bus tracking after the school approves.")
         }
         .disabled(model.fieldsLocked)
-        .onChange(of: model.codeText) { model.edited() }
+        .onChange(of: model.codeText) { model.codeEdited() }
     }
 
     @ViewBuilder private var phaseSection: some View {
@@ -86,11 +92,17 @@ struct JoinRouteView: View {
         case .checking:
             Section { ProgressView("Checking the code…") }
         case .problem(let problem):
-            Section { OutcomeNotice(outcome: .problem(problem)) }
+            Section {
+                OutcomeNotice(outcome: .problem(problem), purpose: .routeEnrollment)
+                SchoolHelpLink()
+            }
         case .signedOut:
             Section { OutcomeNotice(outcome: .signedOut) }
         case .failed:
-            Section { Text("Couldn't check the code. Check your connection and try again.").font(AppFonts.callout) }
+            Section {
+                Text("Couldn't check the code. Check your connection and try again.").font(AppFonts.callout)
+                SchoolHelpLink()
+            }
         case let .form(_, preview):
             requestForm(preview)
         }
@@ -106,7 +118,11 @@ struct JoinRouteView: View {
         accountSection(preview)
         Section {
             TextField("Student's name", text: $model.studentName).textContentType(.name)
+                .focused($focusedField, equals: .student)
+                .tabInputVisibility()
             TextField("Home address", text: $model.address).textContentType(.fullStreetAddress)
+                .focused($focusedField, equals: .address)
+                .tabInputVisibility()
         } header: {
             Text("Student")
         } footer: {
@@ -130,6 +146,8 @@ struct JoinRouteView: View {
         .disabled(model.fieldsLocked)
         Section("Note for the school (optional)") {
             TextField("Note", text: $model.note, axis: .vertical)
+                .focused($focusedField, equals: .note)
+                .tabInputVisibility()
         }
         .disabled(model.fieldsLocked)
         .onChange(of: model.note) { model.edited() }
@@ -151,6 +169,8 @@ struct JoinRouteView: View {
         if model.relationship == .guardian {
             Section("Your name") {
                 TextField("Your own name", text: $model.applicantName).textContentType(.name)
+                    .focused($focusedField, equals: .applicant)
+                    .tabInputVisibility()
             }
             .disabled(model.fieldsLocked)
             .onChange(of: model.applicantName) { model.edited() }
@@ -174,11 +194,12 @@ struct JoinRouteView: View {
                 }
             }
             if let outcome = model.outcome, outcome != .sent {
-                OutcomeNotice(outcome: outcome, retryTitle: "Retry sending this request",
+                OutcomeNotice(outcome: outcome, purpose: .routeEnrollment, retryTitle: "Retry sending this request",
                               retryEnabled: model.canRetry) {
                     Task { await model.retryPendingSubmission() }
                 }
                 .id(Self.outcomeAnchor)
+                SchoolHelpLink()
             }
         }
         .listRowBackground(Color.clear)

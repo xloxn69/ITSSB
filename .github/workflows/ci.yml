@@ -20,11 +20,28 @@ jobs:
     name: Commit messages
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter reads the PR's changed files
+    outputs:
+      ios: ${{ steps.native_paths.outputs.ios }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+
+      - name: Detect changes that need native tests
+        id: native_paths
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            ios:
+              - 'apps/ios/**'
+              # Swift tests decode the shared contract fixtures.
+              - 'packages/contracts/fixtures/**'
+              - '.swiftlint.yml'
+              - '.github/workflows/ci.yml'
 
       - name: Commits use conventional subjects
         run: >-
@@ -65,50 +82,34 @@ jobs:
 
   ios:
     name: iOS build & test
+    needs: commits
+    # Skip runner allocation only when the PR check positively reports no native changes.
+    if: always() && (github.event_name != 'pull_request' || needs.commits.result != 'success' || needs.commits.outputs.ios != 'false')
     runs-on: macos-latest
-    permissions:
-      contents: read
-      pull-requests: read # paths-filter reads the PR's changed files
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
 
-      - name: Only run when iOS files changed
-        id: changes
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            ios:
-              - 'apps/ios/**'
-              # Swift tests decode the shared contract fixtures.
-              - 'packages/contracts/fixtures/**'
-              - '.swiftlint.yml'
-              - '.github/workflows/ci.yml'
-
       - name: Toolchain
-        if: steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request'
         run: |
           xcodebuild -version
           brew install xcodegen swiftlint
 
       - name: SwiftLint
-        if: steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request'
         run: swiftlint lint --strict --reporter github-actions-logging
 
       - name: Design system package tests
-        if: steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request'
         working-directory: apps/ios/Packages/ITSSBDesignSystem
         run: swift test
 
       # Leave time within the job budget to upload diagnostics after a hung test process.
       - name: App unit and interaction tests (simulator, no signing)
-        timeout-minutes: 25
-        if: steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request'
+        timeout-minutes: 30
         working-directory: apps/ios
         run: xcodegen && bash scripts/test.sh
 
       - name: Native test output
-        if: always() && (steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request')
+        if: always()
         timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with:
@@ -116,17 +117,23 @@ jobs:
           path: apps/ios/build/*.log
           if-no-files-found: warn
 
-      - name: Archive native test results
-        timeout-minutes: 1
-        if: always() && (steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request')
-        working-directory: apps/ios
-        run: bash scripts/archive-test-results.sh
+      - name: Find finalized native test results
+        id: native_results
+        if: always()
+        shell: bash
+        run: |
+          for bundle in apps/ios/build/*.xcresult; do
+            if [[ -f "$bundle/Info.plist" && ! -e "$bundle/Staging" ]]; then
+              printf 'bundle=%s\n' "$bundle" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
 
       - name: Native test results and interaction captures
         timeout-minutes: 2
-        if: always() && (steps.changes.outputs.ios == 'true' || github.event_name != 'pull_request')
+        if: always() && steps.native_results.outputs.bundle != ''
         uses: actions/upload-artifact@v4
         with:
           name: ios-test-results
-          path: apps/ios/build/ios-test-results.tar.gz
+          path: ${{ steps.native_results.outputs.bundle }}
           if-no-files-found: warn

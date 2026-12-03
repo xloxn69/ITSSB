@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -35,40 +35,3 @@ exit ${exitCode}
     assert.match(result.stdout, /fixture diagnostic/);
   });
 }
-
-test("native archive preserves results and dangling diagnostics without reading external links", (context) => {
-  const fixture = mkdtempSync(join(tmpdir(), "itssb-native-archive-"));
-  context.after(() => rmSync(fixture, { recursive: true, force: true }));
-  mkdirSync(join(fixture, "scripts"));
-  copyFileSync(new URL("../apps/ios/scripts/archive-test-results.sh", import.meta.url), join(fixture, "scripts/archive-test-results.sh"));
-  const bundle = join(fixture, "build/Results with spaces.xcresult");
-  mkdirSync(join(bundle, "Staging"), { recursive: true });
-  writeFileSync(join(bundle, "Info.plist"), "fixture result metadata");
-  writeFileSync(join(fixture, "external.log"), "outside bundle contents");
-  symlinkSync(join(fixture, "external.log"), join(bundle, "Staging/external.log"));
-  symlinkSync(join(fixture, "missing.log"), join(bundle, "Staging/missing.log"));
-
-  const result = spawnSync("bash", [join(fixture, "scripts/archive-test-results.sh")], { encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  const archive = join(fixture, "build/ios-test-results.tar.gz");
-  mkdirSync(join(fixture, "extracted"));
-  const extracted = spawnSync("tar", ["-xzf", archive, "-C", join(fixture, "extracted")], { encoding: "utf8" });
-  assert.equal(extracted.status, 0, extracted.stderr);
-  const saved = join(fixture, "extracted/Results with spaces.xcresult");
-  assert.equal(readFileSync(join(saved, "Info.plist"), "utf8"), "fixture result metadata");
-  assert.equal(readlinkSync(join(saved, "Staging/external.log")), join(fixture, "external.log"));
-  assert.equal(readlinkSync(join(saved, "Staging/missing.log")), join(fixture, "missing.log"));
-});
-
-test("native archive handles failures before a result bundle exists", (context) => {
-  const fixture = mkdtempSync(join(tmpdir(), "itssb-native-no-results-"));
-  context.after(() => rmSync(fixture, { recursive: true, force: true }));
-  mkdirSync(join(fixture, "scripts"));
-  copyFileSync(new URL("../apps/ios/scripts/archive-test-results.sh", import.meta.url), join(fixture, "scripts/archive-test-results.sh"));
-  for (const hasBuildDirectory of [false, true]) {
-    if (hasBuildDirectory) mkdirSync(join(fixture, "build"));
-    const result = spawnSync("bash", [join(fixture, "scripts/archive-test-results.sh")], { encoding: "utf8" });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(existsSync(join(fixture, "build/ios-test-results.tar.gz")), false);
-  }
-});

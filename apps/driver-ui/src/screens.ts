@@ -8,6 +8,7 @@ import { serviceAnswering } from "./snapshot.js";
  * enforces the same rules on every request.
  */
 export type ScreenId =
+  | "D26" // staff-approved shift setup
   | "D01" // startup and self-check
   | "D04" // driver unlock
   | "D05" // driver dashboard
@@ -75,6 +76,17 @@ export function driverUnlocked(o: Observed): boolean {
 }
 
 /**
+ * A locked trip whose shift ended (the device offers only ending it, or says the
+ * office must): no unlock can help, so nothing may say "unlock first".
+ */
+export function shiftEndedTrip(o: Observed): boolean {
+  return serviceAnswering(o) && !driverUnlocked(o) && runActive(o) && o.snapshot?.capabilities?.endAfterShift !== undefined;
+}
+
+/** What the student and report actions say for a trip whose shift ended. */
+export const SHIFT_ENDED_REASON = "Shift ended. Ask the office.";
+
+/**
  * A locked driver on a stopped (not moving) bus during an active run may
  * unlock. Without this, a lock or a service restart mid-run left the bus
  * stuck on the driving view: parking needs an unlocked driver, and unlocking
@@ -125,6 +137,7 @@ export function selectScreen(o: Observed, requested: ScreenId | null): ScreenId 
     // Recording keeps sampling while driving; the view is read-only.
     return requested === "D22" ? "D22" : "D08";
   }
+  if (requested === "D26" && (runActive(o) || recordingActive(o) || o.snapshot?.motion?.state === "moving" || o.snapshot?.capabilities?.manageShift?.available !== true)) return "D05";
   if (requested === null || requested === "D01" || requested === "D13") return "D05";
   if (NEEDS_DRIVER.has(requested) && !driverUnlocked(o)) return "D04";
   if (NEEDS_PARKED.has(requested) && !parked(o)) return recordingActive(o) ? "D08" : "D05";
@@ -145,7 +158,7 @@ export function editBlocked(o: Observed): string | null {
   return null;
 }
 
-const UNSUPPORTED = "This device software does not support it yet.";
+const UNSUPPORTED = "Unavailable on this device.";
 
 function capability(caps: CapabilitiesPart | undefined, id: ActionId): Availability {
   const c = caps?.[id];
@@ -168,9 +181,88 @@ export function actionAvailability(o: Observed, id: ActionId): Availability {
   const active = runActive(o);
   if (id === "startRoute" && active) return { enabled: false, reason: "A run is already active." };
   if (id === "recordRoute" && active) return { enabled: false, reason: "End the active run before recording a route." };
+  if (shiftEndedTrip(o)) return { enabled: false, reason: SHIFT_ENDED_REASON };
   if (s.session?.unlocked !== true) return { enabled: false, reason: "Unlock with your driver PIN first." };
   // A recording in progress can be reopened without parking: its view is read-only while moving.
   if (id === "recordRoute" && recordingActive(o)) return { enabled: true, reason: null };
   if (!parked(o)) return { enabled: false, reason: "Stop safely and confirm the bus is parked." };
   return { enabled: true, reason: null };
+}
+
+/** Home's lead tasks, one per stage of the driver's day (audit A2-DRV-05). */
+export type HomeTask = "setupShift" | "unlock" | "endAfterShift" | "confirmParked" | "continueRecording" | "reviewLastTrip" | "startRoute" | "atStop";
+/** Home's smaller actions: the original dashboard actions, and End run during a trip. */
+export type HomeSecondary = ActionId | "endRun";
+
+export interface HomePlan {
+  /** The one task Home leads with. Always permitted now; null when no task is, and `info` says why. */
+  primary: HomeTask | null;
+  info: { title: string; detail: string } | null;
+  /** A trip is active: its route, next stop and freshness come before the smaller actions. */
+  trip: boolean;
+  secondary: HomeSecondary[];
+}
+
+/**
+ * The last trip's end was refused by the school (not a school cancellation): it
+ * needs the office before the next trip. Refused positions alone do not count:
+ * they also follow a late end after a shift and are shown on the trip summary.
+ */
+export function lastTripNeedsReview(o: Observed): boolean {
+  const e = o.snapshot?.lastEndedRun;
+  return !!e && !runActive(o) && e.endedBy !== "school" && e.endSync === "rejected";
+}
+
+/**
+ * What Home leads with for the driver's stage. `drivers` is how many drivers the
+ * session lists, or null before the first answer (never read as "no shift").
+ * `reviewedRunId` is the refused trip whose summary the driver already opened: it
+ * stops leading, and Last trip stays in the heading.
+ * Never a disabled primary: when no task is permitted, `info` says what is true.
+ * Motion, GPS freshness, session and server gates stay where they are; this only
+ * chooses which permitted task comes first.
+ */
+export function homePlan(o: Observed, drivers: number | null, reviewedRunId: string | null = null): HomePlan {
+  const s = o.snapshot;
+  const trip = runActive(o);
+  const motion = s?.motion?.state;
+  const tripTiles: HomeSecondary[] = ["showQr", "showStudents"];
+  const idleTiles: HomeSecondary[] = ["startRoute", "showQr", "showStudents"];
+  const plan = (primary: HomeTask | null, secondary: HomeSecondary[], info: HomePlan["info"] = null): HomePlan =>
+    ({ primary, info, trip, secondary });
+  if (!driverUnlocked(o)) {
+    if (shiftEndedTrip(o)) {
+      const after = s!.capabilities!.endAfterShift!;
+      return after.available ? plan("endAfterShift", tripTiles)
+        : plan(null, tripTiles, { title: "The office must end this trip", detail: after.reason ?? "Ask the office to end this trip." });
+    }
+    const tiles = trip ? tripTiles : idleTiles;
+    if (drivers === 0) {
+      // The same gate that opens shift setup (selectScreen, D26).
+      if (s?.capabilities?.manageShift?.available === true && !trip && !recordingActive(o)) {
+        return motion === "moving" ? plan(null, tiles, { title: "Stop to set up a shift", detail: "Shift setup opens once the bus is stopped." }) : plan("setupShift", tiles);
+      }
+      return plan(null, tiles, { title: "No driver shift on this bus", detail: "Your transport office must set up a driver shift for this bus. There is no default PIN." });
+    }
+    // Mid-trip and not parked, unlocking needs a stopped bus and a current fix (unlockSubmitAllowed).
+    if (!unlockSubmitAllowed(o)) return plan(null, tiles, { title: "Stop to unlock", detail: "Unlock once the bus is stopped with a current GPS fix." });
+    return plan("unlock", tiles);
+  }
+  if (trip) {
+    const tiles: HomeSecondary[] = [...tripTiles, "endRun"];
+    if (parked(o)) return plan("atStop", tiles);
+    return motion === "stopped" ? plan("confirmParked", tiles)
+      : plan(null, tiles, { title: "Stop safely", detail: "The stop screen opens once the bus is parked." });
+  }
+  if (recordingActive(o) && actionAvailability(o, "recordRoute").enabled) return plan("continueRecording", idleTiles);
+  if (lastTripNeedsReview(o) && s?.lastEndedRun?.runId !== reviewedRunId) return plan("reviewLastTrip", idleTiles);
+  const start = actionAvailability(o, "startRoute");
+  if (start.enabled) return plan("startRoute", tripTiles);
+  if (s?.capabilities?.startRoute?.available === true && !parked(o)) {
+    if (motion === "stopped") return plan("confirmParked", idleTiles);
+    return plan(null, idleTiles, motion === "moving"
+      ? { title: "Stop safely to start a trip", detail: "Start Route opens once the bus is parked." }
+      : { title: "Waiting for a GPS fix", detail: "Confirming parked needs a current GPS fix." });
+  }
+  return plan(null, tripTiles, { title: "Start Route unavailable", detail: start.reason ?? "This device cannot start runs." });
 }

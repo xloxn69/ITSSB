@@ -5,6 +5,7 @@ import {
   APPROACHING_MINUTES_MAX,
   APPROACHING_MINUTES_MIN,
   type MyAlertsResult,
+  type TripUpdateSummary,
   type MyPreferenceResult,
   type NotificationPreference,
   type RegisterDeviceResult,
@@ -40,6 +41,7 @@ const invalid = v.object({
 const preference = v.object({
   assignmentId: v.string(),
   approachingEnabled: v.boolean(),
+  tripUpdatesEnabled: v.optional(v.boolean()),
   approachingMinutes: v.number(),
   updatedAtMs: v.union(v.number(), v.null()),
 });
@@ -58,6 +60,7 @@ function present(assignmentId: string, row: Doc<"notificationPreferences"> | nul
   return {
     assignmentId,
     approachingEnabled: row?.approachingEnabled ?? false,
+    ...(row?.tripUpdatesEnabled === undefined ? {} : { tripUpdatesEnabled: row.tripUpdatesEnabled }),
     approachingMinutes: row?.approachingMinutes ?? APPROACHING_MINUTES_DEFAULT,
     updatedAtMs: row?.updatedAtMs ?? null,
   };
@@ -101,6 +104,7 @@ export const setPreferences = mutation({
     requestId: v.string(),
     assignmentId: v.string(),
     approachingEnabled: v.boolean(),
+    tripUpdatesEnabled: v.optional(v.boolean()),
     approachingMinutes: v.number(),
   },
   returns: v.union(
@@ -143,6 +147,7 @@ export const setPreferences = mutation({
       userId: user._id,
       assignmentId: access.assignment._id,
       approachingEnabled: args.approachingEnabled,
+      tripUpdatesEnabled: args.tripUpdatesEnabled ?? row?.tripUpdatesEnabled,
       approachingMinutes: args.approachingMinutes,
       updatedAtMs: nowMs,
       lastRequestId: args.requestId,
@@ -245,6 +250,12 @@ export const myAlerts = query({
       schemaVersion: v.literal(SCHEMA_VERSION),
       status: v.literal("ready"),
       serverNowMs: v.number(),
+      tripUpdates: v.optional(v.array(v.object({
+        alertId: v.string(),
+        type: v.union(v.literal("trip_cancelled"), v.literal("replacement_started")),
+        serviceDate: v.optional(v.string()), serviceTimezone: v.optional(v.string()),
+        assignmentId: v.string(), runId: v.string(), createdAtMs: v.number(),
+      }))),
       alerts: v.array(
         v.object({
           alertId: v.string(),
@@ -286,6 +297,20 @@ export const myAlerts = query({
         predictionGeneratedAtMs: a.predictionGeneratedAtMs,
       });
     }
-    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), alerts };
+    const updates = await ctx.db.query("tripAlerts")
+      .withIndex("by_user_created", (q) => q.eq("userId", user._id)).order("desc").take(INBOX_LIMIT);
+    const tripUpdates: TripUpdateSummary[] = [];
+    for (const update of updates) {
+      const access = await getTrackableAssignment(ctx, user, update.assignmentId);
+      if (!access) continue;
+      const run = await ctx.db.get(update.runId);
+      if (!run || access.assignment.routeVersionId !== run.routeVersionId) continue;
+      tripUpdates.push({ alertId: update._id, type: update.type, assignmentId: update.assignmentId,
+        runId: update.runId, createdAtMs: update.createdAtMs,
+        ...(run.serviceDate ? { serviceDate: run.serviceDate } : {}),
+        ...(run.serviceTimezone ? { serviceTimezone: run.serviceTimezone } : {}) });
+    }
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), alerts,
+      ...(tripUpdates.length ? { tripUpdates } : {}) };
   },
 });

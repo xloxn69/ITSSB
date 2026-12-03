@@ -1,5 +1,20 @@
 import Foundation
 
+/// Additive device correction contract; family check-in commands remain separate.
+struct DeviceAttendanceCorrectionDTO: Codable {
+    let schemaVersion: Int
+    let requestId: String
+    let driverOperatingGrant: String
+    let capturedAtMs: Double
+    let type: String
+    let assignmentId: String
+    let runId: String
+    let status: String
+    let correctsCheckInId: String
+    let reason: String
+    let expectedCurrentCheckInId: String?
+}
+
 /// Device-only HTTP contract. Family screens use their own authorized queries.
 struct DeviceRosterStudentDTO: Decodable {
     let assignmentId: String
@@ -40,6 +55,16 @@ struct DeviceRunRosterDTO: Decodable {
     let routeMap: DeviceRouteMapDTO?
 }
 
+struct DeviceStartedTripIdentityDTO: Decodable {
+    let routeVersionId: String
+    let routeLabel: String
+    let direction: String?
+    let busLabel: String?
+    let serviceDate: String
+    let serviceTimezone: String
+    let startedAtMs: Double
+}
+
 struct DeviceTripReceiptDTO: Decodable {
     let schemaVersion: Double
     let requestId: String
@@ -51,4 +76,5 @@ struct DeviceTripReceiptDTO: Decodable {
     let serverNowMs: Double
     /// Older deployments and expired-grant receipt replays omit this.
     let preparedRoster: DeviceRunRosterDTO?
+    let tripIdentity: DeviceStartedTripIdentityDTO?
 }
