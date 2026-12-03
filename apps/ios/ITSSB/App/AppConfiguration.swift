@@ -37,8 +37,16 @@ struct AppConfiguration: Equatable {
     private static func validPrivacyPolicyURL(_ raw: String) -> URL? {
         let address = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parts = URLComponents(string: address), parts.scheme?.lowercased() == "https",
-              let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil else { return nil }
-        return parts.url
+              parts.user == nil, parts.password == nil,
+              let url = parts.url, let host = url.host(percentEncoded: true)?.lowercased() else { return nil }
+        // Require a DNS hostname, including IDNA names, and exclude IP literals and local namespaces.
+        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
+        let hostnamePattern = #"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"#
+        let nonpublicSuffixes = ["alt", "arpa", "corp", "example", "home", "internal", "invalid",
+                                "lan", "local", "localhost", "onion", "test"]
+        guard name.utf8.count <= 253, name.range(of: hostnamePattern, options: .regularExpression) != nil,
+              !nonpublicSuffixes.contains(where: { name.hasSuffix("." + $0) }) else { return nil }
+        return url
     }
 
     /// Accepts `pk_test_…`/`pk_live_…` whose payload is base64 of `<frontend-api-host>$`, the
