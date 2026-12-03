@@ -125,7 +125,7 @@ jobs:
       - name: Staff shift approval and installation receipts
         working-directory: apps/web
         run: SHIFT_STAFF_CAPTURES=build/screenshots ITSSB_BROWSER_TESTS=1 bun x vitest run src/staff/driverShifts.browser.test.ts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: web-screenshots
           path: apps/web/build/screenshots/*.png
@@ -189,7 +189,7 @@ jobs:
       - name: Driver draft library with wider fallback fonts
         working-directory: apps/driver-ui
         run: SCREENSHOT_FONT='"DejaVu Sans", Verdana, sans-serif' DRAFT_LIBRARY_SCREENSHOTS=build/screenshots-wide bun scripts/draft-library-smoke.ts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: driver-screenshots
           path: |

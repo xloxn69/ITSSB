@@ -40,14 +40,14 @@ jobs:
         env:
           ITSSB_APPEARANCES: ${{ matrix.appearance }}
         run: xcodegen && bash scripts/screenshots.sh build/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ios-screenshots-${{ matrix.appearance }}
           path: apps/ios/build/screenshots/*.png
           retention-days: 30
       - name: Keep frames from failed capture
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios-screenshot-failures-${{ matrix.appearance }}
           path: apps/ios/build/screenshots/*.png
