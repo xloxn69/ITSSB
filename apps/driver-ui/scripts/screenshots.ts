@@ -152,9 +152,15 @@ try {
           const bounds = panel.getBoundingClientRect();
           const content = caption?.getBoundingClientRect();
           const map = panel.querySelector(".live-map-slot")?.getBoundingClientRect();
-          return !content || !map || !caption?.textContent?.includes("W".repeat(100)) ||
-            content.top < map.bottom - 1 || content.bottom > bounds.bottom || content.right > bounds.right;
-        })) overflow.push("long trip identity is missing or clipped");
+          const age = panel.querySelector(".map-bus span")?.getBoundingClientRect();
+          const credit = panel.querySelector(".leaflet-control-attribution")?.getBoundingClientRect();
+          if (!content || !map || !age || !credit || !caption?.textContent?.includes("W".repeat(100))) return true;
+          const overlapsCredit = age.left < credit.right && age.right > credit.left &&
+            age.top < credit.bottom && age.bottom > credit.top;
+          return content.top < map.bottom - 1 || content.bottom > bounds.bottom || content.right > bounds.right ||
+            age.top < map.top - 1 || age.bottom > map.bottom + 1 ||
+            age.left < map.left - 1 || age.right > map.right + 1 || overlapsCredit;
+        })) overflow.push("long trip identity or map position age is missing or clipped");
         if (["qr-long-trip-identity", "end-long-trip-identity"].includes(state) && await page.locator(".page").evaluate(panel => {
           const caption = panel.querySelector(".trip-identity");
           const bounds = panel.getBoundingClientRect();
@@ -170,7 +176,20 @@ try {
         }
         if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
       }
-      await capture();
+      const checkWideFit = !process.env.SCREENSHOT_FONT && [
+        "dashboard-long-trip-identity", "dashboard-cancelled", "diagnostics-measured", "diagnostics-unavailable",
+      ].includes(state);
+      async function captureFit(suffix = ""): Promise<void> {
+        await capture(suffix);
+        if (!checkWideFit) return;
+        const fallback = await page.addStyleTag({ content: ":root { --font-family: Menlo, monospace; }" });
+        try {
+          await capture(`${suffix}-wide-font`);
+        } finally {
+          await fallback.evaluate(style => style.remove());
+        }
+      }
+      await captureFit();
       if (state === "end-long-trip-identity") {
         const fallback = await page.addStyleTag({ content: ":root { --font-family: Menlo, monospace; }" });
         await capture("-wide-caption");
@@ -205,7 +224,7 @@ try {
         while (await next().isEnabled()) {
           if (++n > 100) throw Error(`Pagination did not finish: ${state}`);
           await next().click();
-          await capture(`-list${list + 1}-page${n}`);
+          await captureFit(`-list${list + 1}-page${n}`);
         }
       }
     }
