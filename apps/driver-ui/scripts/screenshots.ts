@@ -33,6 +33,7 @@ const STATES = [
   "dashboard-map-no-trip-no-gps",
   "dashboard-map-loading",
   "dashboard-long-trip-identity",
+  "dashboard-long-trip-disabled-roster",
   "dashboard-map-no-gps",
   "dashboard-map-denied",
   "dashboard-map-shift-ended",
@@ -147,7 +148,7 @@ try {
           }
           return results;
         });
-        if (state === "dashboard-long-trip-identity" && await page.locator(".journey-panel").evaluate(panel => {
+        if (state.startsWith("dashboard-long-trip-") && await page.locator(".journey-panel").evaluate(panel => {
           const caption = panel.querySelector(".trip-identity-wide");
           const bounds = panel.getBoundingClientRect();
           const content = caption?.getBoundingClientRect();
@@ -177,7 +178,7 @@ try {
         if (overflow.length) failures.push(`${state}${suffix} (${colorScheme}): ${overflow.join("; ")}`);
       }
       const checkWideFit = !process.env.SCREENSHOT_FONT && [
-        "dashboard-long-trip-identity", "dashboard-cancelled", "diagnostics-measured", "diagnostics-unavailable",
+        "dashboard-long-trip-identity", "dashboard-long-trip-disabled-roster", "dashboard-cancelled", "diagnostics-measured", "diagnostics-unavailable",
       ].includes(state);
       async function captureFit(suffix = ""): Promise<void> {
         await capture(suffix);
@@ -187,6 +188,14 @@ try {
           await capture(`${suffix}-wide-font`);
         } finally {
           await fallback.evaluate(style => style.remove());
+        }
+      }
+      if (state === "dashboard-long-trip-disabled-roster") {
+        const age = await page.locator(".map-bus.current span").textContent();
+        if (!await page.getByRole("button", { name: /^Show QR Code, unavailable/ }).isDisabled() ||
+            !await page.getByRole("button", { name: /^Show Students, unavailable/ }).isDisabled() ||
+            !age?.startsWith("GPS · ")) {
+          throw Error("Narrow Home map fixture must retain GPS while the QR and roster controls are unavailable.");
         }
       }
       await captureFit();
