@@ -146,8 +146,12 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
             let received = Date(timeIntervalSince1970: 1_796_092_200 - Double(index) * 86_400)
             let source: CheckInSource = index % 3 == 0
                 ? .staffCorrection : index % 3 == 1 ? .studentQrClaim : .staffRecorded
+            let original = received.addingTimeInterval(-300)
+            let amended = source == .staffCorrection && variant == .receiptsCorrected
             let record = index % 4 == 3 ? nil : CheckInRecord(id: "record_\(index)", boarded: index % 3 != 0,
-                source: source, recordedAt: received.addingTimeInterval(-300), receivedAt: received)
+                source: source, recordedAt: amended ? received.addingTimeInterval(1_900) : original,
+                receivedAt: amended ? received.addingTimeInterval(1_920) : received,
+                originalRecordedAt: amended ? original : nil)
             let secondChild = assignmentId == "demo_assignment_002"
             return FamilyTripReceipt(id: "receipt_\(index)",
                 routeLabel: secondChild ? "Route 4 Afternoon" : "Route 17 Morning",

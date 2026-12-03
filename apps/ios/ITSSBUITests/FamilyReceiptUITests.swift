@@ -20,7 +20,12 @@ final class FamilyReceiptUITests: XCTestCase {
         XCTAssertTrue(receipt.label.contains("Route 17 Morning"))
         XCTAssertTrue(receipt.label.contains("Former Oak stop"), "history keeps the captured stop label")
         XCTAssertTrue(receipt.label.contains("Corrected to not boarded by staff"))
-        XCTAssertTrue(receipt.label.contains("Recorded"))
+        let original = Date(timeIntervalSince1970: 1_796_092_200 - 300)
+        let amended = Date(timeIntervalSince1970: 1_796_092_200 + 1_900)
+        let originalTime = original.formatted(date: .abbreviated, time: .shortened)
+        let amendedTime = amended.formatted(date: .abbreviated, time: .shortened)
+        XCTAssertTrue(receipt.label.contains("Original record \(originalTime)"))
+        XCTAssertTrue(receipt.label.contains("Amended \(amendedTime)"))
         XCTAssertTrue(receipt.label.contains("Received by school"))
         XCTAssertFalse(app.buttons["Check in"].exists)
         capture("receipt-guardian-history", app: app)
@@ -131,7 +136,13 @@ final class FamilyReceiptUITests: XCTestCase {
         XCTAssertTrue(done.isHittable)
         capture("receipt-empty-largest-text", app: app)
         done.tap()
-        XCTAssertTrue(app.buttons["sheet-account"].waitForExistence(timeout: 5))
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: list)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
+        let account = app.buttons["map-account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.frame.contains(account.frame))
+        account.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 5))
     }
 
     private func launch(variant: String, guardian: Bool = false, history: Bool = false,
