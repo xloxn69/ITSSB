@@ -17,7 +17,7 @@ export const QR_MODES = [
     purpose: "trip_check_in",
     label: "Check in for this trip",
     screen: "D16",
-    explain: "Students scan this in the ITSSB app to record that they boarded this trip. It works for this trip only.",
+    explain: "Students scan this in the ITSSB app. It records a check-in claim for this trip only.",
   },
   {
     purpose: "route_enrollment",
@@ -125,7 +125,7 @@ export interface RosterResponse {
 }
 
 export const SOURCE_LABELS: Record<CheckInSource, string> = {
-  student_qr_claim: "Student checked in",
+  student_qr_claim: "Student QR claim",
   staff_recorded: "Staff recorded",
   staff_correction: "Staff correction",
 };
@@ -134,7 +134,9 @@ export const STATUS_WORDS: Record<AttendanceStatus, string> = { boarded: "Boarde
 
 /** The current record and where it came from. No record means expected, not absent. */
 export function checkInText(c: CheckIn | null): string {
-  return c ? `${STATUS_WORDS[c.status]} · ${SOURCE_LABELS[c.source]}` : "Expected · no record yet";
+  if (!c) return "Expected · no record yet";
+  const status = c.source === "student_qr_claim" && c.status === "boarded" ? "Checked in" : STATUS_WORDS[c.status];
+  return `${status} · ${SOURCE_LABELS[c.source]}`;
 }
 
 /** Sync state of one queued change, in the words the screen shows. */

@@ -162,7 +162,7 @@ try {
       students[34]!.checkIn = { ...students[32]!.checkIn!, checkInId: "student_claim_34" };
       await tick(4000);
       await openCorrectionFor("Example 034");
-      assert.match(await page.locator(".student-form").innerText(), /Correcting: Boarded · Student checked in/);
+      assert.match(await page.locator(".student-form").innerText(), /Correcting: Checked in · Student QR claim/);
       await reasonBox().fill("Checked the bus roster");
       await button("Save correction").click(); await button("Correct attendance").waitFor();
       const second = writes[reviewedAt + 1];
@@ -250,7 +250,7 @@ try {
       await search("Fictional Long Name"); await fit(page, `${prefix}-long-name-row`);
       await rows().getByRole("button", { name: "Details" }).click(); await fit(page, `${prefix}-long-name-details`);
       await page.getByRole("button", { name: /Back$/ }).click(); await filters(); await button("Clear all filters").click();
-      await search("Example 032"); assert.match(await rows().innerText(), /Student checked in/);
+      await search("Example 032"); assert.match(await rows().innerText(), /Student QR claim/);
       await rows().getByRole("button", { name: "Details" }).click(); await fit(page, `${prefix}-student-provenance`);
       await page.getByRole("button", { name: /Back$/ }).click(); await filters(); await button("Clear all filters").click();
       stale = true; await tick(4000); await fit(page, `${prefix}-stale-cache`);
