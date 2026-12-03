@@ -4,7 +4,7 @@
  * every page state can be seen in a browser. Imported only behind
  * `import.meta.env.DEV`. The real rules live in apps/backend/convex/routes.ts.
  */
-import { isValidTimeZone } from "@itssb/contracts";
+import { isValidTimeZone, STAFF_INVENTORY_PAGE_SIZE } from "@itssb/contracts";
 import type {
   DriverGrantSummary,
   MaintenanceWindow,
@@ -365,6 +365,14 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
       }
       case "routes:list":
         return env({ status: "ready", routes: state.routes });
+      case "routes:page": {
+        const text = args.text?.trim().toLowerCase() ?? "";
+        const offset = Number(args.cursor ?? 0);
+        const matches = state.routes.filter(route => route.label.toLowerCase().includes(text))
+          .toSorted((first, second) => first.label.localeCompare(second.label));
+        const end = offset + STAFF_INVENTORY_PAGE_SIZE;
+        return env({ status: "ready", routes: matches.slice(offset, end), nextCursor: end < matches.length ? String(end) : null });
+      }
       case "checkIns:tripRouteChoices": {
         const versions = state.routes.flatMap(route => route.currentVersion ? [{
           routeVersionId: route.currentVersion.routeVersionId, label: route.label,
@@ -378,6 +386,13 @@ export function staffFixtureSource(variant: StaffVariant, accessAnswerLost = fal
         const offset = Number(args.cursor ?? 0);
         return env({ status: "ready", versions: matches.slice(offset, offset + 10),
           nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });
+      }
+      case "routes:pageDrafts": {
+        const offset = Number(args.cursor ?? 0);
+        const drafts = state.drafts.filter(draft => draft.status === args.status)
+          .toSorted((first, second) => second.submittedAtMs - first.submittedAtMs);
+        const end = offset + STAFF_INVENTORY_PAGE_SIZE;
+        return env({ status: "ready", drafts: drafts.slice(offset, end), nextCursor: end < drafts.length ? String(end) : null });
       }
       case "routes:listDrafts": {
         const summaries = state.drafts.map(({ path: _p, stops: _s, checks: _c, currentApprovedVersion: _v, ...summary }) => summary);

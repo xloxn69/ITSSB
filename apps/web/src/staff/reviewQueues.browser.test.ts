@@ -37,7 +37,7 @@ async function update(change) {
 }
 const source = {
   watch(name, args, emit, fail) {
-    if (name === 'routes:list') emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, routes: [] });
+    if (name === 'routes:page') emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, routes: [], nextCursor: null });
     else if (name === 'students:search') {
       const matching = () => found.filter(c => c.displayName.toLowerCase().includes(args.text.toLowerCase()));
       const send = () => emit({ schemaVersion: 1, status: 'ready', serverNowMs: 1, students: args.text.length >= 2 ? structuredClone(matching()) : [], hasMore: false });

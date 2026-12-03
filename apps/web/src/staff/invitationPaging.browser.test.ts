@@ -51,7 +51,7 @@ function pageOf(list,cursor,listing){const offset=offsetFor(cursor,listing);retu
 function answer(name,args){
  if(denied)return{schemaVersion:1,status:'access_unavailable',serverNowMs:Date.now(),reason:'not_permitted'};
  switch(name){
-  case 'routes:list':return env({routes:routes.map(r=>({...r,currentVersion:{routeVersionId:r.routeId+'-v1',versionNumber:1,approvedAtMs:now-DAY,approvedByName:'Riley Staff',effectiveFromMs:now-DAY,stopCount:3}}))});
+  case 'routes:page':return env({nextCursor:null,routes:routes.map(r=>({...r,currentVersion:{routeVersionId:r.routeId+'-v1',versionNumber:1,approvedAtMs:now-DAY,approvedByName:'Riley Staff',effectiveFromMs:now-DAY,stopCount:3}}))});
   case 'staffAccess:list':return env({members:[]});
   case 'enrollment:invitationScopes':{
    if(refuseSearches)return{...refusal,serverNowMs:Date.now()};

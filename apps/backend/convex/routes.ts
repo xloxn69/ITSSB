@@ -7,6 +7,11 @@ import {
   type GetDraftResult,
   type ListDraftsResult,
   type ListRoutesResult,
+  type RouteSummary,
+  type RouteInventoryPageResult,
+  type DraftInventoryPageResult,
+  STAFF_INVENTORY_PAGE_SIZE,
+  inventorySearchRunnable,
   type RejectDraftResult,
   type ReviewRefusalCode,
   SCHEMA_VERSION,
@@ -18,6 +23,7 @@ import { receiptFor, revokeAssignment, storeReceipt } from "./lib/attendance";
 import { boundedText, isRequestId } from "./lib/family";
 import { routeChecks } from "./lib/routeChecks";
 import { accessUnavailable, audit, denied, staffCaller } from "./lib/staff";
+import { searchRefused, searchRefusedValidator } from "./lib/staffResults";
 import { draftStop, routeDirection } from "./schema";
 
 /**
@@ -96,55 +102,103 @@ function summarize(draft: Doc<"routeDrafts">, reviewerName: string | null): Draf
   };
 }
 
+const routeSummaryFields = {
+  routeId: v.string(),
+  label: v.string(),
+  direction: routeDirection,
+  currentVersion: nullable(versionSummary),
+};
+
+async function routeSummary(ctx: QueryCtx, route: Doc<"routes">): Promise<RouteSummary> {
+  const version = route.currentVersionId ? await ctx.db.get(route.currentVersionId) : null;
+  const stops = version
+    ? await ctx.db.query("stops")
+      .withIndex("by_route_version", (q) => q.eq("routeVersionId", version._id)).collect()
+    : [];
+  return {
+    routeId: route._id,
+    label: route.label,
+    direction: route.direction,
+    currentVersion: version ? {
+      routeVersionId: version._id,
+      versionNumber: version.versionNumber ?? null,
+      approvedAtMs: version.approvedAtMs ?? null,
+      approvedByName: await userName(ctx, version.approvedByUserId),
+      effectiveFromMs: version.effectiveFromMs ?? null,
+      stopCount: stops.length,
+    } : null,
+  };
+}
+
 export const list = query({
   args: {},
   returns: v.union(
     v.object({
-      schemaVersion: v.literal(SCHEMA_VERSION),
-      status: v.literal("ready"),
-      serverNowMs: v.number(),
-      routes: v.array(
-        v.object({
-          routeId: v.string(),
-          label: v.string(),
-          direction: routeDirection,
-          currentVersion: nullable(versionSummary),
-        }),
-      ),
+      schemaVersion: v.literal(SCHEMA_VERSION), status: v.literal("ready"), serverNowMs: v.number(),
+      routes: v.array(v.object(routeSummaryFields)),
     }),
     accessUnavailable,
   ),
   handler: async (ctx): Promise<ListRoutesResult> => {
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
-    const routes = await ctx.db.query("routes").take(500);
-    const result = [];
-    for (const route of routes) {
-      const version = route.currentVersionId ? await ctx.db.get(route.currentVersionId) : null;
-      const stops = version
-        ? await ctx.db
-            .query("stops")
-            .withIndex("by_route_version", (q) => q.eq("routeVersionId", version._id))
-            .collect()
-        : [];
-      result.push({
-        routeId: route._id,
-        label: route.label,
-        direction: route.direction,
-        currentVersion: version
-          ? {
-              routeVersionId: version._id,
-              versionNumber: version.versionNumber ?? null,
-              approvedAtMs: version.approvedAtMs ?? null,
-              approvedByName: await userName(ctx, version.approvedByUserId),
-              effectiveFromMs: version.effectiveFromMs ?? null,
-              stopCount: stops.length,
-            }
-          : null,
-      });
-    }
-    result.sort((a, b) => a.label.localeCompare(b.label));
-    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), routes: result };
+    const routes: RouteSummary[] = [];
+    for (const row of await ctx.db.query("routes").take(500)) routes.push(await routeSummary(ctx, row));
+    routes.sort((a, b) => a.label.localeCompare(b.label));
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), routes };
+  },
+});
+
+export const page = query({
+  args: { text: v.optional(v.string()), cursor: v.optional(v.string()) },
+  returns: v.union(
+    v.object({
+      schemaVersion: v.literal(SCHEMA_VERSION), status: v.literal("ready"), serverNowMs: v.number(),
+      routes: v.array(v.object(routeSummaryFields)),
+      nextCursor: nullable(v.string()),
+    }),
+    searchRefusedValidator,
+    accessUnavailable,
+  ),
+  handler: async (ctx, { text, cursor }): Promise<RouteInventoryPageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) return searchRefused();
+    const options = { numItems: STAFF_INVENTORY_PAGE_SIZE, cursor: cursor ?? null };
+    const rows = term
+      ? await ctx.db.query("routes").withSearchIndex("search_label", q => q.search("label", term)).paginate(options)
+      : await ctx.db.query("routes").withIndex("by_label").paginate(options);
+    const routes: RouteSummary[] = [];
+    for (const row of rows.page) routes.push(await routeSummary(ctx, row));
+    return {
+      schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), routes,
+      nextCursor: rows.isDone ? null : rows.continueCursor,
+    };
+  },
+});
+
+export const pageDrafts = query({
+  args: { status: draftSummaryFields.status, cursor: v.optional(v.string()) },
+  returns: v.union(
+    v.object({
+      schemaVersion: v.literal(SCHEMA_VERSION), status: v.literal("ready"), serverNowMs: v.number(),
+      drafts: v.array(v.object(draftSummaryFields)),
+      nextCursor: nullable(v.string()),
+    }),
+    accessUnavailable,
+  ),
+  handler: async (ctx, { status, cursor }): Promise<DraftInventoryPageResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const rows = await ctx.db.query("routeDrafts").withIndex("by_status", q => q.eq("status", status))
+      .order("desc").paginate({ numItems: STAFF_INVENTORY_PAGE_SIZE, cursor: cursor ?? null });
+    const drafts: DraftSummary[] = [];
+    for (const row of rows.page) drafts.push(summarize(row, await userName(ctx, row.reviewedByUserId)));
+    return {
+      schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: Date.now(), drafts,
+      nextCursor: rows.isDone ? null : rows.continueCursor,
+    };
   },
 });
 

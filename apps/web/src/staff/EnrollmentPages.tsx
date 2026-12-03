@@ -1,3 +1,4 @@
+import { RoutePicker } from "./RouteInventory";
 import { TripContextFilters } from "./TripContextFilters";
 import { useTripHistory } from "./useTripHistory";
 import { useRequestHistory } from "./useRequestHistory";
@@ -12,7 +13,7 @@ import {
   type GetStudentResult,
   type EnrollmentRequestsPageResult,
   type GuardianLinkRequestsPageResult,
-  type ListRoutesResult,
+  type RouteSummary,
   MAX_STUDENT_FAMILY_LABEL_LENGTH,
   MAX_STUDENT_NAME_LENGTH,
   type RecentRun,
@@ -701,9 +702,8 @@ function LinkRequestCard({ source, request: r, reason, onReason, departed, verif
 
 export function InvitationsPage({ source }: { source: StaffSource }) {
   const clock = useInvitationClock(source);
-  const routes = useStaffQuery<Ready<ListRoutesResult>>(source, "routes:list");
   const { busy, outcome, last, act } = useMutation(source);
-  const [routeId, setRouteId] = useState("");
+  const [route, setRoute] = useState<RouteSummary | null>(null);
   const [issuedFor, setIssuedFor] = useState("");
   const [days, setDays] = useState("7");
   return (
@@ -714,44 +714,25 @@ export function InvitationsPage({ source }: { source: StaffSource }) {
           One code for a route. Families who use it can ask to join; you still approve each request. Drivers can also show
           one on the bus.
         </p>
-        <Loaded state={routes.state}>
-          {({ routes: list }) => (
-            <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const route = list.find(r => r.routeId === routeId);
-                setIssuedFor(route ? `${route.label} · ${DIRECTION_LABEL[route.direction]}` : "the selected route");
-                void act("enrollment:createRouteInvitation", { routeId, ttlMs: Number(days) * DAY }, "Invitation created.");
-              }}
-            >
-              <label>
-                Route
-                <select value={routeId} onChange={(e) => setRouteId(e.target.value)}>
-                  <option value="">Choose a route…</option>
-                  {list
-                    .filter((r) => r.currentVersion)
-                    .map((r) => (
-                      <option key={r.routeId} value={r.routeId}>
-                        {r.label} · {DIRECTION_LABEL[r.direction]}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                Valid for
-                <select value={days} onChange={(e) => setDays(e.target.value)}>
-                  <option value="1">1 day</option>
-                  <option value="7">7 days</option>
-                  <option value="30">30 days</option>
-                </select>
-              </label>
-              <button type="submit" className="btn btn-primary" disabled={busy || !routeId}>
-                Create invitation
-              </button>
-            </form>
-          )}
-        </Loaded>
+        <form className="stack" onSubmit={event => {
+          event.preventDefault();
+          if (!route?.currentVersion) return;
+          setIssuedFor(`${route.label} · ${DIRECTION_LABEL[route.direction]}`);
+          void act("enrollment:createRouteInvitation", { routeId: route.routeId, ttlMs: Number(days) * DAY }, "Invitation created.");
+        }}>
+          <RoutePicker source={source} label="Route" empty="Choose a route…" approvedOnly selection={route} onChange={setRoute} />
+          <label>
+            Valid for
+            <select value={days} onChange={(e) => setDays(e.target.value)}>
+              <option value="1">1 day</option>
+              <option value="7">7 days</option>
+              <option value="30">30 days</option>
+            </select>
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={busy || !route?.currentVersion}>
+            Create invitation
+          </button>
+        </form>
         <CreatedInvitationHandoff raw={last} purpose="route_enrollment" scope={issuedFor} />
         <Outcome outcome={outcome} />
       </section>

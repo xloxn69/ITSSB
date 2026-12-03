@@ -63,3 +63,17 @@ class RouteRevisionSchedule(TypedDict):
     state: Literal["scheduled", "waiting_for_trip", "needs_review", "applied", "cancelled"]
     reviewMessage: NotRequired[str]
     appliedVersionId: NotRequired[str]
+
+
+class RouteInventoryPageArgs(TypedDict):
+    text: NotRequired[str]
+    cursor: NotRequired[str]
+
+
+class DraftInventoryPageArgs(TypedDict):
+    status: Literal["submitted", "approved", "rejected"]
+    cursor: NotRequired[str]
+
+
+class RouteInventoryPageFields(TypedDict):
+    nextCursor: str | None
