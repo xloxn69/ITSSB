@@ -124,6 +124,7 @@ struct FamilyReceiptHistory: View {
     @State private var lastReadRevision: Int?
     @State private var model = FamilyReceiptHistoryModel()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ScrollViewReader { reader in
@@ -140,13 +141,24 @@ struct FamilyReceiptHistory: View {
                     }
                 }
                 content
+                if dynamicTypeSize.isAccessibilitySize, showsPagination {
+                    Section { paginationButtons }
+                }
             }
             .font(AppFonts.body)
             .crosswalkList()
             .accessibilityIdentifier("family-receipt-history-list")
             .onChange(of: model.attempt) { reader.scrollTo("receipt-history-top", anchor: .top) }
         }
-        .safeAreaInset(edge: .bottom) { pagination }
+        .safeAreaInset(edge: .bottom) {
+            if !dynamicTypeSize.isAccessibilitySize, showsPagination {
+                HStack(spacing: AppSpacing.sm) { paginationButtons }
+                    .buttonStyle(.secondary)
+                    .padding(AppSpacing.screen)
+                    .frame(maxWidth: .infinity)
+                    .background(AppColors.surface)
+            }
+        }
         .navigationTitle("Recent trip records")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(assignment.assignmentId):\(model.attempt):\(scenePhase == .active)"
@@ -163,21 +175,19 @@ struct FamilyReceiptHistory: View {
         connectionLost || lastReadRevision == readRevision ? model.state : .loading
     }
 
-    @ViewBuilder private var pagination: some View {
-        if !connectionLost, case let .ready(page) = pageState, !model.previous.isEmpty || page.nextCursor != nil {
-            HStack(spacing: AppSpacing.sm) {
-                Button("Newer trips") { model.back() }.disabled(model.previous.isEmpty)
-                Button("Older trips") { model.next() }.disabled(page.nextCursor == nil)
-            }
-            .buttonStyle(.secondary)
-            .padding(AppSpacing.screen)
-            .background(AppColors.surface)
-        } else if !connectionLost, case .failed = pageState, !model.previous.isEmpty {
-            Button("Newer trips") { model.back() }
-                .buttonStyle(.secondary)
-                .padding(AppSpacing.screen)
-                .frame(maxWidth: .infinity)
-                .background(AppColors.surface)
+    private var showsPagination: Bool {
+        guard !connectionLost else { return false }
+        switch pageState {
+        case let .ready(page): return !model.previous.isEmpty || page.nextCursor != nil
+        case .failed: return !model.previous.isEmpty
+        default: return false
+        }
+    }
+
+    @ViewBuilder private var paginationButtons: some View {
+        Button("Newer trips") { model.back() }.disabled(model.previous.isEmpty)
+        if case let .ready(page) = pageState {
+            Button("Older trips") { model.next() }.disabled(page.nextCursor == nil)
         }
     }
 
