@@ -2,7 +2,7 @@ import XCTest
 
 /// Read-only family trip records, driven by fictional authorized assignments.
 @MainActor
-final class FamilyReceiptUITests: XCTestCase {
+final class FamilyReceiptUITests: ITSSBUITestCase {
     func testGuardianCanOpenExactChildRecordsWithoutCheckInControls() {
         let app = launch(variant: "receiptsCorrected", guardian: true)
         let first = app.buttons.matching(NSPredicate(
@@ -148,7 +148,7 @@ final class FamilyReceiptUITests: XCTestCase {
     private func launch(variant: String, guardian: Bool = false, history: Bool = false,
                         largeText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.itssb()
         addTeardownBlock { app.terminate() }
         app.launchArguments = ["-ITSSBScenario", guardian ? "guardians" : "eta", "-ITSSBSheet", "large",
                                "-ITSSBEnrollmentVariant", variant]
