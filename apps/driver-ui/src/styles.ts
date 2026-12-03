@@ -374,6 +374,12 @@ button.field.active { border-color: var(--color-brand); }
   max-width: min(calc(var(--touch-driver-control) * 2), calc(50cqw - 50% - var(--space-xs) - var(--space-xxs)));
   white-space: normal; overflow-wrap: anywhere; line-height: 1.15;
 }
+/* On shallow maps, keep the tile status beside the bus and above the credit. */
+.tile-note.compact {
+  left: auto; right: var(--space-xs); top: var(--space-xs);
+  max-width: calc(50% - var(--driver-brand-icon) / 2 - var(--space-sm));
+  line-height: 1.15;
+}
 .bottom-nav { border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); background: linear-gradient(var(--color-surface),var(--driver-color-paper-end)); gap: 0; }
 .nav-item { border-top: 0; }
 .nav-item.selected { background: transparent; }

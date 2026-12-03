@@ -115,6 +115,8 @@ try {
     // The seven-inch Touch Display 2 in landscape.
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, colorScheme });
     for (const state of STATES) {
+      const narrowMap = state === "dashboard-long-trip-disabled-roster";
+      if (narrowMap) await page.route("https://tile.openstreetmap.org/**", route => route.abort());
       await page.goto(`http://localhost:${port}/gallery.html?state=${state}`);
       await page.waitForSelector("body[data-ready=true]");
       if (process.env.SCREENSHOT_FONT) await page.addStyleTag({ content: `:root { --font-family: ${process.env.SCREENSHOT_FONT}; }` });
@@ -156,8 +158,11 @@ try {
           const age = panel.querySelector(".map-bus span")?.getBoundingClientRect();
           const credit = panel.querySelector(".leaflet-control-attribution")?.getBoundingClientRect();
           if (!content || !map || !age || !credit || !caption?.textContent?.includes("W".repeat(100))) return true;
-          const overlapsCredit = age.left < credit.right && age.right > credit.left &&
-            age.top < credit.bottom && age.bottom > credit.top;
+          const overlap = (a: DOMRect, b: DOMRect) =>
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          const tileNotice = panel.querySelector(".tile-note:not([hidden])")?.getBoundingClientRect();
+          if (tileNotice && (overlap(tileNotice, age) || overlap(tileNotice, credit))) return true;
+          const overlapsCredit = overlap(age, credit);
           return content.top < map.bottom - 1 || content.bottom > bounds.bottom || content.right > bounds.right ||
             age.top < map.top - 1 || age.bottom > map.bottom + 1 ||
             age.left < map.left - 1 || age.right > map.right + 1 || overlapsCredit;
@@ -190,7 +195,8 @@ try {
           await fallback.evaluate(style => style.remove());
         }
       }
-      if (state === "dashboard-long-trip-disabled-roster") {
+      if (narrowMap) {
+        await page.locator(".tile-note:not([hidden])").waitFor();
         const age = await page.locator(".map-bus.current span").textContent();
         if (!await page.getByRole("button", { name: /^Show QR Code, unavailable/ }).isDisabled() ||
             !await page.getByRole("button", { name: /^Show Students, unavailable/ }).isDisabled() ||
@@ -199,6 +205,7 @@ try {
         }
       }
       await captureFit();
+      if (narrowMap) await page.unroute("https://tile.openstreetmap.org/**");
       if (state === "end-long-trip-identity") {
         const fallback = await page.addStyleTag({ content: ":root { --font-family: Menlo, monospace; }" });
         await capture("-wide-caption");
