@@ -11,10 +11,21 @@ protocol NotificationSource: Sendable {
     /// Saves a choice and returns what the server stored.
     func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
         async throws -> NotificationPreference
+    /// A retained command may also contain a separately requested trip-update choice.
+    func savePreference(_ command: AlertPreferenceCommand) async throws -> NotificationPreference
     /// Associates this installation's token and permission with the signed-in account.
     /// Returns whether the server can push to it now.
     func registerDevice(installationId: String, token: String?, environment: PushEnvironment,
                         permission: PushPermission) async throws -> Bool
+}
+
+extension NotificationSource {
+    /// Existing fixtures/providers only implement approaching; unsupported additions are refused explicitly.
+    func savePreference(_ command: AlertPreferenceCommand) async throws -> NotificationPreference {
+        guard command.tripUpdatesEnabled == nil else { throw NotificationError.invalidPreference }
+        return try await savePreference(requestId: command.requestId, assignmentId: command.assignmentId,
+                                        enabled: command.enabled, minutes: command.minutes)
+    }
 }
 
 /// Mutations with arguments. Separate from `ConvexQuerying` so its fakes stay small.
@@ -49,13 +60,18 @@ struct ConvexNotificationSource: NotificationSource {
 
     func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
         async throws -> NotificationPreference {
-        let args: [String: ConvexEncodable?] = [
-            "requestId": requestId,
-            "assignmentId": assignmentId,
-            "approachingEnabled": enabled,
-            // Convex numbers are float64: send a Double, never an Int64.
-            "approachingMinutes": Double(minutes)
+        try await savePreference(AlertPreferenceCommand(requestId: requestId, assignmentId: assignmentId,
+                                                         enabled: enabled, minutes: minutes))
+    }
+
+    func savePreference(_ command: AlertPreferenceCommand) async throws -> NotificationPreference {
+        var args: [String: ConvexEncodable?] = [
+            "requestId": command.requestId,
+            "assignmentId": command.assignmentId,
+            "approachingEnabled": command.enabled,
+            "approachingMinutes": Double(command.minutes)
         ]
+        if let enabled = command.tripUpdatesEnabled { args["tripUpdatesEnabled"] = enabled }
         return try await commands.mutation("notifications:setPreferences", args: args,
                                            as: SetPreferencesDTO.self) { dto in
             switch dto {

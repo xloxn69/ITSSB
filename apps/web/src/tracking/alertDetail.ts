@@ -5,6 +5,7 @@
  */
 import { ageClockMs, readInstant, type Instant, type ServerClock } from "./clock";
 import { etaView } from "./presentation";
+import { isTripUpdate } from "./model";
 import type { AlertItem, TrackedRun } from "./model";
 import type { TrackState } from "./store";
 
@@ -20,6 +21,7 @@ export type TripNow =
 export type AlertCurrency =
   | { kind: "checking" }
   | { kind: "unknown" }
+  | { kind: "recorded_update" }
   | { kind: "trip_ended" }
   | { kind: "superseded"; newerEstimateAtMs: number }
   | { kind: "latest" }
@@ -35,9 +37,10 @@ export function alertCurrency(alert: AlertItem, trip: TripNow, now: Instant = re
     case "disconnected":
       return { kind: "unconfirmed" };
     case "no_active_run":
-      return trip.assignmentId === alert.assignmentId ? { kind: "trip_ended" } : { kind: "unknown" };
+      return trip.assignmentId === alert.assignmentId ? { kind: isTripUpdate(alert) ? "recorded_update" : "trip_ended" } : { kind: "unknown" };
     case "run": {
       if (trip.assignmentId !== alert.assignmentId) return { kind: "unknown" };
+      if (isTripUpdate(alert)) return { kind: "recorded_update" };
       // `myRun` reports only an active run; another run or state means this one is over.
       if (trip.run.runId !== alert.runId || trip.run.state !== "active") return { kind: "trip_ended" };
       const eta = trip.run.eta;
@@ -53,12 +56,14 @@ export function alertCurrency(alert: AlertItem, trip: TripNow, now: Instant = re
   }
 }
 
-export function alertCurrencyText(c: AlertCurrency, time: (ms: number) => string): { title: string; detail: string } {
+export function alertCurrencyText(c: AlertCurrency, time: (ms: number) => string, operational = false): { title: string; detail: string } {
   switch (c.kind) {
     case "checking":
-      return { title: "Checking this trip…", detail: "This alert shows an earlier estimate." };
+      return { title: "Checking this trip…", detail: operational ? "Checking the trip for this earlier update." : "This alert shows an earlier estimate." };
     case "unknown":
-      return { title: "Couldn't check this trip", detail: "This alert shows an earlier estimate. It may be out of date." };
+      return { title: "Couldn't check this trip", detail: operational ? "This is an earlier update. Current trip status is unavailable." : "This alert shows an earlier estimate. It may be out of date." };
+    case "recorded_update":
+      return { title: "Earlier trip update", detail: "This records a past change. View the current trip for today’s status and location age." };
     case "trip_ended":
       return { title: "This trip has ended", detail: "This alert is from a trip that's no longer running." };
     case "superseded":
