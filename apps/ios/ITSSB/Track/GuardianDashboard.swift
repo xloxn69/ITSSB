@@ -141,7 +141,6 @@ struct GuardianDashboardView: View {
     let onExpand: () -> Void
     let onSelect: (String) -> Void
     @Environment(\.sheetIsCollapsed) private var collapsed
-    @Environment(\.trackSheetStop) private var sheetStop
 
     private var children: [ChildTrips] { ChildTrips.groups(assignments) }
 
@@ -175,8 +174,7 @@ struct GuardianDashboardView: View {
                                                         onMap: assignment.assignmentId == mapAssignmentId)
                                         if assignment.id != child.trips.first?.id { Divider() }
                                         Button { onSelect(assignment.assignmentId) } label: {
-                                            StudentRow(assignment: assignment, row: row,
-                                                       expanded: sheetStop == .large)
+                                            StudentRow(assignment: assignment, row: row)
                                         }
                                         .buttonStyle(.plain)
                                         .accessibilityIdentifier("dashboard-trip-\(assignment.assignmentId)")
@@ -297,7 +295,6 @@ struct GuardianDashboardView: View {
 private struct StudentRow: View {
     let assignment: AssignmentSummary
     let row: DashboardRow
-    let expanded: Bool
 
     var body: some View {
         HStack(spacing: AppSpacing.md) {
@@ -317,11 +314,9 @@ private struct StudentRow: View {
                         .foregroundStyle(color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if expanded {
-                    Label(assignment.stopLabel, systemImage: AppSymbols.stop)
-                        .font(AppFonts.footnote)
-                        .foregroundStyle(AppColors.textSecondary)
-                }
+                Label(assignment.stopLabel, systemImage: AppSymbols.stop)
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
             }
             Spacer()
             Image(systemName: AppSymbols.chevron)

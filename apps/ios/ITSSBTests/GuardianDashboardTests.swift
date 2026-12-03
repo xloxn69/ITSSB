@@ -20,6 +20,17 @@ final class GuardianDashboardTests: XCTestCase {
             validUntil: now.addingTimeInterval(expiresIn)))
     }
 
+    func testMapCaptionUsesTheTripActuallyDrawn() {
+        let assignment = PreviewFixtures.assignment
+        let context = TrackContext(assignment: assignment, route: nil, notices: .none)
+        let approved = TrackContext(assignment: assignment, route: PreviewFixtures.route, notices: .none)
+        XCTAssertNil(TrackState.loading.displayedMapAssignmentId)
+        XCTAssertNil(TrackState.noActiveRun(context, .deviceOnly).displayedMapAssignmentId)
+        XCTAssertEqual(TrackState.noActiveRun(approved, .deviceOnly).displayedMapAssignmentId, assignment.assignmentId)
+        let run = PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 4, now: now))
+        XCTAssertEqual(TrackState.tracking(context, run, .deviceOnly).displayedMapAssignmentId, assignment.assignmentId)
+    }
+
     func testOverviewAgreesWithDetailForEveryNoTripNotice() {
         for notices in [ended(), ended(pending: true), service(.noService), service(.lateStart(minutes: 20))] {
             let row = DashboardRow.make(snapshot: snapshot(notices: notices), failed: false, now: now)

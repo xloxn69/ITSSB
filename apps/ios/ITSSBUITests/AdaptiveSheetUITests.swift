@@ -28,6 +28,7 @@ final class AdaptiveSheetUITests: ITSSBUITestCase {
         let trip = app.buttons["dashboard-trip-demo_assignment_001"].firstMatch
         XCTAssertTrue(trip.waitForExistence(timeout: 5))
         XCTAssertTrue(trip.isHittable)
+        XCTAssertTrue(trip.label.contains("Oak & Pine"))
         capture(largeText ? "students-expanded-largest-text" : "students-expanded", app: app)
         trip.tap()
         let selected = app.otherElements["tracking-assignment-demo_assignment_001"].firstMatch
