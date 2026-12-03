@@ -205,17 +205,28 @@ final class SessionStoreTests: XCTestCase {
         auth.restoreResult = .success(true)
         let session = store(auth)
         await session.restore()
+        session.invitation = .route("DEMX-7K2M-9QXR-4TVW-8ZPN")
         auth.holdSignOut = true
         let signingOut = Task { await session.signOut() }
         let hidden = await eventually { auth.calls.contains("signOut") }
         XCTAssertTrue(hidden)
         XCTAssertEqual(session.state, .signedOut(.notSignedIn), "tracking is gone while cleanup is in flight")
         XCTAssertTrue(session.isWorking)
+        XCTAssertNil(session.invitation)
+        session.invitation = .guardian("MMMM-NNNN-PPPP-QQQQ-RRRR")
         await session.submitEmail("sam.example@example.com")
         XCTAssertFalse(auth.calls.contains { $0.hasPrefix("send") }, "no sign-in during cleanup")
         auth.finishSignOut()
         await signingOut.value
         XCTAssertFalse(session.isWorking)
+        XCTAssertNil(session.invitation, "an invitation received during cleanup cannot reach the next account")
+
+        let nextInvitation = SchoolInvitation.route("HHHH-JJJJ-KKKK-LLLL-MMMM")
+        session.invitation = nextInvitation
+        await session.submitEmail("sam.example@example.com")
+        await session.submitCode("123456")
+        XCTAssertEqual(session.state, .signedIn)
+        XCTAssertEqual(session.invitation, nextInvitation)
     }
 
     func testEmailPlausibility() {

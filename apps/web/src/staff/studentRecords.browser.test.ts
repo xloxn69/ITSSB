@@ -65,6 +65,23 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("school student records 
     browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
   },30_000);
   afterAll(async()=>{await browser?.close();await server?.close();});
+  it("sets and clears a label from the mounted school student record", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto(url + "?fixture=staff#/staff/students/demo_student_001");
+      await page.locator("summary").filter({ hasText: "Family display label" }).press("Enter");
+      const label = page.getByRole("textbox", { name: "Family display label", exact: true });
+      await label.fill("Sam A");
+      const save = page.getByRole("button", { name: "Save family display label", exact: true });
+      await save.press("Enter");
+      await page.locator("summary").and(page.getByText("Family display label · Sam A", { exact: true })).waitFor();
+      await label.fill("");
+      await save.press("Enter");
+      await page.locator("summary").and(page.getByText("Family display label", { exact: true })).waitFor();
+      expect(await label.inputValue()).toBe("");
+      expect(await page.getByRole("status").filter({ hasText: "Family display label saved." }).count()).toBe(1);
+    } finally { await page.close(); }
+  });
 
   it("reviews the old and new stops and retries the same change after a lost answer", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });

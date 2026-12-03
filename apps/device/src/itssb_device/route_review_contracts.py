@@ -1,6 +1,6 @@
 """Staff-only review wire mirror; the device never calls staff functions."""
 
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 
 class ReviewPoint(TypedDict):
@@ -30,3 +30,36 @@ class DraftComparisonFields(TypedDict):
 class ApproveDraftArgs(TypedDict):
     draftId: str
     reason: NotRequired[str]
+
+
+class ReviewedAssignmentStop(TypedDict):
+    assignmentId: str
+    stopId: str
+
+
+class RevisionStopMapping(TypedDict):
+    stopId: str
+    toSequence: int | None
+
+
+class ScheduleRouteRevisionArgs(TypedDict):
+    draftId: str
+    requestId: str
+    currentVersionId: str
+    effectiveServiceDate: str
+    serviceTimezone: str
+    reviewedAssignmentStops: list[ReviewedAssignmentStop]
+    stopMapping: list[RevisionStopMapping]
+    removalReason: NotRequired[str]
+    reviewReason: NotRequired[str]
+
+
+class RouteRevisionSchedule(TypedDict):
+    scheduleId: str
+    draftId: str
+    effectiveServiceDate: str
+    serviceTimezone: str
+    effectiveAtMs: int
+    state: Literal["scheduled", "waiting_for_trip", "needs_review", "applied", "cancelled"]
+    reviewMessage: NotRequired[str]
+    appliedVersionId: NotRequired[str]

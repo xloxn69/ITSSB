@@ -13,6 +13,7 @@ import {
   type EnrollmentRequestsPageResult,
   type GuardianLinkRequestsPageResult,
   type ListRoutesResult,
+  MAX_STUDENT_FAMILY_LABEL_LENGTH,
   MAX_STUDENT_NAME_LENGTH,
   type RecentRun,
   type RequestStatus,
@@ -828,6 +829,7 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
       </div>
       {/* The same reference invitation lists show, so staff can tell same-name records apart. */}
       <p className="muted small flush">{studentRecordLabel(s.studentId)}</p>
+      <StudentFamilyLabel source={source} student={s} />
       <h3 className="small">Routes</h3>
       {s.assignments.length === 0 ? (
         <Empty text="Not on any route." />
@@ -852,6 +854,34 @@ function StudentCard({ source, student: s, commands }: { source: StaffSource; st
       <CreatedInvitationHandoff raw={invite.last} purpose="guardian_link" scope={s.displayName} />
       <Outcome outcome={invite.outcome} />
     </article>
+  );
+}
+
+function StudentFamilyLabel({ source, student }: { source: StaffSource; student: StudentSummary }) {
+  const { busy, outcome, run } = useMutation(source);
+  const savedLabel = student.familyLabel ?? "";
+  const revision = student.familyLabelRevision ?? 0;
+  return (
+    <details>
+      <summary>Family display label{savedLabel && ` · ${savedLabel}`}</summary>
+      <form key={revision} className="stack" onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        void run("students:setFamilyLabel", {
+          studentId: student.studentId,
+          expectedFamilyLabelRevision: revision,
+          familyLabel: String(fields.get("familyLabel") ?? ""),
+        }, "Family display label saved.");
+      }}>
+        <p className="muted small">Use a label the family recognizes to distinguish students with the same name.
+          The student and approved guardians can see it. Leave it blank to remove it.</p>
+        <label>Family display label
+          <input name="familyLabel" defaultValue={savedLabel} maxLength={MAX_STUDENT_FAMILY_LABEL_LENGTH} disabled={busy} />
+        </label>
+        <button className="btn" type="submit" disabled={busy}>Save family display label</button>
+      </form>
+      <Outcome outcome={outcome} />
+    </details>
   );
 }
 

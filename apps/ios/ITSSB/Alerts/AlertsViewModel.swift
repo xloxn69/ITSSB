@@ -139,21 +139,20 @@ final class AlertsViewModel {
     }
 
     /// An uncertain save retains its exact command; another edit cannot replace it.
-    func save(assignmentId: String, enabled: Bool, minutes: Int) async {
+    func save(assignmentId: String, enabled: Bool, minutes: Int, tripUpdatesEnabled: Bool? = nil) async {
         guard !saving.contains(assignmentId), let authorized = access[assignmentId],
               preferences[assignmentId] != nil else { return }
         let current = session
         let observed = preferences[assignmentId]
         let command = pending[assignmentId] ?? AlertPreferenceCommand(
-            requestId: UUID().uuidString.lowercased(), assignmentId: assignmentId, enabled: enabled, minutes: minutes)
+            requestId: UUID().uuidString.lowercased(), assignmentId: assignmentId, enabled: enabled,
+            minutes: minutes, tripUpdatesEnabled: tripUpdatesEnabled)
         pending[assignmentId] = command
         let wasUncertain = saveFailed.contains(assignmentId)
         saving.insert(assignmentId)
         saveRejected.remove(assignmentId)
         do {
-            let saved = try await notifications.savePreference(
-                requestId: command.requestId, assignmentId: assignmentId, enabled: command.enabled,
-                minutes: command.minutes)
+            let saved = try await notifications.savePreference(command)
             guard session == current, pending[assignmentId] == command else { return }
             guard access[assignmentId] == authorized, saved.assignmentId == assignmentId else {
                 saveFailed.insert(assignmentId)

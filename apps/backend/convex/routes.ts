@@ -339,6 +339,9 @@ export const approveDraft = mutation({
     if (draft.routeId) {
       const route = await ctx.db.get(draft.routeId);
       if (!route) return refuse("not_found", "The route this draft revises no longer exists.");
+      if (route.scheduledRevisionId) {
+        return refuse("already_decided", "This route has a scheduled revision. Cancel it before approving another.");
+      }
       if (route.direction !== draft.direction) {
         return refuse(
           "direction_mismatch",
@@ -412,6 +415,11 @@ export const rejectDraft = mutation({
     const trimmed = reason.trim().slice(0, 500);
     if (!trimmed) return refuse("reason_required", "Say why the draft is rejected, so the driver can fix it.");
     if (draft.status !== "submitted") return refuse("already_decided", "This draft has already been decided.");
+    const route = draft.routeId ? await ctx.db.get(draft.routeId) : null;
+    const scheduled = route?.scheduledRevisionId ? await ctx.db.get(route.scheduledRevisionId) : null;
+    if (scheduled?.draftId === draft._id) {
+      return refuse("already_decided", "Cancel this scheduled revision before rejecting its draft.");
+    }
     const now = Date.now();
     await ctx.db.patch(draft._id, {
       status: "rejected",

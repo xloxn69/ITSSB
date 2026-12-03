@@ -24,8 +24,11 @@ final class InvitationScanningUITests: ITSSBUITestCase {
         app.buttons["Scan guardian invitation"].firstMatch.tap()
         let field = app.textFields["invitation.manual.guardian"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertTrue(field.isHittable)
-        expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
+        // XCTest can find the underlying field before the scanner sheet has finished dismissing.
+        let restored = NSPredicate { _, _ in
+            field.value as? String == "ABCD-EFGH-JKMN-PQRS-TVWX" && field.isHittable
+        }
+        expectation(for: restored, evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
         XCTAssertFalse(app.buttons["Send link request"].isEnabled)
@@ -83,7 +86,7 @@ final class InvitationScanningUITests: ITSSBUITestCase {
     func testScannerKeepsManualEscapeAtLargestText() {
         let app = launch("linkScan", variant: "cameraReady", largeText: true)
         app.buttons["Scan guardian invitation"].firstMatch.tap()
-        let manual = app.buttons["Enter code"].firstMatch
+        let manual = app.buttons["scanner.manual-entry"].firstMatch
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
         if !manual.isHittable { app.swipeUp() }
         XCTAssertTrue(manual.isHittable)

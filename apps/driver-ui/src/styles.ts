@@ -22,7 +22,7 @@ body {
   background: var(--color-background); color: var(--color-text-primary);
   -webkit-user-select: none; user-select: none; overflow: hidden;
 }
-#app, .gallery-shell { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+#app, .gallery-shell { height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 #app.has-navigation, .gallery-shell.has-navigation { grid-template-rows: auto minmax(0, 1fr) calc(var(--driver-navigation) + var(--stroke-driver-border)); }
 button { font: inherit; color: inherit; }
 button:focus-visible { outline: var(--space-xs) solid var(--color-text-primary); outline-offset: var(--space-xxs); }
@@ -31,21 +31,21 @@ button:active:enabled { outline: var(--stroke-driver-border) solid var(--color-t
 
 .bar { display: flex; align-items: center; gap: var(--space-md); padding: 0 var(--space-xl);
   min-height: var(--driver-header); background: var(--driver-color-navy); color: var(--driver-color-on-navy); border-bottom: var(--stroke-driver-border) solid var(--driver-color-navy); }
-.bar .who { flex: 1; min-width: 0; }
+.bar .who { flex: 1; min-width: min-content; }
 .bar .title { display: flex; align-items: center; gap: var(--space-sm); white-space: nowrap; }
 .bar .title > .icon { color: var(--color-brand); width: var(--driver-brand-icon); height: var(--driver-brand-icon); }
 .bar .title { font-size: var(--font-size-headline); font-weight: var(--font-weight-bold); }
 .bar .env { margin-left: var(--space-md); padding: var(--space-xxs) var(--space-md); border-radius: var(--radius-pill);
   font-size: var(--font-size-caption); vertical-align: middle; background: transparent; color: var(--driver-color-nav-muted);
   border: var(--stroke-hairline) solid var(--driver-color-nav-muted); font-weight: var(--font-weight-semibold); }
-.bar .sub { font-size: var(--font-size-caption); color: var(--driver-color-nav-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chips { display: flex; align-items: center; gap: var(--space-lg); }
+.bar .sub { contain: inline-size; font-size: var(--font-size-caption); color: var(--driver-color-nav-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chips { min-width: 0; display: flex; align-items: center; gap: var(--space-lg); }
 .chip { display: inline-flex; align-items: center; gap: var(--space-sm); min-height: var(--touch-driver-control);
   padding: 0 var(--space-sm); border-radius: var(--radius-sm); background: transparent; color: var(--driver-color-on-navy);
   border: var(--stroke-driver-border) solid transparent; cursor: pointer; text-align: left; }
 .chip .k { display: none; }
-.chip .v { font-size: var(--driver-font-min); font-weight: var(--font-weight-semibold); display: block; white-space: nowrap; }
-.chip .icon { width: var(--space-xl); height: var(--space-xl); }
+.chip .v { font-size: var(--driver-font-min); font-weight: var(--font-weight-semibold); display: block; }
+.chip .icon { flex: none; width: var(--space-xl); height: var(--space-xl); }
 .chip.lv-ok { color: var(--driver-color-on-navy); }
 .chip.lv-warn { color: var(--color-brand); }
 .chip.lv-problem, .chip.lv-unknown { color: var(--driver-color-nav-muted); border-color: var(--driver-color-nav-muted); }
@@ -330,7 +330,9 @@ button.field.active { border-color: var(--color-brand); }
 .cockpit .actions.with-trip > .secondary > .action { min-height: var(--touch-driver-control); padding: var(--space-sm) var(--space-md); }
 .cockpit .actions.with-trip > .secondary > .action .name { font-size: var(--driver-font-body); }
 .cockpit .actions.with-trip > .secondary > .action .icon { width: var(--space-xxl); height: var(--space-xxl); grid-row: auto; }
-.cockpit .actions.with-trip > .secondary > .action .why { grid-column: 1 / -1; }
+/* Give longer unavailable-action explanations room without shrinking the driver's lead action. */
+.cockpit-grid:has(> .actions.with-trip > .secondary .why) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.cockpit .actions.with-trip > .secondary > .action .why { grid-column: 1 / -1; line-height: 1.2; }
 .trip-context { display: grid; gap: var(--space-xxs); padding: var(--space-sm) var(--space-lg); overflow-wrap: anywhere; }
 .trip-context strong { font-size: var(--driver-font-body); line-height: 1.2; }
 .trip-context .muted, .trip-context .eyebrow { font-size: var(--driver-font-min); }

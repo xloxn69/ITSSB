@@ -24,12 +24,17 @@ const plan = plain ? { schemaVersion:1, status:'not_applicable', serverNowMs:100
   newStops:[{ sequence:0, label:'Oak & Pine' }, { sequence:1, label:'Maple Court' }], activeRunId: trip ? 'run_1' : null, shiftsNamingCurrentVersion:2 };
 const calls = [], confirms = [];
 let emitPlan = null;
+let emitSchedule = null;
+let schedule = null;
+const serviceTimezone = params.has('schedule') ? 'America/New_York' : null;
+const scheduleAnswer = (status = 'ready') => ({ schemaVersion:1, status, serverNowMs:Date.parse('2026-12-02T19:00:00Z'), serviceTimezone, schedule });
 let loseReply = null;
 window.confirm = (message) => { confirms.push(message); return true; };
 const source = { serverTime: async () => 1000,
   watch(name, args, emit) {
     if (name === 'routes:getDraft') emit({ schemaVersion:1, status:'ready', serverNowMs:1000, draft });
     else if (name === 'routeMigrations:plan') { emitPlan = emit; emit(plan); }
+    else if (name === 'routeMigrations:scheduledRevision') { emitSchedule = emit; emit(scheduleAnswer()); }
     else emit({ schemaVersion:1, status:'ready', serverNowMs:1000, drafts:[], routes:[], devices:[], drivers:[] });
     return () => {};
   },
@@ -38,6 +43,17 @@ const source = { serverTime: async () => 1000,
     if (params.has('lost') && calls.length === 1) await new Promise((_, reject) => { loseReply = reject; });
     if (params.has('stale-membership')) return { schemaVersion:1, status:'refused', serverNowMs:2000,
       code:'assignment_mapping_required', message:'The reviewed children at each stop could not be confirmed. Reload the review and choose again.' };
+    if (name === 'routeMigrations:scheduleRevision') {
+      schedule = { scheduleId:'schedule_1', draftId:args.draftId, effectiveServiceDate:args.effectiveServiceDate,
+        serviceTimezone:args.serviceTimezone, effectiveAtMs:Date.parse('2026-12-03T05:00:00Z'), state:'scheduled' };
+      emitSchedule(scheduleAnswer());
+      return scheduleAnswer('ok');
+    }
+    if (name === 'routeMigrations:cancelScheduledRevision') {
+      schedule = { ...schedule, state:'cancelled' };
+      emitSchedule(scheduleAnswer());
+      return scheduleAnswer('ok');
+    }
     return { schemaVersion:1, status:'approved', serverNowMs:2000, routeId:'route_17', routeVersionId:'version_2', versionNumber:2, moved:1, removed:2 }; },
   async act() { throw Error('Unexpected action'); } };
 window.migrationTest = { calls, confirms, loseReply() { loseReply(Error("Lost answer")); }, async enroll() {
@@ -192,6 +208,39 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
     } finally { await page.close(); }
   });
 
+  it("schedules the reviewed mapping in school time during an active trip and can cancel it", async () => {
+    const page = await open("trip&schedule");
+    try {
+      await choice(page, "Elm Court").selectOption("1");
+      const date = page.getByLabel(/Effective service date/);
+      await date.fill("2026-12-02");
+      const button = page.getByRole("button", { name: "Schedule with these stop changes" });
+      expect(await button.isDisabled()).toBe(true);
+      await date.fill("2026-12-03");
+      expect(await button.isEnabled()).toBe(true);
+      await capture(page, "schedule-date");
+      await button.press("Enter");
+      await page.getByText("Revision scheduled", { exact: true }).last().waitFor();
+      const cancel = page.getByRole("button", { name: "Cancel scheduled revision" });
+      expect(await cancel.isVisible()).toBe(true);
+      expect(await page.getByRole("button", { name: "Reject with this reason" }).count()).toBe(0);
+      expect(await page.evaluate(() => window.migrationTest.calls)).toEqual([{
+        name: "routeMigrations:scheduleRevision",
+        args: {
+          draftId: "draft_rev", currentVersionId: "version_1", requestId: expect.any(String),
+          effectiveServiceDate: "2026-12-03", serviceTimezone: "America/New_York",
+          reviewedAssignmentStops, stopMapping: [{ stopId: "oak", toSequence: 0 }, { stopId: "elm", toSequence: 1 }],
+        },
+      }]);
+      await capture(page, "scheduled");
+      await cancel.press("Enter");
+      await page.getByText("This schedule was cancelled. It will not change the route.").waitFor();
+      expect(await page.evaluate(() => window.migrationTest.calls[1])).toEqual({
+        name: "routeMigrations:cancelScheduledRevision", args: { scheduleId: "schedule_1" },
+      });
+    } finally { await page.close(); }
+  });
+
   it("moving every stop sends no removal reason", async () => {
     const page = await open("ordinary");
     try {
@@ -207,7 +256,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("route revision with enr
     const page = await open("trip");
     try {
       await choice(page, "Elm Court").selectOption("1");
-      await page.getByText("A trip is running on this route now. It keeps the current version; approve after it ends.", { exact: true }).waitFor();
+      await page.getByText("The current trip keeps this version. Schedule for a future date or approve after it ends.", { exact: true }).waitFor();
       expect(await approve(page).isDisabled()).toBe(true);
       await capture(page, "trip-running");
       expect(await page.evaluate(() => window.migrationTest.calls)).toEqual([]);

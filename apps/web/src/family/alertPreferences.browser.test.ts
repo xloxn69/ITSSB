@@ -86,6 +86,11 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   beforeAll(async () => {
     server = await createServer({
       configFile: new URL("../../vite.config.ts", import.meta.url).pathname,
+      cacheDir: "node_modules/.vite-alert-preference-tests",
+      optimizeDeps: {
+        noDiscovery: true,
+        include: ["react", "react-dom/client", "react/jsx-dev-runtime", "leaflet"],
+      },
       server: {host:"127.0.0.1",port:0},
       plugins: [{name:"alert-preference-recovery-test",
         resolveId: id => id === "/preference-test.tsx" ? id : undefined,
@@ -111,7 +116,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
     page.setDefaultTimeout(5_000);
     await page.goto(`${url}preference-test?mode=${mode}`);
     await page.getByRole("link",{name:"Alert settings",exact:true}).click();
-    await page.getByRole("checkbox").waitFor();
+    await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).waitFor();
     return page;
   }
 
@@ -119,7 +124,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
     const page=await open();
     await page.setViewportSize({width,height:844});await page.emulateMedia({colorScheme});
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
       if(process.env.TRACK_PRIORITY_SCREENSHOTS)await page.screenshot({path:`${process.env.TRACK_PRIORITY_SCREENSHOTS}/settings-unconfirmed-${width}-${colorScheme}.png`,fullPage:true});
       await page.getByRole("link",{name:"Back to Track",exact:true}).click();
@@ -140,7 +145,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   it("removes protected preferences and the unanswered save on session expiry",async()=>{
     const page=await open("held");
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.evaluate(()=>window.preferenceTest.expire());
       await page.getByRole("heading",{name:"Signed out",exact:true}).waitFor();
       await page.evaluate(()=>window.preferenceTest.answer(0,true,5));
@@ -164,14 +169,14 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   it("shows uncertainty with locked confirmed controls and resends the exact command", async () => {
     const page=await open();
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.getByText("Save not confirmed.",{exact:false}).waitFor();
-      expect(await page.getByRole("checkbox").isChecked()).toBe(false);
-      expect(await page.getByRole("checkbox").isDisabled()).toBe(true);
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isChecked()).toBe(false);
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isDisabled()).toBe(true);
       await page.getByRole("button",{name:"Retry save",exact:true}).click();
-      await page.getByRole("checkbox").waitFor({state:"visible"});
-      await page.waitForFunction(() => !document.querySelector('input[type="checkbox"]')?.hasAttribute("disabled"));
-      expect(await page.getByRole("checkbox").isChecked()).toBe(true);
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).waitFor({state:"visible"});
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).and(page.locator("input:enabled")).waitFor();
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isChecked()).toBe(true);
       const commands=await page.evaluate(() => window.preferenceTest.commands);
       expect(commands).toHaveLength(2);
       expect(commands[1]).toEqual(commands[0]);
@@ -181,12 +186,12 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   it("reconciles a subscribed choice without silently replacing its unanswered command", async () => {
     const page=await open();
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
       await page.evaluate(() => window.preferenceTest.update("demo_assignment_001",true,5,100));
       await page.getByText("Saved choice updated.",{exact:false}).waitFor();
-      expect(await page.getByRole("checkbox").isChecked()).toBe(true);
-      expect(await page.getByRole("checkbox").isDisabled()).toBe(true);
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isChecked()).toBe(true);
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isDisabled()).toBe(true);
       await page.getByRole("button",{name:"Retry save",exact:true}).click();
       await page.waitForFunction(() => window.preferenceTest.commands.length===2);
       const commands=await page.evaluate(() => window.preferenceTest.commands);
@@ -197,15 +202,15 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   it("keeps an unanswered choice through the real child-switching entry point", async () => {
     const page=await open();
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
       await page.getByRole("button",{name:"Jordan Example",exact:true}).click();
       await page.getByRole("heading",{name:"Jordan Example",exact:true}).waitFor();
-      await page.getByRole("checkbox").waitFor();
-      expect(await page.getByRole("checkbox").isDisabled()).toBe(false);
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).waitFor();
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isDisabled()).toBe(false);
       await page.getByRole("button",{name:"Sam Example",exact:true}).click();
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
-      expect(await page.getByRole("checkbox").isDisabled()).toBe(true);
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isDisabled()).toBe(true);
       await page.getByRole("button",{name:"Retry save",exact:true}).click();
       await page.waitForFunction(() => window.preferenceTest.commands.length===2);
       const commands=await page.evaluate(() => window.preferenceTest.commands);
@@ -217,7 +222,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
     const page=await open();
     page.setDefaultTimeout(1500);
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
       await page.evaluate(() => window.preferenceTest.trackingFailure());
       await page.getByRole("heading",{name:"Something went wrong",exact:true}).waitFor();
@@ -225,7 +230,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
       await page.getByRole("heading",{name:"Finding your bus…",exact:true}).waitFor();
       await page.evaluate(() => window.preferenceTest.resumeAssignments());
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
-      expect(await page.getByRole("checkbox").isDisabled()).toBe(true);
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isDisabled()).toBe(true);
       await page.getByRole("button",{name:"Retry save",exact:true}).click();
       await page.waitForFunction(() => window.preferenceTest.commands.length===2);
       const commands=await page.evaluate(() => window.preferenceTest.commands);
@@ -236,14 +241,14 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   it("discards protected commands after an authoritative removal", async () => {
     const page=await open();
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
       await page.evaluate(() => window.preferenceTest.removeAssignments());
       await page.getByRole("heading",{name:"Trip no longer available",exact:true}).waitFor();
       await page.evaluate(() => window.preferenceTest.resumeAssignments());
       await page.getByRole("button",{name:"Show my current trips",exact:true}).click();
-      await page.getByRole("checkbox").waitFor();
-      expect(await page.getByRole("checkbox").isDisabled()).toBe(false);
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).waitFor();
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isDisabled()).toBe(false);
       expect(await page.getByRole("button",{name:"Retry save",exact:true}).count()).toBe(0);
       expect(await page.evaluate(() => window.preferenceTest.commands.length)).toBe(1);
     } finally {await page.close();}
@@ -252,24 +257,24 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   it("does not restore denied settings from a late receipt", async () => {
     const page=await open("held");
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.evaluate(() => window.preferenceTest.deny("demo_assignment_001"));
       await page.getByText("Alert preferences are not available for this trip.",{exact:false}).waitFor();
       await page.evaluate(() => window.preferenceTest.answer(0,true,5));
       expect(await page.getByRole("checkbox").count()).toBe(0);
       await page.evaluate(() => window.preferenceTest.update("demo_assignment_001",true,5));
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
-      expect(await page.getByRole("checkbox").isDisabled()).toBe(true);
+      expect(await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).isDisabled()).toBe(true);
     } finally {await page.close();}
   });
 
   it("keeps a newer live choice when an older save receipt arrives", async () => {
     const page=await open("held");
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.evaluate(() => window.preferenceTest.update("demo_assignment_001",true,15,200));
       await page.evaluate(() => window.preferenceTest.answer(0,true,5,100));
-      await page.waitForFunction(() => !document.querySelector('input[type="checkbox"]')?.hasAttribute("disabled"));
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).and(page.locator("input:enabled")).waitFor();
       expect(await page.getByRole("combobox").inputValue()).toBe("15");
     } finally {await page.close();}
   });
@@ -277,7 +282,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("alert preference recove
   it.each(["retry","reconnect","foreground"])("recovers a terminated inbox by %s, retaining the exact command", async action => {
     const page=await open();
     try {
-      await page.getByRole("checkbox").click();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).click();
       await page.getByRole("button",{name:"Retry save",exact:true}).waitFor();
       await page.evaluate(() => window.preferenceTest.fail());
       await page.getByText("Alerts couldn't be loaded.",{exact:true}).waitFor();

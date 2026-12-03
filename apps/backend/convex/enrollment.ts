@@ -179,6 +179,7 @@ export const request = mutation({
       invitationId: resolved.token._id,
       routeId: route._id,
       routeVersionId: versionId,
+      requestedDirection: route.direction,
       studentName,
       address,
       ...(note ? { note } : {}),
@@ -226,10 +227,12 @@ export const myRequests = query({
     const requests = [];
     for (const r of rows) {
       const route = await ctx.db.get(r.routeId);
+      const requestedDirection = r.requestedDirection ?? route?.direction;
       requests.push({
         enrollmentRequestId: r._id as string,
         routeLabel: route?.label ?? "Route",
-        direction: route?.direction ?? "to_school",
+        direction: requestedDirection ?? "to_school",
+        ...(requestedDirection ? { requestedDirection } : {}),
         ...(r.approvedRelationship ?? r.relationship ? { relationship: r.approvedRelationship ?? r.relationship } : {}),
         studentName: r.studentName,
         requestedStopLabel: await stopLabel(ctx, r.requestedStopId),

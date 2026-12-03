@@ -99,7 +99,10 @@ struct AppEnvironment {
             auth.apply(to: session)
             return AppEnvironment(session: session, source: PreviewLiveRunSource(scenario: .live),
                                   notifications: PreviewNotificationSource(scenario: .live),
-                                  initialTab: auth == .account ? .account : .track, showsWelcome: auth == .welcome)
+                                  initialTab: auth == .account ? .account : .track,
+                                  showsWelcome: auth == .welcome,
+                                  enrollment: DebugLaunch.value(after: "-ITSSBTestInvitation", in: arguments) == nil
+                                    ? nil : PreviewEnrollmentSource())
         }
         if let scenario = scenario(from: arguments) {
             // `-ITSSBTab alerts` opens on the Alerts tab, for screenshots.
@@ -110,12 +113,17 @@ struct AppEnvironment {
             return AppEnvironment(session: SessionStore(auth: PreviewAuthSession()),
                                   source: PreviewLiveRunSource(
                                     scenario: scenario.isPreferenceRecovery ? .live : scenario),
-                                  notifications: scenario.isPreferenceRecovery
-                                    ? PreviewAlertRecoverySource(scenario: scenario)
-                                    : PreviewNotificationSource(scenario: scenario), initialTab: tab,
+                                  notifications: scenarioNotifications(scenario), initialTab: tab,
                                   enrollment: PreviewEnrollmentSource(variant: variant))
         }
         return nil
+    }
+    private static func scenarioNotifications(_ scenario: PreviewScenario) -> any NotificationSource {
+        if scenario == .tripUpdates || scenario == .tripUpdateRetry {
+            return PreviewTripUpdateSource(lostAnswer: scenario == .tripUpdateRetry)
+        }
+        if scenario.isPreferenceRecovery { return PreviewAlertRecoverySource(scenario: scenario) }
+        return PreviewNotificationSource(scenario: scenario)
     }
     #endif
 }

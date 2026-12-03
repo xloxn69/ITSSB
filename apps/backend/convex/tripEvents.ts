@@ -17,6 +17,7 @@ import { rosterForRun } from "./deviceRoster";
 import { stillAuthorized } from "./lib/deviceAuth";
 import { captureRunRoster } from "./lib/attendance";
 import { isApprovedForNewRuns } from "./lib/routeVersions";
+import { reconcileDueRouteRevision } from "./routeMigrations";
 import { stopJobsForRun } from "./notificationJobs";
 import { linkReplacement } from "./runOps";
 import { cancelledAt } from "./telemetry";
@@ -193,6 +194,14 @@ async function startRun(
     return fail(400, "SERVICE_DATE_OUT_OF_RANGE", "serviceDate is not today in serviceTimezone.");
   }
 
+  // A due revision and a new trip must agree on which version owns the roster.
+  const reconciled = await reconcileDueRouteRevision(ctx, version);
+  if (reconciled && !(await isApprovedForNewRuns(ctx, routeVersionId))) return GRANT_DENIED;
+  const replacement = reconciled?.replacement;
+  if (replacement && (replacement.replacementDeviceId !== device._id || replacement.serviceDate !== r.serviceDate)) {
+    return fail(409, "ACTIVE_RUN_CONFLICT", "The school has a replacement planned for this route. Contact the office before starting.");
+  }
+
   const [deviceActive, routeActive] = await Promise.all([
     ctx.db
       .query("runs")
@@ -244,7 +253,7 @@ async function startRun(
   const run = await ctx.db.get(runId);
   if (!run) throw new Error("run vanished inside its own transaction");
   // Staff sent this bus to replace a cancelled run on this route today.
-  await linkReplacement(ctx, run);
+  await linkReplacement(ctx, run, replacement);
   const result = accepted(run, "startRun", r.requestId, nowMs);
   if (result.ok) result.body.preparedRoster = await rosterForRun(ctx, device, run, nowMs);
   return result;
