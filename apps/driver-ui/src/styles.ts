@@ -327,7 +327,10 @@ button.field.active { border-color: var(--color-brand); }
   column-gap: var(--space-md); row-gap: var(--space-xxs); }
 .cockpit .actions.with-trip .action .icon { grid-row: span 2; }
 .cockpit .actions.with-trip > .secondary { min-height: var(--touch-driver-control); }
-.cockpit .actions.with-trip > .secondary:has(.why) { gap: var(--space-sm); }
+/* Explanations can need another line. Let those buttons use more of the row. */
+.cockpit .actions.with-trip > .secondary:has(.why) { display: flex; gap: var(--space-sm); }
+.cockpit .actions.with-trip > .secondary:has(.why) > .action { flex: 1 1 0; min-width: 0; }
+.cockpit .actions.with-trip > .secondary > .action:has(.why) { flex-grow: 2; }
 .cockpit .actions.with-trip > .secondary > .action { min-height: var(--touch-driver-control); padding: var(--space-sm) var(--space-md); }
 .cockpit .actions.with-trip > .secondary > .action .name { font-size: var(--driver-font-body); }
 .cockpit .actions.with-trip > .secondary > .action .icon { width: var(--space-xxl); height: var(--space-xxl); grid-row: auto; }
@@ -335,7 +338,9 @@ button.field.active { border-color: var(--color-brand); }
 .cockpit-grid:has(> .actions.with-trip > .secondary .why) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .cockpit:has(.actions.with-trip > .secondary .why) { row-gap: var(--space-sm); }
 .cockpit:has(.actions.with-trip > .secondary .why) .cockpit-heading h1 { font-size: var(--driver-font-headline); }
-.cockpit:has(.actions.with-trip > .secondary .why) .trip-identity-wide { padding-block: var(--space-xs); line-height: 1.2; }
+.cockpit:has(.actions.with-trip > .secondary .why):has(.trip-identity-wide) .cockpit-heading h1 {
+  font-size: var(--driver-font-body);
+}
 .cockpit .actions.with-trip > .secondary > .action .why { grid-column: 1 / -1; line-height: 1.2; }
 .cockpit .actions:not(.with-trip) > .secondary:has(.why) > .action {
   grid-template-columns: auto minmax(0, 1fr); justify-items: start; text-align: left;
@@ -361,12 +366,13 @@ button.field.active { border-color: var(--color-brand); }
 .cockpit .journey-panel { border-radius: var(--radius-sheet); box-shadow: var(--driver-shadow-tile); }
 /* A long trip caption can leave a shallow map. The bus is centered, so the
    label can use the left half of the map, less the marker and its gap. */
+.cockpit .journey-panel > .trip-identity-wide { padding: var(--space-xs) var(--space-sm); line-height: 1.2; }
 .cockpit .journey-panel:has(> .trip-identity-wide) .live-map { container-type: inline-size; }
 .cockpit .journey-panel:has(> .trip-identity-wide) .map-bus span {
   bottom: auto; top: 50%; left: auto; right: calc(100% + var(--space-xs)); transform: translateY(-50%);
   width: max-content;
   max-width: min(calc(var(--touch-driver-control) * 2), calc(50cqw - 50% - var(--space-xs) - var(--space-xxs)));
-  white-space: normal; overflow-wrap: anywhere;
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.15;
 }
 .bottom-nav { border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); background: linear-gradient(var(--color-surface),var(--driver-color-paper-end)); gap: 0; }
 .nav-item { border-top: 0; }
