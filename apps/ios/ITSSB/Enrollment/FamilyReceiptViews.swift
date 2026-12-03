@@ -1,6 +1,24 @@
 import ITSSBDesignSystem
 import SwiftUI
 
+@MainActor
+struct GuardianReceiptConfiguration {
+    let source: any FamilyReceiptSource
+    let isActive: Bool
+    let connectionLost: Bool
+    let readRevision: Int
+    let onHistory: (AssignmentSummary) -> Void
+
+    func summary(for assignment: AssignmentSummary, snapshot: RunSnapshot?) -> some View {
+        let runId: String?
+        if case let .ready(_, _, run, _, _) = snapshot { runId = run.runId } else { runId = nil }
+        return FamilyReceiptSummary(assignment: assignment, displayedRunId: runId, source: source,
+                                    isActive: isActive, connectionLost: connectionLost, readRevision: readRevision,
+                                    onHistory: onHistory)
+            .id(assignment.assignmentId)
+    }
+}
+
 /// Family access to recorded facts, with no check-in submission controls.
 struct FamilyReceiptSummary: View {
     let assignment: AssignmentSummary

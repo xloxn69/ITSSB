@@ -6,7 +6,7 @@ import Foundation
 struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
-        case requestsRetry, requestsLegacyDirection, checkInRetry, tripReadRetry, checkInDirections
+        case requestsRetry, requestsLegacyDirection, checkInRetry, tripReadRetry, checkInDirections, homeward
         case receipts, receiptsCorrected, receiptsEmpty, receiptsDenied, receiptsFailure, receiptsRetry
         case receiptsCollapse, receiptsPreviousRun
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
@@ -37,7 +37,7 @@ struct PreviewEnrollmentSource: EnrollmentSource, FamilyReceiptSource {
                                             applicantAccount: EnrollmentApplicantAccount(
                                                 displayName: "Alex Fictional", verifiedEmail: "alex@example.invalid")))
         }
-        return .ready(InvitationPreview(routeLabel: "Route 17 Morning", towardSchool: true,
+        return .ready(InvitationPreview(routeLabel: "Route 17 Morning", towardSchool: variant != .homeward,
                                         expiresAt: Date().addingTimeInterval(3 * 86_400), stops: Self.stops,
                                         applicantAccount: variant == .noAccountInfo ? nil : EnrollmentApplicantAccount(
                                             displayName: guardianEnrollment ? "Jordan Guardian" : "Alex Fictional",

@@ -43,6 +43,8 @@ public enum AppColors {
     public static let assignedStop = Color(light: "16181B", dark: "F2F3F5")
     /// The outer ring on map markers, so they stand out from any map color.
     public static let markerOutline = Color(light: "16181B", dark: "16181B")
+    /// A faint school-bus warmth over the muted base map. The route, stop and bus draw above it.
+    public static let mapTint = brandWash.opacity(0.35)
 
     // MARK: Status
 

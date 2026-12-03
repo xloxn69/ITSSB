@@ -150,7 +150,7 @@ final class FamilyReceiptUITests: XCTestCase {
     }
 
     private func dashboard(_ app: XCUIApplication) -> XCUIElement {
-        app.collectionViews["guardian-trip-list"].firstMatch
+        app.scrollViews["guardian-dashboard"].firstMatch
     }
 
     private func historyList(_ app: XCUIApplication) -> XCUIElement {

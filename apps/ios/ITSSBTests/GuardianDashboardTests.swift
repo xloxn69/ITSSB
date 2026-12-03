@@ -20,6 +20,17 @@ final class GuardianDashboardTests: XCTestCase {
             validUntil: now.addingTimeInterval(expiresIn)))
     }
 
+    func testMapCaptionUsesTheTripActuallyDrawn() {
+        let assignment = PreviewFixtures.assignment
+        let context = TrackContext(assignment: assignment, route: nil, notices: .none)
+        let approved = TrackContext(assignment: assignment, route: PreviewFixtures.route, notices: .none)
+        XCTAssertNil(TrackState.loading.displayedMapAssignmentId)
+        XCTAssertNil(TrackState.noActiveRun(context, .deviceOnly).displayedMapAssignmentId)
+        XCTAssertEqual(TrackState.noActiveRun(approved, .deviceOnly).displayedMapAssignmentId, assignment.assignmentId)
+        let run = PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 4, now: now))
+        XCTAssertEqual(TrackState.tracking(context, run, .deviceOnly).displayedMapAssignmentId, assignment.assignmentId)
+    }
+
     func testOverviewAgreesWithDetailForEveryNoTripNotice() {
         for notices in [ended(), ended(pending: true), service(.noService), service(.lateStart(minutes: 20))] {
             let row = DashboardRow.make(snapshot: snapshot(notices: notices), failed: false, now: now)
@@ -151,5 +162,18 @@ final class GuardianDashboardTests: XCTestCase {
         XCTAssertTrue(updated)
         XCTAssertEqual(model.receivedAt["a"], receipt, "changed trip facts get their own receipt")
         model.stop()
+    }
+
+    /// A2-IOS-12: only the trip the map shows may say it is on the map.
+    func testOnlyTheMapsTripSaysItIsShownOnTheMap() {
+        let now = Date()
+        let fresh = RunSnapshot.ready(assignmentId: "a", routeVersionId: "rv", run: PreviewFixtures.run(
+            position: PreviewFixtures.position(capturedSecondsAgo: 5, now: now)), clock: .deviceOnly, notices: .none)
+        let shown = DashboardRow.make(snapshot: fresh, failed: false, now: now, onMap: true)
+        let other = DashboardRow.make(snapshot: fresh, failed: false, now: now, onMap: false)
+        XCTAssertTrue(shown.detail?.contains("Shown on the map") == true, shown.detail ?? "")
+        XCTAssertFalse(other.detail?.contains("Shown on the map") == true, other.detail ?? "")
+        XCTAssertTrue(other.detail?.contains("Choose this trip to see it on the map") == true, other.detail ?? "")
+        XCTAssertEqual(shown.status, other.status)
     }
 }

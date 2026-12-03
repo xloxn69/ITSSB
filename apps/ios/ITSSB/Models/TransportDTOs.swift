@@ -155,6 +155,7 @@ struct PositionDTO: Decodable {
 }
 
 struct StopDTO: Decodable {
+    let instructions: String?
     let stopId: String
     let label: String
     @ConvexFloat var latitude: Double
@@ -175,6 +176,17 @@ struct EtaDTO: Decodable {
 }
 
 // MARK: tracking:myRoute
+
+struct MyRouteQueryArgs {
+    let assignmentId: String
+    var readKey: String?
+
+    var values: [String: String] {
+        var args = ["assignmentId": assignmentId]
+        args["readKey"] = readKey
+        return args
+    }
+}
 
 enum MyRouteDTO: Decodable {
     case ready(Ready)

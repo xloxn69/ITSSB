@@ -5,6 +5,8 @@ consumed by the Pi. Only school-approved assignments enter its roster; enrollmen
 intent never changes driver authority or authorizes a student QR claim.
 Family tracking's optional studentId/direction grouping is not decoded here;
 the device roster continues to identify students and assignments separately.
+Family tracking also carries optional school stop instructions. They are display
+guidance for families, not driver navigation or authority, and are not decoded here.
 """
 
 from __future__ import annotations
@@ -38,6 +40,13 @@ class ReviewedAssignmentStop(TypedDict):
 
     assignmentId: str
     stopId: str
+
+
+class MyRouteArgs(TypedDict):
+    """Family route query arguments. The Pi does not call this query."""
+
+    assignmentId: str
+    readKey: NotRequired[str]
 
 
 class SchoolTransportContact(TypedDict):
@@ -180,6 +189,17 @@ class ServiceNotice(TypedDict):
     lateStartMinutes: int | None
     notice: str
     validUntilMs: int
+
+
+class FamilyAssignedStop(TypedDict):
+    """Read-only family tracking shape; not consumed as device navigation or authority."""
+
+    stopId: str
+    label: str
+    latitude: float
+    longitude: float
+    instructions: NotRequired[str]
+    status: NotRequired[Literal["upcoming", "at_stop", "passed", "unknown"]]
 
 
 class TripUpdateSummary(TypedDict):

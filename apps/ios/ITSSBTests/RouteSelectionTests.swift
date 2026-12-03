@@ -4,6 +4,69 @@ import XCTest
 
 @MainActor
 final class RouteSelectionTests: XCTestCase {
+    func testStopGuidanceAndDirectionFollowCurrentAuthorizedData() async {
+        let source = MockLiveRunSource()
+        let model = MyRouteViewModel(source: source)
+        var assignment = PreviewFixtures.assignment
+        assignment.direction = .fromSchool
+        model.start()
+        _ = await eventually { source.assignmentsContinuation != nil }
+        source.assignmentsContinuation?.yield(.ready([assignment]))
+        _ = await eventually { source.routeContinuation(assignment.assignmentId) != nil }
+        source.routeContinuation(assignment.assignmentId)?.yield(.ready(PreviewFixtures.route))
+        _ = await eventually { model.currentStop(id: PreviewFixtures.stop.stopId) != nil }
+        XCTAssertEqual(model.currentStop(id: PreviewFixtures.stop.stopId)?.direction, .fromSchool)
+        XCTAssertEqual(model.currentStop(id: PreviewFixtures.stop.stopId)?.stop.schoolInstructions,
+                       "North corner beside the fictional library")
+        let screen = StopDetailsView.destination(model: model, stop: PreviewFixtures.stop)
+        var updatedStop = PreviewFixtures.stop
+        updatedStop.instructions = "South gate for the homeward trip"
+        let updatedRoute = RouteGeometry(assignmentId: assignment.assignmentId,
+                                        routeVersionId: PreviewFixtures.route.routeVersionId,
+                                        routeLabel: PreviewFixtures.route.routeLabel,
+                                        path: PreviewFixtures.route.path, assignedStop: updatedStop)
+        source.routeContinuation(assignment.assignmentId)?.yield(.ready(updatedRoute))
+        let updated = await eventually {
+            screen.content == .available(updatedStop, routeLabel: updatedRoute.routeLabel)
+        }
+        XCTAssertTrue(updated, "an already-open stop detail follows changed school guidance")
+        source.assignmentsContinuation?.yield(.ready([]))
+        let cleared = await eventually { screen.content == .noLongerAvailable }
+        XCTAssertTrue(cleared, "losing the assignment removes its guidance and directions")
+        model.stop()
+    }
+
+    func testOpenStopWaitsForFreshAuthorizationAfterReconnect() async {
+        let source = MockLiveRunSource()
+        let model = MyRouteViewModel(source: source)
+        let assignment = PreviewFixtures.assignment
+        let route = PreviewFixtures.route
+        model.start()
+        _ = await eventually { source.assignmentsContinuation != nil && source.connectionSubscriptionCount == 1 }
+        source.assignmentsContinuation?.yield(.ready([assignment]))
+        _ = await eventually { source.routeContinuation(assignment.assignmentId) != nil }
+        let previous = source.routeContinuation(assignment.assignmentId)
+        previous?.yield(.ready(route))
+        _ = await eventually { model.currentStop(id: route.assignedStop.stopId) != nil }
+        let screen = StopDetailsView.destination(model: model, stop: route.assignedStop)
+        XCTAssertEqual(screen.content, .available(route.assignedStop, routeLabel: route.routeLabel))
+
+        source.setConnected(false)
+        let offline = await eventually { screen.content == .offline }
+        XCTAssertTrue(offline)
+        source.setConnected(true)
+        let checking = await eventually { screen.content == .checking }
+        XCTAssertTrue(checking)
+        previous?.yield(.ready(route))
+        XCTAssertNil(model.currentStop(id: route.assignedStop.stopId))
+
+        _ = await eventually { source.routeSubscriptionCount == 2 }
+        source.routeContinuation(assignment.assignmentId)?.yield(.accessUnavailable(.notPermitted))
+        let unavailable = await eventually { screen.content == .noLongerAvailable }
+        XCTAssertTrue(unavailable)
+        model.stop()
+    }
+
     func testMountedRouteFollowsSharedSelectionAndDropsOldGeometry() async {
         let source = MockLiveRunSource()
         let model = MyRouteViewModel(source: source)

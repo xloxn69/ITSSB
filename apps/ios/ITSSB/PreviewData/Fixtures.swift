@@ -21,7 +21,8 @@ enum PreviewFixtures {
 
     static let stop = AssignedStop(
         stopId: "demo_stop_003", label: "Oak & Pine",
-        coordinate: Coordinate(latitude: 34.105971, longitude: -83.977736), status: .unknown)
+        coordinate: Coordinate(latitude: 34.105971, longitude: -83.977736), status: .unknown,
+        instructions: "North corner beside the fictional library")
 
     static let route = RouteGeometry(
         assignmentId: assignment.assignmentId,
@@ -310,10 +311,12 @@ struct PreviewLiveRunSource: LiveRunSource {
         let scenario = scenario
         return Self.stream { continuation in
             if let assignment = scenario.contextAssignments?.first(where: { $0.assignmentId == assignmentId }) {
+                var stop = PreviewFixtures.stop
+                if scenario == .legacyTrips { stop.instructions = nil }
                 continuation.yield(.ready(RouteGeometry(
                     assignmentId: assignmentId, routeVersionId: PreviewFixtures.route.routeVersionId,
                     routeLabel: assignment.routeLabel, path: PreviewFixtures.route.path,
-                    assignedStop: PreviewFixtures.stop)))
+                    assignedStop: stop)))
                 return
             }
             if scenario != .loading { continuation.yield(.ready(PreviewFixtures.route)) }

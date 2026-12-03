@@ -51,6 +51,7 @@ struct SignedInTabs: View {
     @State private var collapsedHeight = AppSpacing.sheetCollapsedMinimum
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var navigationHeight: CGFloat = 0
+    @State private var sheetTop: CGFloat = 0
     @State private var foreground = ForegroundRefresh()
     @State private var router = NotificationRouter.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -88,41 +89,30 @@ struct SignedInTabs: View {
     var body: some View {
         NavigationStack {
             GeometryReader { screen in
-                TrackMap(model: track)
-                    // Frames the route and bus above the sheet; native toolbars reserve the top.
-                    .safeAreaPadding(.bottom, mapInset(screen))
+                TrackMap(model: track, bottomMapInset: mapInset(screen), controlsCovered: stop == .large)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { selectedRouteControl }
-                ToolbarItem(placement: .topBarTrailing) { accountButton }
+                ToolbarItem(placement: .topBarTrailing) { if !showsAccount { accountButton } }
             }
         }
         .sheet(isPresented: .constant(true)) {
             tabs
-                // At full height the map toolbar is covered, so keep the same action reachable here.
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if stop == .large {
-                        HStack {
-                            Spacer()
-                            accountButton.buttonStyle(.mapControl)
-                                .accessibilityIdentifier("sheet-account")
-                        }
-                        .padding(.horizontal, AppSpacing.screen)
-                        .padding(.top, AppSpacing.xs)
-                    }
-                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
                 .sheet(isPresented: $showsAccount) {
                     AccountView(session: session, onClose: { showsAccount = false },
                                 assignments: track.assignments, enrollment: enrollment, onViewTrips: {
                                     showsAccount = false
                                     showApprovedTrips()
                                 })
+                        .presentationBackground(AppColors.background)
                 }
                 .presentationDetents(Set(sheetStops.map(detent)),
                                      selection: detentSelection)
-                .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                .presentationBackgroundInteraction(.enabled)
+                .presentationBackground(AppColors.background)
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
                 .environment(\.sheetIsCollapsed, stop == .collapsed)
@@ -202,6 +192,8 @@ struct SignedInTabs: View {
                                   routeDestination = screen
                                   tab = .route
                                   stop = .large
+                              }, onExpandSheet: {
+                                  stop = textSize.isAccessibilitySize ? .large : .medium
                               }, isActive: pageIsActive(.track))
                         .environment(\.sheetNavigationHeight, navigationHeight)
                         .environment(\.tabPageActivity, trackActivity)
@@ -235,7 +227,8 @@ struct SignedInTabs: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { navigationHeight = $0 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // brandText, not brand: the selected tab and every link stay readable (6.65:1).
+        .background(AppColors.background)
+        // Use brandText so the selected tab and links stay readable.
         .tint(AppColors.brandText)
         .environment(\.tabRefresh, tabRefresh)
     }
@@ -279,6 +272,7 @@ struct SignedInTabs: View {
         .font(AppFonts.headline)
         .accessibilityLabel("Account")
         .accessibilityHint("Opens your account and settings")
+        .accessibilityIdentifier("map-account")
     }
 
     /// Only Track uses a contextual map sheet; forms and lists keep their full height.
@@ -289,7 +283,9 @@ struct SignedInTabs: View {
     }
 
     private func detent(_ stop: SheetStop) -> PresentationDetent {
-        if stop == .medium, textSize.isAccessibilitySize { return .large }
+        if stop == .medium, textSize.isAccessibilitySize {
+            return SheetStop.large.detent(collapsedHeight: collapsedHeight)
+        }
         return stop.detent(collapsedHeight: collapsedHeight)
     }
 
@@ -308,7 +304,9 @@ struct SignedInTabs: View {
         // The collapsed detent is already measured above the home indicator.
         if stop == .collapsed { return collapsedHeight }
         let fullHeight = screen.size.height + screen.safeAreaInsets.top + screen.safeAreaInsets.bottom
-        return max(fullHeight / 2 - screen.safeAreaInsets.bottom, 0)
+        // Keep the Maps mark and Legal link above the measured sheet edge.
+        let covered = stop == .medium && sheetTop > 0 ? fullHeight - sheetTop + AppSpacing.sm : fullHeight / 2
+        return max(covered - screen.safeAreaInsets.bottom, 0)
     }
 }
 

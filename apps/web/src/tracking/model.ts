@@ -54,6 +54,7 @@ export function positionFreshness(position: LivePosition, clock: ServerClock, no
 }
 
 export interface AssignedStop extends Coordinate {
+  instructions?: string;
   stopId: string;
   label: string;
   status: StopStatus;

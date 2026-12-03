@@ -99,6 +99,8 @@ final class MockLiveRunSource: LiveRunSource, @unchecked Sendable {
 
     var assignmentSubscriptionCount: Int { lock.withLock { assignmentStreams.count } }
 
+    var routeSubscriptionCount: Int { lock.withLock { routeStreams.count } }
+
     var runSubscriptionCount: Int { lock.withLock { runStreams.count } }
 }
 

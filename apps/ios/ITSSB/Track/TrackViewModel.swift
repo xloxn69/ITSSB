@@ -29,6 +29,17 @@ enum TrackState: Equatable {
     case sessionExpired
     /// Recoverable failure. Never presented as "no trip".
     case failed(message: String)
+
+    var displayedMapAssignmentId: String? {
+        switch self {
+        case let .tracking(context, _, _):
+            return context.assignment.assignmentId
+        case let .noActiveRun(context, _) where context.route != nil:
+            return context.assignment.assignmentId
+        default:
+            return nil
+        }
+    }
 }
 
 /// Owns the selected assignment, its subscriptions, and the resulting state

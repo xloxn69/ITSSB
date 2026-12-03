@@ -1,4 +1,4 @@
-import { myAssignmentsReady, myRunNoActiveRun, myRunReady } from "@itssb/contracts/fixtures";
+import { myAssignmentsReady, myRouteReady, myRunNoActiveRun, myRunReady } from "@itssb/contracts/fixtures";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { describe, expect, it, vi } from "vitest";
@@ -165,6 +165,50 @@ describe("published contact confirmation", () => {
 });
 
 describe("connection loss (no error from the SDK)", () => {
+  it("removes old stop guidance and only restores it from a fresh route subscription", () => {
+    const { client, push, listeners, setConnected } = fakeClient();
+    const store = new TrackStore(convexSource(client));
+    const query = "tracking:myRoute";
+    const assignmentId = "demo_assignment_001";
+    const activeRoute = () => [...listeners].find(([name, callbacks]) =>
+      name.startsWith(`${query}:`) && callbacks.size > 0);
+    const args = (name: string) => JSON.parse(name.slice(query.length + 1)) as Record<string, string>;
+
+    store.start();
+    push("tracking:myAssignments", {}, { value: myAssignmentsReady });
+    push("tracking:myRun", { assignmentId }, { value: myRunReady });
+    const [first, callbacks] = activeRoute()!;
+    const deliverOldAnswer = [...callbacks][0]!;
+    push(query, args(first), { value: myRouteReady });
+    expect(store.state).toMatchObject({ kind: "tracking", context: { route: { assignedStop: {} } } });
+
+    setConnected(false);
+    expect(store.state).toMatchObject({ kind: "tracking", context: { routeNeedsConfirmation: true, route: { assignedStop: {} } } });
+    setConnected(true);
+    const [next] = activeRoute()!;
+    expect(next).not.toBe(first);
+    deliverOldAnswer();
+    expect(store.state).toMatchObject({ kind: "tracking", context: { routeNeedsConfirmation: true, route: { assignedStop: {} } } });
+
+    if (myRouteReady.status !== "ready") throw new Error("Expected ready route fixture");
+    push(query, args(next), {
+      value: { ...myRouteReady, assignedStop: { ...myRouteReady.assignedStop, instructions: "Use the south gate" } },
+    });
+    expect(store.state).toMatchObject({
+      kind: "tracking",
+      context: { routeNeedsConfirmation: false, route: { assignedStop: { instructions: "Use the south gate" } } },
+    });
+    setConnected(false);
+    setConnected(true);
+    const [afterRevocation] = activeRoute()!;
+    push(query, args(afterRevocation), {
+      value: { schemaVersion: 1, status: "access_unavailable", reason: "not_permitted" },
+    });
+    expect(store.state).toEqual({ kind: "access_unavailable" });
+    expect(activeRoute()).toBeUndefined();
+    store.stop();
+  });
+
   it("a remembered no-trip answer is not shown as no trip while disconnected", () => {
     const { client, push, setConnected } = fakeClient();
     const store = new TrackStore(convexSource(client));

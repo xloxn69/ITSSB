@@ -14,6 +14,8 @@ import SwiftUI
 struct TrackMap: View {
     let model: TrackViewModel
     var isPreview = false
+    var bottomMapInset: CGFloat = 0
+    var controlsCovered = false
 
     var body: some View {
         switch model.state {
@@ -26,13 +28,15 @@ struct TrackMap: View {
                            bus: presentation.showsMarker ? run.position : nil,
                            busLabel: run.busLabel, busTone: presentation.markerTone,
                            busAge: run.position?.age(at: timeline.date, clock: clock),
-                           framesApprovedPath: isPreview, isPreview: isPreview)
+                           framesApprovedPath: isPreview, isPreview: isPreview,
+                           bottomMapInset: bottomMapInset, controlsCovered: controlsCovered)
             }
         case let .noActiveRun(context, _):
             if let route = context.route {
                 // The approved route and stop stay useful; there is no bus marker.
                 BusMapView(route: route, stop: route.assignedStop, bus: nil,
-                           framesApprovedPath: isPreview, isPreview: isPreview)
+                           framesApprovedPath: isPreview, isPreview: isPreview,
+                           bottomMapInset: bottomMapInset, controlsCovered: controlsCovered)
             } else {
                 AppColors.background
             }
@@ -53,6 +57,7 @@ struct TrackView: View {
     let enrollment: (any EnrollmentSource)?
     let onSignIn: () -> Void
     var onSetup: ((FamilyScreen) -> Void)?
+    var onExpandSheet: () -> Void = {}
     var isActive = true
     @State private var checkingIn = false
     @State private var receiptDestination: ReceiptDestination?
@@ -75,10 +80,8 @@ struct TrackView: View {
                 }
             } else if showsDashboard, model.dashboardAvailable {
                 GuardianDashboardView(source: source, assignments: model.assignments,
-                                      receipts: enrollment as? any FamilyReceiptSource,
-                                      isActive: isActive, connectionLost: model.connectionLost,
-                                      receiptReadRevision: model.receiptReadRevision,
-                                      onReceiptHistory: showReceiptHistory) { id in
+                                      mapAssignmentId: model.state.displayedMapAssignmentId,
+                                      onExpand: onExpandSheet, familyRecords: guardianRecords) { id in
                     model.select(assignmentId: id)
                     showsDashboard = false
                 }
@@ -111,6 +114,13 @@ struct TrackView: View {
         .onChange(of: isActive) { _, active in
             if !active { receiptDestination = nil }
         }
+    }
+
+    private var guardianRecords: GuardianReceiptConfiguration? {
+        guard let source = enrollment as? any FamilyReceiptSource else { return nil }
+        return GuardianReceiptConfiguration(source: source, isActive: isActive,
+                                            connectionLost: model.connectionLost,
+                                            readRevision: model.receiptReadRevision, onHistory: showReceiptHistory)
     }
 
     private struct ReceiptDestination: Identifiable {

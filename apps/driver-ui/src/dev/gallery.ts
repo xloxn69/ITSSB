@@ -622,6 +622,14 @@ const coreObserved: Record<string, () => ReturnType<typeof observed>> = {
     const base = coreObserved["dashboard-active"]!();
     return { ...base, snapshot: { ...base.snapshot!, run: longTrip } };
   },
+  "dashboard-long-trip-disabled-roster": () => {
+    const base = coreObserved["dashboard-long-trip-identity"]!();
+    return { ...base, snapshot: { ...base.snapshot!, capabilities: {
+      ...allActions,
+      showQr: { available: false, reason: "The trip code is temporarily unavailable." },
+      showStudents: { available: false, reason: "The trip roster has not loaded yet." },
+    } } };
+  },
   "dashboard-map-loading": () => coreObserved["dashboard-active"]!(),
   "dashboard-map-no-gps": () => ({ ...coreObserved["dashboard-active"]!(), snapshot: { ...coreObserved["dashboard-active"]!().snapshot!,
     gps: { status: "no_fix", gpsd: "connected", receivers: 1, lastReportAgeMs: 500, lastValidFixAgeMs: 95_000, lastValidFixCapturedAtMs: NOW - 95_000 } } }),
@@ -713,7 +721,7 @@ const homeControls = (shown: ReturnType<typeof observed>): HTMLElement[] => show
 const galleryMap: MapObservation = {
   receivedAt: performance.now(), error: null,
   data: {
-    runId: name.startsWith("driving") ? RUN : null, generatedAtMs: NOW, serverNowMs: NOW,
+    runId: name.startsWith("driving") || name === "dashboard-long-trip-disabled-roster" ? RUN : null, generatedAtMs: NOW, serverNowMs: NOW,
     routeAgeMs: 0, routeStale: name === "driving-offline",
     routeMap: { busLabel: "Bus 12 (demo)", routeLabel: "Maple Loop (demo)", nextStopId: "s1", progressCapturedAtMs: NOW,
       path: base.path.map(({latitude, longitude}) => ({latitude, longitude})),
@@ -750,6 +758,8 @@ const coreScreen = (): HTMLElement => {
     case "dashboard-map-no-trip":
     case "dashboard-map-no-trip-no-gps":
     case "dashboard-map-loading":
+    case "dashboard-long-trip-disabled-roster":
+      return withBar(dashboardView(co, coreNav, homePlan(co, coreSession.drivers.length), () => {}, homeControls(co), galleryMap));
     case "dashboard-long-trip-identity":
     case "dashboard-map-no-gps":
     case "dashboard-map-shift-ended":

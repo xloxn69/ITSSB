@@ -321,19 +321,36 @@ button.field.active { border-color: var(--color-brand); }
   border-radius: var(--radius-sheet); border: var(--stroke-hairline) solid var(--color-border-strong); background: var(--color-surface-muted); }
 .home-info h2 { font-size: var(--driver-font-headline); }
 /* During a trip the trip card joins them, so the lead and tiles lay their icon beside the words. */
-.cockpit .actions.with-trip { gap: var(--space-sm); }
+.cockpit .actions.with-trip { gap: var(--space-xs); }
 .cockpit .actions.with-trip > .action-primary { flex: 1 1 auto; }
 .cockpit .actions.with-trip .action { grid-template-columns: auto minmax(0, 1fr); justify-items: start; text-align: left;
   column-gap: var(--space-md); row-gap: var(--space-xxs); }
 .cockpit .actions.with-trip .action .icon { grid-row: span 2; }
 .cockpit .actions.with-trip > .secondary { min-height: var(--touch-driver-control); }
+/* Explanations can need another line. Let those buttons use more of the row. */
+.cockpit .actions.with-trip > .secondary:has(.why) { display: flex; gap: var(--space-sm); }
+.cockpit .actions.with-trip > .secondary:has(.why) > .action { flex: 1 1 0; min-width: 0; }
+.cockpit .actions.with-trip > .secondary > .action:has(.why) { flex-grow: 2; }
 .cockpit .actions.with-trip > .secondary > .action { min-height: var(--touch-driver-control); padding: var(--space-sm) var(--space-md); }
 .cockpit .actions.with-trip > .secondary > .action .name { font-size: var(--driver-font-body); }
 .cockpit .actions.with-trip > .secondary > .action .icon { width: var(--space-xxl); height: var(--space-xxl); grid-row: auto; }
 /* Give longer unavailable-action explanations room without shrinking the driver's lead action. */
 .cockpit-grid:has(> .actions.with-trip > .secondary .why) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.cockpit:has(.actions.with-trip > .secondary .why) { row-gap: var(--space-sm); }
+.cockpit:has(.actions.with-trip > .secondary .why) .cockpit-heading h1 { font-size: var(--driver-font-headline); }
+.cockpit:has(.actions.with-trip > .secondary .why):has(.trip-identity-wide) .cockpit-heading h1 {
+  font-size: var(--driver-font-body);
+}
 .cockpit .actions.with-trip > .secondary > .action .why { grid-column: 1 / -1; line-height: 1.2; }
+.cockpit .actions:not(.with-trip) > .secondary:has(.why) > .action {
+  grid-template-columns: auto minmax(0, 1fr); justify-items: start; text-align: left;
+}
+.cockpit .actions:not(.with-trip) > .secondary:has(.why) .action .icon { width: var(--space-xxl); height: var(--space-xxl); }
+.cockpit .actions:not(.with-trip) > .secondary:has(.why) .action .name { font-size: var(--driver-font-body); }
+.cockpit .actions:not(.with-trip) > .secondary .action .why { grid-column: 1 / -1; }
+
 .trip-context { display: grid; gap: var(--space-xxs); padding: var(--space-sm) var(--space-lg); overflow-wrap: anywhere; }
+.cockpit .trip-context { padding-block: var(--space-xs); }
 .trip-context strong { font-size: var(--driver-font-body); line-height: 1.2; }
 .trip-context .muted, .trip-context .eyebrow { font-size: var(--driver-font-min); }
 .cockpit .action { min-height: var(--touch-driver-action); padding: var(--space-md); border-radius: var(--radius-sheet); border-width: var(--stroke-hairline);
@@ -347,6 +364,22 @@ button.field.active { border-color: var(--color-brand); }
 .cockpit .live-map-slot { min-height: 0; }
 .cockpit .map-placeholder { min-height: 0; height: 100%; padding: var(--space-md); gap: var(--space-sm); }
 .cockpit .journey-panel { border-radius: var(--radius-sheet); box-shadow: var(--driver-shadow-tile); }
+/* A long trip caption can leave a shallow map. The bus is centered, so the
+   label can use the left half of the map, less the marker and its gap. */
+.cockpit .journey-panel > .trip-identity-wide { padding: var(--space-xs) var(--space-sm); line-height: 1.2; }
+.cockpit .journey-panel:has(> .trip-identity-wide) .live-map { container-type: inline-size; }
+.cockpit .journey-panel:has(> .trip-identity-wide) .map-bus span {
+  bottom: auto; top: 50%; left: auto; right: calc(100% + var(--space-xs)); transform: translateY(-50%);
+  width: max-content;
+  max-width: min(calc(var(--touch-driver-control) * 2), calc(50cqw - 50% - var(--space-xs) - var(--space-xxs)));
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.15;
+}
+/* On shallow maps, keep the tile status beside the bus and above the credit. */
+.tile-note.compact {
+  left: auto; right: var(--space-xs); top: var(--space-xs);
+  max-width: calc(50% - var(--driver-brand-icon) / 2 - var(--space-sm));
+  line-height: 1.15;
+}
 .bottom-nav { border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); background: linear-gradient(var(--color-surface),var(--driver-color-paper-end)); gap: 0; }
 .nav-item { border-top: 0; }
 .nav-item.selected { background: transparent; }
@@ -355,6 +388,8 @@ button.field.active { border-color: var(--color-brand); }
 .pager { display: flex; gap: var(--space-md); align-items: center; justify-content: space-between; grid-column: 1 / -1; }
 .pager .btn { min-width: calc(var(--touch-driver-control) + var(--space-xxl)); }
 .measurements { display: grid; gap: var(--space-sm); align-content: start; }
+.diagnostics-page .kv { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow-wrap: anywhere; }
+
 .map-stop { align-items: center; }
 .live-map .leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
 @media (prefers-color-scheme: dark) {
