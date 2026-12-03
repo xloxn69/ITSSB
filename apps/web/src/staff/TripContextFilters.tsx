@@ -90,7 +90,7 @@ function TripContextPicker({ id, source, kind, onChoose, onClose }: {
         setProblem(false);
         pages.find({});
       }}>
-        <option value="recorded">Bus name when start was accepted</option>
+        <option value="recorded">Name at acceptance</option>
         <option value="device">Device name, including retired devices</option>
       </select>
     </label>}

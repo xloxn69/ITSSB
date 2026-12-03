@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795609085500,
+  "assignments": [
+    {
+      "assignmentId": "demo_assignment_001",
+      "studentId": "demo_student_001",
+      "direction": "to_school",
+      "relationship": "guardian",
+      "studentDisplayName": "Sam Example",
+      "familyLabel": "Sam A",
+      "routeLabel": "Route 17 Morning",
+      "stopLabel": "Oak & Pine"
+    },
+    {
+      "assignmentId": "demo_assignment_002",
+      "studentId": "demo_student_002",
+      "direction": "to_school",
+      "relationship": "guardian",
+      "studentDisplayName": "Sam Example",
+      "familyLabel": "Sam B",
+      "routeLabel": "Route 17 Morning",
+      "stopLabel": "Oak & Pine"
+    }
+  ]
+}

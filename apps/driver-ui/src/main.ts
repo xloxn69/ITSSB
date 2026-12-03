@@ -1118,8 +1118,7 @@ async function loadLiveMap(): Promise<void> {
     const data = await response.json() as LiveMapResponse;
     if (current() && data.runId === runId) live = { data, receivedAt: performance.now(), error: null };
   } catch {
-    // Only a drawn map has a last known position to point at; otherwise say what happens next.
-    if (current()) live.error = live.data?.position ? "Map update failed. The position below is last known." : "Map update failed. Trying again.";
+    if (current()) live.error = "Map update failed. Trying again.";
   } finally { mapLoading = false; render(); }
 }
 

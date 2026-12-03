@@ -81,6 +81,7 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
     shoot "$scenario-collapsed" -ITSSBScenario "$scenario" -ITSSBSheet collapsed
   done
   shoot live-large -ITSSBScenario eta -ITSSBSheet large
+  shoot school-family-labels -ITSSBScenario sameNameChildren -ITSSBSheet large
   # Compare the same facts at every height, including warnings and no active trip.
   for stop in collapsed medium large; do
     for scenario in eta stale noActiveRun gpsUnavailable; do
@@ -110,6 +111,10 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
               trackingRejected account; do
     shoot "auth-$auth" -ITSSBAuthScenario "$auth"
   done
+  for auth in welcome email code; do
+    shoot "auth-$auth-largeText" -ITSSBAuthScenario "$auth" \
+      -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  done
   for screen in join joinForm joinExpired joinSent joinRefused link linkSent checkIn checkInRoute \
                 checkInAccepted requests; do
     shoot "enroll-$screen" -ITSSBEnrollmentScreen "$screen"
@@ -130,6 +135,7 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   shoot enroll-checkInHomewardReceipt -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant checkInDirections
   shoot enroll-checkInGuardian -ITSSBEnrollmentScreen checkIn -ITSSBEnrollmentVariant guardian
   shoot enroll-requestsEmpty -ITSSBEnrollmentScreen requests -ITSSBEnrollmentVariant empty
+  shoot enroll-requestsLegacyDirection -ITSSBEnrollmentScreen requests -ITSSBEnrollmentVariant requestsLegacyDirection
   shoot enroll-home -ITSSBEnrollmentScreen home
   # The real build with no Clerk key: sign-in isn't set up.
   shoot signInUnavailable

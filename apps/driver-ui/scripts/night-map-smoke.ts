@@ -44,29 +44,37 @@ try {
     let stale = false;
     let locked = false;
     let routeOnly = false;
+    let gpsLost = false;
+    let noRoute = false;
+    let mapFailed = false;
     const runId = "fictional_run";
     await page.route("**/api/**", async route => {
       const now = Date.now();
       const ageMs = stale ? 8000 : 100;
       const capturedAtMs = now - ageMs;
       const path = new URL(route.request().url()).pathname;
+      if (path === "/api/map" && mapFailed) {
+        await route.abort();
+        return;
+      }
       let body: unknown = {};
       if (path === "/api/session") body = {
         csrfToken: "fictional", driver: locked ? null : { driverId: "demo", displayName: "Dana Driver" },
         drivers: [], routes: [], lockoutRemainingS: 0,
       };
       if (path === "/api/status") body = snapshot({
-        generatedAtMs: now, gps: { status: "valid", gpsd: "connected", receivers: 1, lastReportAgeMs: ageMs,
+        generatedAtMs: now, gps: { status: gpsLost ? "no_fix" : "valid", gpsd: "connected", receivers: gpsLost ? 0 : 1, lastReportAgeMs: ageMs,
           lastValidFixAgeMs: ageMs, lastValidFixCapturedAtMs: capturedAtMs },
         network: { status: "online", detail: null, lastCheckedAtMs: now, lastOnlineAtMs: now },
         backend: { status: "ok", detail: null, lastOkAtMs: now },
         session: { unlocked: !locked, driverName: "Dana Driver" }, run: { runId, state: "active" },
-        motion: stale || locked ? { state: "stopped", parked: true } : { state: "moving", parked: false },
+        motion: gpsLost ? { state: "unknown", parked: false }
+          : stale || locked ? { state: "stopped", parked: true } : { state: "moving", parked: false },
       });
       if (path === "/api/map") body = {
         runId, generatedAtMs: now, serverNowMs: now,
-        position: routeOnly ? null : { latitude: 34.1, longitude: -83.98, capturedAtMs, ageMs, current: !stale },
-        routeMap: { busLabel: "Demo bus", routeLabel: "Example route", progressCapturedAtMs: capturedAtMs,
+        position: routeOnly || gpsLost ? null : { latitude: 34.1, longitude: -83.98, capturedAtMs, ageMs, current: !stale },
+        routeMap: noRoute ? null : { busLabel: "Demo bus", routeLabel: "Example route", progressCapturedAtMs: capturedAtMs,
           path: [{ latitude: 34.098, longitude: -83.986 }, { latitude: 34.1, longitude: -83.98 },
             { latitude: 34.102, longitude: -83.974 }], nextStopId: "demo_stop", eta: null },
         stops: [{ stopId: "demo_stop", label: "Example Oak Corner", sequence: 0, latitude: 34.102, longitude: -83.974 }],
@@ -153,7 +161,27 @@ try {
     await tileLoaded.waitFor();
     assert.equal(await notice.isVisible(), false, "Reopened map retained the old tile failure");
     await capture("dark-recovered");
-    console.log("Night map, total and partial tile failures, stale GPS age and lock clearing passed");
+    noRoute = true;
+    await page.getByText("Approved route unavailable", { exact: true }).waitFor();
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      mapFailed = true;
+      await page.locator(".map-bus.old").waitFor();
+      await capture(`${theme}-update-failed`);
+
+      gpsLost = true;
+      await page.getByRole("heading", { name: "Trip still active · GPS unavailable" }).waitFor();
+      assert.equal(await page.locator(".map-bus").count(), 0);
+      assert.equal(await page.getByRole("button", { name: "End run", exact: true }).count(), 0);
+      assert.equal(await page.getByText(/position below/i).count(), 0,
+        "The recovery screen points at a position it no longer displays");
+      await capture(`${theme}-gps-recovery`);
+
+      gpsLost = false;
+      mapFailed = false;
+      await current.waitFor();
+    }
+    console.log("Night map, tile outages, stale GPS, GPS recovery and lock clearing passed");
   } finally {
     await browser.close();
   }

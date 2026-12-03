@@ -70,6 +70,7 @@ export const myAssignments = query({
           direction: v.optional(v.union(v.literal("to_school"), v.literal("from_school"))),
           relationship: v.union(v.literal("self"), v.literal("guardian")),
           studentDisplayName: v.string(),
+          familyLabel: v.optional(v.string()),
           routeLabel: v.string(),
           stopLabel: v.string(),
         }),
@@ -95,6 +96,7 @@ export const myAssignments = query({
         ...(stableRoute ? { direction: stableRoute.direction } : {}),
         relationship,
         studentDisplayName: student.displayName,
+        ...(student.familyLabel ? { familyLabel: student.familyLabel } : {}),
         routeLabel: route.label,
         stopLabel: stop.label,
       });

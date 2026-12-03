@@ -113,8 +113,8 @@ export const replaceDevice = mutation({
  * new run to the cancelled run it replaces, when staff sent exactly this
  * device to take over this route version on this service date.
  */
-export async function linkReplacement(ctx: MutationCtx, newRun: Doc<"runs">): Promise<void> {
-  const candidates = await ctx.db
+export async function linkReplacement(ctx: MutationCtx, newRun: Doc<"runs">, reserved?: Doc<"runs">): Promise<void> {
+  const candidates = reserved ? [reserved] : await ctx.db
     .query("runs")
     .withIndex("by_replacement_device", (q) => q.eq("replacementDeviceId", newRun.deviceId))
     .order("desc")
@@ -122,6 +122,7 @@ export async function linkReplacement(ctx: MutationCtx, newRun: Doc<"runs">): Pr
   const replaced = candidates.find(
     (r) =>
       r.state === "cancelled" &&
+      r.replacementDeviceId === newRun.deviceId &&
       r.replacedByRunId === undefined &&
       r.routeVersionId === newRun.routeVersionId &&
       r.serviceDate === newRun.serviceDate,
