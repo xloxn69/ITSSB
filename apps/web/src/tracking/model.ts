@@ -5,6 +5,7 @@
  */
 import {
   type AccessUnavailableReason,
+  type AssignedStopChange,
   type GpsStatus,
   type ReportedDelay,
   POSITION_AGING_AFTER_MS,
@@ -132,6 +133,7 @@ export interface RouteGeometry {
   routeLabel: string;
   path: Coordinate[];
   assignedStop: AssignedStop;
+  stopChange?: AssignedStopChange;
 }
 
 export type RouteSnapshot =
@@ -144,6 +146,7 @@ export interface AssignmentSummary {
   direction?: "to_school" | "from_school";
   relationship: "self" | "guardian";
   studentDisplayName: string;
+  familyLabel?: string;
   routeLabel: string;
   stopLabel: string;
 }
@@ -152,7 +155,8 @@ export type AssignmentsSnapshot =
   | { kind: "ready"; assignments: AssignmentSummary[] }
   | { kind: "access_unavailable"; reason: AccessUnavailableReason };
 
-export interface AlertItem {
+export interface ApproachingAlertItem {
+  type?: "approaching";
   alertId: string;
   assignmentId: string;
   runId: string;
@@ -162,12 +166,27 @@ export interface AlertItem {
   predictionGeneratedAtMs: number;
 }
 
+export interface TripUpdateItem {
+  alertId: string;
+  assignmentId: string;
+  runId: string;
+  type: "trip_cancelled" | "replacement_started";
+  createdAtMs: number;
+  serviceDate?: string;
+  serviceTimezone?: string;
+}
+export type AlertItem = ApproachingAlertItem | TripUpdateItem;
+export function isTripUpdate(item: AlertItem): item is TripUpdateItem {
+  return item.type === "trip_cancelled" || item.type === "replacement_started";
+}
+
 export type AlertsSnapshot =
   | { kind: "ready"; alerts: AlertItem[] }
   | { kind: "access_unavailable"; reason: AccessUnavailableReason };
 
 export interface Preference {
   assignmentId: string;
+  tripUpdatesEnabled?: boolean;
   approachingEnabled: boolean;
   approachingMinutes: number;
   updatedAtMs: number | null;

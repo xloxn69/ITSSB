@@ -6,21 +6,35 @@ export interface ChildTrips {
   trips: AssignmentSummary[];
 }
 
+export function familyStudentTitle(assignment: AssignmentSummary): string {
+  return assignment.familyLabel ? `${assignment.studentDisplayName} · ${assignment.familyLabel}` : assignment.studentDisplayName;
+}
+
 /** Missing identity stays separate: names and route labels never establish a child. */
 export function childTrips(assignments: readonly AssignmentSummary[]): ChildTrips[] {
   const groups = new Map<string, ChildTrips>();
   for (const assignment of assignments) {
     const key = assignment.studentId ? `student:${assignment.studentId}` : `assignment:${assignment.assignmentId}`;
-    const group = groups.get(key) ?? { key, label: assignment.studentDisplayName, trips: [] };
+    const label = familyStudentTitle(assignment);
+    const group = groups.get(key) ?? { key, label, trips: [] };
     group.trips.push(assignment);
     groups.set(key, group);
   }
-  const result = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
-  for (const group of result) {
-    const sameName = result.filter(other => other.trips[0]!.studentDisplayName === group.trips[0]!.studentDisplayName);
-    if (sameName.length > 1) group.label += ` · School record ${sameName.indexOf(group) + 1}`;
-  }
-  return result;
+  const ordered = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+  const reserved = new Set(ordered.map(group => group.label));
+  const nextNumber = new Map<string, number>();
+  return ordered.map(group => {
+    if (!ordered.some(other => other.key !== group.key && other.label === group.label)) return group;
+    let number = nextNumber.get(group.label) ?? 1;
+    let label = `${group.label} · School record ${number}`;
+    while (reserved.has(label)) {
+      number++;
+      label = `${group.label} · School record ${number}`;
+    }
+    reserved.add(label);
+    nextNumber.set(group.label, number + 1);
+    return { ...group, label };
+  });
 }
 
 export function directionTitle(assignment: AssignmentSummary): string {

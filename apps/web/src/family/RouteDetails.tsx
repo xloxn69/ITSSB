@@ -1,3 +1,5 @@
+import { familyStudentTitle } from "../tracking/assignmentChoices";
+import { dateTime } from "../staff/format";
 import type { TrackContext } from "../tracking/store";
 import { RouteMap } from "./RouteMap";
 import { walkingDirectionsUrl } from "./routeLinks";
@@ -21,7 +23,7 @@ export function RouteDetails({ context }: { context: TrackContext }) {
       <dl className="stack" style={{ gap: "var(--space-xs)", margin: 0 }}>
         <div>
           <dt className="muted small">Student</dt>
-          <dd>{context.assignment.studentDisplayName}</dd>
+          <dd>{familyStudentTitle(context.assignment)}</dd>
         </div>
         <div>
           <dt className="muted small">Route</dt>
@@ -32,14 +34,18 @@ export function RouteDetails({ context }: { context: TrackContext }) {
           <dd>{stop.label}</dd>
         </div>
       </dl>
+      {route.stopChange && <p className="small">
+        School changed this stop from {route.stopChange.previousStopLabel} to {stop.label} on {dateTime(route.stopChange.effectiveAtMs)}.
+        Earlier trip records keep their original stop.
+      </p>}
       <div className="stack" style={{ gap: "var(--space-xs)" }}>
         <strong>School stop instructions</strong>
         <p>{stop.instructions?.trim() || "No stop instructions from the school yet."}</p>
       </div>
       <details>
         <summary>Ask the school about this stop</summary>
-        <p>Contact your school's office using its usual phone number, email or family portal. ITSSB doesn't have the school's contact details.</p>
-        <p className="muted small">Ask the school to review your stop. This page doesn't change your approved assignment.</p>
+        <p><a href="#/help">Contact your school's office</a> to review your approved stop.</p>
+        <p className="muted small">This page doesn't change your approved assignment.</p>
       </details>
       <p className="muted small">The line is the route your school approved, not driving directions.</p>
       <p>

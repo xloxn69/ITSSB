@@ -137,9 +137,19 @@ let qrLoading = false;
 let qrLastTry = -Infinity;
 const QR_RETRY_MS = 5_000;
 
+function withoutTripIdentity<T extends { tripIdentity?: unknown }>(trip: T): T {
+  const result = { ...trip };
+  delete result.tripIdentity;
+  return result;
+}
+
 function observed(): Observed {
   return {
-    snapshot,
+    snapshot: live.denied && snapshot ? {
+      ...snapshot,
+      run: snapshot.run && withoutTripIdentity(snapshot.run),
+      ...(snapshot.lastEndedRun ? { lastEndedRun: withoutTripIdentity(snapshot.lastEndedRun) } : {}),
+    } : snapshot,
     elapsedMs: receivedAt === null ? null : performance.now() - receivedAt,
     pollFailed,
   };
@@ -1044,7 +1054,7 @@ function render(): void {
       case "D18":
         return detailView(sui, sctl, routeLabel(sui.roster?.routeVersionId ?? null));
       case "D14":
-        return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt);
+        return stopView(stop, stopError, stopCtl, stopAt === null ? 0 : performance.now() - stopAt, o.snapshot?.run);
       case "D20":
         return reportView(o, rep, stopCtl, deviceNowMs(o));
       case "D19":
@@ -1108,8 +1118,7 @@ async function loadLiveMap(): Promise<void> {
     const data = await response.json() as LiveMapResponse;
     if (current() && data.runId === runId) live = { data, receivedAt: performance.now(), error: null };
   } catch {
-    // Only a drawn map has a last known position to point at; otherwise say what happens next.
-    if (current()) live.error = live.data?.position ? "Map update failed. The position below is last known." : "Map update failed. Trying again.";
+    if (current()) live.error = "Map update failed. Trying again.";
   } finally { mapLoading = false; render(); }
 }
 

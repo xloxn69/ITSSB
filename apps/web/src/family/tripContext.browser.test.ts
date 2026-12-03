@@ -60,6 +60,18 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("child and trip selectio
   }, 30_000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
+  it("shows the school's labels on the mounted family child chooser", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto(url + "?fixture=school-family-labels");
+      const chooser = page.getByRole("group", { name: "Choose a child" });
+      await chooser.getByRole("button", { name: "Sam Example · Sam A", exact: true }).waitFor();
+      await chooser.getByRole("button", { name: "Sam Example · Sam B", exact: true }).press("Enter");
+      await page.getByRole("heading", { name: "Sam Example · Sam B", exact: true }).waitFor();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await page.close(); }
+  });
+
   for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) {
     it(`approved stop guidance follows the selected direction at ${width} ${colorScheme}`, async () => {
       const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });
@@ -67,16 +79,18 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("child and trip selectio
       try {
         await page.goto(`${url}trip-context-test?single=1`);
         const details = page.locator("details").filter({ has: page.getByText("My route and stop", { exact: true }) });
-        await details.locator(":scope > summary").click();
+        await details.locator(":scope > summary").press("Enter");
         await details.getByText("North corner beside the fictional library", { exact: true }).waitFor();
         expect(await details.getByText("Pickup stop", { exact: true }).count()).toBe(1);
         if (process.env.STOP_GUIDANCE_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.STOP_GUIDANCE_SCREENSHOT_DIR}/pickup-${width}-${colorScheme}.png`, fullPage: true });
-        await page.getByRole("button", { name: "From school · Route 4 · Oak", exact: true }).click();
+        await page.getByRole("button", { name: "From school · Route 4 · Oak", exact: true }).press("Enter");
         await details.getByText("South gate for the homeward trip", { exact: true }).waitFor();
         expect(await details.getByText("North corner beside the fictional library", { exact: true }).count()).toBe(0);
         expect(await details.getByText("Drop-off stop", { exact: true }).count()).toBe(1);
-        await details.getByText("Ask the school about this stop", { exact: true }).click();
-        await details.getByText("Contact your school's office", { exact: false }).waitFor();
+        await details.getByText("Ask the school about this stop", { exact: true }).press("Enter");
+        const help = details.getByRole("link", { name: "Contact your school's office", exact: true });
+        await help.waitFor();
+        expect(await help.getAttribute("href")).toBe("#/help");
         if (process.env.STOP_GUIDANCE_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.STOP_GUIDANCE_SCREENSHOT_DIR}/dropoff-${width}-${colorScheme}.png`, fullPage: true });
         await page.evaluate(() => window.tripContextTest.removeSelected());
         await page.getByRole("heading", { name: "Trip no longer available", exact: true }).waitFor();

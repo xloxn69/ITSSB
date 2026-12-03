@@ -20,3 +20,23 @@ struct EnvironmentBadge: View {
         }
     }
 }
+
+struct SignInBrandHeader: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                BrandMark()
+                EnvironmentBadge()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            HStack(spacing: AppSpacing.md) {
+                BrandMark()
+                Spacer()
+                EnvironmentBadge()
+            }
+        }
+    }
+}

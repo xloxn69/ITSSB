@@ -135,17 +135,25 @@ struct CheckInRecord: Sendable, Equatable {
     func familyLine(time: String) -> String {
         let what = !boarded ? "Recorded as not boarded"
             : source == .studentQrClaim ? "Checked in" : "Boarding recorded"
+        if let originalRecordedAt {
+            let amended = recordedAt.formatted(date: .abbreviated, time: .shortened)
+            let original = originalRecordedAt.formatted(date: .abbreviated, time: .shortened)
+            return "\(what) · Historical amendment by staff \(amended). Original record \(original)."
+        }
         return "\(what) at \(time), \(source.familyText)"
     }
     /// Server acceptance time orders corrections, including actions captured offline.
     let receivedAt: Date?
+    let originalRecordedAt: Date?
 
-    init(id: String, boarded: Bool, source: CheckInSource, recordedAt: Date, receivedAt: Date? = nil) {
+    init(id: String, boarded: Bool, source: CheckInSource, recordedAt: Date,
+         receivedAt: Date? = nil, originalRecordedAt: Date? = nil) {
         self.id = id
         self.boarded = boarded
         self.source = source
         self.recordedAt = recordedAt
         self.receivedAt = receivedAt
+        self.originalRecordedAt = originalRecordedAt
     }
 }
 
@@ -183,6 +191,7 @@ struct EnrollmentRequestItem: Sendable, Equatable, Identifiable {
     let submittedAt: Date
     let decisionReason: String?
     var relationship: EnrollmentRelationship?
+    var requestedDirection: TripDirection?
 }
 
 struct LinkRequestItem: Sendable, Equatable, Identifiable {
@@ -202,6 +211,19 @@ struct RequestsSnapshot: Sendable, Equatable {
 struct OwnAssignment: Sendable, Hashable, Identifiable {
     let id: String
     let routeLabel: String
+    var studentLabel: String?
+    var direction: TripDirection?
+    var stopLabel: String?
+
+    var tripTitle: String { "\(direction?.title ?? "Direction unavailable") · \(routeLabel)" }
+}
+
+extension OwnAssignment {
+    init(_ assignment: AssignmentSummary, in assignments: [AssignmentSummary]) {
+        self.init(id: assignment.assignmentId, routeLabel: assignment.routeLabel,
+                  studentLabel: ChildTrips.label(for: assignment, in: assignments),
+                  direction: assignment.direction, stopLabel: assignment.stopLabel)
+    }
 }
 
 /// The active run on an assignment's route and its current record.

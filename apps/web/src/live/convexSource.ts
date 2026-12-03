@@ -20,7 +20,8 @@ const ref = {
   myPreference: makeFunctionReference<"query", { assignmentId: string }, unknown>("notifications:myPreference"),
   setPreferences: makeFunctionReference<
     "mutation",
-    { requestId: string; assignmentId: string; approachingEnabled: boolean; approachingMinutes: number },
+    { requestId: string; assignmentId: string; approachingEnabled: boolean; approachingMinutes: number;
+      tripUpdatesEnabled?: boolean },
     unknown
   >("notifications:setPreferences"),
 };

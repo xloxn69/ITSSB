@@ -268,6 +268,11 @@ enum RunSnapshot: Equatable, Sendable {
     }
 }
 
+struct AssignedStopChange: Equatable, Sendable {
+    let previousStopLabel: String
+    let effectiveAt: Date
+}
+
 /// One validated `tracking:myRoute` result: the school's approved path.
 struct RouteGeometry: Equatable, Sendable {
     let assignmentId: String
@@ -275,6 +280,7 @@ struct RouteGeometry: Equatable, Sendable {
     let routeLabel: String
     let path: [Coordinate]
     let assignedStop: AssignedStop
+    var stopChange: AssignedStopChange?
 }
 
 enum RouteSnapshot: Equatable, Sendable {
@@ -292,6 +298,7 @@ struct AssignmentSummary: Equatable, Sendable, Identifiable {
     let stopLabel: String
     var studentId: String?
     var direction: TripDirection?
+    var familyLabel: String?
 
     var id: String { assignmentId }
 }

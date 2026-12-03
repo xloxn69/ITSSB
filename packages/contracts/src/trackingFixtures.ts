@@ -34,6 +34,16 @@ export const myAssignmentsReady: MyAssignmentsResult = {
   ],
 };
 
+export const myAssignmentsFamilyLabels = {
+  ...myAssignmentsReady,
+  assignments: [
+    { assignmentId: "demo_assignment_001", studentId: "demo_student_001", direction: "to_school", relationship: "guardian",
+      studentDisplayName: "Sam Example", familyLabel: "Sam A", routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" },
+    { assignmentId: "demo_assignment_002", studentId: "demo_student_002", direction: "to_school", relationship: "guardian",
+      studentDisplayName: "Sam Example", familyLabel: "Sam B", routeLabel: "Route 17 Morning", stopLabel: "Oak & Pine" },
+  ],
+} satisfies MyAssignmentsResult;
+
 export const myRunReady: MyRunResult = {
   schemaVersion: 1,
   status: "ready",
@@ -239,6 +249,7 @@ export const myRouteReady: MyRouteResult = {
   routeVersionId: "demo_route_version_003",
   routeLabel: "Route 17 Morning",
   path: [...DEMO_ROUTE_PATH],
+  stopChange: { previousStopLabel: "Maple Court", effectiveAtMs: 1795608000000 },
   assignedStop: {
     instructions: "North corner beside the fictional library",
     stopId: "demo_stop_003",
@@ -266,6 +277,7 @@ export const freshnessPolicy = {
 /** File name (without `.json`) → fixture. The Swift tests load these names. */
 export const trackingFixtureFiles = {
   "myAssignments.ready": myAssignmentsReady,
+  "myAssignments.familyLabels": myAssignmentsFamilyLabels,
   "myRun.ready": myRunReady,
   "myRun.readyNoPosition": myRunReadyNoPosition,
   "myRun.stale": myRunStale,

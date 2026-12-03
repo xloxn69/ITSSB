@@ -118,7 +118,7 @@ struct TrackView: View {
                     stopLabel: run.assignedStop.label,
                     eta: model.connectionLost ? nil
                         : EtaPresentation.make(run: run, clock: clock, now: timeline.date),
-                    progress: EtaPresentation.stopProgress(run, presentation: presentation),
+                    progress: StopProgressPresentation.make(run, presentation: presentation),
                     notice: context.notices.current(at: clock.ageClock(at: timeline.date)).serviceNotice,
                     delay: ReportedDelayPresentation.line(run: run, clock: clock, now: timeline.date),
                     checkIn: enrollment == nil ? .none
@@ -131,8 +131,7 @@ struct TrackView: View {
                     NavigationStack {
                         CheckInView(model: CheckInViewModel(
                             source: enrollment,
-                            assignment: OwnAssignment(id: context.assignment.assignmentId,
-                                                      routeLabel: context.assignment.routeLabel)))
+                            assignment: OwnAssignment(context.assignment, in: picker.assignments)))
                         .toolbar { Button("Done") { checkingIn = false } }
                     }
                 }

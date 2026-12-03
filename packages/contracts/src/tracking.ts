@@ -60,6 +60,8 @@ export interface AssignmentSummary {
   /** `self` for the student's own assignment, `guardian` for a linked student. */
   relationship: "self" | "guardian";
   studentDisplayName: string;
+  /** School-approved display context for this child, never an authorization signal. */
+  familyLabel?: string;
   routeLabel: string;
   stopLabel: string;
 }
@@ -203,6 +205,11 @@ export interface RoutePoint {
 /** At most this many points in `path`; larger geometry is simplified on approval. */
 export const MAX_ROUTE_PATH_POINTS = 2000;
 
+export interface AssignedStopChange {
+  previousStopLabel: string;
+  effectiveAtMs: number;
+}
+
 export type MyRouteResult =
   | {
       schemaVersion: typeof SCHEMA_VERSION;
@@ -215,5 +222,6 @@ export type MyRouteResult =
       /** The school's approved path, in travel order. */
       path: RoutePoint[];
       assignedStop: Omit<AssignedStop, "status">;
+      stopChange?: AssignedStopChange;
     }
   | AccessUnavailable;

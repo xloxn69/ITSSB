@@ -1,7 +1,7 @@
 import type { AssignmentSummary, CheckInRecord } from "@itssb/contracts";
 import { useEffect, useRef, useState } from "react";
 import { dateTime } from "../staff/format";
-import { directionTitle } from "../tracking/assignmentChoices";
+import { directionTitle, familyStudentTitle } from "../tracking/assignmentChoices";
 import type { FamilyArgs, FamilyQueryName, FamilySource } from "./familySource";
 import { useFamilyTrackingForeground } from "./FamilyTrackingVisibility";
 import { currentReceiptState, historyReceiptState, receiptTitle, type ReceiptState } from "./familyReceipts";
@@ -40,7 +40,7 @@ export function FamilyTripRecords(props: FamilyTripRecordsProps) {
     {props.history && <header className="stack-sm">
       <h1>Trip records</h1>
       <p className="muted">
-        {props.assignment.studentDisplayName} · {directionTitle(props.assignment)} · {props.assignment.routeLabel}
+        {familyStudentTitle(props.assignment)} · {directionTitle(props.assignment)} · {props.assignment.routeLabel}
       </p>
     </header>}
     <VisibleRecords key={props.assignment.assignmentId} {...props} />
@@ -55,7 +55,12 @@ function RecordFacts({ record }: { record: CheckInRecord }) {
 }
 function RecordTimes({ record }: { record: CheckInRecord }) {
   return <>
-    <p className="small">Recorded {dateTime(record.recordedAtMs)}</p>
+    {record.originalRecordedAtMs === undefined
+      ? <p className="small">Recorded {dateTime(record.recordedAtMs)}</p>
+      : <>
+        <p className="small">Amended {dateTime(record.recordedAtMs)}</p>
+        <p className="small">Original record {dateTime(record.originalRecordedAtMs)}</p>
+      </>}
     <p className="small muted">Received by school {dateTime(record.receivedAtMs)}</p>
   </>;
 }
@@ -100,7 +105,8 @@ function ReceiptHistory({ source, assignment, connectionLost }: {
     {state.kind === "loading" && <p role="status">Loading trip records…</p>}
     {state.kind === "ready" && <>
       {state.value.receipts.length === 0 && <div className="stack"><h4>No recent trip records</h4>
-        <p>Only trips with a captured approved roster appear here. No record does not mean absent.</p></div>}
+        <p>Only trips with a saved roster for this approval appear here. Ask your school for records from an earlier approval.
+          A missing record leaves attendance unconfirmed.</p></div>}
       {state.value.receipts.map(receipt => <details key={receipt.runId} data-receipt={receipt.runId} className="card">
         <summary>
           <strong>{receipt.startedAtMs === null ? "Trip start not recorded" : dateTime(receipt.startedAtMs)}</strong>

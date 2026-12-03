@@ -2,7 +2,7 @@
  * Staff console data (docs/08 §11). The server decides access on every
  * call; these pages only display what it returns, including a denial.
  */
-import type { AccessUnavailableReason } from "@itssb/contracts";
+import { isCalendarDate, type AccessUnavailableReason } from "@itssb/contracts";
 import type { Unsubscribe } from "../tracking/store";
 
 export type StaffQueryName =
@@ -26,8 +26,11 @@ export type StaffQueryName =
   | "students:search"
   | "students:get"
   | "students:assignmentOptions"
+  | "students:stopChangeOptions"
   | "checkIns:recentRuns"
   | "checkIns:tripPage"
+  | "checkIns:tripRouteChoices"
+  | "checkIns:tripBusChoices"
   | "checkIns:runAttendance"
   | "audit:list"
   | "audit:page"
@@ -41,11 +44,14 @@ export type StaffQueryName =
   | "staffInvitations:list"
   | "staffInvitations:page"
   | "staffAccess:list"
-  | "routeMigrations:plan";
+  | "routeMigrations:plan"
+  | "routeMigrations:scheduledRevision";
 
 export type StaffMutationName =
   | "students:createAndAssign"
   | "students:assign"
+  | "students:setFamilyLabel"
+  | "students:changeStop"
   | "routes:approveDraft"
   | "routes:rejectDraft"
   | "fleet:setBusLabel"
@@ -73,7 +79,9 @@ export type StaffMutationName =
   | "driverSessions:approve"
   | "staffInvitations:revoke"
   | "staffAccess:set"
-  | "routeMigrations:approveRevision";
+  | "routeMigrations:approveRevision"
+  | "routeMigrations:scheduleRevision"
+  | "routeMigrations:cancelScheduledRevision";
 
 /** One row of a structured argument, such as a route revision's stop mapping. */
 export type StaffArgRecord = Record<string, string | number | null>;
@@ -116,6 +124,10 @@ function availabilityValid(row: unknown): boolean {
   return marker === undefined || typeof marker === "boolean";
 }
 
+function optionalTimestampValid(value: unknown): boolean {
+  return value === undefined || (typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 8.64e15);
+}
+
 /**
  * Checks a staff envelope before showing it. A malformed or unexpected
  * answer is a failure, never an empty list.
@@ -126,7 +138,14 @@ export function queryState<T>(raw: unknown, name?: StaffQueryName): QueryState<T
   if (env.schemaVersion !== 1) return { kind: "failed" };
   if (env.status === "ready") {
     const result = raw as Record<string, unknown>;
-    if (name === "checkIns:runAttendance" && !availabilityValid(result)) return { kind: "failed" };
+    if (name === "checkIns:runAttendance" && (!availabilityValid(result) || !optionalTimestampValid(result.startCapturedAtMs))) {
+      return { kind: "failed" };
+    }
+    if (name === "checkIns:tripPage" && Array.isArray(result.runs) && result.runs.some(row => {
+      if (!row || typeof row !== "object") return true;
+      return (row.serviceDate !== undefined && !isCalendarDate(row.serviceDate))
+        || ![row.startCapturedAtMs, row.receivedAtMs].every(optionalTimestampValid);
+    })) return { kind: "failed" };
     if ((name === "checkIns:recentRuns" || name === "checkIns:tripPage") && (!Array.isArray(result.runs) || !result.runs.every(availabilityValid))) {
       return { kind: "failed" };
     }

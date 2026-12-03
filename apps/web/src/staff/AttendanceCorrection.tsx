@@ -1,15 +1,18 @@
-import { MAX_DRIVER_NOTE_LENGTH, type AttendanceStatus, type CheckInRecord } from "@itssb/contracts";
+import { MAX_DRIVER_NOTE_LENGTH, type AttendanceStatus, type CheckInRecord, type RunState } from "@itssb/contracts";
 import { useEffect, useRef, useState } from "react";
 import { AttendanceCorrectionSubmission } from "./correctionSubmission";
 import { recordText } from "./EnrollmentPages";
 import type { StaffSource } from "./source";
 
-export function AttendanceCorrection({ source, runId, assignmentId, studentName, current, active, onOpenChange }: {
-  source: StaffSource; runId: string; assignmentId: string; studentName: string; current: CheckInRecord; active: boolean;
+export function AttendanceCorrection({ source, runId, assignmentId, studentName, current, runState, onOpenChange }: {
+  source: StaffSource; runId: string; assignmentId: string; studentName: string; current: CheckInRecord; runState: RunState;
   /** Told whenever the form opens or closes, so a roster can keep an open correction in view. */
   onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"active" | "completed" | null>(null);
+  const open = mode !== null;
+  const historical = mode === "completed";
+  const allowed = mode === runState;
   const report = useRef(onOpenChange);
   report.current = onOpenChange;
   useEffect(() => { report.current?.(open); }, [open]);
@@ -23,9 +26,10 @@ export function AttendanceCorrection({ source, runId, assignmentId, studentName,
   const [message, setMessage] = useState("");
 
   async function send() {
-    if (sending.current || (!submission && (!active || !preview))) return;
+    if (sending.current || (!submission && (!allowed || !preview))) return;
     const pending = submission ?? new AttendanceCorrectionSubmission({
       requestId: crypto.randomUUID(), runId, assignmentId, correctsCheckInId: preview!.checkInId, status, reason,
+      ...(historical ? { historicalAmendment: true } : {}),
     });
     setSubmission(pending);
     sending.current = true;
@@ -37,8 +41,8 @@ export function AttendanceCorrection({ source, runId, assignmentId, studentName,
         setSubmission(null);
         setPreview(null);
         setReason("");
-        setOpen(false);
-        setMessage("Correction recorded. The original remains in history.");
+        setMode(null);
+        setMessage(historical ? "Historical amendment recorded. The original remains in history." : "Correction recorded. The original remains in history.");
       } else if (result.status === "refused") {
         setSubmission(null);
         setPreview(null);
@@ -57,11 +61,15 @@ export function AttendanceCorrection({ source, runId, assignmentId, studentName,
   }
 
   return <div className="stack attendance-correction" style={{ gap: "var(--space-xs)" }}>
-    {!open && active && <button type="button" className="btn" onClick={() => { setOpen(true); setMessage(""); if (!reason) setStatus(current.status === "boarded" ? "not_boarded" : "boarded"); }}>Correct attendance</button>}
-    {open && <form className="stack" onSubmit={(event) => { event.preventDefault(); if (submission || preview || !active || !reason.trim()) return; setPreview({ ...current }); setMessage(""); }}>
-      <h3>Correct attendance for {studentName}</h3>
-      <p className="small muted">Active trips only. This adds a staff correction; the original entry stays in history.</p>
-      <fieldset className="stack" aria-label="Correction details" disabled={busy || submission !== null || preview !== null || !active}>
+    {!open && (runState === "active" || runState === "completed") && <button type="button" className="btn" onClick={() => { setMode(runState); setMessage(""); if (!reason) setStatus(current.status === "boarded" ? "not_boarded" : "boarded"); }}>
+      {runState === "completed" ? "Amend past attendance" : "Correct attendance"}
+    </button>}
+    {open && <form className="stack" onSubmit={(event) => { event.preventDefault(); if (submission || preview || !allowed || !reason.trim()) return; setPreview({ ...current }); setMessage(""); }}>
+      <h3>{historical ? "Amend past attendance for" : "Correct attendance for"} {studentName}</h3>
+      <p className="small muted">{historical
+        ? "This adds a dated amendment to the completed trip. The original entry stays in history."
+        : "This adds a staff correction to the active trip. The original entry stays in history."}</p>
+      <fieldset className="stack" aria-label="Correction details" disabled={busy || submission !== null || preview !== null || !allowed}>
         <label>Corrected status<select value={status} onChange={(event) => setStatus(event.target.value as AttendanceStatus)}>
           <option value="boarded">Boarding recorded</option><option value="not_boarded">Recorded as not boarded</option>
         </select></label>
@@ -69,18 +77,18 @@ export function AttendanceCorrection({ source, runId, assignmentId, studentName,
       </fieldset>
       {(preview || submission) && <div className="stack small correction-preview" style={{ gap: "var(--space-xs)" }}>
         <p><strong>Replacing:</strong> {recordText(preview ?? current)}</p>
-        <p><strong>Families will see:</strong> {status === "boarded" ? "Boarding recorded" : "Recorded as not boarded"} · Staff correction · the time this correction is accepted.</p>
+        <p><strong>Families will see:</strong> {status === "boarded" ? "Boarding recorded" : "Recorded as not boarded"} · {historical ? "Historical amendment by staff" : "Staff correction"} · the time this change is accepted.</p>
         <p><strong>Reason:</strong> {reason}</p>
         <p>The current entry and its source, author and time remain in history. This records an office report, not proof of physical boarding.</p>
       </div>}
-      {!active && <p className="small muted">This trip is no longer active. New office corrections are unavailable.</p>}
+      {!allowed && <p className="small muted">The trip state changed. {submission ? "Retry to check the submitted result." : "Close this form and review attendance again."}</p>}
       <div className="row">
         {submission ? <button type="button" className="btn primary" disabled={busy} onClick={() => void send()}>{busy ? "Sending correction…" : "Retry this correction"}</button>
           : preview ? <>
-            <button type="button" className="btn primary" disabled={busy || !active} onClick={() => void send()}>Confirm correction</button>
+            <button type="button" className="btn primary" disabled={busy || !allowed} onClick={() => void send()}>{historical ? "Confirm amendment" : "Confirm correction"}</button>
             <button type="button" className="btn" onClick={() => setPreview(null)}>Edit details</button>
-          </> : <button type="submit" className="btn" disabled={!active || !reason.trim()}>Preview correction</button>}
-        {!submission && <button type="button" className="btn" onClick={() => { setOpen(false); setPreview(null); }}>Cancel</button>}
+          </> : <button type="submit" className="btn" disabled={!allowed || !reason.trim()}>{historical ? "Preview amendment" : "Preview correction"}</button>}
+        {!submission && <button type="button" className="btn" onClick={() => { setMode(null); setPreview(null); }}>Cancel</button>}
       </div>
     </form>}
     {message && <p role="status">{message}</p>}

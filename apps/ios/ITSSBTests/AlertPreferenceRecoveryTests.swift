@@ -20,8 +20,11 @@ private final class PreferenceReplies: NotificationSource, @unchecked Sendable {
     }
     func savePreference(requestId: String, assignmentId: String, enabled: Bool, minutes: Int)
         async throws -> NotificationPreference {
-        commands.append(AlertPreferenceCommand(requestId: requestId, assignmentId: assignmentId,
-                                               enabled: enabled, minutes: minutes))
+        try await savePreference(AlertPreferenceCommand(requestId: requestId, assignmentId: assignmentId,
+                                                         enabled: enabled, minutes: minutes))
+    }
+    func savePreference(_ command: AlertPreferenceCommand) async throws -> NotificationPreference {
+        commands.append(command)
         return try await withCheckedThrowingContinuation { replies.append($0) }
     }
     func answer(_ result: Result<NotificationPreference, Error>, at index: Int = 0) {
@@ -278,5 +281,36 @@ final class AlertPreferenceRecoveryTests: XCTestCase {
         XCTAssertNotNil(model.pending[id])
         XCTAssertTrue(model.saveFailed.contains(id))
         model.stop()
+    }
+}
+
+extension AlertPreferenceRecoveryTests {
+    func testTripUpdateChoiceSurvivesReloadAndRetriesTheOriginalCommand() async {
+        let context = await start()
+        let model = context.model
+        let source = context.source
+        defer { model.stop() }
+        let first = Task { await model.save(assignmentId: id, enabled: false, minutes: 5, tripUpdatesEnabled: true) }
+        await reach { source.commands.count == 1 }
+        source.answer(.failure(TrackingError.transport))
+        await first.value
+        model.reloadPreference(assignmentId: id)
+        await reach { source.streams[self.id]?.count == 2 }
+        source.streams[id]?.last?.yield(preference())
+        await reach { model.preferences[self.id] != nil }
+        let retry = Task {
+            await model.save(assignmentId: id, enabled: true, minutes: 15, tripUpdatesEnabled: false)
+        }
+        await reach { source.commands.count == 2 }
+        XCTAssertEqual(source.commands[0], source.commands[1])
+        XCTAssertEqual(source.commands[1].tripUpdatesEnabled, true)
+        source.answer(.success(NotificationPreference(assignmentId: id, approachingEnabled: false,
+                                                       approachingMinutes: 5,
+                                                       updatedAt: Date(timeIntervalSince1970: 100),
+                                                       tripUpdatesEnabled: true)), at: 1)
+        await retry.value
+        XCTAssertNil(model.pending[id])
+        XCTAssertEqual(model.preferences[id]?.tripUpdatesEnabled, true)
+        XCTAssertEqual(model.preferences[id]?.approachingEnabled, false)
     }
 }

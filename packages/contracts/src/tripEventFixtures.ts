@@ -72,11 +72,20 @@ export const tripEventEndRunCancelled: RequestError = {
   },
 };
 
-export const preparedStartRun: TripEventAccepted = {
+export const preparedStartRun = {
   ...startRunAccepted,
+  tripIdentity: {
+    routeVersionId: startRunRequest.routeVersionId,
+    routeLabel: "Route 17 Morning (demo)",
+    direction: "to_school",
+    busLabel: "Bus 12 (demo)",
+    serviceDate: startRunRequest.serviceDate,
+    serviceTimezone: startRunRequest.serviceTimezone,
+    startedAtMs: startRunAccepted.startedAtMs,
+  },
   preparedRoster: { ...rosterResponse, runId: startRunAccepted.runId, serverNowMs: startRunAccepted.serverNowMs,
     students: rosterResponse.students.map(student => ({ ...student, checkIn: null })) },
-};
+} satisfies TripEventAccepted;
 
 export const tripEventFixtureFiles = {
   "tripEvent.startRun.prepared": preparedStartRun,

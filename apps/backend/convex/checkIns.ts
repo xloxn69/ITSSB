@@ -2,7 +2,12 @@ import {
   type AssignmentCheckInResult,
   type FamilyTripReceipt,
   type FamilyTripReceiptsResult,
+  MAX_BUS_LABEL_LENGTH,
   MAX_DRIVER_NOTE_LENGTH,
+  MAX_INVENTORY_SEARCH_LENGTH,
+  MAX_INVENTORY_SEARCH_TERMS,
+  inventorySearchRunnable,
+  isCalendarDate,
   STAFF_CORRECTION_REFUSALS,
   type StaffAttendanceCorrectionResult,
   type StaffCorrectionRefusal,
@@ -10,6 +15,10 @@ import {
   type RecentRun,
   type RecentRunsResult,
   type StaffTripPageResult,
+  type StaffTripRecordContext,
+  type StaffTripStudentAttendance,
+  type StaffTripBusChoicesResult,
+  type StaffTripRouteChoicesResult,
   type RecordCheckInResult,
   type RunAttendanceResult,
   type RunAttendanceStudent,
@@ -220,11 +229,12 @@ export const staffRecord = mutation({
   },
 });
 
-/** Office corrections only append on active trips, against the exact current row. */
+/** Office corrections and completed-trip amendments append against the exact current row. */
 export const staffCorrect = mutation({
   args: {
     requestId: v.string(), runId: v.string(), assignmentId: v.string(),
     correctsCheckInId: v.string(), reason: v.string(),
+    historicalAmendment: v.optional(v.literal(true)),
     status: v.union(v.literal("boarded"), v.literal("not_boarded")),
   },
   handler: async (ctx, args): Promise<StaffAttendanceCorrectionResult> => {
@@ -237,7 +247,9 @@ export const staffCorrect = mutation({
     }
     if (!isRequestId(args.requestId)) return refused("invalid_request", "Start a new correction and try again.");
     const scope = `staff-correction:${caller.user._id}`;
-    const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason]);
+    const fingerprint = JSON.stringify([args.runId, args.assignmentId, args.correctsCheckInId, args.status, args.reason,
+      ...(args.historicalAmendment ? [true] : []),
+    ]);
     const prior = await receiptFor(ctx, scope, args.requestId);
     if (prior && prior.fingerprint !== fingerprint) {
       return refused("request_id_conflict", "This request was already used for different details. Review attendance before starting a new correction.");
@@ -250,16 +262,20 @@ export const staffCorrect = mutation({
     const run = runId ? await ctx.db.get(runId) : null;
     const assignmentId = ctx.db.normalizeId("assignments", args.assignmentId);
     const assignment = assignmentId ? await ctx.db.get(assignmentId) : null;
-    // Recheck current authorization even for receipts. Frozen membership alone
-    // is not authority, and a replacement approval may have a different ID.
-    if (!run || !assignment || assignment.routeVersionId !== run.routeVersionId || assignment.status !== "approved") {
-      const message = "That student isn't currently approved for this trip's route.";
+    // A live correction requires current approval. For completed trips, current
+    // staff authority and the exact stored record establish historical scope.
+    const onTripRoute = run && assignment && (args.historicalAmendment
+      ? (await assignmentVersionIds(ctx, assignment)).has(run.routeVersionId)
+      : assignment.routeVersionId === run.routeVersionId && assignment.status === "approved");
+    if (!run || !assignment || !onTripRoute) {
+      const message = args.historicalAmendment ? "That record isn't on this trip." : "That student isn't currently approved for this trip's route.";
       return prior ? refused("not_found", message) : await refuseAndRemember("not_found", message);
     }
     if (prior) {
       if (prior.status === "accepted" && prior.checkInId) {
         const row = await ctx.db.get(prior.checkInId);
-        if (row && row.runId === run._id && row.studentId === assignment.studentId) {
+        if (row && row.runId === run._id && row.studentId === assignment.studentId &&
+          (!args.historicalAmendment || row.assignmentId === assignment._id)) {
           return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: now(), requestId: args.requestId, checkIn: toRecord(row) };
         }
       }
@@ -268,20 +284,31 @@ export const staffCorrect = mutation({
       }
       return refused("request_id_conflict", "This request cannot be replayed. Review attendance before starting a new correction.");
     }
-    // An accepted retry above only reconciles history; it never appends after end.
-    if (run.state !== "active") return await refuseAndRemember("run_not_active", "This trip isn't running. Office corrections are only available during active trips.");
+    const requiredState = args.historicalAmendment ? "completed" : "active";
+    if (run.state !== requiredState) {
+      return await refuseAndRemember("run_not_active", args.historicalAmendment
+        ? "Historical amendments are only available after a trip is completed."
+        : "This trip isn't running. Office corrections are only available during active trips.");
+    }
     const reason = boundedText(args.reason, MAX_DRIVER_NOTE_LENGTH);
     if (!reason) return await refuseAndRemember("reason_required", `Give a reason between 1 and ${MAX_DRIVER_NOTE_LENGTH} characters.`);
-    const current = await currentCheckIn(ctx, run._id, assignment.studentId);
-    if (!current || current._id !== args.correctsCheckInId) {
-      return await refuseAndRemember("correction_target_invalid", "Attendance changed or the target doesn't match this student. Review the latest record before starting a new correction.");
-    }
+    const history = await historyFor(ctx, run._id, assignment.studentId);
+    const current = currentOf(history);
+    const invalidTarget = () => refuseAndRemember("correction_target_invalid",
+      "Attendance changed or the target doesn't match this student. Review the latest record before starting a new correction.");
+    if (!current || current._id !== args.correctsCheckInId ||
+      (args.historicalAmendment && current.assignmentId !== assignment._id)) return await invalidTarget();
+    const original = args.historicalAmendment
+      ? history.find((row) => row.assignmentId === assignment._id) ?? current
+      : null;
     const row = await appendCorrection(ctx, {
       run, assignment, corrects: current, status: args.status, reason,
+      ...(original ? { originalRecordedAtMs: original.recordedAtMs } : {}),
       recordedByUserId: caller.user._id, recordedAtMs: now(),
     });
     await storeReceipt(ctx, { scope, requestId: args.requestId, fingerprint, status: "accepted", checkInId: row._id });
-    await audit(ctx, caller.user, "checkIn.correct", "checkIns", row._id, "allowed", { source: "staff_web", reason });
+    await audit(ctx, caller.user, args.historicalAmendment ? "checkIn.amend" : "checkIn.correct",
+      "checkIns", row._id, "allowed", { source: "staff_web", reason });
     return { schemaVersion: SCHEMA_VERSION, status: "accepted", serverNowMs: now(), requestId: args.requestId, checkIn: toRecord(row) };
   },
 });
@@ -296,7 +323,6 @@ export const runAttendance = query({
     if (!run) return { schemaVersion: SCHEMA_VERSION, status: "not_found", serverNowMs: now() };
     const versionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
     const version = versionId ? await ctx.db.get(versionId) : null;
-    const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
     const students: RunAttendanceStudent[] = [];
     const manifest = await expectedRoster(ctx, run);
     const members = new Map<Id<"students">, Pick<Doc<"runRoster">, "assignmentId" | "studentDisplayName" | "stopLabel" | "seatLabel" | "driverNote">>(
@@ -341,6 +367,9 @@ export const runAttendance = query({
       }
       students.push({
         assignmentId: recordingAssignments.get(studentId) ?? member.assignmentId,
+        ...(run.state === "completed" && current && current.assignmentId !== member.assignmentId
+          ? { amendmentAssignmentId: current.assignmentId }
+          : {}),
         studentDisplayName: member.studentDisplayName,
         stopLabel: member.stopLabel,
         seatLabel: member.seatLabel ?? null,
@@ -355,9 +384,10 @@ export const runAttendance = query({
       status: "ready",
       serverNowMs: now(),
       runId: run._id,
-      routeLabel: route?.label ?? version?.label ?? "Route",
+      routeLabel: version?.label ?? "Route",
       runState: run.state,
       startedAtMs: run.startedAtMs ?? null,
+      ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
       students,
       expectedRosterAvailable: manifest !== null,
       reports: await staffReports(ctx, await reportsForRun(ctx, run._id)),
@@ -384,21 +414,164 @@ export const recentRuns = query({
 export const tripPage = query({
   args: { cursor: v.optional(v.string()), state: v.optional(v.union(
     v.literal("scheduled"), v.literal("active"), v.literal("completed"), v.literal("cancelled"),
-  )) },
-  handler: async (ctx, { cursor, state }): Promise<StaffTripPageResult> => {
+  )), fromServiceDate: v.optional(v.string()), throughServiceDate: v.optional(v.string()),
+  order: v.optional(v.union(v.literal("service"), v.literal("receipt"))),
+  routeVersionId: v.optional(v.string()), deviceId: v.optional(v.id("devices")),
+  busLabelAtAcceptance: v.optional(v.string()), studentId: v.optional(v.id("students")),
+  recordContext: v.optional(v.union(v.literal("recorded_boarded"), v.literal("recorded_not_boarded"), v.literal("no_record"))) },
+  handler: async (ctx, args): Promise<StaffTripPageResult> => {
+    const { cursor, state, fromServiceDate, throughServiceDate, order, routeVersionId, deviceId,
+      busLabelAtAcceptance, studentId, recordContext } = args;
     const caller = await staffCaller(ctx);
     if (!caller.ok) return denied(caller.reason);
-    const trips = state
-      ? ctx.db.query("runs").withIndex("by_state", q => q.eq("state", state))
-      : ctx.db.query("runs");
-    const result = await trips.order("desc").paginate({ cursor: cursor ?? null, numItems: 10 });
+    if (busLabelAtAcceptance !== undefined && (!busLabelAtAcceptance || busLabelAtAcceptance.length > MAX_BUS_LABEL_LENGTH)) {
+      throw new Error("Invalid recorded bus name");
+    }
+    if ((fromServiceDate !== undefined && !isCalendarDate(fromServiceDate))
+      || (throughServiceDate !== undefined && !isCalendarDate(throughServiceDate))
+      || (fromServiceDate && throughServiceDate && fromServiceDate > throughServiceDate)) {
+      throw new Error("Invalid school service date range");
+    }
+    if (recordContext !== undefined && studentId === undefined) throw new Error("Choose a student for the attendance filter");
+    const first = fromServiceDate ?? "0001-01-01";
+    const last = throughServiceDate ?? "9999-12-31";
+    const dated = fromServiceDate !== undefined || throughServiceDate !== undefined;
+    const runs = ctx.db.query("runs");
+    const service = order === "service";
+    function trips() {
+      if (routeVersionId === undefined && deviceId === undefined && busLabelAtAcceptance === undefined) {
+        // Keep pre-filter cursors valid by preserving the original operations.
+        const receipt = state ? runs.withIndex("by_state", q => q.eq("state", state)) : runs;
+        return service
+          ? runs.withIndex("by_service_date", q => q.gte("serviceDate", first).lte("serviceDate", last))
+            .filter(q => state ? q.eq(q.field("state"), state) : true)
+          : dated ? receipt.filter(q => q.and(q.gte(q.field("serviceDate"), first), q.lte(q.field("serviceDate"), last)))
+            : receipt;
+      }
+
+      // Bus name takes precedence because it can be reused across devices.
+      function indexed() {
+        if (busLabelAtAcceptance !== undefined) {
+          return service
+            ? runs.withIndex("by_accepted_bus_service_date", q => q.eq("tripIdentity.busLabel", busLabelAtAcceptance)
+              .gte("serviceDate", first).lte("serviceDate", last))
+            : runs.withIndex("by_accepted_bus_receipt", q => q.eq("tripIdentity.busLabel", busLabelAtAcceptance));
+        }
+        if (routeVersionId !== undefined) {
+          return service
+            ? runs.withIndex("by_route_version_service_date", q => q.eq("routeVersionId", routeVersionId)
+              .gte("serviceDate", first).lte("serviceDate", last))
+            : runs.withIndex("by_route_version_receipt", q => q.eq("routeVersionId", routeVersionId));
+        }
+        if (deviceId !== undefined) {
+          return service
+            ? runs.withIndex("by_device_service_date", q => q.eq("deviceId", deviceId)
+              .gte("serviceDate", first).lte("serviceDate", last))
+            : runs.withIndex("by_device_receipt", q => q.eq("deviceId", deviceId));
+        }
+        throw new Error("Trip context is missing");
+      }
+      return indexed().filter(q => q.and(
+        routeVersionId !== undefined && busLabelAtAcceptance !== undefined
+          ? q.eq(q.field("routeVersionId"), routeVersionId) : true,
+        state ? q.eq(q.field("state"), state) : true,
+        deviceId !== undefined ? q.eq(q.field("deviceId"), deviceId) : true,
+        !service && dated ? q.and(q.gte(q.field("serviceDate"), first), q.lte(q.field("serviceDate"), last)) : true,
+      ));
+    }
+    const result = await trips().order("desc").paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256 });
+    // Apply exact-student constraints only to this bounded trip page. A sparse
+    // match can leave an empty page with a valid continuation in the same order.
+    const rows = await Promise.all(result.page.map(async run => {
+      const studentAttendance = studentId
+        ? await tripStudentAttendance(ctx, run._id, studentId, recordContext)
+        : null;
+      if (studentId && !studentAttendance) return null;
+      return {
+        ...await summarizeRun(ctx, run, true),
+        ...(studentAttendance ? { studentAttendance } : {}),
+        ...(run.tripIdentity ? { busLabelAtAcceptance: run.tripIdentity.busLabel } : {}),
+        ...(run.serviceDate ? { serviceDate: run.serviceDate } : {}),
+        ...(run.startCapturedAtMs !== undefined ? { startCapturedAtMs: run.startCapturedAtMs } : {}),
+        receivedAtMs: run._creationTime,
+      };
+    }));
     return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
-      runs: await Promise.all(result.page.map(run => summarizeRun(ctx, run))),
+      runs: rows.filter(row => row !== null), nextCursor: result.isDone ? null : result.continueCursor };
+  },
+});
+
+async function tripStudentAttendance(
+  ctx: QueryCtx, runId: Id<"runs">, studentId: Id<"students">, recordContext?: StaffTripRecordContext,
+): Promise<StaffTripStudentAttendance | null> {
+  const [member, correction] = await Promise.all([
+    ctx.db.query("runRoster").withIndex("by_run_student", q => q.eq("runId", runId).eq("studentId", studentId)).first(),
+    ctx.db.query("checkIns").withIndex("by_run_student_phase_source", q =>
+      q.eq("runId", runId).eq("studentId", studentId).eq("phase", "boarding").eq("source", "staff_correction"))
+      .order("desc").first(),
+  ]);
+  const record = correction ?? await ctx.db.query("checkIns").withIndex("by_run_student_phase", q =>
+    q.eq("runId", runId).eq("studentId", studentId).eq("phase", "boarding")).first();
+  if (!member && !record) return null;
+  if (recordContext === "recorded_boarded" && record?.status !== "boarded") return null;
+  if (recordContext === "recorded_not_boarded" && record?.status !== "not_boarded") return null;
+  if (recordContext === "no_record" && (!member || record)) return null;
+  return {
+    roster: member ? { studentDisplayName: member.studentDisplayName, stopLabel: member.stopLabel } : null,
+    checkIn: record ? toRecord(record) : null,
+  };
+}
+
+/** Search approved route versions, including the versions used by earlier trips. */
+export const tripRouteChoices = query({
+  args: { cursor: v.optional(v.string()), text: v.optional(v.string()) },
+  handler: async (ctx, { cursor, text }): Promise<StaffTripRouteChoicesResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) {
+      return { schemaVersion: SCHEMA_VERSION, status: "refused", serverNowMs: now(), code: "invalid_search",
+        message: `Use at most ${MAX_INVENTORY_SEARCH_TERMS} words and ${MAX_INVENTORY_SEARCH_LENGTH} characters, with letters or numbers.` };
+    }
+    const versions = ctx.db.query("routeVersions");
+    const listing = term ? versions.withSearchIndex("search_label", q => q.search("label", term)) : versions.order("desc");
+    const result = await listing.paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256, maximumBytesRead: 4_000_000 });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      versions: await Promise.all(result.page.map(async version => {
+        const [route, terminal] = await Promise.all([
+          version.routeId ? ctx.db.get(version.routeId) : null,
+          ctx.db.query("stops").withIndex("by_route_version_sequence",
+            q => q.eq("routeVersionId", version._id).gte("sequence", 0)).order("desc").first(),
+        ]);
+        return { routeVersionId: version._id, label: version.label,
+          ...(terminal ? { terminalStopLabel: terminal.label } : {}),
+          ...(version.versionNumber === undefined ? {} : { versionNumber: version.versionNumber }),
+          ...(route ? { direction: route.direction } : {}) };
+      })),
       nextCursor: result.isDone ? null : result.continueCursor };
   },
 });
 
-async function summarizeRun(ctx: QueryCtx, run: Doc<"runs">): Promise<RecentRun> {
+/** Historical names come from accepted runs rather than mutable device inventory. */
+export const tripBusChoices = query({
+  args: { cursor: v.optional(v.string()), text: v.optional(v.string()) },
+  handler: async (ctx, { cursor, text }): Promise<StaffTripBusChoicesResult> => {
+    const caller = await staffCaller(ctx);
+    if (!caller.ok) return denied(caller.reason);
+    const term = text?.trim() ?? "";
+    if (!inventorySearchRunnable(term)) {
+      return { schemaVersion: SCHEMA_VERSION, status: "refused", serverNowMs: now(), code: "invalid_search",
+        message: `Use at most ${MAX_INVENTORY_SEARCH_TERMS} words and ${MAX_INVENTORY_SEARCH_LENGTH} characters, with letters or numbers.` };
+    }
+    const names = ctx.db.query("tripBusNames");
+    const listing = term ? names.withSearchIndex("search_label", q => q.search("label", term)) : names.withIndex("by_label");
+    const result = await listing.paginate({ cursor: cursor ?? null, numItems: 10, maximumRowsRead: 256 });
+    return { schemaVersion: SCHEMA_VERSION, status: "ready", serverNowMs: now(),
+      names: result.page.map(({ label }) => ({ label })), nextCursor: result.isDone ? null : result.continueCursor };
+  },
+});
+
+async function summarizeRun(ctx: QueryCtx, run: Doc<"runs">, includeContext = false): Promise<RecentRun> {
   const versionId = ctx.db.normalizeId("routeVersions", run.routeVersionId);
   const version = versionId ? await ctx.db.get(versionId) : null;
   const route = version?.routeId ? await ctx.db.get(version.routeId) : null;
@@ -411,7 +584,9 @@ async function summarizeRun(ctx: QueryCtx, run: Doc<"runs">): Promise<RecentRun>
   for (const history of byStudent.values()) if (currentOf(history)?.status === "boarded") boarded++;
   return {
     runId: run._id,
-    routeLabel: route?.label ?? version?.label ?? "Route",
+    ...(includeContext ? { routeVersionId: run.routeVersionId, deviceId: run.deviceId,
+      ...(route ? { direction: route.direction } : {}) } : {}),
+    routeLabel: (includeContext ? version?.label : route?.label) ?? version?.label ?? "Route",
     busLabel: device?.busLabel ?? null,
     state: run.state,
     startedAtMs: run.startedAtMs ?? null,

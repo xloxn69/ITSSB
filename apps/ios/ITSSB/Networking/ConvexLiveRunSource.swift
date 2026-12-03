@@ -244,24 +244,19 @@ private actor VerifiedClockGate {
 /// Adapts the process-wide Convex client (docs/06 §8: one client per process).
 ///
 /// `@unchecked Sendable`: `ConvexClient` isn't annotated, but its FFI client
-/// and Combine subjects are safe to use from any thread, and this wrapper
-/// stores nothing mutable.
+/// and Combine subjects are safe to use from any thread.
 final class ConvexClientQuerying: ConvexQuerying, @unchecked Sendable {
     fileprivate let client: ConvexClient
+    private let connectionState: ConvexConnectionState
 
     init(client: ConvexClient) {
         self.client = client
+        self.connectionState = ConvexConnectionState(
+            client.watchWebSocketState().map { $0 == .connected }.eraseToAnyPublisher())
     }
 
     func connectionStates() -> AsyncStream<Bool> {
-        let publisher = client.watchWebSocketState()
-        return AsyncStream { continuation in
-            let box = CancellableBox()
-            box.cancellable = publisher.sink { state in
-                continuation.yield(state == .connected)
-            }
-            continuation.onTermination = { _ in box.cancellable?.cancel() }
-        }
+        connectionState.states()
     }
 
     func subscribe<T: Decodable, Value: Sendable>(
@@ -288,6 +283,28 @@ final class ConvexClientQuerying: ConvexQuerying, @unchecked Sendable {
                     }
                 }
             )
+            continuation.onTermination = { _ in box.cancellable?.cancel() }
+        }
+    }
+}
+
+/// The SDK publishes transitions only. Keep the latest observed state for views opened later.
+/// `@unchecked Sendable`: Combine serializes access to the subject and cancellation.
+final class ConvexConnectionState: @unchecked Sendable {
+    private let current = CurrentValueSubject<Bool?, Never>(nil)
+    private let observation: AnyCancellable
+
+    init(_ updates: AnyPublisher<Bool, Never>) {
+        let current = self.current
+        observation = updates.sink { current.send($0) }
+    }
+
+    func states() -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            let box = CancellableBox()
+            box.cancellable = current.compactMap { $0 }.removeDuplicates().sink {
+                continuation.yield($0)
+            }
             continuation.onTermination = { _ in box.cancellable?.cancel() }
         }
     }

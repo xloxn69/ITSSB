@@ -1,3 +1,5 @@
+import type { StartedTripIdentity } from "@itssb/contracts";
+
 /**
  * The device service's local snapshot (`GET /health`, docs/04 §12; the
  * field table is in apps/device/README.md). This is a local API between the
@@ -52,6 +54,7 @@ export interface RunPart {
   runId: string;
   state: RunState;
   nextRunSequence?: number;
+  tripIdentity?: StartedTripIdentity;
 }
 
 export type StorageLevel = "unknown" | "ok" | "warning" | "critical";
@@ -288,6 +291,7 @@ export interface TripCloseout {
 
 export interface EndedRun extends PositionCounts {
   runId: string;
+  tripIdentity?: StartedTripIdentity;
   /** `school`: staff cancelled the run and the Pi ended it (docs/13 D14). Absent on older device software: the driver ended it. */
   endedBy?: "driver" | "school";
   /** For `school`: when staff cancelled it (null if the server gave no time), and when this bus heard. */

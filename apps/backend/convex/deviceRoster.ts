@@ -138,7 +138,7 @@ export const roster = internalQuery({
     const grant = await currentGrant(ctx, grantHash, device, nowMs);
     if (!grant) return GRANT_DENIED;
     const run = await grantedRun(ctx, runId, device, grant);
-    if (!run) return RUN_DENIED;
+    if (!run || run.state !== "active") return RUN_DENIED;
     return { ok: true, body: await rosterForRun(ctx, device, run, nowMs) };
   },
 });
@@ -394,7 +394,10 @@ async function decide(
   if (a.expectedCurrentCheckInId !== undefined && current?._id !== a.expectedCurrentCheckInId) {
     return reject(a, "correction_target_invalid", "The attendance record changed. Review it before correcting.", nowMs);
   }
-  if (current && current.source === "staff_correction" && current.recordedAtMs >= a.capturedAtMs) {
+  // A completed-trip office amendment takes precedence over pre-close
+  // device captures, including a bus clock that was ahead of the server.
+  if (current && current.source === "staff_correction" &&
+    (current.originalRecordedAtMs !== undefined || current.recordedAtMs >= a.capturedAtMs)) {
     return ok("superseded", current);
   }
   const reason = a.reason.trim();

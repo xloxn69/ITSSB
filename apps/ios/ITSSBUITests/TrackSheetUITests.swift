@@ -8,6 +8,25 @@ final class TrackSheetUITests: ITSSBUITestCase {
     func testMediumSummaryAndStopFit() { assertFit(at: "medium") }
     func testFullSummaryAndStopFit() { assertFit(at: "large") }
 
+    func testNearbyBusLeadsTheTripSummary() {
+        continueAfterFailure = false
+        let app = XCUIApplication.itssb()
+        addTeardownBlock { app.terminate() }
+        app.launchArguments = ["-ITSSBScenario", "atStop", "-ITSSBSheet", "medium"]
+        app.launch()
+        let summary = trackingSummary(in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 15))
+        let progress = summary.staticTexts["Bus reported near your stop."].firstMatch
+        XCTAssertTrue(progress.exists)
+        let locationAge = summary.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated "))
+            .firstMatch
+        XCTAssertTrue(locationAge.exists)
+        XCTAssertLessThan(progress.frame.minY, locationAge.frame.minY)
+        XCTAssertFalse(app.staticTexts["Arrival estimate unavailable"].exists)
+        XCTAssertTrue(app.buttons["Scan bus code"].exists)
+        capture("track-near-stop-summary", app: app)
+    }
+
     private func assertFit(at height: String) {
         continueAfterFailure = false
         let app = XCUIApplication.itssb()
@@ -23,7 +42,7 @@ final class TrackSheetUITests: ITSSBUITestCase {
             .firstMatch.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Estimate made "))
             .firstMatch.exists)
-        let stop = app.staticTexts["track-stop-detail"].firstMatch
+        let stop = trackingStop(in: app)
         if height == "collapsed" {
             XCTAssertFalse(stop.exists)
             XCTAssertFalse(app.buttons["Check in"].exists)
@@ -45,10 +64,9 @@ final class TrackSheetUITests: ITSSBUITestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        let stop = app.staticTexts["track-stop-detail"].firstMatch
+        let stop = trackingStop(in: app)
         let initialStopY = stop.frame.minY
-        let scroll = app.scrollViews.firstMatch
-        scroll.swipeUp()
+        sheet.swipeUp()
         XCTAssertLessThan(stop.frame.minY, initialStopY, "The test must scroll real content before collapsing.")
         capture("track-fit-content-scrolled", app: app)
         let grabber = app.buttons["Sheet Grabber"].firstMatch
@@ -77,7 +95,7 @@ final class TrackSheetUITests: ITSSBUITestCase {
         let summary = trackingSummary(in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 15))
         assertSummaryFits(summary, app: app)
-        let stop = app.staticTexts["track-stop-detail"].firstMatch
+        let stop = trackingStop(in: app)
         XCTAssertFalse(stop.exists)
         let grabber = app.buttons["Sheet Grabber"].firstMatch
         XCTAssertTrue(grabber.waitForExistence(timeout: 5))
@@ -85,7 +103,7 @@ final class TrackSheetUITests: ITSSBUITestCase {
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         start.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
-        let account = app.buttons["sheet-account"]
+        let account = app.buttons["sheet-account"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 5))
         XCTAssertTrue(account.isHittable)
         capture("track-fit-accessibility-expanded-account", app: app)
@@ -101,9 +119,9 @@ final class TrackSheetUITests: ITSSBUITestCase {
                                "-ITSSBOpen", "notificationTrip",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        let stop = app.staticTexts["track-stop-detail"].firstMatch
+        let stop = trackingStop(in: app)
         XCTAssertTrue(stop.waitForExistence(timeout: 15))
-        let account = app.buttons["sheet-account"]
+        let account = app.buttons["sheet-account"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 5))
         XCTAssertTrue(account.isHittable)
         capture("track-fit-accessibility-notification-account", app: app)
@@ -112,10 +130,10 @@ final class TrackSheetUITests: ITSSBUITestCase {
     }
 
     private func assertAccountOpens(_ app: XCUIApplication) {
-        XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Account"].firstMatch.waitForExistence(timeout: 5))
         let form = app.collectionViews.firstMatch
         XCTAssertTrue(form.waitForExistence(timeout: 5))
-        let signOut = app.buttons["Sign out"]
+        let signOut = app.buttons["Sign out"].firstMatch
         // Form creates its offscreen rows lazily; large text puts this action below the initial viewport.
         for _ in 0..<6 {
             if signOut.exists, signOut.isHittable { break }
@@ -129,6 +147,11 @@ final class TrackSheetUITests: ITSSBUITestCase {
     private func trackingSummary(in app: XCUIApplication) -> XCUIElement {
         app.scrollViews["persistent-map-sheet"].firstMatch
             .otherElements["tracking-assignment-demo_assignment_001"].firstMatch
+    }
+
+    private func trackingStop(in app: XCUIApplication) -> XCUIElement {
+        app.scrollViews["persistent-map-sheet"].firstMatch
+            .staticTexts["track-stop-detail"].firstMatch
     }
 
     private func assertSummaryFits(_ summary: XCUIElement, app: XCUIApplication) {

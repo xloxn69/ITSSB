@@ -146,7 +146,13 @@ enum DomainMapping {
                 routeVersionId: ready.routeVersionId,
                 routeLabel: ready.routeLabel,
                 path: try ready.path.map { try coordinate($0.latitude, $0.longitude) },
-                assignedStop: try stop(from: ready.assignedStop, requireStatus: false)
+                assignedStop: try stop(from: ready.assignedStop, requireStatus: false),
+                stopChange: ready.stopChange.flatMap { change in
+                    guard !change.previousStopLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          let effectiveAt = try? timestamp(change.effectiveAtMs, field: "stopChange.effectiveAtMs")
+                    else { return nil }
+                    return AssignedStopChange(previousStopLabel: change.previousStopLabel, effectiveAt: effectiveAt)
+                }
             ))
         case .accessUnavailable(let denied):
             return .accessUnavailable(try reason(denied))
@@ -167,7 +173,8 @@ enum DomainMapping {
                                          studentDisplayName: item.studentDisplayName,
                                          routeLabel: item.routeLabel, stopLabel: item.stopLabel,
                                          studentId: item.studentId,
-                                         direction: item.direction.flatMap(TripDirection.init(rawValue:)))
+                                         direction: item.direction.flatMap(TripDirection.init(rawValue:)),
+                                         familyLabel: item.familyLabel)
             })
         case .accessUnavailable(let denied):
             return .accessUnavailable(try reason(denied))

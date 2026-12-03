@@ -24,8 +24,11 @@ final class InvitationScanningUITests: ITSSBUITestCase {
         app.buttons["Scan guardian invitation"].firstMatch.tap()
         let field = app.textFields["invitation.manual.guardian"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertTrue(field.isHittable)
-        expectation(for: NSPredicate(format: "value == %@", "ABCD-EFGH-JKMN-PQRS-TVWX"), evaluatedWith: field)
+        // XCTest can find the underlying field before the scanner sheet has finished dismissing.
+        let restored = NSPredicate { _, _ in
+            field.value as? String == "ABCD-EFGH-JKMN-PQRS-TVWX" && field.isHittable
+        }
+        expectation(for: restored, evaluatedWith: field)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
         XCTAssertFalse(app.buttons["Send link request"].isEnabled)
@@ -55,10 +58,10 @@ final class InvitationScanningUITests: ITSSBUITestCase {
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         field.typeText("AAAA-BBBB-CCCC-DDDD-EEEE")
-        app.buttons[title].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
-                                                           "That isn't a supported")).firstMatch
-            .waitForExistence(timeout: 5))
+        app.buttons[title].firstMatch.tap()
+        let rejection = app.staticTexts["invitation.scan.rejection"].firstMatch
+        XCTAssertTrue(rejection.waitForExistence(timeout: 5))
+        XCTAssertTrue(rejection.label.hasPrefix("That isn't a supported"))
         XCTAssertEqual(field.value as? String, "AAAA-BBBB-CCCC-DDDD-EEEE")
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
         capture("invitation-rejected-\(screen)-\(variant)", app: app)
@@ -83,12 +86,16 @@ final class InvitationScanningUITests: ITSSBUITestCase {
     func testScannerKeepsManualEscapeAtLargestText() {
         let app = launch("linkScan", variant: "cameraReady", largeText: true)
         app.buttons["Scan guardian invitation"].firstMatch.tap()
-        let manual = app.buttons["Enter code"].firstMatch
+        let manual = app.buttons["scanner.manual-entry"].firstMatch
         XCTAssertTrue(manual.waitForExistence(timeout: 5))
         if !manual.isHittable { app.swipeUp() }
         XCTAssertTrue(manual.isHittable)
         capture("invitation-scanner-large-text", app: app)
         manual.tap()
+        capture("invitation-scanner-after-manual-escape", app: app)
+        let scanner = app.navigationBars["Scan guardian invitation"].firstMatch
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: scanner)
+        waitForExpectations(timeout: 5)
         XCTAssertTrue(app.textFields["invitation.manual.guardian"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }

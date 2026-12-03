@@ -74,7 +74,7 @@ export const familyTripReceipts = {
     stopLabel: "Maple Court", state: "completed", rosterCapturedAtMs: 1795608001000,
     startedAtMs: 1795608000000, endedAtMs: 1795611600000,
     checkIn: { checkInId: "demo_correction_001", status: "not_boarded", source: "staff_correction",
-      recordedAtMs: 1795608300000, receivedAtMs: 1795608900000 },
+      recordedAtMs: 1795611700000, receivedAtMs: 1795611701000, originalRecordedAtMs: 1795608300000 },
   }, {
     runId: "demo_run_older", routeLabel: "Route 17 Morning", studentDisplayName: "Sam Example",
     stopLabel: "Oak & Pine", state: "cancelled", rosterCapturedAtMs: 1795521601000,
@@ -235,8 +235,58 @@ export const mixedRecentRuns = {
 } satisfies RecentRunsResult;
 
 export const staffTripHistoryPage = {
-  ...mixedRecentRuns, nextCursor: null,
+  ...mixedRecentRuns,
+  runs: [
+    { ...mixedRecentRuns.runs[0]!, routeVersionId: "demo_route_version_001", deviceId: "demo_device_001",
+      direction: "to_school", busLabelAtAcceptance: "Bus 12", serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200,
+      studentAttendance: { roster: { studentDisplayName: "Sam Example", stopLabel: "Oak & Pine" },
+        checkIn: { checkInId: "demo_check_in_001", status: "boarded", source: "student_qr_claim", recordedAtMs: 1795608300000, receivedAtMs: 1795608300000 } } },
+    { ...mixedRecentRuns.runs[1]!, receivedAtMs: 1795521600300 },
+  ],
+  nextCursor: null,
 } satisfies StaffTripPageResult;
+
+export const recordedRunAttendance = {
+  schemaVersion: 1,
+  status: "ready",
+  serverNowMs: 1795608900000,
+  runId: "demo_run_current",
+  routeLabel: "Route 17 Morning",
+  runState: "active",
+  startedAtMs: 1795608000000,
+  startCapturedAtMs: 1795597200000,
+  expectedRosterAvailable: true,
+  students: [],
+  history: [{ kind: "started", atMs: 1795597200000, driverName: "Dana Driver", busLabel: "Bus 12" }],
+} satisfies RunAttendanceResult;
+
+export const legacyReplacementRunAttendance = {
+  schemaVersion: 1,
+  status: "ready",
+  serverNowMs: 1795608900000,
+  runId: "demo_run_replaced",
+  routeLabel: "Route 17 Morning",
+  runState: "cancelled",
+  startedAtMs: 1795608000000,
+  students: [],
+  history: [{ kind: "cancelled", atMs: 1795608900000, byName: "Riley Staff",
+    reason: "Bus could not continue", replacementBusLabel: null, replacementSelected: true }],
+} satisfies RunAttendanceResult;
+
+export const staffTripRouteChoices = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795608900000,
+  versions: [
+    { routeVersionId: "demo_route_version_001", label: "Route 17 Morning", direction: "to_school", versionNumber: 2, terminalStopLabel: "Fictional School" },
+    { routeVersionId: "demo_route_version_legacy", label: "Route 4 Afternoon" },
+  ],
+  nextCursor: null,
+} satisfies import("./checkIns.js").StaffTripRouteChoicesResult;
+
+export const staffTripBusChoices = {
+  schemaVersion: 1, status: "ready", serverNowMs: 1795608900000,
+  names: [{ label: "Bus 12" }],
+  nextCursor: null,
+} satisfies import("./checkIns.js").StaffTripBusChoicesResult;
 
 export const staffCorrectionCommand = {
   requestId: "fictional-office-command-0001", runId: "demo_run_001", assignmentId: "demo_assignment_001",
@@ -269,9 +319,13 @@ export const checkInFixtureFiles = {
   "routeRoster.response": routeRosterResponse,
   "rosterAction.guardedCorrection.request": guardedDriverCorrection,
   "checkIns.tripPage.ready": staffTripHistoryPage,
+  "checkIns.tripRouteChoices.ready": staffTripRouteChoices,
+  "checkIns.tripBusChoices.ready": staffTripBusChoices,
   "checkIns.staffCorrect.request": staffCorrectionCommand,
   "checkIns.staffCorrect.accepted": staffCorrectionAccepted,
   "checkIns.runAttendance.legacy": legacyRunAttendance,
+  "checkIns.runAttendance.recorded": recordedRunAttendance,
+  "checkIns.runAttendance.replacement": legacyReplacementRunAttendance,
   "checkIns.recentRuns.mixed": mixedRecentRuns,
   "checkIns.record.accepted": checkInAccepted,
   "checkIns.record.alreadyRecorded": checkInAlreadyRecorded,

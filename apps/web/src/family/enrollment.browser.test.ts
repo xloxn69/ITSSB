@@ -151,7 +151,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("immutable enrollment en
     try {
       await page.goto(`${url}enrollment-test?flow=join${direction === "from_school" ? "&homeward=1" : ""}#/join`);
       await page.getByLabel("Route code", { exact: true }).fill(code);
-      await page.getByLabel("I'm a student joining my route", { exact: true }).check();
+      await page.getByLabel("I'm a student joining my route", { exact: true }).press("Space");
       const legend = page.locator("legend").filter({ hasText: direction === "from_school" ? /^Drop-off stop$/ : /^Pickup stop$/ });
       await legend.waitFor();
       expect(await legend.textContent()).toBe(direction === "from_school" ? "Drop-off stop" : "Pickup stop");

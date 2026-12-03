@@ -99,6 +99,24 @@ export interface DraftDetail extends DraftSummary {
   gapBeforeIndexes?: number[];
   stops: DraftStop[];
   checks: RouteCheck[];
+  /** Staff-only comparison. Omitted by older servers; null when no approved version exists. */
+  currentApprovedVersion?: ApprovedRouteReview | null;
+}
+
+export interface ApprovedRouteReview {
+  routeVersionId: string;
+  label: string;
+  versionNumber: number | null;
+  approvedAtMs: number | null;
+  path: RoutePoint[];
+  /** A null sequence means a legacy stop has no recorded order. */
+  stops: (Omit<DraftStop, "sequence"> & { sequence: number | null })[];
+}
+
+export interface ApproveDraftArgs {
+  draftId: string;
+  /** Optional for older clients; saved as decisionReason, never changes an earlier decision. */
+  reason?: string;
 }
 
 export type ListDraftsResult = Ready<{ drafts: DraftSummary[] }> | AccessUnavailable;
@@ -141,7 +159,7 @@ export type ReviewRefused = {
 export type ApproveDraftResult =
   | {
       schemaVersion: typeof SCHEMA_VERSION;
-      /** Also returned when the draft was already approved: approval is idempotent. */
+      /** Also returned when replaying an ordinary approval. Enrolled-stop approvals use the migration entry point. */
       status: "approved";
       serverNowMs: number;
       routeId: string;
@@ -217,8 +235,12 @@ export interface ApproveRevisionArgs {
    * moved or removed without review.
    */
   reviewedAssignmentIds: string[];
+  /** Each assignment's reviewed source stop. Older accepted approvals can be retried without it. */
+  reviewedAssignmentStops?: { assignmentId: string; stopId: string }[];
   /** Required when any entry removes children; stored on each removed assignment. */
   removalReason?: string;
+  /** Optional for older staff clients; kept as the route decision reason. */
+  reviewReason?: string;
 }
 
 export const MIGRATION_REFUSAL_CODES = [
@@ -238,7 +260,7 @@ export type MigrationRefusalCode = (typeof MIGRATION_REFUSAL_CODES)[number];
 export type ApproveRevisionResult =
   | {
       schemaVersion: typeof SCHEMA_VERSION;
-      /** Also returned for an already approved draft: approval is idempotent. */
+      /** Also returned when retrying the same recorded migration decisions. */
       status: "approved";
       serverNowMs: number;
       routeId: string;
@@ -249,6 +271,33 @@ export type ApproveRevisionResult =
       removed: number;
     }
   | { schemaVersion: typeof SCHEMA_VERSION; status: "refused"; serverNowMs: number; code: MigrationRefusalCode; message: string }
+  | AccessUnavailable;
+
+/** Staff-only scheduling command. The reviewed source version and school zone are explicit. */
+export interface ScheduleRouteRevisionArgs extends Omit<ApproveRevisionArgs, "reviewedAssignmentIds" | "reviewedAssignmentStops"> {
+  requestId: string;
+  currentVersionId: string;
+  reviewedAssignmentStops: NonNullable<ApproveRevisionArgs["reviewedAssignmentStops"]>;
+  effectiveServiceDate: string;
+  serviceTimezone: string;
+}
+
+export interface RouteRevisionSchedule {
+  scheduleId: string;
+  draftId: string;
+  effectiveServiceDate: string;
+  serviceTimezone: string;
+  effectiveAtMs: number;
+  state: "scheduled" | "waiting_for_trip" | "needs_review" | "applied" | "cancelled";
+  reviewMessage?: string;
+  appliedVersionId?: string;
+}
+
+export type RouteRevisionScheduleResult =
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "ready" | "ok"; serverNowMs: number;
+      serviceTimezone: string | null; schedule: RouteRevisionSchedule | null }
+  | { schemaVersion: typeof SCHEMA_VERSION; status: "refused"; serverNowMs: number;
+      code: MigrationRefusalCode | "invalid_effective_date" | "invalid_timezone" | "request_conflict"; message: string }
   | AccessUnavailable;
 
 // MARK: fleet:listDevices, fleet:setBusLabel, fleet:revokeDevice, fleet:listDrivers

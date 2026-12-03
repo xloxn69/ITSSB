@@ -350,6 +350,44 @@ describe("historical expected roster", () => {
     expect(await s.t.run((ctx) => ctx.db.query("runRoster").collect())).toHaveLength(3);
   });
 
+  it("preserves a historical amendment when a legacy Pi uploads a pre-close correction with an ahead clock", async () => {
+    const s = await setup();
+    const first = await s.staffClient.mutation(api.checkIns.staffRecord, {
+      runId: s.runId, assignmentId: s.firstAssignment, status: "boarded",
+    });
+    if (first.status !== "accepted" || !first.checkIn) throw new Error("Initial record refused");
+    const busEndAtMs = Date.now() + 30_000;
+    expect((await post(s.t, {
+      schemaVersion: 1, type: "endRun", requestId: "9b1f3c2e-5d4a-4e6b-8c7d-0a1b2c3d4e5f",
+      driverOperatingGrant: GRANT, runId: s.runId, capturedAtMs: busEndAtMs, lastRunSequence: null,
+    })).status).toBe(200);
+    const amendment = await s.staffClient.mutation(api.checkIns.staffCorrect, {
+      requestId: "fictional-before-late-upload", runId: s.runId, assignmentId: s.firstAssignment,
+      historicalAmendment: true, correctsCheckInId: first.checkIn.checkInId,
+      status: "not_boarded", reason: "Confirmed with the transport office",
+    });
+    if (amendment.status !== "accepted") throw new Error("Amendment refused");
+    const capturedAtMs = busEndAtMs - 5_000;
+    expect(capturedAtMs).toBeGreaterThan(amendment.checkIn.recordedAtMs);
+    const command = {
+      schemaVersion: 1, type: "correctAttendance", requestId: "fictional-late-pi-correction", driverOperatingGrant: GRANT,
+      runId: s.runId, assignmentId: s.firstAssignment, correctsCheckInId: first.checkIn.checkInId,
+      status: "boarded", reason: "Queued before close", capturedAtMs,
+    };
+    for (const attempt of [command, command]) {
+      const response = await s.t.fetch("/device/v1/roster-actions", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SECRET}`,
+        }, body: JSON.stringify(attempt),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ status: "superseded", checkIn: amendment.checkIn });
+    }
+    expect(await s.t.run((ctx) => ctx.db.query("checkIns").collect())).toHaveLength(2);
+    expect(await s.staffClient.query(api.checkIns.runAttendance, { runId: s.runId })).toMatchObject({
+      students: [{ current: amendment.checkIn }, { current: null }, { current: null }],
+    });
+  });
+
   it("keeps an authorized later rider's event without adding them to the expected count", async () => {
     const s = await setup();
     const assignmentId = await s.t.run(async (ctx) => {

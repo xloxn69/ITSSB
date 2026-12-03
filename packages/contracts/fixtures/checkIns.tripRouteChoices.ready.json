@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795608900000,
+  "versions": [
+    {
+      "routeVersionId": "demo_route_version_001",
+      "label": "Route 17 Morning",
+      "direction": "to_school",
+      "versionNumber": 2,
+      "terminalStopLabel": "Fictional School"
+    },
+    {
+      "routeVersionId": "demo_route_version_legacy",
+      "label": "Route 4 Afternoon"
+    }
+  ],
+  "nextCursor": null
+}

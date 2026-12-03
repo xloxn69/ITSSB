@@ -113,13 +113,14 @@ export class AlertsStore {
   }
 
   /** An unresolved command can only be resent with its original identity and values. */
-  async save(approachingEnabled: boolean, approachingMinutes: number): Promise<void> {
+  async save(approachingEnabled: boolean, approachingMinutes: number, tripUpdatesEnabled?: boolean): Promise<void> {
     const id = this.assignmentId;
     if (!id || !this.preference || !this.source.setPreference || !this.access.has(id)) return;
     let pending = this.pending.get(id);
     if (pending?.saving) return;
     if (!pending) {
-      pending = {command:{requestId:crypto.randomUUID(), assignmentId:id, approachingEnabled, approachingMinutes},
+      pending = {command:{requestId:crypto.randomUUID(), assignmentId:id, approachingEnabled, approachingMinutes,
+        ...(tripUpdatesEnabled === undefined ? {} : { tripUpdatesEnabled })},
         saving:false, uncertain:false};
       this.pending.set(id, pending);
     }

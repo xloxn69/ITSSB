@@ -1,7 +1,13 @@
 import type { DraftDetail } from "@itssb/contracts";
 import { describe, expect, it } from "vitest";
 import { staffFixtureSource } from "../dev/staffFixtures";
-import { draftDiagramLayout, STOP_PIN_RADIUS } from "./DraftDiagram";
+import { draftDiagramLayout, reviewGapIndexes, STOP_PIN_RADIUS } from "./DraftDiagram";
+
+it("does not render a long unsampled road as measured travel even without a GPS-loss flag", () => {
+  const path = [{ latitude: 34.1, longitude: -83.98 }, { latitude: 34.10001, longitude: -83.98 }, { latitude: 34.11, longitude: -83.98 }];
+  expect(reviewGapIndexes(path)).toEqual([2]);
+  expect(reviewGapIndexes(path, [1, 2, -1, 500])).toEqual([1, 2]);
+});
 
 function getDraft(draftId: string): Promise<DraftDetail> {
   const source = staffFixtureSource("staff");

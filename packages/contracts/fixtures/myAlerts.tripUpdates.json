@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795609085500,
+  "alerts": [
+    {
+      "alertId": "demo_alert_001",
+      "type": "approaching",
+      "assignmentId": "demo_assignment_001",
+      "runId": "demo_run_001",
+      "stopLabel": "Oak & Pine",
+      "createdAtMs": 1795609085450,
+      "predictedArrivalAtMs": 1795609325000,
+      "predictionGeneratedAtMs": 1795609085450
+    }
+  ],
+  "tripUpdates": [
+    {
+      "alertId": "demo_trip_update_002",
+      "type": "replacement_started",
+      "assignmentId": "demo_assignment_001",
+      "runId": "demo_replacement_run_001",
+      "serviceDate": "2026-11-25",
+      "serviceTimezone": "America/New_York",
+      "createdAtMs": 1795609085500
+    },
+    {
+      "alertId": "demo_trip_update_001",
+      "type": "trip_cancelled",
+      "assignmentId": "demo_assignment_001",
+      "runId": "demo_run_001",
+      "serviceDate": "2026-11-25",
+      "serviceTimezone": "America/New_York",
+      "createdAtMs": 1795609025500
+    }
+  ]
+}

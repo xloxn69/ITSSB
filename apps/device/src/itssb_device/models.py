@@ -17,6 +17,20 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class FamilyAssignmentLabels(TypedDict):
+    """Family tracking display fields. The Pi does not use this response."""
+
+    studentDisplayName: str
+    familyLabel: NotRequired[str]
+
+
+class ReviewedAssignmentStop(TypedDict):
+    """Staff route-review contract mirror. The device does not submit approvals."""
+
+    assignmentId: str
+    stopId: str
+
+
 class SchoolTransportContact(TypedDict):
     """Family contact contract mirror. The device does not make this read."""
 
@@ -24,6 +38,78 @@ class SchoolTransportContact(TypedDict):
     phone: str | None
     email: str | None
     hours: str | None
+
+
+class StartedTripIdentity(TypedDict):
+    """Driver display context from the school's exact accepted start receipt."""
+
+    routeVersionId: str
+    routeLabel: str
+    direction: Literal["to_school", "from_school"] | None
+    busLabel: str | None
+    serviceDate: str
+    serviceTimezone: str
+    startedAtMs: int
+
+
+class EnrollmentRequestDirection(TypedDict):
+    """Family request direction fields. The Pi does not use these to authorize a roster."""
+
+    direction: Literal["to_school", "from_school"]
+    requestedDirection: NotRequired[Literal["to_school", "from_school"]]
+
+
+class StaffRunHistoryEvent(TypedDict, total=False):
+    """Staff history mirror for optional replacement selection evidence."""
+
+    replacementSelected: bool
+
+
+class StaffTripCapturedRider(TypedDict):
+    studentDisplayName: str
+    stopLabel: str
+
+
+class StaffTripAttendanceRecord(TypedDict):
+    checkInId: str
+    status: Literal["boarded", "not_boarded"]
+    source: Literal["student_qr_claim", "staff_recorded", "staff_correction"]
+    recordedAtMs: int
+    receivedAtMs: int
+
+
+class StaffTripStudentAttendance(TypedDict):
+    roster: StaffTripCapturedRider | None
+    checkIn: StaffTripAttendanceRecord | None
+
+
+class StaffTripHistoryTiming(TypedDict, total=False):
+    """Additive staff history fields; the Pi does not make this read."""
+
+    serviceDate: str
+    startedAtMs: float | None
+    startCapturedAtMs: int
+    history: list[StaffRunHistoryEvent]
+    studentAttendance: StaffTripStudentAttendance
+    receivedAtMs: float
+    busLabelAtAcceptance: str | None
+    routeVersionId: str
+    deviceId: str
+    direction: Literal["to_school", "from_school"]
+
+
+class StaffTripRouteChoice(TypedDict):
+    """Approved version for the staff trip history filter; the Pi does not request it."""
+
+    routeVersionId: str
+    label: str
+    terminalStopLabel: NotRequired[str]
+    direction: NotRequired[Literal["to_school", "from_school"]]
+    versionNumber: NotRequired[int]
+
+
+class StaffTripBusChoice(TypedDict):
+    label: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +155,13 @@ class TelemetryEvent:
         }
 
 
+class AssignedStopChange(TypedDict):
+    """Optional stop-change detail on the family route wire response."""
+
+    previousStopLabel: str
+    effectiveAtMs: int
+
+
 class ServiceNotice(TypedDict):
     """School-wide family notice wire shape; the Pi does not create these notices."""
 
@@ -89,3 +182,32 @@ class FamilyAssignedStop(TypedDict):
     longitude: float
     instructions: NotRequired[str]
     status: NotRequired[Literal["upcoming", "at_stop", "passed", "unknown"]]
+
+
+class TripUpdateSummary(TypedDict):
+    """Family-only historical fact (docs/08 §9.3); never a Pi position or ETA."""
+
+    alertId: str
+    type: Literal["trip_cancelled", "replacement_started"]
+    serviceDate: NotRequired[str]
+    serviceTimezone: NotRequired[str]
+    assignmentId: str
+    runId: str
+    createdAtMs: int
+
+
+class NotificationPreference(TypedDict):
+    """Family-only preference; an older writer omits and preserves trip updates."""
+
+    assignmentId: str
+    approachingEnabled: bool
+    approachingMinutes: int
+    updatedAtMs: int | None
+    tripUpdatesEnabled: NotRequired[bool]
+
+
+class NotificationTapPayload(TypedDict):
+    """Generic APNs routing metadata. The Pi never sends or receives pushes."""
+
+    type: Literal["approaching", "trip_update"]
+    assignmentId: str
