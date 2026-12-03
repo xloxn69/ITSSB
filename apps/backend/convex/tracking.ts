@@ -117,6 +117,7 @@ const lastPosition = v.object({
 });
 
 const assignedStopFields = {
+  instructions: v.optional(v.string()),
   stopId: v.string(),
   label: v.string(),
   latitude: v.number(),
@@ -313,7 +314,7 @@ export const myRun = query({
 });
 
 export const myRoute = query({
-  args: { assignmentId: v.string() },
+  args: { assignmentId: v.string(), readKey: v.optional(v.string()) },
   returns: v.union(
     v.object({
       schemaVersion: v.literal(SCHEMA_VERSION),
@@ -353,6 +354,7 @@ export const myRoute = query({
         ? { stopChange: { previousStopLabel: change.fromStopLabel, effectiveAtMs: change.atMs } }
         : {}),
       assignedStop: {
+        ...(stop.instructions !== undefined ? { instructions: stop.instructions } : {}),
         stopId: stop._id,
         label: stop.label,
         latitude: stop.latitude,

@@ -11,7 +11,7 @@ import {
 import { POSITION_AGING_AFTER_MS, POSITION_STALE_AFTER_MS } from "@itssb/contracts";
 import { describe, expect, it } from "vitest";
 import { ageClockMs, type Instant, queryClock, type ServerClock, verifiedClock } from "./clock";
-import { MappingError, runSnapshot } from "./mapping";
+import { MappingError, routeSnapshot, runSnapshot } from "./mapping";
 import { freshnessForAge, positionFreshness, type TrackedRun } from "./model";
 import { livePresentation, showsMarker, statusCopy, updatedText, whileDisconnected } from "./presentation";
 import { reverifyOnForeground, SessionExpiredError, TRANSPORT_FAILURE, TrackStore, type TrackingSource } from "./store";
@@ -495,5 +495,21 @@ describe("server time is re-measured when the page is shown again (docs/08 §8.1
     doc.fire("visibilitychange");
     expect(store.state.kind === "tracking" && store.state.clock.kind).toBe("query");
     stop();
+  });
+});
+
+
+describe("approved school stop guidance", () => {
+  it("preserves optional instructions and keeps older responses usable", () => {
+    expect(routeSnapshot(myRouteReady)).toMatchObject({ kind: "ready", route: {
+      assignedStop: { instructions: "North corner beside the fictional library" },
+    } });
+    if (myRouteReady.status !== "ready") throw new Error("Expected ready route fixture");
+    const { instructions: _instructions, ...olderStop } = myRouteReady.assignedStop;
+    const older = routeSnapshot({ ...myRouteReady, assignedStop: olderStop });
+    expect(older.kind).toBe("ready");
+    if (older.kind !== "ready") return;
+    expect(older.route.assignedStop.instructions).toBeUndefined();
+    expect(older.route.assignedStop.stopId).toBe(myRouteReady.assignedStop.stopId);
   });
 });

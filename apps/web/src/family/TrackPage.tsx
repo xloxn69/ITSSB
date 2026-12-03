@@ -195,7 +195,7 @@ function ContextHeader({ context, childLabel }: { context: TrackContext; childLa
     <header className="stack" style={{ gap: "var(--space-xs)" }}>
       <h1>{childLabel}</h1>
       <p className="muted">
-        {directionTitle(a)} · {a.routeLabel} · Stop: {a.stopLabel}
+        {directionTitle(a)} · {a.routeLabel} · {context.routeNeedsConfirmation ? "Last confirmed stop" : "Stop"}: {a.stopLabel}
       </p>
     </header>
   );
@@ -262,8 +262,8 @@ function Tracking({
   const copy = statusCopy(presentation, run, clock, now);
   const marker = showsMarker(presentation) ? run.position : null;
   // Only while the bus is live: never while disconnected, stale, or without a GPS fix.
-  const eta = !connectionLost && presentation.kind === "live" ? etaView(run, clock, now) : null;
-  const progress = stopProgressText(run, presentation);
+  const eta = !connectionLost && !context.routeNeedsConfirmation && presentation.kind === "live" ? etaView(run, clock, now) : null;
+  const progress = context.routeNeedsConfirmation ? null : stopProgressText(run, presentation);
   const { serviceNotice } = currentNotices(context.notices, clock, now);
   const delay = reportedDelayView(run, clock, now);
   return (
@@ -306,7 +306,8 @@ function Tracking({
       <div className="track-grid">
         <section className="card" aria-label="Route map">
           {context.route ? (
-            <RouteMap route={context.route} position={marker} dimBus={connectionLost || dimsMarker(presentation)} busLabel={run.busLabel} positionAge={copy.age} />
+            <RouteMap route={context.route} position={marker} dimBus={connectionLost || dimsMarker(presentation)}
+              busLabel={run.busLabel} positionAge={copy.age} stopIsHistorical={context.routeNeedsConfirmation} />
           ) : (
             <p className="muted">The route drawing isn't available. The trip details are shown here.</p>
           )}
@@ -314,7 +315,7 @@ function Tracking({
         <section className="card">
           <dl className="facts">
             <dt>Bus</dt><dd>{run.busLabel}</dd>
-            <dt>Your stop</dt><dd>{run.assignedStop.label}</dd>
+            <dt>{context.routeNeedsConfirmation ? "Last confirmed stop" : "Your stop"}</dt><dd>{run.assignedStop.label}</dd>
             {marker && <>
               <dt>Reported at</dt><dd className="age">{capturedTime(marker.capturedAtMs)}</dd>
             </>}

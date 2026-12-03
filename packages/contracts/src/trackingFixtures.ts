@@ -251,6 +251,7 @@ export const myRouteReady: MyRouteResult = {
   path: [...DEMO_ROUTE_PATH],
   stopChange: { previousStopLabel: "Maple Court", effectiveAtMs: 1795608000000 },
   assignedStop: {
+    instructions: "North corner beside the fictional library",
     stopId: "demo_stop_003",
     label: "Oak & Pine",
     ...DEMO_ROUTE_POINTS.assignedStop,

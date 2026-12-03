@@ -132,6 +132,13 @@ struct AssignedStop: Equatable, Sendable {
     let label: String
     let coordinate: Coordinate
     let status: StopStatus
+    var instructions: String?
+
+    var schoolInstructions: String? {
+        guard let text = instructions?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else { return nil }
+        return text
+    }
 }
 
 /// A server arrival estimate (docs/08 §8). Shown only through `EtaPresentation`, which ages it.
@@ -299,6 +306,7 @@ struct AssignmentSummary: Equatable, Sendable, Identifiable {
 enum TripDirection: String, Sendable {
     case toSchool = "to_school", fromSchool = "from_school"
     var title: String { self == .toSchool ? "To school" : "From school" }
+    var stopTitle: String { self == .toSchool ? "Pickup stop" : "Drop-off stop" }
 }
 
 enum AssignmentsSnapshot: Equatable, Sendable {

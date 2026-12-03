@@ -100,8 +100,8 @@ struct ConvexLiveRunSource: LiveRunSource {
     }
 
     func route(assignmentId: String) -> AsyncThrowingStream<RouteSnapshot, Error> {
-        let args = ["assignmentId": assignmentId]
-        return mapErrors(client.subscribe("tracking:myRoute", args: args, as: MyRouteDTO.self) {
+        let args = MyRouteQueryArgs(assignmentId: assignmentId, readKey: UUID().uuidString)
+        return mapErrors(client.subscribe("tracking:myRoute", args: args.values, as: MyRouteDTO.self) {
             try DomainMapping.route(from: $0)
         })
     }

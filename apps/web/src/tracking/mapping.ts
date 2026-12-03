@@ -182,6 +182,7 @@ function stop(raw: unknown, requireStatus: boolean): AssignedStop {
   if (s.status !== undefined) status = oneOf(s.status, STOP_STATUSES, "assignedStop.status");
   else if (requireStatus) throw new MappingError("assignedStop.status");
   return {
+    ...(s.instructions === undefined ? {} : { instructions: str(s.instructions, "assignedStop.instructions") }),
     stopId: str(s.stopId, "assignedStop.stopId"),
     label: str(s.label, "assignedStop.label"),
     ...coordinate(s.latitude, s.longitude),

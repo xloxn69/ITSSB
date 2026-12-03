@@ -63,6 +63,8 @@ struct MyRouteView: View {
                 .font(AppFonts.body)
                 .foregroundStyle(AppColors.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .offline:
+            RouteOfflineView()
         case .unavailable:
             FitOrScroll {
                 VStack(spacing: AppSpacing.md) {
@@ -119,7 +121,7 @@ struct MyRouteView: View {
                     }
                 }
             }
-            assignedStopSection(route)
+            assignedStopSection(route, direction: assignment.direction)
             checkInSection(assignment)
             Section("Help") {
                 SchoolHelpLink()
@@ -137,10 +139,11 @@ struct MyRouteView: View {
         .crosswalkList()
     }
 
-    private func assignedStopSection(_ route: RouteGeometry) -> some View {
-        Section("Your stop") {
+    private func assignedStopSection(_ route: RouteGeometry, direction: TripDirection?) -> some View {
+        Section(direction?.stopTitle ?? "Assigned stop") {
             Label(route.assignedStop.label, systemImage: AppSymbols.stop)
                 .font(AppFonts.headline)
+            SchoolStopInstructions(stop: route.assignedStop)
             if let change = route.stopChange {
                 Text("School changed this stop from \(change.previousStopLabel) on "
                      + "\(change.effectiveAt.formatted(date: .abbreviated, time: .shortened)). "
@@ -192,6 +195,7 @@ struct StopDetailsView: View {
     enum Content: Equatable {
         case available(AssignedStop, routeLabel: String)
         case checking
+        case offline
         /// Access was removed or the assignment changed: no map, no directions.
         case noLongerAvailable
     }
@@ -207,17 +211,26 @@ struct StopDetailsView: View {
 
     var content: Content {
         if model.state == .loading { return .checking }
+        if model.state == .offline { return .offline }
         guard let current = model.currentStop(id: stopId) else { return .noLongerAvailable }
         return .available(current.stop, routeLabel: current.routeLabel)
     }
 
     var body: some View {
+        details
+            .navigationTitle(model.currentStop(id: stopId)?.stop.label ?? "Stop details")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var details: some View {
         switch content {
         case let .available(stop, routeLabel):
-            StopDetailsContent(stop: stop, routeLabel: routeLabel)
+            StopDetailsContent(stop: stop, routeLabel: routeLabel, direction: model.currentStop(id: stopId)?.direction)
         case .checking:
             ProgressView("Checking your stop…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .offline:
+            RouteOfflineView()
         case .noLongerAvailable:
             FitOrScroll {
                 VStack(spacing: AppSpacing.md) {
@@ -230,9 +243,23 @@ struct StopDetailsView: View {
     }
 }
 
+private struct RouteOfflineView: View {
+    var body: some View {
+        FitOrScroll {
+            VStack(spacing: AppSpacing.md) {
+                EmptyStateView("Route is offline", symbol: AppSymbols.failed,
+                               detail: "Reconnect to check your approved route and stop.",
+                               tint: AppColors.statusOffline)
+                SchoolHelpLink().buttonStyle(.secondary)
+            }
+        }
+    }
+}
+
 private struct StopDetailsContent: View {
     let stop: AssignedStop
     let routeLabel: String
+    let direction: TripDirection?
 
     var body: some View {
         List {
@@ -247,8 +274,10 @@ private struct StopDetailsContent: View {
                 .accessibilityLabel("Map of \(stop.label)")
             }
             Section {
-                LabeledContent("Stop", value: stop.label)
+                LabeledContent(direction?.stopTitle ?? "Assigned stop", value: stop.label)
+                LabeledContent("Direction", value: direction?.title ?? "Direction unavailable")
                 LabeledContent("Route", value: routeLabel)
+                SchoolStopInstructions(stop: stop)
             }
             Section {
                 Button {
@@ -263,8 +292,6 @@ private struct StopDetailsContent: View {
         }
         .font(AppFonts.body)
         .crosswalkList()
-        .navigationTitle(stop.label)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -286,5 +313,19 @@ enum WalkingDirections {
 
 #Preview { NavigationStack { MyRouteView(source: PreviewLiveRunSource(scenario: .live)) } }
 #Preview("Stop") {
-    NavigationStack { StopDetailsContent(stop: PreviewFixtures.stop, routeLabel: "Route 17 Morning") }
+    NavigationStack {
+        StopDetailsContent(stop: PreviewFixtures.stop, routeLabel: "Route 17 Morning", direction: .toSchool)
+    }
+}
+
+private struct SchoolStopInstructions: View {
+    let stop: AssignedStop
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("School stop instructions").font(AppFonts.headline)
+            Text(stop.schoolInstructions ?? "No stop instructions from the school yet.")
+                .foregroundStyle(AppColors.textSecondary)
+        }
+    }
 }
