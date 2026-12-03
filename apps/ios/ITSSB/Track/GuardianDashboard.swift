@@ -11,8 +11,9 @@ struct DashboardRow: Equatable {
     let detail: String?
     let tone: Tone
 
+    /// `onMap` is false for every trip except the one the map behind the sheet shows.
     static func make(snapshot: RunSnapshot?, failed: Bool, now: Date, connectionLost: Bool = false,
-                     receivedAt: Date? = nil) -> DashboardRow {
+                     receivedAt: Date? = nil, onMap: Bool = true) -> DashboardRow {
         if failed { return DashboardRow(status: "Couldn't load this trip", detail: nil, tone: .unknown) }
         switch snapshot {
         case nil:
@@ -37,6 +38,7 @@ struct DashboardRow: Equatable {
             }
             let presentation = LivePresentation.make(run: run, clock: clock, now: now)
             let copy = StatusCopy.make(presentation, run: run, clock: clock, now: now)
+                .onMap(onMap, stop: run.assignedStop.label)
             let notice = notices.current(at: clock.ageClock(at: now)).serviceNotice
             if let notice {
                 return DashboardRow(status: StatusCopy.noticeTitle(notice),
@@ -133,54 +135,160 @@ final class GuardianDashboardModel {
 /// I10 Guardian dashboard: every approved linked student and their own trip.
 struct GuardianDashboardView: View {
     let assignments: [AssignmentSummary]
+    /// The trip whose bus and stop the map behind the sheet shows.
+    var mapAssignmentId: String?
     @State private var model: GuardianDashboardModel
+    let onExpand: () -> Void
     let onSelect: (String) -> Void
     @Environment(\.sheetIsCollapsed) private var collapsed
 
-    init(source: any LiveRunSource, assignments: [AssignmentSummary], onSelect: @escaping (String) -> Void) {
+    private var children: [ChildTrips] { ChildTrips.groups(assignments) }
+
+    init(source: any LiveRunSource, assignments: [AssignmentSummary], mapAssignmentId: String? = nil,
+         onExpand: @escaping () -> Void, onSelect: @escaping (String) -> Void) {
         _model = State(initialValue: GuardianDashboardModel(source: source))
         self.assignments = assignments
+        self.mapAssignmentId = mapAssignmentId
+        self.onExpand = onExpand
         self.onSelect = onSelect
     }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            List {
-                ForEach(ChildTrips.groups(assignments)) { child in
-                    Section(child.label) {
-                        ForEach(child.trips) { assignment in
-                            let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
-                                            failed: model.failed.contains(assignment.assignmentId),
-                                            now: timeline.date, connectionLost: model.connectionLost,
-                                            receivedAt: model.receivedAt[assignment.assignmentId])
-                            Button { onSelect(assignment.assignmentId) } label: {
-                                StudentRow(assignment: assignment, row: row)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                        header.id("guardian-sheet-top")
+                        if !collapsed {
+                            ForEach(children) { child in
+                                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                                    Text(child.label)
+                                        .font(AppFonts.title)
+                                        .foregroundStyle(AppColors.textPrimary)
+                                        .accessibilityAddTraits(.isHeader)
+                                    ForEach(child.trips) { assignment in
+                                        let row = DashboardRow.make(snapshot: model.snapshots[assignment.assignmentId],
+                                                        failed: model.failed.contains(assignment.assignmentId),
+                                                        now: timeline.date, connectionLost: model.connectionLost,
+                                                        receivedAt: model.receivedAt[assignment.assignmentId],
+                                                        onMap: assignment.assignmentId == mapAssignmentId)
+                                        if assignment.id != child.trips.first?.id { Divider() }
+                                        Button { onSelect(assignment.assignmentId) } label: {
+                                            StudentRow(assignment: assignment, row: row)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("dashboard-trip-\(assignment.assignmentId)")
+                                    }
+                                }
+                                .cardStyle()
                             }
-                            .tint(AppColors.textPrimary)
-                            .listRowBackground(AppColors.surface)
                         }
                     }
+                    .padding(.horizontal, AppSpacing.screen)
+                    .padding(.bottom, collapsed ? AppSpacing.sheetInset : AppSpacing.lg)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .accessibilityIdentifier("guardian-dashboard")
+                .onChange(of: collapsed) { _, small in
+                    if small { reader.scrollTo("guardian-sheet-top", anchor: .top) }
                 }
             }
-            // No page background: the sheet's glass shows through, as on the trip.
-            .scrollContentBackground(.hidden)
-            .accessibilityIdentifier("persistent-map-sheet")
-            // The smallest sheet shows only the title, never rows half-cut by the tab bar.
-            .opacity(collapsed ? 0 : 1)
-            .accessibilityHidden(collapsed)
-        }
-        .safeAreaInset(edge: .top) {
-            Text("Your students")
-                .font(AppFonts.title)
-                .foregroundStyle(AppColors.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, AppSpacing.screen)
-                .padding(.top, AppSpacing.sheetInset)
-                .sheetHeader()
         }
         .onAppear { model.update(assignmentIds: assignments.map(\.assignmentId)) }
         .onChange(of: assignments.map(\.assignmentId)) { _, ids in model.update(assignmentIds: ids) }
         .onDisappear { model.stop() }
+    }
+
+    @ViewBuilder private var header: some View {
+        if collapsed {
+            Button(action: onExpand) { compactHeader }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("guardian-compact-summary")
+                .sheetHeader()
+                .accessibilityHint("Shows the students' approved trips")
+        } else {
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text("Your students").font(AppFonts.title)
+                Text(mapCaption.map { "The map shows \($0). Choose a trip to see its bus." }
+                     ?? "Choose a trip to see its bus on the map.")
+                    .font(AppFonts.callout)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+            .foregroundStyle(AppColors.textPrimary)
+            .padding(.top, AppSpacing.sheetInset)
+            .background(alignment: .topLeading) {
+                compactHeader.hidden().allowsHitTesting(false).accessibilityHidden(true).sheetHeader()
+            }
+        }
+    }
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var compactHeader: some View {
+        Group {
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                    compactStudents
+                    compactAction
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: AppSpacing.md) {
+                        compactStudents
+                        Spacer(minLength: 0)
+                        compactAction
+                    }
+                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                        compactStudents
+                        compactAction
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, AppSpacing.sheetInset)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var compactStudents: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+            Text("Your students")
+                .font(AppFonts.footnote)
+                .foregroundStyle(AppColors.textSecondary)
+            Text(children.prefix(2).map(\.label).joined(separator: " · "))
+                .font(AppFonts.headline)
+                .foregroundStyle(AppColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if children.count > 2 {
+                Text("+\(children.count - 2) more")
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+            // Collapsed, the map is the main answer: say whose bus it is.
+            if let mapCaption {
+                Label("Map: \(mapCaption)", systemImage: AppSymbols.routeTab)
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+        }
+    }
+
+    /// "Sam Example · To school" for the trip the map shows, or nil when it shows none.
+    private var mapCaption: String? {
+        guard let id = mapAssignmentId,
+              let assignment = assignments.first(where: { $0.assignmentId == id }) else { return nil }
+        return "\(ChildTrips.label(for: assignment, in: assignments)) · \(assignment.directionTitle)"
+    }
+
+    private var compactAction: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Text("View trips")
+            Image(systemName: AppSymbols.chevron)
+                .accessibilityHidden(true)
+        }
+        .font(AppFonts.subheadline.weight(.semibold))
+        .foregroundStyle(AppColors.brandText)
     }
 }
 
@@ -194,7 +302,7 @@ private struct StudentRow: View {
                 Text(assignment.directionTitle)
                     .font(AppFonts.headline)
                     .foregroundStyle(AppColors.textPrimary)
-                Text("\(assignment.routeLabel) · \(assignment.stopLabel)")
+                Text(assignment.routeLabel)
                     .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
                 Text(row.status)
@@ -206,6 +314,9 @@ private struct StudentRow: View {
                         .foregroundStyle(color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Label(assignment.stopLabel, systemImage: AppSymbols.stop)
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
             }
             Spacer()
             Image(systemName: AppSymbols.chevron)
@@ -213,6 +324,8 @@ private struct StudentRow: View {
                 .foregroundStyle(AppColors.textSecondary)
                 .accessibilityHidden(true)
         }
+        .frame(minHeight: AppSpacing.touchTarget)
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
@@ -233,5 +346,14 @@ enum CheckInEntry: Equatable {
                      presentation: LivePresentation) -> CheckInEntry {
         guard relationship == .self, run.state == .active else { return .none }
         return run.assignedStop.status == .atStop && presentation.supportsCurrentProximity ? .atStop : .available
+    }
+}
+
+private extension StatusCopy {
+    /// Only the trip on the map may say it is shown there.
+    func onMap(_ onMap: Bool, stop: String) -> StatusCopy {
+        guard !onMap, detail.hasPrefix("Shown on the map") else { return self }
+        return StatusCopy(title: title, detail: "Your stop, \(stop). Choose this trip to see it on the map.",
+                          age: age, systemImage: systemImage, tone: tone)
     }
 }

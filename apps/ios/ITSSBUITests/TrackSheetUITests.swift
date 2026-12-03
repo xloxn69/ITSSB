@@ -103,11 +103,8 @@ final class TrackSheetUITests: ITSSBUITestCase {
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         start.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
-        let account = app.buttons["sheet-account"].firstMatch
-        XCTAssertTrue(account.waitForExistence(timeout: 5))
-        XCTAssertTrue(account.isHittable)
-        capture("track-fit-accessibility-expanded-account", app: app)
-        account.tap()
+        capture("track-fit-accessibility-expanded", app: app)
+        collapseAndOpenMapAccount(app)
         assertAccountOpens(app)
     }
 
@@ -121,12 +118,23 @@ final class TrackSheetUITests: ITSSBUITestCase {
         app.launch()
         let stop = trackingStop(in: app)
         XCTAssertTrue(stop.waitForExistence(timeout: 15))
-        let account = app.buttons["sheet-account"].firstMatch
-        XCTAssertTrue(account.waitForExistence(timeout: 5))
-        XCTAssertTrue(account.isHittable)
-        capture("track-fit-accessibility-notification-account", app: app)
-        account.tap()
+        capture("track-fit-accessibility-notification", app: app)
+        collapseAndOpenMapAccount(app)
         assertAccountOpens(app)
+    }
+
+    private func collapseAndOpenMapAccount(_ app: XCUIApplication) {
+        let grabber = app.buttons["Sheet Grabber"].firstMatch
+        XCTAssertTrue(grabber.waitForExistence(timeout: 5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: end)
+        // Accessibility hit testing over the sheet's container is not what a finger meets:
+        // tap the visible button, and assertAccountOpens proves the tap reached it.
+        let account = app.buttons["map-account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.frame.contains(account.frame), "The map's Account button must be on screen")
+        account.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func assertAccountOpens(_ app: XCUIApplication) {

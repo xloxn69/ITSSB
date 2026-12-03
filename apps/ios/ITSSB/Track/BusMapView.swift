@@ -20,6 +20,10 @@ struct BusMapView: View {
     var framesApprovedPath = false
     /// A noninteractive overview inside the full-height trip sheet.
     var isPreview = false
+    var bottomMapInset: CGFloat = 0
+    /// The full sheet covers the map below its toolbar row, including the compass.
+    var controlsCovered = false
+    @Namespace private var controlsScope
 
     /// Transient camera state belongs to the map (docs/06 §6).
     @State private var camera: MapCameraPosition = .automatic
@@ -29,15 +33,38 @@ struct BusMapView: View {
 
     var body: some View {
         map
+            // The camera uses the visible area; the compass stays anchored to the map shell.
+            .safeAreaPadding(.bottom, bottomMapInset)
+            .overlay(alignment: .topTrailing) {
+                if !isPreview {
+                    MapCompass(scope: controlsScope)
+                        .padding(AppSpacing.sm)
+                        .accessibilityHidden(controlsCovered)
+                }
+            }
+            .mapScope(controlsScope)
             .toolbar {
                 if !isPreview {
-                    ToolbarItem(placement: .topBarTrailing) { followButton }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        followButton
+                    }
                 }
             }
     }
 
+    /// Covers the whole map without crossing the antimeridian or the poles.
+    private static let worldTint = [
+        CLLocationCoordinate2D(latitude: 85, longitude: -179.9),
+        CLLocationCoordinate2D(latitude: 85, longitude: 179.9),
+        CLLocationCoordinate2D(latitude: -85, longitude: 179.9),
+        CLLocationCoordinate2D(latitude: -85, longitude: -179.9)
+    ]
+
     private var map: some View {
-        Map(position: $camera, interactionModes: isPreview ? [] : .all) {
+        Map(position: $camera, interactionModes: isPreview ? [] : .all, scope: controlsScope) {
+            // Tints the base map only: everything declared after it draws on top.
+            MapPolygon(coordinates: Self.worldTint)
+                .foregroundStyle(AppColors.mapTint)
             if let route, route.path.count > 1 {
                 MapPolyline(coordinates: route.path.map(\.location))
                     .stroke(AppColors.route, style: StrokeStyle(lineWidth: AppSpacing.routeLine,
@@ -61,9 +88,8 @@ struct BusMapView: View {
                 .annotationTitles(.hidden)
             }
         }
-        // Standard colors, like Apple Maps; no points of interest, so the route, the stop and the bus stand out.
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .mapControls { if !isPreview { MapCompass() } }
+        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapControls { }
         .onMapCameraChange(frequency: .onEnd) { _ in
             if camera.positionedByUser { following = false }
         }
@@ -87,19 +113,23 @@ struct BusMapView: View {
     }
 
     @ViewBuilder private var followButton: some View {
-        if let bus, !following {
-            Button {
-                following = true
-                let motion = MapMotion.followTransaction(systemReduceMotion: systemReduceMotion,
-                                                         appReduceMotion: appReduceMotion)
-                withTransaction(motion) {
-                    camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
-                }
-            } label: {
+        if bus != nil, !following {
+            Button(action: followBus) {
                 Label(isCurrent ? "Follow bus" : "Show last position", systemImage: AppSymbols.followBus)
             }
             .labelStyle(.iconOnly)
             .accessibilityLabel(isCurrent ? "Follow bus" : "Show last position")
+            .accessibilityIdentifier("map-follow")
+        }
+    }
+
+    private func followBus() {
+        guard let bus else { return }
+        following = true
+        let motion = MapMotion.followTransaction(systemReduceMotion: systemReduceMotion,
+                                                 appReduceMotion: appReduceMotion)
+        withTransaction(motion) {
+            camera = .camera(MapCamera(centerCoordinate: bus.location, distance: 1500))
         }
     }
 }

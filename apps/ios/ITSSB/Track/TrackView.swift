@@ -14,6 +14,8 @@ import SwiftUI
 struct TrackMap: View {
     let model: TrackViewModel
     var isPreview = false
+    var bottomMapInset: CGFloat = 0
+    var controlsCovered = false
 
     var body: some View {
         switch model.state {
@@ -26,13 +28,15 @@ struct TrackMap: View {
                            bus: presentation.showsMarker ? run.position : nil,
                            busLabel: run.busLabel, busTone: presentation.markerTone,
                            busAge: run.position?.age(at: timeline.date, clock: clock),
-                           framesApprovedPath: isPreview, isPreview: isPreview)
+                           framesApprovedPath: isPreview, isPreview: isPreview,
+                           bottomMapInset: bottomMapInset, controlsCovered: controlsCovered)
             }
         case let .noActiveRun(context, _):
             if let route = context.route {
                 // The approved route and stop stay useful; there is no bus marker.
                 BusMapView(route: route, stop: route.assignedStop, bus: nil,
-                           framesApprovedPath: isPreview, isPreview: isPreview)
+                           framesApprovedPath: isPreview, isPreview: isPreview,
+                           bottomMapInset: bottomMapInset, controlsCovered: controlsCovered)
             } else {
                 AppColors.background
             }
@@ -53,6 +57,7 @@ struct TrackView: View {
     let enrollment: (any EnrollmentSource)?
     let onSignIn: () -> Void
     var onSetup: ((FamilyScreen) -> Void)?
+    var onExpandSheet: () -> Void = {}
     @State private var checkingIn = false
     @Environment(\.sheetCollapsedHeight) private var reportCollapsedHeight
     @State private var headerBottom: CGFloat = 0
@@ -72,7 +77,9 @@ struct TrackView: View {
                     showsDashboard = false
                 }
             } else if showsDashboard, model.dashboardAvailable {
-                GuardianDashboardView(source: source, assignments: model.assignments) { id in
+                GuardianDashboardView(source: source, assignments: model.assignments,
+                                      mapAssignmentId: model.state.displayedMapAssignmentId,
+                                      onExpand: onExpandSheet) { id in
                     model.select(assignmentId: id)
                     showsDashboard = false
                 }
