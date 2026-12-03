@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { qrMatrix } from "./qr.js";
 import { selectScreen } from "./screens.js";
 import type { DeviceSnapshot } from "./snapshot.js";
@@ -162,11 +162,15 @@ describe("QR expiry", () => {
 describe("roster wording", () => {
   it("names each source the way the record supports", () => {
     expect(SOURCE_LABELS).toEqual({
-      student_qr_claim: "Student checked in",
+      student_qr_claim: "Student QR claim",
       staff_recorded: "Staff recorded",
       staff_correction: "Staff correction",
     });
-    expect(checkInText(roster.students[0]?.checkIn ?? null)).toBe("Boarded · Student checked in");
+    const scan = roster.students[0]?.checkIn;
+    assert(scan);
+    expect(checkInText(scan)).toBe("Checked in · Student QR claim");
+    expect(checkInText({ ...scan, source: "staff_recorded" })).toBe("Boarded · Staff recorded");
+    expect(checkInText({ ...scan, source: "staff_correction", status: "not_boarded" })).toBe("Not boarded · Staff correction");
     expect(checkInText(null)).toBe("Expected · no record yet");
   });
 
@@ -219,7 +223,7 @@ describe("roster wording", () => {
       details: { status: "not_boarded" },
       checkIn: { checkInId: "demo_check_in_001", status: "boarded", source: "student_qr_claim", recordedAtMs: 1, receivedAtMs: 1 },
     });
-    expect(syncLabel(a)).toBe("Synced · already recorded: Boarded · Student checked in");
+    expect(syncLabel(a)).toBe("Synced · already recorded: Checked in · Student QR claim");
   });
 });
 
