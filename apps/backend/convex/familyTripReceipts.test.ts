@@ -106,7 +106,7 @@ describe("bounded family trip receipts", () => {
   it("checks current authorization before touching a malformed cursor or exposing any rows", async () => {
     const s = await setup(); await trip(s, 1);
     for (const client of [s.t, s.otherClient]) {
-      const result = await client.query(api.checkIns.receiptsForAssignment, { assignmentId: s.assignment, cursor: "invalid" });
+      const result = await client.query(api.checkIns.receiptsForAssignment, { assignmentId: s.assignment, cursor: "invalid", readKey: "reconnected" });
       expect(result.status).toBe("access_unavailable"); expect(result).not.toHaveProperty("receipts");
     }
     await s.t.run(ctx => ctx.db.patch(s.link, { status: "revoked" }));

@@ -15,6 +15,17 @@ from typing import Any, Literal, NotRequired, TypedDict
 FixMode = Literal[2, 3]
 
 
+class AssignmentCheckInArgs(TypedDict):
+    """Arguments for a family check-in read, which the Pi does not call."""
+
+    assignmentId: str
+    readKey: NotRequired[str]
+
+
+class FamilyTripReceiptsArgs(AssignmentCheckInArgs):
+    cursor: NotRequired[str]
+
+
 class FamilyAssignmentLabels(TypedDict):
     """Family tracking display fields. The Pi does not use this response."""
 

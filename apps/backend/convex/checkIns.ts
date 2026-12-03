@@ -118,7 +118,7 @@ export const record = mutation({
 
 /** The current check-in for a trackable assignment's active run (student or guardian). */
 export const forAssignment = query({
-  args: { assignmentId: v.string() },
+  args: { assignmentId: v.string(), readKey: v.optional(v.string()) },
   handler: async (ctx, { assignmentId }): Promise<AssignmentCheckInResult> => {
     const user = await getUser(ctx);
     if (!user) return denied(await missingUserReason(ctx));
@@ -144,7 +144,7 @@ export const forAssignment = query({
 
 /** Family history is authority plus frozen membership, never today's roster rebuilt in the past. */
 export const receiptsForAssignment = query({
-  args: { assignmentId: v.string(), cursor: v.optional(v.string()) },
+  args: { assignmentId: v.string(), cursor: v.optional(v.string()), readKey: v.optional(v.string()) },
   handler: async (ctx, { assignmentId, cursor }): Promise<FamilyTripReceiptsResult> => {
     const user = await getUser(ctx);
     if (!user) return denied(await missingUserReason(ctx));

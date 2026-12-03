@@ -260,9 +260,11 @@ final class TrackViewModelTests: XCTestCase {
         source.setConnected(false)
         let lost = await eventually { model.connectionLost }
         XCTAssertTrue(lost)
+        XCTAssertEqual(model.receiptReadRevision, 0)
         source.setConnected(true)
         let back = await eventually { !model.connectionLost }
         XCTAssertTrue(back)
+        XCTAssertEqual(model.receiptReadRevision, 1)
     }
 
     func testStopForgetsTheConnectionState() async {

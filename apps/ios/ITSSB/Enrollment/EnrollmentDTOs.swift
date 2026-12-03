@@ -102,6 +102,19 @@ struct AssignmentCheckInDTO: Decodable {
 }
 
 /// `checkIns:receiptsForAssignment`; read-only historical facts, never current custody.
+struct FamilyCheckInQueryArgs {
+    let assignmentId: String
+    var cursor: String?
+    var readKey: String?
+
+    var values: [String: String] {
+        var args = ["assignmentId": assignmentId]
+        args["cursor"] = cursor
+        args["readKey"] = readKey
+        return args
+    }
+}
+
 struct FamilyTripReceiptDTO: Decodable {
     let runId: String
     let routeLabel: String

@@ -138,17 +138,23 @@ struct GuardianDashboardView: View {
     @Environment(\.sheetIsCollapsed) private var collapsed
 
     var receipts: (any FamilyReceiptSource)?
+    let receiptReadRevision: Int
+    let onReceiptHistory: (AssignmentSummary) -> Void
     var isActive = true
     var connectionLost = false
 
     init(source: any LiveRunSource, assignments: [AssignmentSummary],
          receipts: (any FamilyReceiptSource)? = nil, isActive: Bool = true,
-         connectionLost: Bool = false, onSelect: @escaping (String) -> Void) {
+         connectionLost: Bool = false, receiptReadRevision: Int = 0,
+         onReceiptHistory: @escaping (AssignmentSummary) -> Void = { _ in },
+         onSelect: @escaping (String) -> Void) {
         _model = State(initialValue: GuardianDashboardModel(source: source))
         self.assignments = assignments
         self.receipts = receipts
         self.isActive = isActive
         self.connectionLost = connectionLost
+        self.receiptReadRevision = receiptReadRevision
+        self.onReceiptHistory = onReceiptHistory
         self.onSelect = onSelect
     }
 
@@ -201,7 +207,8 @@ struct GuardianDashboardView: View {
                                                      displayedRunId: displayedRunId(for: assignment.assignmentId),
                                                      source: receipts,
                                                      isActive: isActive,
-                                                     connectionLost: connectionLost)
+                                                     connectionLost: connectionLost,
+                                                     readRevision: receiptReadRevision, onHistory: onReceiptHistory)
                                     .id(assignment.assignmentId)
                             }
                         }

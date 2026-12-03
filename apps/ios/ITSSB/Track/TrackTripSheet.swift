@@ -18,6 +18,8 @@ struct TripSheet: View {
     var receiptRunId: String?
     var receiptsAreActive = true
     var connectionLost = false
+    var receiptReadRevision = 0
+    var onReceiptHistory: (AssignmentSummary) -> Void = { _ in }
     var checkIn: CheckInEntry = .none
     var onCheckIn: () -> Void = {}
     @Environment(\.sheetIsCollapsed) private var collapsed
@@ -53,7 +55,8 @@ struct TripSheet: View {
                         if let receiptSource {
                             FamilyReceiptSummary(assignment: context.assignment, displayedRunId: receiptRunId,
                                                  source: receiptSource,
-                                                 isActive: receiptsAreActive, connectionLost: connectionLost)
+                                                 isActive: receiptsAreActive, connectionLost: connectionLost,
+                                                 readRevision: receiptReadRevision, onHistory: onReceiptHistory)
                                 .id(context.assignment.assignmentId)
                                 .padding(AppSpacing.lg)
                                 .background(AppColors.surfaceMuted,

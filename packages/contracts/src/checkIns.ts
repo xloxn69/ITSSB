@@ -86,6 +86,16 @@ export type RecordCheckInResult =
 
 // MARK: checkIns:forAssignment (student or guardian)
 
+export interface AssignmentCheckInArgs {
+  assignmentId: string;
+  /** Separates subscriptions that need a fresh server response. */
+  readKey?: string;
+}
+
+export interface FamilyTripReceiptsArgs extends AssignmentCheckInArgs {
+  cursor?: string;
+}
+
 export type AssignmentCheckInResult =
   | (Envelope & {
       status: "ready";

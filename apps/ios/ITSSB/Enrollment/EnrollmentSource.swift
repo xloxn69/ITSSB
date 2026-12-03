@@ -83,14 +83,14 @@ final class ConvexEnrollmentSource: EnrollmentSource, FamilyReceiptSource, @unch
     }
 
     func tripCheckIn(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
-        subscribe("checkIns:forAssignment", ["assignmentId": assignmentId], AssignmentCheckInDTO.self,
-                  EnrollmentMapping.tripCheckIn)
+        let args = FamilyCheckInQueryArgs(assignmentId: assignmentId, readKey: UUID().uuidString)
+        return subscribe("checkIns:forAssignment", args.values, AssignmentCheckInDTO.self,
+                         EnrollmentMapping.tripCheckIn)
     }
 
     func receipts(assignmentId: String, cursor: String?) -> AsyncThrowingStream<FamilyReceiptPage, Error> {
-        var args = ["assignmentId": assignmentId]
-        if let cursor { args["cursor"] = cursor }
-        return subscribe("checkIns:receiptsForAssignment", args, FamilyTripReceiptsDTO.self,
+        let args = FamilyCheckInQueryArgs(assignmentId: assignmentId, cursor: cursor, readKey: UUID().uuidString)
+        return subscribe("checkIns:receiptsForAssignment", args.values, FamilyTripReceiptsDTO.self,
                          EnrollmentMapping.receipts)
     }
 

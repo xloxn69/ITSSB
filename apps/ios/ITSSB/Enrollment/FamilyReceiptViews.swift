@@ -8,9 +8,11 @@ struct FamilyReceiptSummary: View {
     let source: any FamilyReceiptSource
     var isActive = true
     var connectionLost = false
+    var readRevision = 0
+    @State private var lastReadRevision: Int?
+    let onHistory: (AssignmentSummary) -> Void
     @State private var model = CurrentFamilyRecordModel()
     @State private var attempt = 0
-    @State private var history: ReceiptDestination?
     #if DEBUG
     @State private var openedFixture = false
     #endif
@@ -23,37 +25,40 @@ struct FamilyReceiptSummary: View {
             current
             Text("A record does not confirm who is on the bus now.")
                 .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
-            Button("Recent trip records") { history = ReceiptDestination(assignment: assignment) }
+            Button("Recent trip records") { onHistory(assignment) }
                 .buttonStyle(.secondary)
                 .accessibilityIdentifier("family-receipts-\(assignment.assignmentId)")
         }
         .font(AppFonts.callout)
         .foregroundStyle(AppColors.textPrimary)
-        .task(id: "\(assignment.assignmentId):\(isActive):\(scenePhase == .active):\(attempt)") {
-            guard isActive, scenePhase == .active else { model.clear(); history = nil; return }
+        .task(id: "\(assignment.assignmentId):\(isActive):\(scenePhase == .active)"
+                  + ":\(connectionLost):\(readRevision):\(attempt)") {
+            guard isActive, scenePhase == .active else { model.clear(); return }
             #if DEBUG
             if !openedFixture {
                 openedFixture = true
                 let args = ProcessInfo.processInfo.arguments
                 if let index = args.firstIndex(of: "-ITSSBReceiptHistory"), index + 1 < args.count,
-                   args[index + 1] == assignment.assignmentId { history = ReceiptDestination(assignment: assignment) }
+                   args[index + 1] == assignment.assignmentId { onHistory(assignment) }
             }
             #endif
+            guard !connectionLost else { return }
+            model.clear()
+            lastReadRevision = readRevision
             await model.watch(source: source, assignmentId: assignment.assignmentId)
-        }
-        .sheet(item: $history) { destination in
-            NavigationStack {
-                FamilyReceiptHistory(assignment: destination.assignment, source: source,
-                                     connectionLost: connectionLost)
-                    .toolbar { Button("Done") { history = nil } }
-            }
         }
     }
 
     @ViewBuilder private var current: some View {
-        switch model.displayedState(for: displayedRunId) {
+        let result = connectionLost || lastReadRevision == readRevision
+            ? model.displayedState(for: displayedRunId) : .loading
+        switch result {
         case .loading:
-            ProgressView("Loading check-in record…")
+            if connectionLost {
+                Text("Reconnect to check for a record.")
+            } else {
+                ProgressView("Loading check-in record…")
+            }
         case let .ready(trip):
             if let record = trip.record {
                 FamilyReceiptRecord(record: record)
@@ -71,18 +76,18 @@ struct FamilyReceiptSummary: View {
     }
 }
 
-private struct ReceiptDestination: Identifiable {
-    let assignment: AssignmentSummary
-    var id: String { assignment.assignmentId }
-}
-
 struct FamilyReceiptRecord: View {
     let record: CheckInRecord
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xxs) {
             Text(record.familyReceiptTitle).font(AppFonts.headline)
-            Text("Recorded \(record.recordedAt.formatted(date: .abbreviated, time: .shortened))")
+            if let original = record.originalRecordedAt {
+                Text("Amended \(record.recordedAt.formatted(date: .abbreviated, time: .shortened))")
+                Text("Original record \(original.formatted(date: .abbreviated, time: .shortened))")
+            } else {
+                Text("Recorded \(record.recordedAt.formatted(date: .abbreviated, time: .shortened))")
+            }
             if let received = record.receivedAt {
                 Text("Received by school \(received.formatted(date: .abbreviated, time: .shortened))")
                     .foregroundStyle(AppColors.textSecondary)
@@ -97,6 +102,8 @@ struct FamilyReceiptHistory: View {
     let assignment: AssignmentSummary
     let source: any FamilyReceiptSource
     var connectionLost = false
+    var readRevision = 0
+    @State private var lastReadRevision: Int?
     @State private var model = FamilyReceiptHistoryModel()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -124,14 +131,22 @@ struct FamilyReceiptHistory: View {
         .safeAreaInset(edge: .bottom) { pagination }
         .navigationTitle("Recent trip records")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: "\(assignment.assignmentId):\(model.attempt):\(scenePhase == .active)") {
+        .task(id: "\(assignment.assignmentId):\(model.attempt):\(scenePhase == .active)"
+                  + ":\(connectionLost):\(readRevision)") {
             guard scenePhase == .active else { model.clear(); return }
+            guard !connectionLost else { return }
+            model.clear()
+            lastReadRevision = readRevision
             await model.watch(source: source, assignmentId: assignment.assignmentId)
         }
     }
 
+    private var pageState: FamilyReceiptState<FamilyReceiptPage> {
+        connectionLost || lastReadRevision == readRevision ? model.state : .loading
+    }
+
     @ViewBuilder private var pagination: some View {
-        if case let .ready(page) = model.state, !model.previous.isEmpty || page.nextCursor != nil {
+        if !connectionLost, case let .ready(page) = pageState, !model.previous.isEmpty || page.nextCursor != nil {
             HStack(spacing: AppSpacing.sm) {
                 Button("Newer trips") { model.back() }.disabled(model.previous.isEmpty)
                 Button("Older trips") { model.next() }.disabled(page.nextCursor == nil)
@@ -139,7 +154,7 @@ struct FamilyReceiptHistory: View {
             .buttonStyle(.secondary)
             .padding(AppSpacing.screen)
             .background(AppColors.surface)
-        } else if case .failed = model.state, !model.previous.isEmpty {
+        } else if !connectionLost, case .failed = pageState, !model.previous.isEmpty {
             Button("Newer trips") { model.back() }
                 .buttonStyle(.secondary)
                 .padding(AppSpacing.screen)
@@ -149,9 +164,15 @@ struct FamilyReceiptHistory: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch model.state {
+        switch pageState {
         case .loading:
-            Section { ProgressView("Loading trip records…") }
+            Section {
+                if connectionLost {
+                    Text("Reconnect to load trip records.")
+                } else {
+                    ProgressView("Loading trip records…")
+                }
+            }
         case let .ready(page):
             if page.receipts.isEmpty {
                 Section {
