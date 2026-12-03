@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import myAlertsEmpty from "../fixtures/myAlerts.empty.json" with { type: "json" };
+import myAlertsTripUpdates from "../fixtures/myAlerts.tripUpdates.json" with { type: "json" };
+import myPreferenceTripUpdates from "../fixtures/myPreference.tripUpdates.json" with { type: "json" };
 import myAlertsReady from "../fixtures/myAlerts.ready.json" with { type: "json" };
 import myPreferenceDefault from "../fixtures/myPreference.default.json" with { type: "json" };
 import myPreferenceReady from "../fixtures/myPreference.ready.json" with { type: "json" };
@@ -14,6 +16,8 @@ const json: Record<keyof typeof notificationFixtureFiles, unknown> = {
   "registerDevice.registered": registerDeviceRegistered,
   "myAlerts.ready": myAlertsReady,
   "myAlerts.empty": myAlertsEmpty,
+  "myAlerts.tripUpdates": myAlertsTripUpdates,
+  "myPreference.tripUpdates": myPreferenceTripUpdates,
 };
 
 describe("notification fixtures", () => {

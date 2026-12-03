@@ -6,8 +6,8 @@ final class FamilyAccessUITests: ITSSBUITestCase {
     func testStudentCanOpenRouteInvitationDirectlyFromTrack() {
         let (app, joinRoute) = launch(variant: "empty")
         joinRoute.tap()
-        XCTAssertTrue(app.navigationBars["Join a route"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["Route invitation code"].exists)
+        XCTAssertTrue(app.navigationBars["Join a route"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["invitation.manual.route"].firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Request sent"].exists)
         capture("first-use-route-invitation", app: app)
     }
@@ -23,15 +23,16 @@ final class FamilyAccessUITests: ITSSBUITestCase {
 
     func testRelaunchWhilePendingKeepsSchoolDecisionAndHistoryReachable() {
         let app = launch(variant: "normal", scenario: "accessUnavailable").app
-        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 5))
+        let setup = app.scrollViews["family-access-setup"].firstMatch
+        XCTAssertTrue(setup.staticTexts["Waiting for the school"].firstMatch.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.staticTexts["Waiting for the school"].waitForExistence(timeout: 10))
+        XCTAssertTrue(setup.staticTexts["Waiting for the school"].firstMatch.waitForExistence(timeout: 10))
         capture("first-use-pending-after-relaunch", app: app)
-        app.buttons["View my requests"].tap()
-        XCTAssertTrue(app.navigationBars["My requests"].waitForExistence(timeout: 5))
+        setup.buttons["View my requests"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["My requests"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
-        XCTAssertFalse(app.buttons["Check in"].exists)
+        XCTAssertFalse(app.buttons["Check in"].firstMatch.exists)
     }
 
     func testRequestFailureDoesNotClaimNoRequestsAndCanRecover() {
@@ -68,7 +69,7 @@ final class FamilyAccessUITests: ITSSBUITestCase {
         XCTAssertGreaterThanOrEqual(explanationFrame.minX, appFrame.minX)
         XCTAssertLessThanOrEqual(explanationFrame.maxX, appFrame.maxX)
         XCTAssertLessThanOrEqual(explanationFrame.maxY, requestsFrame.minY)
-        XCTAssertFalse(app.buttons["Check in"].exists)
+        XCTAssertFalse(app.buttons["Check in"].firstMatch.exists)
         XCTAssertTrue(requests.isHittable)
         capture("first-use-denied-before-requests", app: app)
         requests.tap()
@@ -83,16 +84,21 @@ final class FamilyAccessUITests: ITSSBUITestCase {
         app.launchArguments = ["-ITSSBScenario", "accessDenied", "-ITSSBEnrollmentVariant", "empty",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Tracking not available"].waitForExistence(timeout: 15))
-        let scroll = app.scrollViews.firstMatch
-        let link = app.buttons["Link a student"]
-        for _ in 0..<4 where !link.isHittable { scroll.swipeUp() }
+        let scroll = app.scrollViews["track-state-message"].firstMatch
+        XCTAssertTrue(scroll.staticTexts["Tracking not available"].firstMatch.waitForExistence(timeout: 15))
+        let link = scroll.buttons.matching(identifier: "family-invitation-link").firstMatch
+        for _ in 0..<4 where !link.isHittable || !scroll.frame.contains(link.frame) { scroll.swipeUp() }
+        // Dismiss only the system setup banner observed during this installed flow.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let banner = system.staticTexts["Ready for Apple Intelligence"].firstMatch
+        if banner.exists { banner.swipeUp() }
         XCTAssertTrue(link.isHittable)
+        XCTAssertTrue(scroll.frame.contains(link.frame), "The full invitation action should fit inside the scroll view")
         capture("first-use-denied-largest-text-actions", app: app)
         link.tap()
-        XCTAssertTrue(app.navigationBars["Link a student"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["Guardian invitation code"].exists)
-        XCTAssertFalse(app.staticTexts["Request sent"].exists)
+        XCTAssertTrue(app.navigationBars["Link a student"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Guardian invitation code"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["Request sent"].firstMatch.exists)
     }
 
     private func launch(variant: String, scenario: String = "accessDenied")

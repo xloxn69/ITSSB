@@ -6,7 +6,7 @@ final class AlertInboxUITests: ITSSBUITestCase {
     func testAlertOpensItsExactTrip() {
         continueAfterFailure = false
         let app = XCUIApplication.itssb()
-        defer { app.terminate() }
+        addTeardownBlock { app.terminate() }
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
         let namespace = UUID().uuidString
         app.launchEnvironment["ITSSB_INBOX_FIXTURE_NAMESPACE"] = namespace
@@ -14,7 +14,7 @@ final class AlertInboxUITests: ITSSBUITestCase {
         app.launch()
 
         let alertId = "inbox-alert-inbox_0_inbox_sam_pm_\(namespace)"
-        let row = app.buttons[alertId]
+        let row = app.buttons[alertId].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         let label = row.label
         XCTAssertTrue(label.contains("Sam Example"))
@@ -24,7 +24,7 @@ final class AlertInboxUITests: ITSSBUITestCase {
         capture("inbox-before-open", app: app)
         row.tap()
 
-        let currentTrip = app.buttons["View current trip"]
+        let currentTrip = app.buttons["View current trip"].firstMatch
         XCTAssertTrue(currentTrip.waitForExistence(timeout: 10))
         capture("inbox-opened-detail", app: app)
         assertDetailContains("Sam Example", app: app)
@@ -40,23 +40,23 @@ final class AlertInboxUITests: ITSSBUITestCase {
     func testReadMarkSurvivesRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication.itssb()
-        defer { app.terminate() }
+        addTeardownBlock { app.terminate() }
         let arguments = ["-ITSSBScenario", "inboxContext", "-ITSSBTab", "alerts"]
         let namespace = UUID().uuidString
         app.launchEnvironment["ITSSB_INBOX_FIXTURE_NAMESPACE"] = namespace
         app.launchArguments = arguments
         app.launch()
         let alertId = "inbox-alert-inbox_0_inbox_sam_pm_\(namespace)"
-        let row = app.buttons[alertId]
+        let row = app.buttons[alertId].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         XCTAssertTrue(row.label.contains("Unread"))
         row.tap()
-        XCTAssertTrue(app.buttons["View current trip"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["View current trip"].firstMatch.waitForExistence(timeout: 10))
 
         app.terminate()
         app.launchArguments = arguments
         app.launch()
-        let readRow = app.buttons[alertId]
+        let readRow = app.buttons[alertId].firstMatch
         XCTAssertTrue(readRow.waitForExistence(timeout: 15))
         let readLabel = readRow.label
         XCTAssertFalse(readLabel.contains("Unread"))

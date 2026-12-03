@@ -105,6 +105,7 @@ export interface RequestError {
 export * from "./validate.js";
 export * from "./tracking.js";
 export * from "./staff.js";
+export * from "./staffInventory.js";
 export * from "./tripEvents.js";
 export * from "./health.js";
 export * from "./enrollment.js";
@@ -113,3 +114,5 @@ export * from "./notifications.js";
 export * from "./routeDrafts.js";
 export * from "./runReports.js";
 export * from "./driverSessions.js";
+
+export * from "./schoolContact.js";

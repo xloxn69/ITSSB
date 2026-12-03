@@ -45,6 +45,7 @@ Local API (all on `127.0.0.1:8765`, same origin as the UI):
 |---|---|---|
 | `GET /api/session` | same-origin | Kiosk session cookie, CSRF token, provisioned driver names (never hashes) |
 | `GET /api/status` | session | `/health` plus `motion`, `session`, `capabilities`, and the recording (unlocked only) |
+| `GET /api/status/trip-closeout` | session | Same status with optional `tripCloseout` for the active run while parked and unlocked on an authorized route. It contains the run ID, persisted location counts, and waiting/refused counts for student changes and reports. No student names or report contents are included. |
 | `POST /api/session/unlock` `{driverId, pin}` | session + CSRF, not moving | PIN check; 5 wrong PINs lock the device for 30 s, doubling to 15 min |
 | `POST /api/session/lock` | session + CSRF | Ends the driver session |
 | `POST /api/motion/parked` | driver | Confirms Parked; refused unless a fresh fix shows the bus stopped |
@@ -60,6 +61,8 @@ Local API (all on `127.0.0.1:8765`, same origin as the UI):
 | `POST /api/qr-codes` `{purpose}` | driver + parked, grant, active run | `trip_check_in` (the run) or `route_enrollment` (the run's route version): token, `expiresAtMs`, `remainingMs`. Reused until 2 min before expiry, then refreshed; offline, only an unexpired code; refused or expired, none |
 | `GET /api/roster` | driver + parked, grant, active run | The run's students in stop order and this device's queued changes; served `stale: true` with its `fetchedAtMs` when the server does not answer; deleted on a 401/403 |
 | `POST /api/roster-actions` `{requestId, type, assignmentId, ...}` | driver + parked, grant, active run, student on the cached roster | Saves the change with its capture time, answers `sync: "pending"`, and the sync thread sends it; `synced` or `rejected` (with `code` and `problem`) once the server answers |
+
+`run` and `lastEndedRun` may include the immutable `tripIdentity` from an accepted start (docs/08 §6). It is shown only while the current unlock authorizes that route. A definitive roster authorization refusal suppresses the labels for that grant, including after restart. Older runs omit it. The health endpoint does not include it.
 
 Every `POST` needs `Origin: http://127.0.0.1:8765` (or `localhost`), a JSON
 body, the `itssb_kiosk` cookie, and `X-ITSSB-CSRF`. Moving or unknown motion

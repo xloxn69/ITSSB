@@ -1,3 +1,4 @@
+import { tripCaption } from "./tripIdentity.js";
 import { keyboard } from "./flows.js";
 import { formatAge } from "./format.js";
 import { qrSvg } from "./qr.js";
@@ -21,6 +22,7 @@ import {
   type RosterRow,
   rosterRows,
   filteredRoster,
+  assignedStops,
   needsAttention,
   type RosterQuery,
   STATUS_WORDS,
@@ -171,8 +173,8 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
   const showable = qrShowable(code, ago, runId);
   const scope =
     mode.purpose === "trip_check_in"
-      ? `This trip: ${runId ?? "no active run"}`
-      : `Route: ${routeLabel ?? code?.routeVersionId ?? "the active run's route"}`;
+      ? tripCaption(runId ? o.snapshot?.run : null)
+      : `Route: ${routeLabel ?? "Route name unavailable"}`;
   const panel = (() => {
     if (code && showable) {
       const remaining = qrRemainingMs(code, ago);
@@ -227,7 +229,7 @@ export function qrView(o: Observed, ui: StudentUi, c: StudentController, now: nu
       ),
     ),
     message(ui),
-    h("div", { class: "row" }, h("h2", {}, mode.label), h("span", { class: "muted" }, scope)),
+    h("div", { class: "row" }, h("h2", {}, mode.label), h("span", { class: "muted trip-identity" }, scope)),
     panel,
   );
 }
@@ -271,8 +273,7 @@ function rosterTools(ui: StudentUi, c: StudentController): HTMLElement {
   const choose = (text: string, patch: Partial<RosterQuery>, selected: boolean) => h("button", {
     class: `choice${selected ? " selected" : ""}`, onclick: () => c.setStudents({ query: { ...ui.query, ...patch } }),
   }, text);
-  const stops = [...new Map((ui.roster?.students ?? []).toSorted((a, b) => a.stopSequence - b.stopSequence)
-    .map(s => [s.stopId, s])).values()];
+  const stops = assignedStops(ui.roster?.students ?? []);
   return h("main", { class: "page roster-filters" }, header("Find and filter students", back),
     h("div", { class: "row" }, button("Search by name", () => c.setStudents({ rosterPanel: "search" })),
       button("Clear all filters", () => c.setStudents({ query: { stopId: null, search: "", filter: "all" }, rosterPanel: "list" })),

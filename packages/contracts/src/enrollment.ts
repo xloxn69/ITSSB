@@ -89,6 +89,7 @@ export type TokenProblem = (typeof TOKEN_PROBLEMS)[number];
 // MARK: Limits
 
 export const MAX_STUDENT_NAME_LENGTH = 80;
+export const MAX_STUDENT_FAMILY_LABEL_LENGTH = 40;
 export const MAX_ADDRESS_LENGTH = 200;
 export const MAX_NOTE_LENGTH = 300;
 export const MAX_REASON_LENGTH = 300;
@@ -174,7 +175,10 @@ export interface MyEnrollmentRequest {
   relationship?: EnrollmentRelationship;
   enrollmentRequestId: string;
   routeLabel: string;
+  /** Compatibility field. New client displays use requestedDirection. */
   direction: RouteDirection;
+  /** Submitted direction, or the existing route direction for an older request. */
+  requestedDirection?: RouteDirection;
   studentName: string;
   /** The stop asked for, or null for manual review. */
   requestedStopLabel: string | null;
@@ -332,6 +336,9 @@ export type DecisionResult =
 export interface StudentSummary {
   studentId: string;
   displayName: string;
+  familyLabel?: string;
+  /** Staff edit fencing. Legacy records start at revision zero. */
+  familyLabelRevision?: number;
   hasOwnAccount: boolean;
   assignments: {
     assignmentId: string;
@@ -344,6 +351,19 @@ export interface StudentSummary {
 }
 
 export type GetStudentResult = Ready<{ student: StudentSummary }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
+
+export interface SetStudentFamilyLabelArgs {
+  studentId: string;
+  /** The revision staff reviewed, or zero for a legacy record. */
+  expectedFamilyLabelRevision: number;
+  /** Empty removes the optional label. */
+  familyLabel: string;
+}
+
+export type SetStudentFamilyLabelResult =
+  | (Envelope & { status: "accepted" })
+  | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "label_changed"; message: string })
+  | AccessUnavailable;
 
 export type ListStudentsResult = Ready<{ students: StudentSummary[] }> | AccessUnavailable;
 /** Staff web directory: bounded pages; null cursor means the filtered result is exhausted. */
@@ -387,9 +407,21 @@ export interface AssignStudentArgs {
   routeVersionId: string;
   stopId: string;
 }
+/** A stop change updates one existing assignment for future trips. */
+export interface ChangeStudentStopArgs {
+  requestId: string;
+  assignmentId: string;
+  routeVersionId: string;
+  expectedStopId: string;
+  stopId: string;
+}
+export type StudentStopChangeOptionsResult =
+  | Ready<{ routeVersionId: string; currentStopId: string; stops: EligibleStop[] }>
+  | (Envelope & { status: "not_found" })
+  | AccessUnavailable;
 export type StudentAssignmentResult =
   | (Envelope & { status: "accepted"; studentId: string; assignmentId: string })
-  | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "route_changed" | "stop_not_eligible" | "already_assigned" | "request_id_conflict"; message: string })
+  | (Envelope & { status: "refused"; code: "invalid_details" | "not_found" | "route_changed" | "stop_not_eligible" | "already_assigned" | "request_id_conflict" | "assignment_changed" | "route_trip_active"; message: string })
   | AccessUnavailable;
 export type StudentAssignmentOptionsResult = Ready<{ routeVersionId: string; stops: EligibleStop[] }> | (Envelope & { status: "not_found" }) | AccessUnavailable;
 

@@ -20,11 +20,15 @@ import rosterAction_rejected from "../fixtures/rosterAction.rejected.json" with 
 import rosterAction_guarded from "../fixtures/rosterAction.guardedCorrection.request.json" with { type: "json" };
 
 import checkIns_runAttendance_legacy from "../fixtures/checkIns.runAttendance.legacy.json" with { type: "json" };
+import checkIns_runAttendance_recorded from "../fixtures/checkIns.runAttendance.recorded.json" with { type: "json" };
+import checkIns_runAttendance_replacement from "../fixtures/checkIns.runAttendance.replacement.json" with { type: "json" };
 import checkIns_recentRuns_mixed from "../fixtures/checkIns.recentRuns.mixed.json" with { type: "json" };
 
 import staffCorrect_request from "../fixtures/checkIns.staffCorrect.request.json" with { type: "json" };
 import staffCorrect_accepted from "../fixtures/checkIns.staffCorrect.accepted.json" with { type: "json" };
 
+import staff_trip_bus_choices from "../fixtures/checkIns.tripBusChoices.ready.json" with { type: "json" };
+import staff_trip_route_choices from "../fixtures/checkIns.tripRouteChoices.ready.json" with { type: "json" };
 import staff_trip_page from "../fixtures/checkIns.tripPage.ready.json" with { type: "json" };
 
 const JSON_FILES = {
@@ -32,9 +36,13 @@ const JSON_FILES = {
   "checkIns.receiptsForAssignment.ready": family_receipts,
   "routeRoster.response": routeRoster_response,
   "checkIns.tripPage.ready": staff_trip_page,
+  "checkIns.tripRouteChoices.ready": staff_trip_route_choices,
+  "checkIns.tripBusChoices.ready": staff_trip_bus_choices,
   "checkIns.staffCorrect.request": staffCorrect_request,
   "checkIns.staffCorrect.accepted": staffCorrect_accepted,
   "checkIns.runAttendance.legacy": checkIns_runAttendance_legacy,
+  "checkIns.runAttendance.recorded": checkIns_runAttendance_recorded,
+  "checkIns.runAttendance.replacement": checkIns_runAttendance_replacement,
   "checkIns.recentRuns.mixed": checkIns_recentRuns_mixed,
   "checkIns.record.accepted": checkIns_record_accepted,
   "checkIns.record.alreadyRecorded": checkIns_record_alreadyRecorded,

@@ -98,6 +98,7 @@ Static screenshots do not establish retry identity, event ordering or state clea
 | No-phone student | `staff/studentRecords.browser.test.ts` | Create a child, recover the unanswered write, open the saved child, issue a guardian invitation and add another direction |
 | Office correction | `staff/attendance.browser.test.ts` | Preserve an unanswered correction through reapproval; reset across trips; keep its original target when newer events arrive |
 | Child and trip selection | `family/tripContext.browser.test.ts` | Clear removed selection, distinguish same-name children and preserve explicit child/trip intent |
+| Trip updates | `family/tripUpdates.browser.test.ts` | Historical cancellation/replacement facts carry no ETA; current navigation stays on the selected assignment; lost opt-in saves retry the identical command across tracking restart and child changes |
 | Invitations | `staff/invitationExpiry.browser.test.ts`, `staff/invitationHandoff.browser.test.ts` | Expire while mounted, recover server time, preserve purpose through sign-in and clear one-time sharing data |
 
 Run one suite from `apps/web` after installing the dependencies and Playwright Chromium:
@@ -113,6 +114,8 @@ The read-only family trip-record suite, `family/receipts.browser.test.ts`, adds 
 ## 7. iPhone-specific acceptance
 
 Use unit tests for domain formatting/state transitions, repository tests with fixture streams, and UI tests for important user journeys. Exercise hardware-specific camera, permission, push, and connectivity behavior on real iPhones; simulator-only success does not establish all of those behaviors.
+
+`TripUpdateTests` checks mixed DTO mapping and current-trip uncertainty. `TripUpdateUITests` uses fictional update facts in the installed production screens: open cancellation and replacement details without an ETA, navigate to the exact approved assignment, then recover an unanswered independent opt-in. Its source acknowledges the retry only when the request identity and all original values match. The screenshot scenarios cover Activity, detail and Preferences in both appearances and at the largest accessibility text size. These fixtures do not establish APNs delivery, live authentication or real permission behavior.
 
 Verify all I01-I28 states from [06_IOS_SWIFT_APP.md](06_IOS_SWIFT_APP.md). Include denied camera/notification/optional-location permissions; invalid and expired codes; app backgrounding; foreground refresh; expired sessions; stale timestamps; and alerts opened after a run completed.
 

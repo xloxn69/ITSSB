@@ -6,6 +6,7 @@ an observation is either fully saved and queued, or not saved at all.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import uuid
@@ -14,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .drafts_schema import DRAFTS_MIGRATION, REVIEW_ROTATION_MIGRATION, SUBMISSIONS_MIGRATION
-from .models import Fix, TelemetryEvent
+from .models import Fix, StartedTripIdentity, TelemetryEvent
 
 MIGRATIONS: list[str] = [
     # 1: runs, telemetry, outbox
@@ -123,6 +124,14 @@ MIGRATIONS: list[str] = [
     ALTER TABLE route_drafts ADD COLUMN revision_reason TEXT;
     """,
 ]
+
+# Optional display data can be added without blocking a rollback of the Pi release.
+TRIP_IDENTITIES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS trip_identities (
+    run_id TEXT PRIMARY KEY REFERENCES local_runs(run_id) ON DELETE CASCADE,
+    body TEXT NOT NULL
+)
+"""
 
 # Ends for a trip that outlived its driver shift (docs/08 §6). Saved and sent
 # BEFORE the run completes here: only the school's acceptance of this exact
@@ -283,6 +292,37 @@ class Database:
             "nextRunSequence": row["next_run_sequence"],
         }
 
+    def remember_trip_grant_denial(self, tx: sqlite3.Connection, grant: str) -> None:
+        tx.execute("CREATE TABLE IF NOT EXISTS trip_label_denials (grant_hash TEXT PRIMARY KEY)")
+        tx.execute(
+            "INSERT OR IGNORE INTO trip_label_denials(grant_hash) VALUES(?)",
+            (hashlib.sha256(grant.encode()).hexdigest(),),
+        )
+
+    def trip_grant_denied(self, grant: str) -> bool:
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trip_label_denials'"
+        ).fetchone():
+            return False
+        return (
+            self.conn.execute(
+                "SELECT 1 FROM trip_label_denials WHERE grant_hash=?",
+                (hashlib.sha256(grant.encode()).hexdigest(),),
+            ).fetchone()
+            is not None
+        )
+
+    def trip_identity(self, run_id: str) -> StartedTripIdentity | None:
+        exists = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trip_identities'"
+        ).fetchone()
+        if not exists:
+            return None
+        row = self.conn.execute(
+            "SELECT body FROM trip_identities WHERE run_id=?", (run_id,)
+        ).fetchone()
+        return json.loads(row["body"]) if row else None
+
     def last_captured_at_ms(self, run_id: str, at_most: int | None = None) -> int | None:
         """Newest saved capture time for the run. `at_most` ignores implausible
         future rows (saved before plausibility checks existed or under a wrong
@@ -322,6 +362,7 @@ class Database:
         *,
         prepared_roster: dict | None = None,
         fetched_at_ms: int | None = None,
+        trip_identity: StartedTripIdentity | None = None,
     ) -> None:
         """Accepted: record the server-issued run as active in the same transaction.
         Rejected: keep the request with its reason. Never creates a run otherwise."""
@@ -340,6 +381,14 @@ class Database:
                     "WHERE local_runs.state='scheduled'",
                     (accepted_run_id,),
                 )
+                if trip_identity is not None:
+                    tx.execute(TRIP_IDENTITIES_SCHEMA)
+                    tx.execute(
+                        "INSERT INTO trip_identities(run_id, body) "
+                        "SELECT run_id, ? FROM local_runs WHERE run_id=? AND state='active' "
+                        "ON CONFLICT(run_id) DO NOTHING",
+                        (json.dumps(trip_identity, separators=(",", ":")), accepted_run_id),
+                    )
                 if prepared_roster is not None and fetched_at_ms is not None:
                     # Persist the manifest with the accepted run, before the
                     # UI can report success or a restart can lose its roster.
@@ -520,7 +569,13 @@ class Database:
         )
 
     def resolve_shift_end(
-        self, request_id: str, status: str | None, code: str | None, now_ms: int
+        self,
+        request_id: str,
+        status: str | None,
+        code: str | None,
+        now_ms: int,
+        *,
+        denied_grant: str | None = None,
     ) -> None:
         """The school's answer to one send, other than acceptance. `status` None =
         no answer: it stays pending, and only these exact bytes may be sent for
@@ -538,6 +593,8 @@ class Database:
                     "resolved_at_ms=? WHERE request_id=? AND status='pending'",
                     (status, code, now_ms, request_id),
                 )
+                if denied_grant is not None:
+                    self.remember_trip_grant_denial(tx, denied_grant)
 
     def complete_shift_end(self, request_id: str, now_ms: int) -> bool:
         """The school accepted this saved end. In ONE transaction: complete the run
@@ -585,7 +642,13 @@ class Database:
         return [json.loads(r["payload"]) for r in rows]
 
     def resolve_end_request(
-        self, request_id: str, status: str | None, error: str | None, now_ms: int
+        self,
+        request_id: str,
+        status: str | None,
+        error: str | None,
+        now_ms: int,
+        *,
+        denied_grant: str | None = None,
     ) -> None:
         """`status` None = no answer: count the attempt and keep it pending."""
         with self.transaction() as tx:
@@ -601,6 +664,8 @@ class Database:
                     "attempts=attempts+1 WHERE request_id=? AND status='pending'",
                     (status, error, now_ms, request_id),
                 )
+                if denied_grant is not None:
+                    self.remember_trip_grant_denial(tx, denied_grant)
 
     def cancel_run_locally(
         self, run_id: str, cancelled_at_ms: int | None, noted_at_ms: int, source: str
@@ -653,6 +718,24 @@ class Database:
         last = self.conn.execute(LAST_ENDED_RUN_SQL).fetchone()
         return None if last is None else self.ended_run(last["run_id"])
 
+    def run_position_counts(self, run_id: str) -> dict[str, int]:
+        """Persisted delivery outcomes for one active or ended run."""
+        counts = self.conn.execute(
+            "SELECT COUNT(*) AS events, "
+            "COALESCE(SUM(o.status='pending'), 0) AS pending, "
+            "COALESCE(SUM(o.status='acknowledged'), 0) AS acknowledged, "
+            "COALESCE(SUM(o.status='rejected'), 0) AS rejected "
+            "FROM telemetry_events t LEFT JOIN outbox o ON o.event_id=t.event_id "
+            "WHERE t.run_id=?",
+            (run_id,),
+        ).fetchone()
+        return {
+            "positionsRecorded": counts["events"],
+            "positionsWaiting": counts["pending"],
+            "positionsAccepted": counts["acknowledged"],
+            "positionsRejected": counts["rejected"],
+        }
+
     def ended_run(self, run_id: str) -> dict | None:
         """The same summary for one named run, or None if it has not ended here.
         A retried end answers from its own run, never from a later trip."""
@@ -665,21 +748,7 @@ class Database:
         ).fetchone()
         if end is None and c is None:
             return None
-        counts = self.conn.execute(
-            "SELECT COUNT(*) AS events, "
-            "COALESCE(SUM(o.status='pending'), 0) AS pending, "
-            "COALESCE(SUM(o.status='acknowledged'), 0) AS acknowledged, "
-            "COALESCE(SUM(o.status='rejected'), 0) AS rejected "
-            "FROM telemetry_events t LEFT JOIN outbox o ON o.event_id=t.event_id "
-            "WHERE t.run_id=?",
-            (run_id,),
-        ).fetchone()
-        positions = {
-            "positionsRecorded": counts["events"],
-            "positionsWaiting": counts["pending"],
-            "positionsAccepted": counts["acknowledged"],
-            "positionsRejected": counts["rejected"],
-        }
+        positions = self.run_position_counts(run_id)
         if c is None and end is not None:
             return {
                 "runId": run_id,

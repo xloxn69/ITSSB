@@ -52,14 +52,14 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family trip priority", 
     const page=await browser.newPage();page.setDefaultTimeout(4000);
     try {
       await page.goto(`${url}trip-priority-test?scenario=two-students#/alert-settings`);
-      await page.getByRole("checkbox").waitFor();
+      await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).waitFor();
       await page.getByRole("button",{name:"Jordan Example",exact:true}).click();
       await page.getByRole("heading",{name:"Jordan Example",exact:true}).waitFor();
       await page.getByRole("link",{name:"Back to Track",exact:true}).click();
       await page.getByRole("region",{name:"Current trip",exact:true}).waitFor();
       expect(await page.getByRole("heading",{name:"Jordan Example",exact:true}).count()).toBe(1);
       expect(await page.getByRole("link",{name:"Track",exact:true}).getAttribute("aria-current")).toBe("page");
-      await page.goBack();await page.getByRole("checkbox").waitFor();
+      await page.goBack();await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).waitFor();
       expect(await page.getByRole("heading",{name:"Jordan Example",exact:true}).count()).toBe(1);
     }finally{await page.close();}
   });
@@ -85,7 +85,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family trip priority", 
         expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
         if(process.env.TRACK_PRIORITY_SCREENSHOTS)await page.screenshot({path:`${process.env.TRACK_PRIORITY_SCREENSHOTS}/${scenario}-${width}-${colorScheme}.png`,fullPage:true});
         await page.getByRole("link",{name:"Alert settings",exact:true}).click();
-        await page.getByRole("checkbox").waitFor();
+        await page.getByRole("checkbox", { name: "Alert me when the bus is about to reach my stop" }).waitFor();
         expect(await page.getByRole("heading",{name:"Alert settings",exact:true}).count()).toBe(1);
         expect(await page.getByRole("region",{name:"Current trip",exact:true}).count()).toBe(0);
         if(scenario==="eta"&&process.env.TRACK_PRIORITY_SCREENSHOTS)await page.screenshot({path:`${process.env.TRACK_PRIORITY_SCREENSHOTS}/settings-${width}-${colorScheme}.png`,fullPage:true});

@@ -6,6 +6,7 @@
 import { normalizeToken } from "@itssb/contracts";
 import {
   checkInAccepted,
+  demoSchoolTransportContact,
   familyTripReceipts,
   myAssignmentsReady,
   myEnrollmentRequestsReady,
@@ -14,7 +15,7 @@ import {
 } from "@itssb/contracts/fixtures";
 import type { FamilyMutationName, FamilyQueryName, FamilySource } from "../family/familySource";
 
-export const FAMILY_FLOW_VARIANTS = ["default", "guardian", "account-unknown", "no-trip", "done", "offline", "empty", "loading", "receipts", "receipts-corrected", "receipts-empty", "receipts-denied", "receipts-failed", "receipts-guardian", "receipts-loading", "receipts-offline", "receipts-no-trip"] as const;
+export const FAMILY_FLOW_VARIANTS = ["default", "guardian", "account-unknown", "no-trip", "done", "offline", "empty", "loading", "requests-legacy-direction", "receipts", "receipts-corrected", "receipts-empty", "receipts-denied", "receipts-failed", "receipts-guardian", "receipts-loading", "receipts-offline", "receipts-no-trip"] as const;
 export type FamilyFlowVariant = (typeof FAMILY_FLOW_VARIANTS)[number];
 
 const env = (body: object) => ({ schemaVersion: 1, serverNowMs: Date.now(), ...body });
@@ -22,7 +23,8 @@ const env = (body: object) => ({ schemaVersion: 1, serverNowMs: Date.now(), ...b
 export function familyFlowSource(variant: FamilyFlowVariant): FamilySource {
   let recorded = (variant === "done" || variant === "receipts" || variant === "receipts-guardian") && checkInAccepted.status === "accepted" ? { ...checkInAccepted.checkIn, recordedAtMs: Date.now() - 4 * 60_000, receivedAtMs: Date.now() - 3 * 60_000 } : null;
   if (variant === "receipts-corrected" && familyTripReceipts.status === "ready") {
-    recorded = familyTripReceipts.receipts[0]!.checkIn;
+    const { originalRecordedAtMs, ...correction } = familyTripReceipts.receipts[0]!.checkIn!;
+    recorded = { ...correction, recordedAtMs: originalRecordedAtMs, receivedAtMs: originalRecordedAtMs };
   }
   const listeners = new Set<() => void>();
 
@@ -37,7 +39,17 @@ export function familyFlowSource(variant: FamilyFlowVariant): FamilySource {
             ? { displayName: "Jordan Guardian", verifiedEmail: "jordan@example.invalid" } : previewInvitationReady.status === "ready" ? previewInvitationReady.applicantAccount : undefined,
           serverNowMs: Date.now(), expiresAtMs: Date.now() + 3 * 24 * 3600_000 };
       }
+      case "schoolContact:get":
+        return env({ status: "ready", contact: variant === "empty" ? null : demoSchoolTransportContact });
       case "enrollment:myRequests":
+        if (variant === "requests-legacy-direction" && myEnrollmentRequestsReady.status === "ready") {
+          const requests = myEnrollmentRequestsReady.requests.map((request, index) => {
+            const row = { ...request };
+            if (index === 0) delete row.requestedDirection;
+            return row;
+          });
+          return { ...myEnrollmentRequestsReady, requests };
+        }
         return variant === "empty" ? env({ status: "ready", requests: [] }) : myEnrollmentRequestsReady;
       case "guardianLinks:myRequests":
         return variant === "empty" ? env({ status: "ready", requests: [] }) : myGuardianLinkRequestsReady;
@@ -60,7 +72,10 @@ export function familyFlowSource(variant: FamilyFlowVariant): FamilySource {
           startedAtMs: sample.startedAtMs === null ? null : sample.startedAtMs - shift,
           endedAtMs: sample.endedAtMs === null ? null : sample.endedAtMs - shift,
           checkIn: index % 4 === 3 || !record ? null : { ...record,
-            recordedAtMs: record.recordedAtMs - shift, receivedAtMs: record.receivedAtMs - shift } };
+            recordedAtMs: record.recordedAtMs - shift, receivedAtMs: record.receivedAtMs - shift,
+            ...("originalRecordedAtMs" in record && typeof record.originalRecordedAtMs === "number"
+              ? { originalRecordedAtMs: record.originalRecordedAtMs - shift }
+              : {}) } };
         });
         return env({ status: "ready", assignmentId: args.assignmentId,
           receipts: args.cursor ? rows.slice(10) : rows.slice(0, 10),
@@ -115,6 +130,10 @@ export function familyFlowSource(variant: FamilyFlowVariant): FamilySource {
   return {
     watch(name, args, onValue, onError) {
       if (variant === "loading" || (variant === "receipts-loading" && name.startsWith("checkIns:"))) return () => {};
+      if (variant === "offline" && name === "schoolContact:get") {
+        onError(new Error("Fictional contact read failure"));
+        return () => {};
+      }
       if (variant === "receipts-failed" && name.startsWith("checkIns:")) {
         onError(new Error("Fictional receipt read failure"));
         return () => {};

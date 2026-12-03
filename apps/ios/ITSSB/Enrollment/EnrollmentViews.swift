@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Screens reachable from My Route. Raw values double as DEBUG screenshot launch names.
 enum FamilyScreen: String, Hashable, Sendable {
-    case myRoute, join, link, checkIn, requests
+    case myRoute, join, link, checkIn, requests, invitationReview
     #if DEBUG
     case joinForm, joinSent, joinRefused, joinUnconfirmed, joinExpired, linkSent, linkUnconfirmed
     case checkInRoute, checkInAccepted
@@ -24,11 +24,13 @@ struct FamilyActionsView: View {
     @State private var path: [FamilyScreen]
     @State private var joinModel: JoinRouteViewModel
     @Binding private var requestedScreen: FamilyScreen?
+    @Binding private var invitation: SchoolInvitation?
 
     init(source: any EnrollmentSource, session: SessionStore,
          tracking: (any LiveRunSource)? = nil, initialScreen: FamilyScreen? = nil,
          selectedAssignmentId: String? = nil, onSelectAssignment: ((String) -> Void)? = nil,
-         onViewTrips: (() -> Void)? = nil, requestedScreen: Binding<FamilyScreen?> = .constant(nil)) {
+         onViewTrips: (() -> Void)? = nil, requestedScreen: Binding<FamilyScreen?> = .constant(nil),
+         invitation: Binding<SchoolInvitation?> = .constant(nil)) {
         self.source = source
         self.session = session
         self.tracking = tracking
@@ -42,6 +44,7 @@ struct FamilyActionsView: View {
         _path = State(initialValue: initial)
         _joinModel = State(initialValue: JoinRouteViewModel(source: source))
         _requestedScreen = requestedScreen
+        _invitation = invitation
     }
 
     var linkStudentModel: LinkStudentViewModel? { session.guardianLinkModel(source: source) }
@@ -80,8 +83,15 @@ struct FamilyActionsView: View {
         }
         .onChange(of: requestedScreen, initial: true) { _, screen in
             guard let screen else { return }
+            path.removeAll { $0 == .invitationReview }
             if path.last != screen { path.append(screen) }
             requestedScreen = nil
+        }
+        .onChange(of: invitation, initial: true) { _, received in
+            if received != nil, path.last != .invitationReview { path.append(.invitationReview) }
+        }
+        .onChange(of: path) { previous, current in
+            if previous.contains(.invitationReview), !current.contains(.invitationReview) { invitation = nil }
         }
     }
 
@@ -104,6 +114,11 @@ struct FamilyActionsView: View {
         case .join: JoinRouteView(model: joinModel, onViewTrips: onViewTrips)
         case .link:
             if let model = linkStudentModel { LinkStudentView(model: model, onViewTrips: onViewTrips) }
+        case .invitationReview:
+            if let invitation {
+                InvitationReviewView(invitation: invitation, useInvitation: useInvitation)
+                    .id(invitation.title)
+            }
         case .checkIn: CheckInListView(source: source)
         case .requests: RequestsView(model: RequestsViewModel(source: source), onJoin: { path.append(.join) },
                          onLink: { path.append(.link) }, onViewTrips: onViewTrips)
@@ -111,6 +126,47 @@ struct FamilyActionsView: View {
         default: PreviewScreens.view(screen, source: source, onViewTrips: onViewTrips)
         #endif
         }
+    }
+    private func useInvitation(_ received: SchoolInvitation) -> Bool {
+        guard path.last == .invitationReview else { return false }
+        let destination: FamilyScreen
+        let filled: Bool
+        switch received {
+        case .route(let code):
+            destination = .join
+            filled = joinModel.useScannedInvitation(code)
+        case .guardian(let code):
+            destination = .link
+            filled = linkStudentModel?.useScannedInvitation(code) ?? false
+        }
+        guard filled else { return false }
+        self.invitation = nil
+        path.removeLast()
+        if path.last != destination { path.append(destination) }
+        return true
+    }
+}
+
+private struct InvitationReviewView: View {
+    let invitation: SchoolInvitation
+    let useInvitation: (SchoolInvitation) -> Bool
+    @State private var draftUnavailable = false
+
+    var body: some View {
+        Form {
+            Section {
+                Text("Continue with this school invitation. If a code is already in your draft, this will replace it.")
+                Button("Use invitation") { draftUnavailable = !useInvitation(invitation) }
+                if draftUnavailable {
+                    Text("Finish the current request or start another before using this invitation.")
+                        .foregroundStyle(AppColors.textSecondary)
+                }
+            } footer: {
+                Text("Review the request before sending it to the school.")
+            }
+        }
+        .crosswalkList()
+        .navigationTitle(invitation.title)
     }
 }
 
@@ -174,10 +230,12 @@ struct LinkStudentView: View {
                                 .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
                         }
                         if let outcome = model.outcome {
-                            OutcomeNotice(outcome: outcome, retryTitle: "Retry sending this request",
+                            OutcomeNotice(outcome: outcome, purpose: .guardianLink,
+                                          retryTitle: "Retry sending this request",
                                           retryEnabled: model.canRetry) {
                                 Task { await model.retryPendingSubmission() }
                             }
+                            SchoolHelpLink()
                         }
                     }
                 }

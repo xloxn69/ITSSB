@@ -92,11 +92,17 @@ struct JoinRouteView: View {
         case .checking:
             Section { ProgressView("Checking the code…") }
         case .problem(let problem):
-            Section { OutcomeNotice(outcome: .problem(problem)) }
+            Section {
+                OutcomeNotice(outcome: .problem(problem), purpose: .routeEnrollment)
+                SchoolHelpLink()
+            }
         case .signedOut:
             Section { OutcomeNotice(outcome: .signedOut) }
         case .failed:
-            Section { Text("Couldn't check the code. Check your connection and try again.").font(AppFonts.callout) }
+            Section {
+                Text("Couldn't check the code. Check your connection and try again.").font(AppFonts.callout)
+                SchoolHelpLink()
+            }
         case let .form(_, preview):
             requestForm(preview)
         }
@@ -188,11 +194,12 @@ struct JoinRouteView: View {
                 }
             }
             if let outcome = model.outcome, outcome != .sent {
-                OutcomeNotice(outcome: outcome, retryTitle: "Retry sending this request",
+                OutcomeNotice(outcome: outcome, purpose: .routeEnrollment, retryTitle: "Retry sending this request",
                               retryEnabled: model.canRetry) {
                     Task { await model.retryPendingSubmission() }
                 }
                 .id(Self.outcomeAnchor)
+                SchoolHelpLink()
             }
         }
         .listRowBackground(Color.clear)

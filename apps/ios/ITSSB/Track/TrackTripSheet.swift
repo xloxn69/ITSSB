@@ -10,7 +10,7 @@ struct TripSheet: View {
     let copy: StatusCopy
     let stopLabel: String
     var eta: EtaPresentation?
-    var progress: String?
+    var progress: StopProgressPresentation?
     var notice: ServiceNotice?
     var noticeIsHistorical = false
     var delay: String?
@@ -27,11 +27,6 @@ struct TripSheet: View {
                     header
                         .id("track-sheet-top")
                     if !collapsed {
-                        if let progress {
-                            Label(progress, systemImage: AppSymbols.stop)
-                                .font(AppFonts.callout.weight(.semibold))
-                                .foregroundStyle(AppColors.textPrimary)
-                        }
                         if let delay {
                             Text(delay)
                                 .font(AppFonts.callout)
@@ -99,7 +94,7 @@ struct TripSheet: View {
     }
 
     private func statusHeader(compact: Bool) -> some View {
-        StatusHeader(context: context, picker: picker, copy: copy, eta: eta, compact: compact)
+        StatusHeader(context: context, picker: picker, copy: copy, eta: eta, progress: progress, compact: compact)
     }
 
     private func schoolNotice(_ notice: ServiceNotice) -> some View {
@@ -121,7 +116,9 @@ private struct StatusHeader: View {
     let picker: AssignmentPicker
     let copy: StatusCopy
     var eta: EtaPresentation?
+    var progress: StopProgressPresentation?
     var compact = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -137,16 +134,6 @@ private struct StatusHeader: View {
                 Spacer(minLength: 0)
                 if picker.assignments.count > 1 { picker }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
-                    locationStatus
-                    if let age = copy.age { ageText(age) }
-                }
-                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                    locationStatus
-                    if let age = copy.age { ageText(age) }
-                }
-            }
             if let eta {
                 VStack(alignment: .leading, spacing: AppSpacing.xxs) {
                     Text(eta.headline)
@@ -161,8 +148,28 @@ private struct StatusHeader: View {
                         .font(AppFonts.footnote)
                         .foregroundStyle(AppColors.textSecondary)
                 }
+            } else if let progress {
+                Text(progress.headline)
+                    .font(AppFonts.headline)
+                    .foregroundStyle(AppColors.textPrimary)
             } else if !compact, copy.tone == .fresh || copy.tone == .aging {
                 Text("Arrival estimate unavailable")
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+            if textSize.isAccessibilitySize {
+                stackedLocation
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
+                        locationStatus
+                        if let age = copy.age { ageText(age) }
+                    }
+                    stackedLocation
+                }
+            }
+            if !compact, let detail = progress?.detail {
+                Text(detail)
                     .font(AppFonts.footnote)
                     .foregroundStyle(AppColors.textSecondary)
             }
@@ -173,6 +180,13 @@ private struct StatusHeader: View {
         .accessibilityIdentifier("tracking-assignment-\(context.assignment.assignmentId)")
     }
 
+    private var stackedLocation: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+            locationStatus
+            if let age = copy.age { ageText(age) }
+        }
+    }
+
     private var locationStatus: some View {
         Label(copy.tone == .fresh ? "Live location" : copy.title, systemImage: copy.systemImage)
             .font(AppFonts.subheadline.weight(.semibold))
@@ -181,7 +195,13 @@ private struct StatusHeader: View {
     }
 
     private func ageText(_ age: String) -> some View {
-        Text(age)
+        // Keep the label and interval split before the seconds gain a digit.
+        // Otherwise the collapsed sheet can move its grabber during a drag.
+        let displayed = textSize.isAccessibilitySize
+            ? age.replacingOccurrences(of: "Updated ", with: "Updated\n", options: .anchored)
+            : age
+        return Text(displayed)
+            .accessibilityLabel(age)
             .font(AppFonts.age)
             .foregroundStyle(copy.tone.color)
             .fixedSize(horizontal: false, vertical: true)
@@ -225,7 +245,7 @@ private struct CheckInButton: View {
             Button(action: action) { Label("Check in", systemImage: AppSymbols.checkIn) }
                 .buttonStyle(.secondary)
         case .atStop:
-            Button(action: action) { Label("Bus reported near your stop. Check in", systemImage: AppSymbols.checkIn) }
+            Button(action: action) { Label("Scan bus code", systemImage: AppSymbols.checkIn) }
                 .buttonStyle(.primary)
         }
     }

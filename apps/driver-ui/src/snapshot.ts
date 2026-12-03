@@ -1,3 +1,5 @@
+import type { StartedTripIdentity } from "@itssb/contracts";
+
 /**
  * The device service's local snapshot (`GET /health`, docs/04 §12; the
  * field table is in apps/device/README.md). This is a local API between the
@@ -52,6 +54,7 @@ export interface RunPart {
   runId: string;
   state: RunState;
   nextRunSequence?: number;
+  tripIdentity?: StartedTripIdentity;
 }
 
 export type StorageLevel = "unknown" | "ok" | "warning" | "critical";
@@ -262,10 +265,33 @@ export interface DeviceSnapshot {
   studentChanges?: import("./students.js").StudentChanges | null;
   /** This driver's recent delay reports and their sync state; null while locked. Absent on older software. */
   runReports?: import("./stopViews.js").RunReport[] | null;
+  /** The current trip's persisted closeout counts, provided only on request. */
+  tripCloseout?: TripCloseout;
 }
 
-export interface EndedRun {
+export interface PositionCounts {
+  positionsRecorded: number;
+  positionsWaiting: number;
+  /** Absent on older device software. */
+  positionsAccepted?: number;
+  positionsRejected?: number;
+}
+
+export interface TripDeliveryCounts {
+  waiting: number;
+  refused: number;
+}
+
+export interface TripCloseout {
   runId: string;
+  positions: PositionCounts;
+  studentChanges: TripDeliveryCounts | null;
+  reports: TripDeliveryCounts;
+}
+
+export interface EndedRun extends PositionCounts {
+  runId: string;
+  tripIdentity?: StartedTripIdentity;
   /** `school`: staff cancelled the run and the Pi ended it (docs/13 D14). Absent on older device software: the driver ended it. */
   endedBy?: "driver" | "school";
   /** For `school`: when staff cancelled it (null if the server gave no time), and when this bus heard. */
@@ -278,11 +304,6 @@ export interface EndedRun {
   endSync: "pending" | "accepted" | "rejected" | "not_needed";
   endError: string | null;
   endAttempts: number;
-  positionsRecorded: number;
-  positionsWaiting: number;
-  /** Absent on older device software. */
-  positionsAccepted?: number;
-  positionsRejected?: number;
 }
 
 /**

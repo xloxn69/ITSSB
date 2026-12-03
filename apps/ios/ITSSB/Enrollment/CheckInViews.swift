@@ -9,6 +9,7 @@ struct CheckInListView: View {
     private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @State private var state: LoadState = .loading
     @State private var selectedAssignment: OwnAssignment?
+    @State private var attempt = 0
 
     enum LoadState: Equatable {
         case loading, failed, ready([OwnAssignment])
@@ -22,8 +23,9 @@ struct CheckInListView: View {
             case .failed:
                 FitOrScroll {
                     EmptyStateView("Couldn't find your trip", symbol: AppSymbols.failed,
-                                   detail: "If you can't check in, ask the driver to record you.",
-                                   tint: AppColors.statusOffline)
+                                   detail: "Check your connection and try again. "
+                                       + "If you still can't check in, ask the driver to record you.",
+                                   tint: AppColors.statusOffline, action: ("Try again", { attempt += 1 }))
                 }
             case .ready(let own) where own.isEmpty:
                 FitOrScroll {
@@ -33,7 +35,10 @@ struct CheckInListView: View {
                 }
             case .ready(let own):
                 List(own) { assignment in
-                    Button(assignment.routeLabel) { selectedAssignment = assignment }
+                    Button { selectedAssignment = assignment } label: {
+                        CheckInTripContext(assignment: assignment)
+                    }
+                    .accessibilityIdentifier("check-in-trip-\(assignment.id)")
                 }
                 .crosswalkList()
             }
@@ -44,18 +49,49 @@ struct CheckInListView: View {
                 .environment(\.tabPageActivity, tabPageActivity)
                 .tabPageVisibility()
         }
-        .task(id: tabIsActive) {
+        .task(id: ListRead(active: tabIsActive, attempt: attempt)) {
             guard tabIsActive else { return }
             state = .loading
+            var received = false
             do {
                 for try await own in source.ownAssignments() {
                     guard !Task.isCancelled else { return }
+                    received = true
                     state = .ready(own)
                 }
+                // Ending before any answer is a failed read, not an endless spinner.
+                if !received, !Task.isCancelled { state = .failed }
             } catch {
                 if !Task.isCancelled { state = .failed }
             }
         }
+    }
+}
+
+/// One read of the student's routes: restarts on return to the page and on Try again.
+private struct ListRead: Hashable {
+    let active: Bool
+    let attempt: Int
+}
+
+private struct CheckInTripContext: View {
+    let assignment: OwnAssignment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text(assignment.tripTitle)
+                .font(AppFonts.headline)
+                .foregroundStyle(AppColors.textPrimary)
+            if let student = assignment.studentLabel {
+                Text(student).font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+            }
+            if let stop = assignment.stopLabel {
+                Label(stop, systemImage: AppSymbols.stop)
+                    .font(AppFonts.footnote)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -65,10 +101,12 @@ struct CheckInView: View {
     @State private var cameraEntry: CameraEntry
     private let scannerDriver: () -> any ScannerDriver
     @State private var wantsManualEntry = false
+    @State private var readAttempt = 0
     @FocusState private var manualEntryFocused: Bool
     @Environment(\.tabPageActivity) private var tabPageActivity
     private var tabIsActive: Bool { tabPageActivity?.isActive ?? true }
     @Environment(\.scenePhase) private var scenePhase
+    private var showsAssignment: Bool { tabIsActive && scenePhase == .active }
 
     /// Own this model for one navigation destination; callers create a destination per assignment.
     init(model: CheckInViewModel, camera: CameraPermission = .system,
@@ -80,16 +118,28 @@ struct CheckInView: View {
 
     var body: some View {
         Form {
+            if showsAssignment, case .ready = model.trip, let assignment = model.currentAssignment {
+                Section {
+                    CheckInTripContext(assignment: assignment)
+                        .accessibilityIdentifier("check-in-context-\(assignment.id)")
+                }
+            }
             switch model.trip {
             case .loading:
                 Section { ProgressView("Checking your trip…") }
             case .failed:
                 Section {
-                    Banner("Couldn't load this trip.", message: "Ask the driver to record you if you can't check in.",
+                    Banner("Couldn't load this trip.", message: "Check your connection and try again. "
+                               + "If you still can't check in, ask the driver to record you.",
                            tone: .offline, symbol: AppSymbols.failed)
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
+                Section {
+                    Button(model.rereading ? "Checking your trip…" : "Try again") { readAttempt += 1 }
+                        .disabled(model.rereading)
+                        .accessibilityIdentifier("retry-trip-read")
+                }
             case .ready(let trip) where trip.runId == nil:
                 Section {
                     Banner("No trip running", message: "Your bus isn't running a trip now, "
@@ -106,11 +156,14 @@ struct CheckInView: View {
             }
         }
         .crosswalkList()
-        .navigationTitle(model.assignment.routeLabel)
+        .navigationTitle("Check in on the bus")
         .tabPageVisibility()
         .navigationBarTitleDisplayMode(.inline)
         // Keep the run identity current until this destination is popped, including while hidden.
-        .task { await model.watch() }
+        .task(id: readAttempt) { await model.watch() }
+        .task(id: showsAssignment) {
+            if showsAssignment { await model.watchAssignment() }
+        }
         .onChange(of: tabIsActive, initial: true) { _, active in
             if active { cameraEntry.appear() } else {
                 manualEntryFocused = false
@@ -151,8 +204,7 @@ struct CheckInView: View {
         Section {
             // The time and the source stay in the sentence: a check-in always says where it came from.
             Label {
-                Text("\(record.boarded ? "Checked in" : "Marked not on the bus") at "
-                     + "\(record.recordedAt.formatted(date: .omitted, time: .shortened)), \(record.source.familyText)")
+                Text(record.familyLine(time: record.recordedAt.formatted(date: .omitted, time: .shortened)))
                     .font(AppFonts.headline)
                     .foregroundStyle(AppColors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -211,7 +263,9 @@ struct CheckInView: View {
         }
         if let outcome = model.outcome {
             Section {
-                OutcomeNotice(outcome: outcome) { Task { await model.retryPendingSubmission() } }
+                OutcomeNotice(outcome: outcome, purpose: .tripCheckIn) {
+                    Task { await model.retryPendingSubmission() }
+                }
             }
         }
     }

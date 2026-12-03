@@ -32,9 +32,13 @@ struct InvitationCodeInput: View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             switch cameraEntry.access {
             case .ready, .needsRequest:
-                Button { Task { await cameraEntry.open { !locked } } } label: {
+                Button {
+                    if manualFocused { manualFocused = false }
+                    Task { await cameraEntry.open { !locked } }
+                } label: {
                     Label(purpose.scanTitle, systemImage: AppSymbols.checkIn)
                 }
+                .buttonStyle(.borderless)
             case .denied:
                 Text("Camera access is off. Enter the school code below, or enable the camera in Settings.")
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
@@ -46,7 +50,7 @@ struct InvitationCodeInput: View {
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             case nil: EmptyView()
             }
-            TextField("ABCD-EFGH-JKMN-PQRS-TVWX", text: $codeText)
+            TextField("Enter school code", text: $codeText)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(AppFonts.numeric)
@@ -60,6 +64,7 @@ struct InvitationCodeInput: View {
                 Text("That isn't a supported \(purpose == .routeEnrollment ? "route" : "guardian") invitation. "
                      + "Enter the matching code from your school. Your previous code hasn't changed.")
                     .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
+                    .accessibilityIdentifier("invitation.scan.rejection")
             }
         }
         .disabled(locked || !tabIsActive)

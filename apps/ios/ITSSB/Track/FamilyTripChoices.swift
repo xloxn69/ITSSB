@@ -11,18 +11,24 @@ struct ChildTrips: Identifiable {
         var groups: [String: ChildTrips] = [:]
         for assignment in assignments {
             let key = assignment.studentId.map { "student:\($0)" } ?? "assignment:\(assignment.assignmentId)"
-            var group = groups[key] ?? ChildTrips(id: key, label: assignment.studentDisplayName, trips: [])
+            var group = groups[key] ?? ChildTrips(id: key, label: assignment.familyStudentTitle, trips: [])
             group.trips.append(assignment)
             groups[key] = group
         }
         let ordered = groups.values.sorted { $0.id < $1.id }
+        var reserved = Set(ordered.map(\.label))
+        var nextNumber: [String: Int] = [:]
         return ordered.map { group in
-            let sameName = ordered.filter { $0.label == group.label }
-            guard sameName.count > 1, let index = sameName.firstIndex(where: { $0.id == group.id }) else {
-                return group
+            guard ordered.contains(where: { $0.id != group.id && $0.label == group.label }) else { return group }
+            var number = nextNumber[group.label, default: 1]
+            var label = "\(group.label) · School record \(number)"
+            while !reserved.insert(label).inserted {
+                number += 1
+                label = "\(group.label) · School record \(number)"
             }
+            nextNumber[group.label] = number + 1
             var named = group
-            named.label += " · School record \(index + 1)"
+            named.label = label
             return named
         }
     }
@@ -30,7 +36,7 @@ struct ChildTrips: Identifiable {
     static func label(for assignment: AssignmentSummary, in assignments: [AssignmentSummary]) -> String {
         groups(assignments).first { child in
             child.trips.contains { $0.assignmentId == assignment.assignmentId }
-        }?.label ?? assignment.studentDisplayName
+        }?.label ?? assignment.familyStudentTitle
     }
 
     func tripTitle(_ assignment: AssignmentSummary) -> String {
@@ -44,6 +50,9 @@ struct ChildTrips: Identifiable {
 }
 
 extension AssignmentSummary {
+    var familyStudentTitle: String {
+        familyLabel.map { "\(studentDisplayName) · \($0)" } ?? studentDisplayName
+    }
     var directionTitle: String { direction?.title ?? "Direction unavailable" }
     var tripTitle: String { "\(directionTitle) · \(routeLabel) · \(stopLabel)" }
 }

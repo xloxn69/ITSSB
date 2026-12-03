@@ -33,6 +33,9 @@ p { margin: 0; }
   cursor: pointer; }
 .btn-primary { background: var(--color-brand); color: var(--color-on-brand); border-color: var(--color-brand);
   font-weight: 600; }
+.school-contact { overflow-wrap: anywhere; }
+.school-contact .btn { max-width: 100%; }
+.school-contact-fields { min-inline-size: 0; margin: 0; padding: var(--space-sm) 0 0; border: 0; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
 .message { text-align: center; padding: var(--space-xxl) var(--space-lg); display: flex; flex-direction: column;
@@ -56,6 +59,9 @@ p { margin: 0; }
 .trip-estimate { border-top: var(--stroke-hairline) solid var(--color-border); padding-top: var(--space-lg); }
 .trip-estimate h2 { font-size: var(--font-size-title); }
 .trip-summary { scroll-margin-top: var(--space-lg); }
+.trip-record-history summary { cursor: pointer; min-height: var(--touch-standard); padding-block: var(--space-sm); }
+.trip-record-details { padding-top: var(--space-md); }
+.trip-record-history details { padding-block: var(--space-sm); }
 .track-grid { display: grid; gap: var(--space-lg); grid-template-columns: 1fr; }
 @media (min-width: 52rem) { .track-grid { grid-template-columns: 3fr 2fr; align-items: start; } }
 .street-figure { margin: 0; gap: var(--space-sm); min-width: 0; }
@@ -93,6 +99,27 @@ p { margin: 0; }
 .route-line { fill: none; stroke: var(--color-text-secondary); stroke-width: 4; stroke-linecap: round;
   stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .route-line.gap { stroke: var(--color-status-aging); stroke-dasharray: 10 10; }
+.review-map-stack { gap: var(--space-sm); }
+.review-street-map { height: 26rem; min-width: 0; border-radius: var(--radius-md); background: var(--color-surface-muted); z-index: 0; }
+.review-street-map .leaflet-control a { background: var(--color-surface); color: var(--color-text-primary); }
+.review-street-map .leaflet-control-attribution { background: var(--color-surface); color: var(--color-text-secondary); }
+.review-street-map .leaflet-control-attribution a { color: var(--color-text-primary); }
+.review-street-map .leaflet-control-zoom a { min-width: 44px; min-height: 44px; line-height: 44px; }
+.review-street-map .leaflet-control a:focus-visible, .review-street-map:focus-visible { outline: 3px solid var(--color-brand); }
+.review-street-map .review-draft-line { stroke: var(--color-route); stroke-width: 4; stroke-opacity: 1; }
+.review-street-map .review-gap-line { stroke: var(--color-status-aging); stroke-width: 4; stroke-dasharray: 10 10; stroke-opacity: 1; }
+.review-approved-line { stroke: var(--color-text-secondary); stroke-width: 5; stroke-dasharray: 2 8; stroke-opacity: 1; fill: none; }
+.review-approved-stop { stroke: var(--color-text-secondary); fill: var(--color-surface); fill-opacity: 1; }
+.review-street-map .review-stop-marker { display: grid; place-items: center; border: 2px solid var(--color-text-primary); border-radius: var(--radius-sheet);
+  color: var(--color-text-primary); background: var(--color-surface); font: inherit; font-weight: var(--font-weight-bold); }
+.review-focus-pin { fill: none; stroke: var(--color-route); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.review-compare { flex-direction: row; align-items: center; gap: var(--space-sm); }
+.review-locations { gap: var(--space-sm); }
+.review-location { gap: var(--space-xs); }
+.review-stop-list { margin: 0; padding-left: var(--space-lg); display: grid; gap: var(--space-sm); }
+.review-stop-list .btn { width: 100%; text-align: left; }
+.review-comparison summary { cursor: pointer; min-height: 44px; }
+.track-grid:has(.review-locations) > * { min-width: 0; }
 .stop-pin { fill: var(--color-surface); stroke: var(--color-text-primary); stroke-width: 3; vector-effect: non-scaling-stroke; }
 .stop-number { fill: var(--color-text-primary); font-size: 22px; font-weight: 700; }
 .bus-pin { fill: var(--color-brand); stroke: var(--color-on-brand); stroke-width: 2; vector-effect: non-scaling-stroke; }
@@ -123,6 +150,11 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .staff-review-grid h3 { font-size: var(--font-size-caption); }
 .staff-overview-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
 .staff-overview-list li + li { border-top: 1px solid var(--color-border); padding-top: var(--space-md); }
+.trip-context-filters .row { min-width: 0; }
+.trip-context-filters .btn { max-width: 100%; overflow-wrap: anywhere; }
+.trip-context-filters .staff-overview-list { grid-template-columns: minmax(0, 1fr); }
+.attendance-history td[data-label="State"] .badge { white-space: nowrap; }
+.attendance-history td[data-label="School date"] { overflow-wrap: normal; }
 .staff-content a.btn { display: inline-flex; align-items: center; }
 @media (min-width: 64rem) {
   .staff-workspace { grid-template-columns: calc(var(--space-xxl) * 6) minmax(0, 1fr); align-items: start; }

@@ -6,13 +6,14 @@ import Foundation
 struct PreviewEnrollmentSource: EnrollmentSource {
     enum Variant: String, Sendable {
         case normal, offline, guardian, guardianOffline, noAccountInfo, noTrip, recorded, corrected, empty, cameraDenied
-        case requestsRetry, checkInRetry
+        case requestsRetry, requestsLegacyDirection, checkInRetry, tripReadRetry, checkInDirections
         case cameraReady, cameraPreparing, cameraFailed, cameraTorchFailure, cameraUnavailable
         case cameraRouteInvitation, cameraGuardianInvitation, cameraMalformedInvitation
     }
     var variant: Variant = .normal
     private let requestRecovery = PreviewRequestRecovery()
     private let checkInRecovery = PreviewCheckInRecovery()
+    private let tripRecovery = PreviewRequestRecovery()
 
     static let stops = [
         EligibleStop(id: "demo_stop_001", label: "Oak & Pine", sequence: 0, instructions: "North corner"),
@@ -56,11 +57,12 @@ struct PreviewEnrollmentSource: EnrollmentSource {
                 EnrollmentRequestItem(id: "r1", studentName: "Alex Fictional", routeLabel: "Route 17 Morning",
                                       requestedStopLabel: "Oak & Pine", status: .pending,
                                       submittedAt: now.addingTimeInterval(-1_800), decisionReason: nil,
-                                      relationship: .guardian),
+                                      relationship: .guardian,
+                                      requestedDirection: variant == .requestsLegacyDirection ? nil : .toSchool),
                 EnrollmentRequestItem(id: "r2", studentName: "Alex Fictional", routeLabel: "Route 4 Afternoon",
                                       requestedStopLabel: nil, status: .rejected,
                                       submittedAt: now.addingTimeInterval(-90_000),
-                                      decisionReason: "Outside the service area")
+                                      decisionReason: "Outside the service area", requestedDirection: .fromSchool)
             ],
             links: [
                 LinkRequestItem(id: "l1", status: .approved, submittedAt: now.addingTimeInterval(-200_000),
@@ -71,18 +73,36 @@ struct PreviewEnrollmentSource: EnrollmentSource {
         return AsyncThrowingStream { $0.yield(snapshot) }
     }
 
+    static let defaultCheckIn = OwnAssignment(PreviewFixtures.assignment, in: [PreviewFixtures.assignment])
+    static let schoolwardCheckIn = OwnAssignment(id: "demo_assignment_001", routeLabel: "Route 17",
+                                                 studentLabel: "Sam Example", direction: .toSchool,
+                                                 stopLabel: "Oak & Pine")
+    static let homewardCheckIn = OwnAssignment(id: "demo_assignment_homeward", routeLabel: "Route 17",
+                                               studentLabel: "Sam Example", direction: .fromSchool,
+                                               stopLabel: "Maple Court")
+
     func ownAssignments() -> AsyncThrowingStream<[OwnAssignment], Error> {
-        let own = variant == .guardian ? [] : [OwnAssignment(id: "demo_assignment_001", routeLabel: "Route 17 Morning")]
+        let own: [OwnAssignment] = switch variant {
+        case .guardian: []
+        case .checkInDirections: [Self.schoolwardCheckIn, Self.homewardCheckIn]
+        default: [Self.defaultCheckIn]
+        }
         return AsyncThrowingStream { $0.yield(own) }
     }
 
     func tripCheckIn(assignmentId: String) -> AsyncThrowingStream<TripCheckIn, Error> {
-        let record = variant == .recorded || variant == .corrected
+        let homeward = variant == .checkInDirections && assignmentId == Self.homewardCheckIn.id
+        let record = variant == .recorded || variant == .corrected || homeward
             ? CheckInRecord(id: "c1", boarded: variant != .corrected,
                             source: variant == .corrected ? .staffCorrection : .studentQrClaim,
                             recordedAt: Date().addingTimeInterval(-240))
             : nil
-        let trip = TripCheckIn(runId: variant == .noTrip ? nil : "demo_run_001", record: record)
+        let runId = homeward ? "demo_run_homeward" : "demo_run_001"
+        let trip = TripCheckIn(runId: variant == .noTrip ? nil : runId, record: record)
+        // The first read fails; Try again on the same screen reads the current trip.
+        if variant == .tripReadRetry, tripRecovery.failFirst() {
+            return AsyncThrowingStream { $0.finish(throwing: URLError(.networkConnectionLost)) }
+        }
         return AsyncThrowingStream { $0.yield(trip) }
     }
 
@@ -164,17 +184,17 @@ enum PreviewScreens {
             DrivenLink(model: LinkStudentViewModel(source: source, initialCode: "MMMM-NNNN-PPPP-QQQQ-RRRR"),
                        onViewTrips: onViewTrips)
         case .checkInRoute:
+            let homeward = (source as? PreviewEnrollmentSource)?.variant == .checkInDirections
             CheckInView(model: CheckInViewModel(source: source,
-                                                assignment: OwnAssignment(id: "demo_assignment_001",
-                                                                          routeLabel: "Route 17 Morning")),
+                                                assignment: homeward ? PreviewEnrollmentSource.homewardCheckIn
+                                                    : PreviewEnrollmentSource.defaultCheckIn),
                         camera: camera(source), scannerDriver: {
                 let variant = (source as? PreviewEnrollmentSource)?.variant ?? .normal
                 return variant.usesPreviewCamera ? PreviewScannerDriver(variant: variant) : CameraCapture()
             })
         case .checkInAccepted:
             DrivenCheckIn(model: CheckInViewModel(source: source,
-                                                  assignment: OwnAssignment(id: "demo_assignment_001",
-                                                                            routeLabel: "Route 17 Morning")))
+                                                  assignment: PreviewEnrollmentSource.defaultCheckIn))
         default: EmptyView()
         }
     }

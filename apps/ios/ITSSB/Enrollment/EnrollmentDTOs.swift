@@ -51,6 +51,7 @@ struct CheckInRecordDTO: Decodable {
     let source: String
     @ConvexFloat var recordedAtMs: Double
     @ConvexFloat var receivedAtMs: Double
+    @OptionalConvexFloat var originalRecordedAtMs: Double?
 }
 
 /// Any family command result: `enrollment:request`, `guardianLinks:request`, `checkIns:record`.
@@ -69,6 +70,7 @@ struct MyEnrollmentRequestDTO: Decodable {
     let relationship: String?
     let enrollmentRequestId: String
     let routeLabel: String
+    let requestedDirection: String?
     let studentName: String
     let requestedStopLabel: String?
     let status: String
@@ -158,7 +160,8 @@ enum EnrollmentMapping {
         guard let source = CheckInSource(rawValue: dto.source),
               dto.status == "boarded" || dto.status == "not_boarded" else { return nil }
         return CheckInRecord(id: dto.checkInId, boarded: dto.status == "boarded", source: source,
-                             recordedAt: date(dto.recordedAtMs), receivedAt: date(dto.receivedAtMs))
+                             recordedAt: date(dto.recordedAtMs), receivedAt: date(dto.receivedAtMs),
+                             originalRecordedAt: dto.originalRecordedAtMs.map(date))
     }
 
     /// What a command answer means. Anything unreadable is `.unconfirmed`, never `.sent`.
@@ -196,7 +199,8 @@ enum EnrollmentMapping {
                                       routeLabel: row.routeLabel, requestedStopLabel: row.requestedStopLabel,
                                       status: $0, submittedAt: date(row.submittedAtMs),
                                       decisionReason: row.decisionReason,
-                                      relationship: row.relationship.flatMap(EnrollmentRelationship.init(rawValue:)))
+                                      relationship: row.relationship.flatMap(EnrollmentRelationship.init(rawValue:)),
+                                      requestedDirection: row.requestedDirection.flatMap(TripDirection.init(rawValue:)))
             }
         }
     }
@@ -217,12 +221,12 @@ enum EnrollmentMapping {
     }
 
     static func ownAssignments(_ dto: MyAssignmentsDTO) throws -> [OwnAssignment] {
-        switch dto {
-        case .ready(let ready):
-            return ready.assignments.filter { $0.relationship == "self" }
-                .map { OwnAssignment(id: $0.assignmentId, routeLabel: $0.routeLabel) }
-        case .accessUnavailable(let denied):
-            throw access(denied.reason)
+        switch try DomainMapping.assignments(from: dto) {
+        case .ready(let assignments):
+            return assignments.filter { $0.relationship == .self }
+                .map { OwnAssignment($0, in: assignments) }
+        case .accessUnavailable(let reason):
+            throw reason == .unauthenticated ? EnrollmentAccessError.signedOut : .notPermitted
         }
     }
 }

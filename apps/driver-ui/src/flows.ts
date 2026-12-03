@@ -1,10 +1,11 @@
+import { tripCaption } from "./tripIdentity.js";
 import { DRAFT_FILTERS, type DraftFilter, type DraftLibraryItem, type DraftLibraryState } from "./draftLibrary.js";
 import type { LockoutState, SessionInfo } from "./api.js";
 import { formatAge, formatDuration } from "./format.js";
 import { cloudIndicator, gpsIndicator, type Indicator, networkIndicator, queueIndicator, storageIndicator } from "./indicators.js";
 import { routeSvg } from "./routeMap.js";
 import { editBlocked, parked, type ScreenId, unlockOfferedWhileStopped, recordingActive } from "./screens.js";
-import { serviceAnswering, type CapabilitiesPart, type DraftDetail, type DraftSummary, type EndedRun, type Observed } from "./snapshot.js";
+import { serviceAnswering, type CapabilitiesPart, type DraftDetail, type DraftSummary, type EndedRun, type Observed, type PositionCounts, type TripDeliveryCounts } from "./snapshot.js";
 import { choicesPaged } from "./pagination.js";
 import { h } from "./views.js";
 import { textKeyboard } from "./textEntry.js";
@@ -32,6 +33,8 @@ export interface UiState {
   routeVersionId: string | null;
   /** The trip the driver last tried to end after their shift, so its receipt survives the trip ending. */
   endingRunId: string | null;
+  reviewTripDelivery: boolean;
+  tripCloseoutReady: boolean;
 }
 
 export interface Controller {
@@ -842,27 +845,49 @@ export function preflightView(o: Observed, session: SessionInfo | null, ui: UiSt
 
 // ── D23 end-trip confirmation ───────────────────────────────────────
 
+function tripDeliveryStatus(counts: TripDeliveryCounts | null | undefined): Pick<Indicator, "level" | "detail"> {
+  if (!counts) return { level: "unknown", detail: "Waiting and refused counts unknown." };
+  const level = counts.refused > 0 ? "problem" : counts.waiting > 0 ? "warn" : "ok";
+  return { level, detail: `${counts.waiting} waiting · ${counts.refused} refused` };
+}
+
 export function endConfirmView(o: Observed, ui: UiState, c: Controller): HTMLElement {
   const run = o.snapshot?.run;
-  const positions = positionSummary(null);
+  const answer = o.snapshot?.tripCloseout;
+  const closeout = ui.tripCloseoutReady && answer?.runId === run?.runId ? answer : undefined;
+  const positions = positionSummary(closeout?.positions ?? null);
   const queue = queueIndicator(o);
+  const changes = tripDeliveryStatus(closeout?.studentChanges);
+  const reports = tripDeliveryStatus(closeout?.reports);
+  const loading = h("p", { class: "muted" }, "Checking this trip's delivery…");
+  loading.setAttribute("role", "status");
   return h(
     "main",
     { class: "page" },
-    header("End this run?", () => c.go(null)),
+    header(ui.reviewTripDelivery ? "Trip delivery details" : "End this run?", () => c.go(null)),
     message(ui),
     h(
       "div",
       { class: "card" },
-      h("h2", {}, run ? `Run ${run.runId}` : "No active run"),
-      checkRow("This trip's locations", positions.level, positions.text),
-      checkRow("All trips on this bus", queue.level, queue.detail),
-      h("p", { class: "muted" }, "The bus queue may include earlier trips. Student changes, reports and trip status have separate confirmation states."),
-      h("p", { class: "muted" }, "Ending saves the completion on this device first, then sends it to the school server. Ending the digital run does not confirm that every student has left the bus."),
+      h("h2", { class: "trip-identity" }, tripCaption(run)),
+      !ui.tripCloseoutReady
+        ? loading
+        : h("div", { class: "checks" },
+          checkRow(ui.reviewTripDelivery ? "This trip's locations" : "Locations", positions.level,
+            ui.reviewTripDelivery ? positions.text : closeout
+              ? `${closeout.positions.positionsWaiting} waiting · ${closeout.positions.positionsRejected ?? "unknown"} refused`
+              : "Waiting and refused counts unknown."),
+          ui.reviewTripDelivery ? checkRow("All trips on this bus", queue.level, queue.detail) : null,
+          checkRow("Student changes", changes.level, changes.detail),
+          checkRow("Delay reports", reports.level, reports.detail)),
+      !ui.reviewTripDelivery ? h("p", { class: "muted" }, "End saves on this bus first and waits for the school server. It does not confirm every student left the bus.") : null,
       h(
         "div",
         { class: "row" },
-        button("End run", () => c.endRun(), { primary: true, disabled: ui.busy || !run }),
+        ui.reviewTripDelivery
+          ? button("Back to end trip", () => c.set({ reviewTripDelivery: false }), { primary: true })
+          : button("End run", () => c.endRun(), { primary: true, disabled: !ui.tripCloseoutReady || ui.busy || run?.state !== "active" }),
+        !ui.reviewTripDelivery ? button("Review delivery", () => c.set({ reviewTripDelivery: true }), { disabled: !ui.tripCloseoutReady }) : null,
         button("Cancel", () => c.go(null)),
       ),
     ),
@@ -896,7 +921,7 @@ export function summaryView(o: Observed, ui: UiState, c: Controller): HTMLElemen
     h(
       "div",
       { class: "card checks-1" },
-      h("h2", {}, `Run ${e.runId}`),
+      h("h2", { class: "trip-identity" }, tripCaption(e)),
       ...summaryChecks(e).map(([label, level, text]) => checkRow(label, level, text)),
     ),
   );
@@ -922,9 +947,9 @@ export function summaryChecks(e: EndedRun): [string, string, string][] {
   return [["Completed on this device", "ok", `Ended ${clock(e.endedAtMs)}.`], ["End confirmation", ...sync], positions];
 }
 
-/** Trip totals are available only after end; device-wide outbox totals cannot fill them. */
-export function positionSummary(e: EndedRun | null): { level: string; text: string } {
-  if (!e) return { level: "unknown", text: "Recorded, accepted, waiting and refused totals for this trip are unknown until it ends." };
+/** Device-wide queue totals cannot fill missing trip-specific outcomes. */
+export function positionSummary(e: PositionCounts | null): { level: string; text: string } {
+  if (!e) return { level: "unknown", text: "Recorded, accepted, waiting and refused totals for this trip are unknown." };
   const accounted = e.positionsAccepted !== undefined && e.positionsRejected !== undefined &&
     e.positionsRecorded === e.positionsAccepted + e.positionsWaiting + e.positionsRejected;
   const level = (e.positionsRejected ?? 0) > 0 ? "problem" : e.positionsWaiting > 0 ? "warn" : accounted ? "ok" : "unknown";
@@ -932,7 +957,7 @@ export function positionSummary(e: EndedRun | null): { level: string; text: stri
 }
 
 /** Rejected and waiting positions stay separate; omitted acceptance counts remain unknown. */
-export function positionsText(e: EndedRun): string {
+export function positionsText(e: PositionCounts): string {
   const parts = [`${e.positionsRecorded} recorded`];
   parts.push(e.positionsAccepted === undefined ? "accepted count unknown" : `${e.positionsAccepted} accepted by the school server`);
   if (e.positionsRejected === undefined) parts.push("refused count unknown");

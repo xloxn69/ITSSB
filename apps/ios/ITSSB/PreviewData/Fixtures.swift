@@ -28,7 +28,9 @@ enum PreviewFixtures {
         routeVersionId: "demo_route_version_003",
         routeLabel: "Route 17 Morning",
         path: DemoRoute.path,
-        assignedStop: stop)
+        assignedStop: stop,
+        stopChange: AssignedStopChange(previousStopLabel: "Maple Court",
+                                       effectiveAt: Date(timeIntervalSince1970: 1_795_608_000)))
 
     static func position(capturedSecondsAgo: TimeInterval, now: Date = Date()) -> LivePosition {
         let captured = now.addingTimeInterval(-capturedSecondsAgo)
@@ -86,8 +88,8 @@ enum PreviewFixtures {
         case .alertStale: 600
         default: 60
         }
-        let eta = RunEta(arrivalAt: certaintyAlert.predictedArrivalAt,
-                         generatedAt: certaintyAlert.predictionGeneratedAt,
+        let eta = RunEta(arrivalAt: certaintyNow.addingTimeInterval(360),
+                         generatedAt: certaintyNow.addingTimeInterval(-2),
                          validUntil: certaintyNow.addingTimeInterval(validFor), algorithmVersion: "baseline-v1",
                          sourceEventId: position.eventId)
         let base = run(state: scenario == .alertCompleted ? .completed : .active, position: position,
@@ -139,6 +141,7 @@ enum PreviewScenario: String, CaseIterable, Sendable {
     case atStopNoFix
     case passed
     case alerts
+    case tripUpdates, tripUpdateRetry
     case inboxContext
     case preferenceUncertain, preferenceReconciled, preferenceUnavailable, preferenceLoadFailure, inboxLoadFailure
     case preferenceRefused, preferenceSaving
@@ -278,7 +281,8 @@ struct PreviewLiveRunSource: LiveRunSource {
                  .guardians where assignmentId == PreviewFixtures.guardianAssignments[1].assignmentId:
                 continuation.yield(.noActiveRun(assignmentId: assignmentId, routeVersionId: routeVersionId,
                                                 clock: .deviceOnly, notices: PreviewFixtures.notices(scenario)))
-            case .live, .offline, .guardians, .oneChildTrips, .sameNameChildren, .legacyTrips, .inboxContext:
+            case .live, .offline, .guardians, .oneChildTrips, .sameNameChildren, .legacyTrips,
+                 .inboxContext, .tripUpdates, .tripUpdateRetry:
                 ready(PreviewFixtures.run(position: PreviewFixtures.position(capturedSecondsAgo: 4)))
             case .eta, .alerts:
                 let position = PreviewFixtures.position(capturedSecondsAgo: 4)

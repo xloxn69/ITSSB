@@ -332,6 +332,21 @@ class StudentDesk:
     # ── Capabilities (for /api/status) ───────────────────────────────
 
     @staticmethod
+    def trip_delivery_counts(db: Database, run_id: str) -> dict[str, int] | None:
+        exists = db.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='roster_actions'"
+        ).fetchone()
+        if exists is None:
+            return None
+        row = db.conn.execute(
+            "SELECT COALESCE(SUM(sync='pending'), 0) AS waiting, "
+            "COALESCE(SUM(sync='rejected'), 0) AS refused "
+            "FROM roster_actions WHERE run_id=?",
+            (run_id,),
+        ).fetchone()
+        return {"waiting": row["waiting"], "refused": row["refused"]}
+
+    @staticmethod
     def summary(db: Database, now: int, route_ids: set[str]) -> dict[str, Any]:
         """Waiting and recently rejected changes, for the dashboard: shown even
         with no run, so a rejection that arrives after the run ends is seen.
@@ -627,6 +642,8 @@ class StudentDesk:
         if reply.kind == "refused":
             with db.transaction() as tx:
                 tx.execute("DELETE FROM roster_cache WHERE run_id=?", (run_id,))
+                if reply.http_status in (401, 403):
+                    db.remember_trip_grant_denial(tx, grant)
             code = reply.code or "REFUSED"
             words = SERVER_REFUSAL_WORDS.get(
                 code, f"The school server refused the roster ({code})."
