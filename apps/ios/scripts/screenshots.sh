@@ -135,6 +135,7 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   shoot enroll-checkInHomewardReceipt -ITSSBEnrollmentScreen checkInRoute -ITSSBEnrollmentVariant checkInDirections
   shoot enroll-checkInGuardian -ITSSBEnrollmentScreen checkIn -ITSSBEnrollmentVariant guardian
   shoot enroll-requestsEmpty -ITSSBEnrollmentScreen requests -ITSSBEnrollmentVariant empty
+  shoot enroll-requestsLegacyDirection -ITSSBEnrollmentScreen requests -ITSSBEnrollmentVariant requestsLegacyDirection
   shoot enroll-home -ITSSBEnrollmentScreen home
   # The real build with no Clerk key: sign-in isn't set up.
   shoot signInUnavailable

@@ -6,11 +6,12 @@ struct RequestRow: View {
     var onViewTrips: (() -> Void)?
 
     var body: some View {
+        let direction = item.requestedDirection?.title ?? "Direction unavailable"
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
             RowHeader(name: item.studentName, status: item.status)
             Text(item.relationship?.title ?? "Relationship awaiting school verification")
                 .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
-            Text("\(item.routeLabel) · \(item.requestedStopLabel ?? "Stop chosen by the school")")
+            Text("\(item.routeLabel) · \(direction) · \(item.requestedStopLabel ?? "Stop chosen by the school")")
                 .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
             Text("Submitted \(item.submittedAt.formatted(date: .abbreviated, time: .shortened))")
                 .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
@@ -21,7 +22,7 @@ struct RequestRow: View {
                 Text("School's reason: \(reason)").font(AppFonts.footnote)
             }
             RequestNextStep(status: item.status, onViewTrips: onViewTrips,
-                            details: "Route request for \(item.studentName), \(item.routeLabel). "
+                            details: "Route request for \(item.studentName), \(item.routeLabel) (\(direction)). "
                                 + "Submitted \(item.submittedAt.formatted(date: .abbreviated, time: .shortened)). "
                                 + "Status: \(item.status.text). \(item.decisionReason ?? "")")
         }

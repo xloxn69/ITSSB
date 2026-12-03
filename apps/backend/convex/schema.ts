@@ -630,6 +630,8 @@ export default defineSchema({
     routeId: v.id("routes"),
     /** The route version whose stops were offered. */
     routeVersionId: v.id("routeVersions"),
+    /** Direction offered when submitted. Older requests can resolve it from the route. */
+    requestedDirection: v.optional(routeDirection),
     studentName: v.string(),
     /** Private. Returned only to staff review, never to drivers or other families. */
     address: v.string(),

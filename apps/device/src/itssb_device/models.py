@@ -50,6 +50,13 @@ class StartedTripIdentity(TypedDict):
     startedAtMs: int
 
 
+class EnrollmentRequestDirection(TypedDict):
+    """Family request direction fields. The Pi does not use these to authorize a roster."""
+
+    direction: Literal["to_school", "from_school"]
+    requestedDirection: NotRequired[Literal["to_school", "from_school"]]
+
+
 class StaffTripHistoryTiming(TypedDict, total=False):
     """Additive staff history timing fields; the Pi does not make this read."""
 
