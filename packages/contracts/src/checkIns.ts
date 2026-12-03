@@ -11,6 +11,8 @@
 import type { SCHEMA_VERSION } from "./index.js";
 import type { TokenProblem } from "./enrollment.js";
 import type { StaffRunReport } from "./runReports.js";
+import type { RouteDirection } from "./staff.js";
+import type { InventorySearchRefused } from "./staffInventory.js";
 import type { AccessUnavailable, Eta } from "./tracking.js";
 
 type Envelope = { schemaVersion: typeof SCHEMA_VERSION; serverNowMs: number };
@@ -395,8 +397,10 @@ export type RunHistoryEvent =
       atMs: number;
       byName: string | null;
       reason: string | null;
-      /** The bus staff sent to take over, or null for a plain cancellation. */
+      /** The bus name when staff made the selection, or null when unrecorded. */
       replacementBusLabel: string | null;
+      /** Present for a selection even when the original name is unavailable. */
+      replacementSelected?: boolean;
     }
   /** This run took over a cancelled run's route; `atMs` is this run's start. */
   | { kind: "replaces"; atMs: number; run: LinkedRun }
@@ -420,7 +424,10 @@ export type RunAttendanceResult =
       runId: string;
       routeLabel: string;
       runState: "scheduled" | "active" | "completed" | "cancelled";
+      /** Server acceptance time. */
       startedAtMs: number | null;
+      /** Original start time on the bus, omitted if unrecorded. */
+      startCapturedAtMs?: number;
       students: RunAttendanceStudent[];
       /** True only with a captured expected roster; false or omitted means unknown.
        * When false, students contains recorded events only, never inferred members. */
@@ -435,7 +442,16 @@ export type RunAttendanceResult =
   | (Envelope & { status: "not_found" })
   | AccessUnavailable;
 
-export interface RecentRun {
+/** Optional context of a staff-only history result, based on the saved trip IDs. */
+export interface StaffTripContext {
+  /** Undefined for older runs. Null means the device had no bus name when the start was accepted. */
+  busLabelAtAcceptance?: string | null;
+  routeVersionId?: string;
+  deviceId?: string;
+  direction?: RouteDirection;
+}
+
+export interface RecentRun extends StaffTripContext {
   runId: string;
   routeLabel: string;
   busLabel: string | null;
@@ -461,6 +477,25 @@ export type RecentRunsResult = (Envelope & { status: "ready"; runs: RecentRun[] 
 /** Staff web only. Receipt-order history page; Pi and iOS never consume this endpoint. */
 export type StaffTripPageResult =
   | (Envelope & { status: "ready"; runs: RecentRun[]; nextCursor: string | null })
+  | AccessUnavailable;
+
+/** One immutable version available to staff for filtering trip history. */
+export interface StaffTripRouteChoice {
+  routeVersionId: string;
+  label: string;
+  terminalStopLabel?: string;
+  direction?: RouteDirection;
+  versionNumber?: number;
+}
+
+export type StaffTripRouteChoicesResult =
+  | (Envelope & { status: "ready"; versions: StaffTripRouteChoice[]; nextCursor: string | null })
+  | InventorySearchRefused
+  | AccessUnavailable;
+
+export type StaffTripBusChoicesResult =
+  | (Envelope & { status: "ready"; names: { label: string }[]; nextCursor: string | null })
+  | InventorySearchRefused
   | AccessUnavailable;
 
 export type StaffActionResult =

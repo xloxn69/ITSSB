@@ -9,6 +9,7 @@ import {
   validateTripEventRequest,
 } from "@itssb/contracts";
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { END_AFTER_GRANT_EXPIRY_MS, grantForDevice, MAX_START_AGE_MS } from "./driverGrants";
@@ -20,6 +21,26 @@ import { reconcileDueRouteRevision } from "./routeMigrations";
 import { stopJobsForRun } from "./notificationJobs";
 import { linkReplacement } from "./runOps";
 import { cancelledAt } from "./telemetry";
+
+async function rememberBusName(ctx: MutationCtx, label: string): Promise<void> {
+  const known = await ctx.db.query("tripBusNames").withIndex("by_label", q => q.eq("label", label)).first();
+  if (!known) await ctx.db.insert("tripBusNames", { label });
+}
+
+/** Populate the staff search catalog for starts already saved before the catalog existed. */
+export const backfillTripBusNames = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("runs")
+      .withIndex("by_accepted_bus_receipt", q => q.gt("tripIdentity.busLabel", null))
+      .paginate({ cursor: cursor ?? null, numItems: 100 });
+    const labels = new Set(page.page.flatMap(run => run.tripIdentity?.busLabel ? [run.tripIdentity.busLabel] : []));
+    for (const label of labels) await rememberBusName(ctx, label);
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.tripEvents.backfillTripBusNames, { cursor: page.continueCursor });
+    }
+  },
+});
 
 /**
  * Online run start and end (docs/07 §8, docs/08 §6), committed in one
@@ -219,6 +240,7 @@ async function startRun(
       startedAtMs: nowMs,
     },
   });
+  if (device.busLabel) await rememberBusName(ctx, device.busLabel);
   await captureRunRoster(ctx, runId, routeVersionId, nowMs);
   await ctx.db.insert("auditLog", {
     actor: { kind: "device", deviceId: device._id },

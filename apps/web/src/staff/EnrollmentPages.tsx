@@ -1,3 +1,4 @@
+import { TripContextFilters } from "./TripContextFilters";
 import { useTripHistory } from "./useTripHistory";
 import { useRequestHistory } from "./useRequestHistory";
 import { RequestHistoryControls } from "./RequestHistoryControls";
@@ -1035,6 +1036,9 @@ export function AttendancePage({ source }: { source: StaffSource }) {
           </select>
         </label>
       </div>
+      {state.kind !== "access_unavailable" && (
+        <TripContextFilters source={source} scope={history.scope} onChoose={history.changeScope} />
+      )}
       <p className="muted small">Start and receipt times use this device’s time zone.</p>
       <div className="row" aria-label="Trip history pages">
         <button type="button" className="btn" disabled={history.page === 1} onClick={history.first}>Newest trips</button>
@@ -1062,8 +1066,14 @@ export function AttendancePage({ source }: { source: StaffSource }) {
                 {runs.map((r) => (
                   <tr key={r.runId}>
                     <td data-label="Trip">
-                      <a href={`#/staff/attendance/${encodeURIComponent(r.runId)}`}>{r.routeLabel}</a>
-                      {r.busLabel && <div className="muted small">{r.busLabel}</div>}
+                      <div>
+                        <a href={`#/staff/attendance/${encodeURIComponent(r.runId)}`}>{r.routeLabel}</a>
+                        {r.direction && <div className="muted small">{DIRECTION_LABEL[r.direction]}</div>}
+                        <div className="muted small">
+                          {r.busLabelAtAcceptance === undefined ? "Bus at acceptance unrecorded" : r.busLabelAtAcceptance ?? "Bus unnamed at acceptance"}
+                          {r.busLabelAtAcceptance === undefined && r.busLabel && ` · Current device bus: ${r.busLabel}`}
+                        </div>
+                      </div>
                     </td>
                     <td data-label="State">
                       <span className="badge">{r.state === "active" ? "Running" : r.state === "completed" ? "Finished" : r.state}</span>
@@ -1126,8 +1136,10 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
               <h1>{run.routeLabel}</h1>
               <a className="small" href={`#/staff/audit/runs/${encodeURIComponent(runId)}`}>Trip actions</a>
               <p className="muted small">
-                {runStateLabel(run.runState)} · started{" "}
-                {dateTime(run.startedAtMs)}
+                {runStateLabel(run.runState)} · {run.startCapturedAtMs === undefined
+                  ? "Start time unrecorded"
+                  : `Started ${dateTime(run.startCapturedAtMs)}`}
+                {run.startedAtMs !== null && ` · Server accepted start ${dateTime(run.startedAtMs)}`}
               </p>
               {run.reports && run.reports.length > 0 && (
                 <div className="stack">
@@ -1143,7 +1155,7 @@ export function RunAttendancePage({ source, runId }: { source: StaffSource; runI
                 <div className="stack">
                   <h2>Run history</h2>
                   <ol className="stack small" style={{ margin: 0, paddingLeft: "var(--space-xl)" }}>
-                    {runHistoryLines(run.history).map((line, i) => (
+                    {runHistoryLines(run.history, run.startCapturedAtMs === undefined ? run.startedAtMs : null).map((line, i) => (
                       <li key={i}>
                         <span className="muted">{dateTime(line.atMs)}</span> · {line.text}
                         {line.link && (

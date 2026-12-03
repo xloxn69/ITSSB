@@ -57,12 +57,38 @@ class EnrollmentRequestDirection(TypedDict):
     requestedDirection: NotRequired[Literal["to_school", "from_school"]]
 
 
+class StaffRunHistoryEvent(TypedDict, total=False):
+    """Staff history mirror for optional replacement selection evidence."""
+
+    replacementSelected: bool
+
+
 class StaffTripHistoryTiming(TypedDict, total=False):
-    """Additive staff history timing fields; the Pi does not make this read."""
+    """Additive staff history fields; the Pi does not make this read."""
 
     serviceDate: str
+    startedAtMs: float | None
     startCapturedAtMs: int
+    history: list[StaffRunHistoryEvent]
     receivedAtMs: float
+    busLabelAtAcceptance: str | None
+    routeVersionId: str
+    deviceId: str
+    direction: Literal["to_school", "from_school"]
+
+
+class StaffTripRouteChoice(TypedDict):
+    """Approved version for the staff trip history filter; the Pi does not request it."""
+
+    routeVersionId: str
+    label: str
+    terminalStopLabel: NotRequired[str]
+    direction: NotRequired[Literal["to_school", "from_school"]]
+    versionNumber: NotRequired[int]
+
+
+class StaffTripBusChoice(TypedDict):
+    label: str
 
 
 @dataclass(frozen=True, slots=True)

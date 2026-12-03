@@ -291,6 +291,12 @@ export const FIXTURE_SCREENS: {
       click: "button:text-is('Review stop change')" },
     after: "button:text-is('Confirm stop change')" },
   { name: "staff-attendance", path: "?fixture=staff#/staff/attendance", ready: "table" },
+  { name: "staff-attendance-route-versions", path: "?fixture=staff#/staff/attendance", ready: "table",
+    click: ['button:has-text("Choose route version")'], after: 'section[aria-label="Find a route version"] li button' },
+  { name: "staff-attendance-trip-filters", path: "?fixture=staff#/staff/attendance", ready: "table",
+    click: ['button:has-text("Choose route version")', 'button:has-text("Route 17 Morning · To school")',
+      'button:has-text("Choose bus")', 'section[aria-label="Find a bus"] button:text-is("Bus 12")'],
+    after: 'table a[href="#/staff/attendance/demo_run_001"]' },
   { name: "staff-run-attendance-legacy", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article", click: ["details > summary"] },
   {
     name: "staff-historical-attendance-amendment", path: "?fixture=staff#/staff/attendance/demo_run_000", ready: "article",
@@ -303,6 +309,8 @@ export const FIXTURE_SCREENS: {
     after: ".attendance-correction [role=status]",
   },
   { name: "staff-run-attendance", path: "?fixture=staff#/staff/attendance/demo_run_001", ready: "article" },
+  { name: "staff-run-attendance-replacement", path: "?fixture=staff#/staff/attendance/demo_run_002",
+    ready: "section ol a" },
   ...["draft", "preview", "saved", "lost", "conflict", "ended", "denied"].map((stage) => ({
     name: `staff-attendance-correction-${stage}`,
     path: `?fixture=${["lost", "conflict", "ended", "denied"].includes(stage) ? `staff-correction-${stage}` : "staff"}#/staff/attendance/demo_run_001`,

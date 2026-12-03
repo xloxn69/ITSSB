@@ -33,7 +33,7 @@ function change(userId: string, access: "active" | "inactive" = "inactive", requ
 
 // Every public staff gate and every randomness action that delegates to it.
 const CALLS: ["query" | "mutation" | "action", string, Record<string, unknown>][] = [
-  ...["routes:list", "routes:listDrafts", "fleet:listDevices", "fleet:listDrivers", "fleet:diagnostics", "fleet:listMaintenance", "students:list", "students:page", "audit:list", "audit:page", "enrollment:listRequests", "enrollment:pageRequests", "enrollment:listInvitations", "guardianLinks:listRequests", "guardianLinks:pageRequests", "checkIns:recentRuns", "checkIns:tripPage", "driverGrants:listForStaff", "staffInvitations:list", "staffAccess:list", "calendar:listDays"].map((name): ["query", string, Record<string, unknown>] => ["query", name, {}]),
+  ...["routes:list", "routes:listDrafts", "fleet:listDevices", "fleet:listDrivers", "fleet:diagnostics", "fleet:listMaintenance", "students:list", "students:page", "audit:list", "audit:page", "enrollment:listRequests", "enrollment:pageRequests", "enrollment:listInvitations", "guardianLinks:listRequests", "guardianLinks:pageRequests", "checkIns:recentRuns", "checkIns:tripPage", "checkIns:tripRouteChoices", "checkIns:tripBusChoices", "driverGrants:listForStaff", "staffInvitations:list", "staffAccess:list", "calendar:listDays"].map((name): ["query", string, Record<string, unknown>] => ["query", name, {}]),
   ["query", "students:search", { text: "Fictional" }],
   ["query", "fleet:pageDevices", { text: "Fictional", field: "busLabel" }],
   ["query", "fleet:pageDrivers", { text: "Fictional" }],

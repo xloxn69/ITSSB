@@ -120,18 +120,31 @@ export default defineSchema({
     cancelReason: v.optional(v.string()),
     /** The bus staff sent to take over this cancelled run's route. */
     replacementDeviceId: v.optional(v.id("devices")),
+    /** Bus name at staff selection. Older plans may not have recorded it. */
+    replacementBusLabelAtSelection: v.optional(v.union(v.string(), v.null())),
     /** The replacement bus's run that took over, and on it, the run it replaced. */
     replacedByRunId: v.optional(v.id("runs")),
     replacesRunId: v.optional(v.id("runs")),
   })
     .index("by_state", ["state"])
     .index("by_service_date", ["serviceDate"])
+    .index("by_route_version_receipt", ["routeVersionId"])
+    .index("by_accepted_bus_receipt", ["tripIdentity.busLabel"])
+    .index("by_accepted_bus_service_date", ["tripIdentity.busLabel", "serviceDate"])
+    .index("by_device_receipt", ["deviceId"])
+    .index("by_route_version_service_date", ["routeVersionId", "serviceDate"])
+    .index("by_device_service_date", ["deviceId", "serviceDate"])
     .index("by_device_state", ["deviceId", "state"])
     .index("by_route_version_state", ["routeVersionId", "state"])
     .index("by_route_version_state_cancelled_at", ["routeVersionId", "state", "cancelledAtMs"])
     .index("by_device_start_request", ["deviceId", "startRequestId"])
     .index("by_device_end_request", ["deviceId", "endRequestId"])
     .index("by_replacement_device", ["replacementDeviceId"]),
+
+  /** Exact labels observed at accepted trip starts, searchable after device renames. */
+  tripBusNames: defineTable({ label: v.string() })
+    .index("by_label", ["label"])
+    .searchIndex("search_label", { searchField: "label" }),
 
   /** Expected riders at accepted start; never rebuilt from current assignments. */
   runRoster: defineTable({
@@ -343,7 +356,7 @@ export default defineSchema({
     approvedByUserId: v.optional(v.id("users")),
     approvedAtMs: v.optional(v.number()),
     effectiveFromMs: v.optional(v.number()),
-  }).index("by_route", ["routeId"]),
+  }).index("by_route", ["routeId"]).searchIndex("search_label", { searchField: "label" }),
 
   stops: defineTable({
     routeVersionId: v.id("routeVersions"),
@@ -353,7 +366,8 @@ export default defineSchema({
     /** Travel order within the version, from 0. */
     sequence: v.optional(v.number()),
     instructions: v.optional(v.string()),
-  }).index("by_route_version", ["routeVersionId"]),
+  }).index("by_route_version", ["routeVersionId"])
+    .index("by_route_version_sequence", ["routeVersionId", "sequence"]),
 
   /**
    * A stable route (docs/07 `routes`). Its approved versions are immutable;

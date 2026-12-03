@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795608900000,
+  "runId": "demo_run_replaced",
+  "routeLabel": "Route 17 Morning",
+  "runState": "cancelled",
+  "startedAtMs": 1795608000000,
+  "students": [],
+  "history": [
+    {
+      "kind": "cancelled",
+      "atMs": 1795608900000,
+      "byName": "Riley Staff",
+      "reason": "Bus could not continue",
+      "replacementBusLabel": null,
+      "replacementSelected": true
+    }
+  ]
+}

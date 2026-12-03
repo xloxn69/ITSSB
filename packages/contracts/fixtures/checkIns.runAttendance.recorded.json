@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "status": "ready",
+  "serverNowMs": 1795608900000,
+  "runId": "demo_run_current",
+  "routeLabel": "Route 17 Morning",
+  "runState": "active",
+  "startedAtMs": 1795608000000,
+  "startCapturedAtMs": 1795597200000,
+  "expectedRosterAvailable": true,
+  "students": [],
+  "history": [
+    {
+      "kind": "started",
+      "atMs": 1795597200000,
+      "driverName": "Dana Driver",
+      "busLabel": "Bus 12"
+    }
+  ]
+}
