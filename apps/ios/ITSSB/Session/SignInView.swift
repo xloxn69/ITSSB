@@ -218,7 +218,7 @@ struct AccountView: View {
     @State private var confirmingSignOut = false
     @State private var path: [AccountScreen] = AccountView.initialPath
 
-    enum AccountScreen: Hashable { case display, profile, linkStudent, requests }
+    enum AccountScreen: Hashable { case display, profile, linkStudent, requests, transportHelp }
 
     var linkStudentModel: LinkStudentViewModel? {
         enrollment.flatMap { session.guardianLinkModel(source: $0) }
@@ -261,6 +261,11 @@ struct AccountView: View {
                     }
                 }
                 Section {
+                    NavigationLink(value: AccountScreen.transportHelp) {
+                        Label("Transport help", systemImage: "questionmark.circle")
+                    }
+                }
+                Section {
                     LabeledContent("Version", value: BuildInfo.fromBundle().version ?? "Unavailable")
                         .font(AppFonts.footnote)
                         .foregroundStyle(AppColors.textSecondary)
@@ -294,6 +299,7 @@ struct AccountView: View {
                 switch screen {
                 case .display: DisplaySettingsView()
                 case .profile: ProfileView(profile: ProfileStore(account: session.accountLabel))
+                case .transportHelp: SchoolHelpView()
                 case .linkStudent:
                     if let model = linkStudentModel { LinkStudentView(model: model, onViewTrips: onViewTrips) }
                 case .requests:
@@ -361,6 +367,7 @@ extension AccountView {
         switch DebugLaunch.opens {
         case "display": [.display]
         case "profile": [.profile]
+        case "transportHelp": [.transportHelp]
         default: []
         }
         #else

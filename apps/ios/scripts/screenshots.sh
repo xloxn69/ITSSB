@@ -121,6 +121,11 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   shoot stopDetails -ITSSBEnrollmentScreen home -ITSSBOpen stop
   shoot display -ITSSBAuthScenario account -ITSSBOpen display
   shoot profile -ITSSBAuthScenario account -ITSSBOpen profile
+  for contact in published unpublished failed; do
+    shoot "account-transport-help-$contact" -ITSSBAuthScenario account -ITSSBOpen transportHelp -ITSSBSchoolContact "$contact"
+  done
+  shoot account-transport-help-large-text -ITSSBAuthScenario account -ITSSBOpen transportHelp -ITSSBSchoolContact published \
+    -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
   for auth in welcome notConfigured restoring restoreFailed email emailInvalid sending code codeWrong \
               trackingRejected account; do
     shoot "auth-$auth" -ITSSBAuthScenario "$auth"

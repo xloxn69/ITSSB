@@ -16,6 +16,7 @@ struct AppEnvironment {
     var showsWelcome = true
     /// Join a route, link a student, check in (docs/09). Nil only in previews that don't need it.
     var enrollment: (any EnrollmentSource)?
+    var schoolContact: (any SchoolContactSource)?
     #if DEBUG
     var enrollmentScreen: FamilyScreen?
     #endif
@@ -63,7 +64,8 @@ struct AppEnvironment {
         }
         return AppEnvironment(session: session, source: ConvexLiveRunSource(client: querying),
                               notifications: notifications, registrar: registrar,
-                              enrollment: ConvexEnrollmentSource(client: client))
+                              enrollment: ConvexEnrollmentSource(client: client),
+                              schoolContact: ConvexSchoolContactSource(client: querying))
     }
 
     #if DEBUG
@@ -83,6 +85,8 @@ struct AppEnvironment {
     }
 
     private static func previewEnvironment(arguments: [String]) -> AppEnvironment? {
+        let schoolContact = value(after: "-ITSSBSchoolContact", in: arguments)
+            .flatMap(PreviewSchoolContact.Kind.init(rawValue:)).map(PreviewSchoolContact.init)
         // `home` opens My Route itself; any other value opens that screen.
         if let name = value(after: "-ITSSBEnrollmentScreen", in: arguments),
            name == "home" || FamilyScreen(rawValue: name) != nil {
@@ -92,7 +96,8 @@ struct AppEnvironment {
             return AppEnvironment(session: SessionStore(auth: PreviewAuthSession()),
                                   source: PreviewLiveRunSource(scenario: scenario(from: arguments) ?? .live),
                                   notifications: PreviewNotificationSource(scenario: .live), initialTab: .route,
-                                  enrollment: PreviewEnrollmentSource(variant: variant), enrollmentScreen: screen)
+                                  enrollment: PreviewEnrollmentSource(variant: variant),
+                                  schoolContact: schoolContact, enrollmentScreen: screen)
         }
         if let auth = authScenario(from: arguments) {
             let session = SessionStore(auth: PreviewAuthSession(configured: auth != .notConfigured))
@@ -102,7 +107,8 @@ struct AppEnvironment {
                                   initialTab: auth == .account ? .account : .track,
                                   showsWelcome: auth == .welcome,
                                   enrollment: DebugLaunch.value(after: "-ITSSBTestInvitation", in: arguments) == nil
-                                    ? nil : PreviewEnrollmentSource())
+                                    ? nil : PreviewEnrollmentSource(),
+                                  schoolContact: schoolContact)
         }
         if let scenario = scenario(from: arguments) {
             // `-ITSSBTab alerts` opens on the Alerts tab, for screenshots.
@@ -114,7 +120,7 @@ struct AppEnvironment {
                                   source: PreviewLiveRunSource(
                                     scenario: scenario.isPreferenceRecovery ? .live : scenario),
                                   notifications: scenarioNotifications(scenario), initialTab: tab,
-                                  enrollment: PreviewEnrollmentSource(variant: variant))
+                                  enrollment: PreviewEnrollmentSource(variant: variant), schoolContact: schoolContact)
         }
         return nil
     }

@@ -65,11 +65,14 @@ struct MyRouteView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
             FitOrScroll {
-                EmptyStateView(model.assignments.isEmpty ? "No approved route" : "Choose a current trip",
-                               symbol: AppSymbols.noAccess,
-                               detail: model.assignments.isEmpty
-                                   ? "This account isn't on an approved route yet. Join a route for school review."
-                                   : "Choose a current trip on Track to see its approved route and stop.")
+                VStack(spacing: AppSpacing.md) {
+                    EmptyStateView(model.assignments.isEmpty ? "No approved route" : "Choose a current trip",
+                                   symbol: AppSymbols.noAccess,
+                                   detail: model.assignments.isEmpty
+                                       ? "This account isn't on an approved route yet. Join a route for school review."
+                                       : "Choose a current trip on Track to see its approved route and stop.")
+                    SchoolHelpLink().buttonStyle(.secondary)
+                }
             }
         case .sessionExpired:
             FitOrScroll {
@@ -78,9 +81,12 @@ struct MyRouteView: View {
             }
         case .failed:
             FitOrScroll {
-                EmptyStateView("Couldn't load your route", symbol: AppSymbols.failed,
-                               detail: "Check your connection and try again.", tint: AppColors.statusOffline,
-                               action: ("Try again", { model.start() }))
+                VStack(spacing: AppSpacing.md) {
+                    EmptyStateView("Couldn't load your route", symbol: AppSymbols.failed,
+                                   detail: "Check your connection and try again.", tint: AppColors.statusOffline,
+                                   action: ("Try again", { model.start() }))
+                    SchoolHelpLink().buttonStyle(.secondary)
+                }
             }
         case let .ready(assignment, route):
             ready(assignment, route)
@@ -116,6 +122,7 @@ struct MyRouteView: View {
             assignedStopSection(route)
             checkInSection(assignment)
             Section("Help") {
+                SchoolHelpLink()
                 DisclosureGroup("About your route") {
                     Text("The blue line is the route your school approved. The live bus is on Track.")
                     Text("Walking directions open Apple Maps, which plans the walk. "
@@ -213,8 +220,11 @@ struct StopDetailsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .noLongerAvailable:
             FitOrScroll {
-                EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,
-                               detail: "This account can no longer see this route.")
+                VStack(spacing: AppSpacing.md) {
+                    EmptyStateView("Stop not available", symbol: AppSymbols.noAccess,
+                                   detail: "This account can no longer see this route.")
+                    SchoolHelpLink().buttonStyle(.secondary)
+                }
             }
         }
     }
@@ -249,6 +259,7 @@ private struct StopDetailsContent: View {
             } footer: {
                 Text("Opens Apple Maps. Maps plans the walk; ITSSB doesn't check the path or how long it takes.")
             }
+            Section("Help") { SchoolHelpLink() }
         }
         .font(AppFonts.body)
         .crosswalkList()

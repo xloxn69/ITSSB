@@ -31,9 +31,12 @@ struct RequestsView: View {
             ProgressView("Loading your requests…").frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed:
             FitOrScroll {
-                EmptyStateView("Couldn't load your requests", symbol: AppSymbols.failed,
-                               detail: "Check your connection. Retrying this list won't send another request.",
-                               tint: AppColors.statusOffline, action: ("Try again", { attempt += 1 }))
+                VStack(spacing: AppSpacing.md) {
+                    EmptyStateView("Couldn't load your requests", symbol: AppSymbols.failed,
+                                   detail: "Check your connection. Retrying this list won't send another request.",
+                                   tint: AppColors.statusOffline, action: ("Try again", { attempt += 1 }))
+                    RequestSchoolHelp(details: "I need help checking my school-bus requests.")
+                }
             }
         case .signedOut:
             FitOrScroll {
@@ -68,19 +71,20 @@ struct RequestsView: View {
     }
 }
 
-/// The school has not supplied contact details; share only this request through its usual channel.
+/// Only the family can choose to share the separately prepared request context.
 struct RequestSchoolHelp: View {
     let details: String
+    @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup("Ask the school for help") {
-            Text("Contact your school's office using its usual phone number, email or family portal. "
-                 + "ITSSB doesn't have the school's contact details.")
-                .font(AppFonts.callout).foregroundStyle(AppColors.textSecondary)
-            ShareLink("Share request details", item: details)
-                .buttonStyle(.borderless)
-            Text("Choose the school's contact yourself. Sharing doesn't change or resend your request.")
-                .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+        DisclosureGroup("Ask the school for help", isExpanded: $expanded) {
+            if expanded {
+                SchoolContactDetails()
+                ShareLink("Share request details", item: details)
+                    .buttonStyle(.borderless)
+                Text("Sharing doesn't change or resend your request.")
+                    .font(AppFonts.footnote).foregroundStyle(AppColors.textSecondary)
+            }
         }
     }
 }

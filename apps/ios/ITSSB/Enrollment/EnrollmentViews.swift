@@ -235,6 +235,7 @@ struct LinkStudentView: View {
                                           retryEnabled: model.canRetry) {
                                 Task { await model.retryPendingSubmission() }
                             }
+                            SchoolHelpLink()
                         }
                     }
                 }

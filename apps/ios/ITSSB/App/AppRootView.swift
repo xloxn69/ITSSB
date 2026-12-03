@@ -13,6 +13,7 @@ struct AppRootView: View {
     var enrollmentScreen: FamilyScreen?
     /// False for sign-in screenshot scenarios that start past Welcome.
     var showsWelcome = true
+    var schoolContact: (any SchoolContactSource)?
     /// Once per launch: "Sign in again" from Track goes straight to sign-in.
     @State private var welcomeDismissed = false
 
@@ -48,7 +49,6 @@ struct AppRootView: View {
                         }
                 }
             case .signedIn:
-                // "Sign in again" from Track ends the rejected session and returns to sign-in.
                 SignedInTabs(source: source, notifications: notifications, registrar: registrar,
                              session: session, initialTab: initialTab,
                              enrollment: enrollment, enrollmentScreen: enrollmentScreen,
@@ -56,6 +56,7 @@ struct AppRootView: View {
                     Task { await session.signOut() }
                 }
                 .id(session.accountId)
+                .environment(\.schoolContactSource, schoolContact)
                 .onAppear { welcomeDismissed = true }
             }
         }

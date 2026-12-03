@@ -317,8 +317,8 @@ struct SignInNotConfiguredView: View {
     var body: some View {
         FitOrScroll {
             EmptyStateView("Sign-in isn't set up", symbol: AppSymbols.signedOut,
-                           detail: "This build has no sign-in service configured, "
-                               + "so it can't show any bus information.")
+                           detail: "This build has no sign-in service configured, so it can't show bus information. "
+                               + "Use your school's usual phone, email or family portal for help.")
         }
         .background(AppColors.background)
     }
@@ -331,8 +331,8 @@ struct RestoreFailedView: View {
     var body: some View {
         FitOrScroll {
             EmptyStateView("Couldn't reach sign-in", symbol: AppSymbols.offline,
-                           detail: "Your sign-in couldn't be checked, so bus information is hidden. "
-                               + "Check your connection and try again.",
+                           detail: "Your sign-in couldn't be checked. Check your connection and try again. "
+                               + "You can also use your school's usual phone, email or family portal.",
                            tint: AppColors.statusOffline, action: ("Try again", onRetry))
         }
         .background(AppColors.background)
