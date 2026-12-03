@@ -400,8 +400,21 @@ export function enrollmentAnswer(state: State, name: string, args: Record<string
           && run.serviceDate <= (args.throughServiceDate ?? "9999-12-31"))));
       if (args.order === "service") matches.sort((a, b) => b.serviceDate!.localeCompare(a.serviceDate!));
       const offset = Number(args.cursor ?? 0);
-      return env({ status: "ready", runs: matches.slice(offset, offset + 10),
-        nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });
+      const student = args.studentId ? state.students.find(person => person.studentId === args.studentId) : null;
+      const page = matches.slice(offset, offset + 10);
+      const runs = args.studentId ? page.flatMap(run => {
+        const rider = state.attendance.get(run.runId)?.find(row =>
+          student?.assignments.some(assignment => assignment.assignmentId === row.assignmentId));
+        if (!rider || (!run.expectedRosterAvailable && !rider.current)) return [];
+        if (args.recordContext === "no_record" && (!run.expectedRosterAvailable || rider.current)) return [];
+        if (args.recordContext === "recorded_boarded" && rider.current?.status !== "boarded") return [];
+        if (args.recordContext === "recorded_not_boarded" && rider.current?.status !== "not_boarded") return [];
+        return [{ ...run, studentAttendance: {
+          roster: run.expectedRosterAvailable ? { studentDisplayName: rider.studentDisplayName, stopLabel: rider.stopLabel } : null,
+          checkIn: rider.current,
+        } }];
+      }) : page;
+      return env({ status: "ready", runs, nextCursor: offset + 10 < matches.length ? String(offset + 10) : null });
     }
     case "checkIns:recentRuns":
       return env({ status: "ready", runs: state.runs });

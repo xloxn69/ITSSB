@@ -451,7 +451,17 @@ export interface StaffTripContext {
   direction?: RouteDirection;
 }
 
+export const STAFF_TRIP_RECORD_CONTEXTS = ["recorded_boarded", "recorded_not_boarded", "no_record"] as const;
+export type StaffTripRecordContext = (typeof STAFF_TRIP_RECORD_CONTEXTS)[number];
+
+/** Evidence for a selected student, never inferred from their current assignment. */
+export interface StaffTripStudentAttendance {
+  roster: { studentDisplayName: string; stopLabel: string } | null;
+  checkIn: CheckInRecord | null;
+}
+
 export interface RecentRun extends StaffTripContext {
+  studentAttendance?: StaffTripStudentAttendance;
   runId: string;
   routeLabel: string;
   busLabel: string | null;

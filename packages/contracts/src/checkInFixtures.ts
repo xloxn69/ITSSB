@@ -238,7 +238,9 @@ export const staffTripHistoryPage = {
   ...mixedRecentRuns,
   runs: [
     { ...mixedRecentRuns.runs[0]!, routeVersionId: "demo_route_version_001", deviceId: "demo_device_001",
-      direction: "to_school", busLabelAtAcceptance: "Bus 12", serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200 },
+      direction: "to_school", busLabelAtAcceptance: "Bus 12", serviceDate: "2026-11-25", startCapturedAtMs: 1795607999000, receivedAtMs: 1795608000200,
+      studentAttendance: { roster: { studentDisplayName: "Sam Example", stopLabel: "Oak & Pine" },
+        checkIn: { checkInId: "demo_check_in_001", status: "boarded", source: "student_qr_claim", recordedAtMs: 1795608300000, receivedAtMs: 1795608300000 } } },
     { ...mixedRecentRuns.runs[1]!, receivedAtMs: 1795521600300 },
   ],
   nextCursor: null,

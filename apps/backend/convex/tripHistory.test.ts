@@ -199,3 +199,59 @@ describe("bounded staff trip history", () => {
     expect(await office.query(api.checkIns.tripPage, { ...scope, cursor: first.nextCursor })).toMatchObject({ status: "access_unavailable" });
   });
 });
+
+describe("staff trip history by exact student and record", () => {
+  it("keeps bounded cursors, distinguishes saved roster from records, and follows the latest correction", async () => {
+    const { t, office, runs, staff, route, device } = await setup();
+    const { student, equalName } = await t.run(async ctx => {
+      const student = await ctx.db.insert("students", { displayName: "Alex Example" });
+      const equalName = await ctx.db.insert("students", { displayName: "Alex Example" });
+      const stop = await ctx.db.insert("stops", { routeVersionId: route, label: "Later Stop", latitude: 34.1, longitude: -83.9 });
+      const assignment = await ctx.db.insert("assignments", { studentId: student, routeVersionId: route, stopId: stop, status: "approved" });
+      const duplicateAssignment = await ctx.db.insert("assignments", { studentId: equalName, routeVersionId: route, stopId: stop, status: "approved" });
+      const member = { assignmentId: assignment, studentId: student, studentDisplayName: "Alex Captured", stopLabel: "Original Stop" };
+      for (const runId of [runs[0]!, runs[20]!]) {
+        await ctx.db.patch(runId, { rosterCapturedAtMs: 1000, serviceDate: "2026-11-27" });
+        await ctx.db.insert("runRoster", { runId, ...member });
+      }
+      await ctx.db.patch(runs[40]!, { serviceDate: "2026-11-28" });
+      await ctx.db.insert("runRoster", { runId: runs[70]!, ...member, studentId: equalName, assignmentId: duplicateAssignment });
+      const first = await ctx.db.insert("checkIns", { runId: runs[20]!, assignmentId: assignment, studentId: student, phase: "boarding",
+        status: "boarded", source: "student_qr_claim", recordedByUserId: staff, recordedAtMs: 100, receivedAtMs: 100 });
+      await ctx.db.insert("checkIns", { runId: runs[20]!, assignmentId: assignment, studentId: student, phase: "boarding",
+        status: "not_boarded", source: "staff_correction", correctsCheckInId: first, recordedByUserId: staff, recordedAtMs: 110, receivedAtMs: 120 });
+      await ctx.db.insert("checkIns", { runId: runs[40]!, assignmentId: assignment, studentId: student, phase: "boarding",
+        status: "boarded", source: "staff_recorded", recordedByUserId: staff, recordedAtMs: 200, receivedAtMs: 210 });
+      return { student, equalName };
+    });
+    const scope = { studentId: student, routeVersionId: route, deviceId: device };
+    const first = await office.query(api.checkIns.tripPage, scope);
+    if (first.status !== "ready" || !first.nextCursor) throw Error("Expected bounded continuation");
+    expect(first.runs).toEqual([]);
+    let cursor: string | null = first.nextCursor;
+    const found: { runId: string }[] = [];
+    for (let i = 0; cursor && i < 8; i++) {
+      const page: StaffTripPageResult = await office.query(api.checkIns.tripPage, { ...scope, cursor });
+      if (page.status !== "ready") throw Error("Staff fixture denied");
+      found.push(...page.runs);
+      cursor = page.nextCursor;
+    }
+    expect(cursor).toBeNull();
+    expect(found).toMatchObject([
+      { runId: runs[40], studentAttendance: { roster: null, checkIn: { status: "boarded", source: "staff_recorded" } } },
+      { runId: runs[20], studentAttendance: { roster: { studentDisplayName: "Alex Captured", stopLabel: "Original Stop" },
+        checkIn: { status: "not_boarded", source: "staff_correction" } } },
+      { runId: runs[0], studentAttendance: { roster: { stopLabel: "Original Stop" }, checkIn: null } },
+    ]);
+    const dated = { ...scope, fromServiceDate: "2026-11-27", throughServiceDate: "2026-11-28", order: "service" as const };
+    for (const [recordContext, runId] of [
+      ["recorded_boarded", runs[40]], ["recorded_not_boarded", runs[20]], ["no_record", runs[0]],
+    ] as const) {
+      expect(await office.query(api.checkIns.tripPage, { ...dated, recordContext })).toMatchObject({ runs: [{ runId }], nextCursor: null });
+    }
+    expect(await office.query(api.checkIns.tripPage, { studentId: equalName })).toMatchObject({ runs: [{ runId: runs[70] }] });
+    await expect(office.query(api.checkIns.tripPage, { recordContext: "no_record" })).rejects.toThrow("Choose a student");
+    await t.run(ctx => ctx.db.patch(staff, { staffAccessActive: false }));
+    expect(await office.query(api.checkIns.tripPage, { ...scope, cursor: first.nextCursor })).toMatchObject({ status: "access_unavailable" });
+  });
+});

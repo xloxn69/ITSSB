@@ -63,6 +63,24 @@ class StaffRunHistoryEvent(TypedDict, total=False):
     replacementSelected: bool
 
 
+class StaffTripCapturedRider(TypedDict):
+    studentDisplayName: str
+    stopLabel: str
+
+
+class StaffTripAttendanceRecord(TypedDict):
+    checkInId: str
+    status: Literal["boarded", "not_boarded"]
+    source: Literal["student_qr_claim", "staff_recorded", "staff_correction"]
+    recordedAtMs: int
+    receivedAtMs: int
+
+
+class StaffTripStudentAttendance(TypedDict):
+    roster: StaffTripCapturedRider | None
+    checkIn: StaffTripAttendanceRecord | None
+
+
 class StaffTripHistoryTiming(TypedDict, total=False):
     """Additive staff history fields; the Pi does not make this read."""
 
@@ -70,6 +88,7 @@ class StaffTripHistoryTiming(TypedDict, total=False):
     startedAtMs: float | None
     startCapturedAtMs: int
     history: list[StaffRunHistoryEvent]
+    studentAttendance: StaffTripStudentAttendance
     receivedAtMs: float
     busLabelAtAcceptance: str | None
     routeVersionId: str

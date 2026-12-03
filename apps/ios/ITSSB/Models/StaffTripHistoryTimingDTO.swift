@@ -4,6 +4,17 @@ struct StaffTripHistoryTimingDTO: Decodable {
         let replacementSelected: Bool?
     }
 
+    struct CapturedRider: Decodable {
+        let studentDisplayName: String
+        let stopLabel: String
+    }
+
+    struct StudentAttendance: Decodable {
+        let roster: CapturedRider?
+        let checkIn: CheckInRecordDTO?
+    }
+
+    let studentAttendance: StudentAttendance?
     let history: [HistoryEvent]?
     let serviceDate: String?
     let startedAtMs: Double?

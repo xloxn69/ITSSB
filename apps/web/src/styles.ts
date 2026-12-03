@@ -153,6 +153,8 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .trip-context-filters .row { min-width: 0; }
 .trip-context-filters .btn { max-width: 100%; overflow-wrap: anywhere; }
 .trip-context-filters .staff-overview-list { grid-template-columns: minmax(0, 1fr); }
+.attendance-history td[data-label="State"] .badge { white-space: nowrap; }
+.attendance-history td[data-label="School date"] { overflow-wrap: normal; }
 .staff-content a.btn { display: inline-flex; align-items: center; }
 @media (min-width: 64rem) {
   .staff-workspace { grid-template-columns: calc(var(--space-xxl) * 6) minmax(0, 1fr); align-items: start; }
