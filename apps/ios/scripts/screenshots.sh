@@ -124,6 +124,10 @@ for APPEARANCE in ${ITSSB_APPEARANCES:-light dark}; do
   shoot alertDetail -ITSSBScenario alerts -ITSSBTab alerts -ITSSBOpen alert
   shoot myRoute -ITSSBEnrollmentScreen home -ITSSBOpen myRoute
   shoot stopDetails -ITSSBEnrollmentScreen home -ITSSBOpen stop
+  shoot stopDetailsMissingGuidance -ITSSBScenario legacyTrips -ITSSBEnrollmentScreen home -ITSSBOpen stop
+  shoot stopDetailsLargeText -ITSSBEnrollmentScreen home -ITSSBOpen stop \
+    -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  shoot enroll-joinHomeward -ITSSBEnrollmentScreen joinForm -ITSSBEnrollmentVariant homeward
   shoot display -ITSSBAuthScenario account -ITSSBOpen display
   shoot profile -ITSSBAuthScenario account -ITSSBOpen profile
   shoot privacyData -ITSSBAuthScenario account -ITSSBOpen privacyData -ITSSBPrivacyPolicyFixture available

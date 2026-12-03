@@ -1,3 +1,4 @@
+import type { MyRouteArgs } from "@itssb/contracts";
 import { type ConvexReactClient } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -14,7 +15,7 @@ import { SessionExpiredError, type TrackingSource, type Unsubscribe } from "../t
 const ref = {
   myAssignments: makeFunctionReference<"query", Record<string, never>, unknown>("tracking:myAssignments"),
   myRun: makeFunctionReference<"query", { assignmentId: string }, unknown>("tracking:myRun"),
-  myRoute: makeFunctionReference<"query", { assignmentId: string }, unknown>("tracking:myRoute"),
+  myRoute: makeFunctionReference<"query", { [K in keyof MyRouteArgs]: MyRouteArgs[K] }, unknown>("tracking:myRoute"),
   serverTime: makeFunctionReference<"mutation", Record<string, never>, unknown>("tracking:serverTime"),
   myAlerts: makeFunctionReference<"query", Record<string, never>, unknown>("notifications:myAlerts"),
   myPreference: makeFunctionReference<"query", { assignmentId: string }, unknown>("notifications:myPreference"),
@@ -72,7 +73,7 @@ export function convexSource(client: LiveClient): TrackingSource {
   return {
     assignments: (onValue, onError) => watch(ref.myAssignments, {}, onValue, onError),
     run: (assignmentId, onValue, onError) => watch(ref.myRun, { assignmentId }, onValue, onError),
-    route: (assignmentId, onValue, onError) => watch(ref.myRoute, { assignmentId }, onValue, onError),
+    route: (assignmentId, onValue, onError) => watch(ref.myRoute, { assignmentId, readKey: crypto.randomUUID() }, onValue, onError),
     alerts: (onValue, onError) => watch(ref.myAlerts, {}, onValue, onError),
     preference: (assignmentId, onValue, onError) => watch(ref.myPreference, { assignmentId }, onValue, onError),
     setPreference: (args) => client.mutation(ref.setPreferences, args),

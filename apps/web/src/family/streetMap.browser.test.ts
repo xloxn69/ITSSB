@@ -8,8 +8,10 @@ import React from 'react';import {createRoot} from 'react-dom/client';
 import {TrackPage} from '/src/family/TrackPage.tsx';import {TrackStore} from '/src/tracking/store.ts';
 import {FamilyTrackingVisibility} from '/src/family/FamilyTrackingVisibility.ts';
 import {fixtureSource} from '/src/dev/fixtureSource.ts';import {installStyles} from '/src/styles.ts';
-installStyles();const initial=fixtureSource('live');let emitRun,rawRun,assignmentError;const connections=new Set();
+installStyles();const initial=fixtureSource('live');let emitRun,rawRun,assignmentError,emitRoute,rawRoute,holdRoute=false;const connections=new Set();
 const source={...initial,connection(emit){connections.add(emit);emit(true);return()=>connections.delete(emit);},assignments(emit,error){assignmentError=error;return initial.assignments(emit,error);},
+ route(id,emit,error){emitRoute=emit;if(holdRoute)return()=>{};
+  return initial.route(id,raw=>{rawRoute=raw;emit(raw);},error);},
  run(id,emit,error){emitRun=emit;return initial.run(id,raw=>{rawRun=raw;emit(raw);},error);}};
 const store=new TrackStore(source);let visible=true;const root=createRoot(document.getElementById('root'));
 function render(){root.render(<main className="shell"><FamilyTrackingVisibility value={visible}>
@@ -17,8 +19,11 @@ function render(){root.render(<main className="shell"><FamilyTrackingVisibility 
 window.mapTest={move(old=false){const now=Date.now();rawRun={...rawRun,serverNowMs:now,run:{...rawRun.run,
  lastPosition:{...rawRun.run.lastPosition,eventId:'move-'+now,latitude:rawRun.run.lastPosition.latitude+0.001,
  capturedAtMs:now-(old?310000:0),receivedAtMs:now}}};emitRun(rawRun);},
- disconnect(){for(const emit of connections)emit(false);},hide(){visible=false;render();},show(){visible=true;render();},deny(){assignmentError(new Error('read failed'));}};render();`;
-declare global { interface Window { mapTest: { move(old?: boolean): void; disconnect(): void; hide(): void; show(): void; deny(): void } } }
+ disconnect(){holdRoute=true;for(const emit of connections)emit(false);},
+ reconnect(){for(const emit of connections)emit(true);},
+ confirmStop(){emitRoute({...rawRoute,assignedStop:{...rawRoute.assignedStop,instructions:'Use the south gate'}});},
+ hide(){visible=false;render();},show(){visible=true;render();},deny(){assignmentError(new Error('read failed'));}};render();`;
+declare global { interface Window { mapTest: { move(old?: boolean): void; disconnect(): void; reconnect(): void; confirmStop(): void; hide(): void; show(): void; deny(): void } } }
 const tile = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=", "base64");
 
 describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family street map", () => {
@@ -45,7 +50,7 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family street map", () 
       : route.fulfill({ status: 200, contentType: "image/png", body: tile }));
     await page.goto(`${url}street-map-test?`);
     await page.getByRole("button", { name: "Follow bus", exact: true }).waitFor();
-    await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('.street-map-controls button[aria-label="Zoom in"]')?.disabled);
+    await page.locator('.street-map-controls button[aria-label="Zoom in"]:enabled').first().waitFor();
     return page;
   }
   async function markerCentered(page: Page) {
@@ -95,15 +100,29 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("family street map", () 
       } finally { await page.close(); }
     });
   }
-  it("marks even a recent cached position historical while disconnected", async () => {
+  it("keeps an aged map and withholds guidance until the route is confirmed", async () => {
     const page = await launch();
     try {
+      const guidance = page.locator("summary").filter({ hasText: "My route and stop" });
+      await guidance.waitFor();
       await page.evaluate(() => window.mapTest.disconnect());
       await page.getByRole("button", { name: "Show last position", exact: true }).waitFor();
       expect(await page.getByRole("button", { name: "Follow bus", exact: true }).count()).toBe(0);
       expect(await page.locator(".street-bus.is-historical").count()).toBe(1);
       expect(await page.locator(".street-bus-label").textContent()).toMatch(/Last known.*Updated/);
       expect(await page.getByText("Connection lost. Reconnecting… The bus position below keeps aging until updates return.", { exact: true }).count()).toBe(1);
+      await guidance.waitFor({ state: "detached" });
+      await page.evaluate(() => window.mapTest.reconnect());
+      const map = page.locator(".street-map").first();
+      expect(await map.locator(".leaflet-overlay-pane path").count()).toBe(1);
+      expect(await map.locator(".street-bus-label").textContent()).toMatch(/Updated/);
+      expect(await map.getAttribute("aria-label")).toContain("Last confirmed stop");
+      expect(await guidance.count()).toBe(0);
+      await page.evaluate(() => window.mapTest.confirmStop());
+      await guidance.waitFor();
+      await guidance.press("Enter");
+      await page.getByText("Use the south gate", { exact: true }).waitFor();
+      expect(await map.getAttribute("aria-label")).toContain("Your stop");
     } finally { await page.close(); }
   });
   it("keeps route and trip facts when streets fail and can retry tiles", async () => {

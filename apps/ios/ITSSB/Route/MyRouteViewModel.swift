@@ -7,6 +7,7 @@ import Observation
 final class MyRouteViewModel {
     enum State: Equatable {
         case loading
+        case offline
         case ready(AssignmentSummary, RouteGeometry)
         /// No approved assignment, or access was removed.
         case unavailable
@@ -21,7 +22,8 @@ final class MyRouteViewModel {
     @ObservationIgnored private let source: any LiveRunSource
     @ObservationIgnored private var preferredAssignmentId: String?
     @ObservationIgnored private var selectionWasCleared = false
-    /// Cancels both subscriptions when the model goes away, so a pushed Stop
+    @ObservationIgnored private var connectionLost = false
+    /// Cancels subscriptions when the model goes away, so a pushed Stop
     /// details screen keeps them alive and nothing outlives the whole flow.
     @ObservationIgnored private let tasks = SubscriptionTasks()
     @ObservationIgnored private var assignmentsTask: Task<Void, Never>? {
@@ -50,15 +52,27 @@ final class MyRouteViewModel {
         if active { startIfNeeded() } else { stop() }
     }
 
+    struct CurrentStop {
+        let stop: AssignedStop
+        let routeLabel: String
+        let direction: TripDirection?
+    }
+
     /// The assigned stop while access is current; nil as soon as it isn't (I14 follows this).
-    func currentStop(id stopId: String) -> (stop: AssignedStop, routeLabel: String)? {
-        guard case let .ready(_, route) = state, route.assignedStop.stopId == stopId else { return nil }
-        return (route.assignedStop, route.routeLabel)
+    func currentStop(id stopId: String) -> CurrentStop? {
+        guard case let .ready(assignment, route) = state, route.assignedStop.stopId == stopId else { return nil }
+        return CurrentStop(stop: route.assignedStop, routeLabel: route.routeLabel, direction: assignment.direction)
     }
 
     func start() {
         stop()
         state = .loading
+        tasks.connection = Task { [weak self, source] in
+            for await connected in source.connection() {
+                guard let self, !Task.isCancelled else { return }
+                self.connectionChanged(connected)
+            }
+        }
         assignmentsTask = Task { [weak self, source] in
             do {
                 for try await snapshot in source.assignments() {
@@ -77,6 +91,9 @@ final class MyRouteViewModel {
     }
 
     func stop() {
+        tasks.connection?.cancel()
+        tasks.connection = nil
+        connectionLost = false
         assignmentsTask?.cancel()
         assignmentsTask = nil
         clearRoute()
@@ -131,12 +148,25 @@ final class MyRouteViewModel {
         }
     }
 
+    private func connectionChanged(_ connected: Bool) {
+        guard connectionLost == connected else { return }
+        connectionLost = !connected
+        if let selectedAssignmentId {
+            observeRoute(selectedAssignmentId)
+        } else if !connected, state == .loading {
+            state = .offline
+        } else if connected, state == .offline {
+            state = .loading
+        }
+    }
+
     private func observeRoute(_ assignmentId: String) {
         preferredAssignmentId = assignmentId
         clearRoute()
         let current = generation
         selectedAssignmentId = assignmentId
-        state = .loading
+        state = connectionLost ? .offline : .loading
+        guard !connectionLost else { return }
         routeTask = Task { [weak self, source] in
             do {
                 for try await snapshot in source.route(assignmentId: assignmentId) {
@@ -180,9 +210,11 @@ final class MyRouteViewModel {
 private final class SubscriptionTasks: @unchecked Sendable {
     var assignments: Task<Void, Never>?
     var route: Task<Void, Never>?
+    var connection: Task<Void, Never>?
 
     deinit {
         assignments?.cancel()
         route?.cancel()
+        connection?.cancel()
     }
 }

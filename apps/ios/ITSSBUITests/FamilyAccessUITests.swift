@@ -31,7 +31,9 @@ final class FamilyAccessUITests: ITSSBUITestCase {
         capture("first-use-pending-after-relaunch", app: app)
         setup.buttons["View my requests"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["My requests"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(identifier: "Alex Fictional").firstMatch.exists)
+        let requests = app.descendants(matching: .any).matching(identifier: "family-requests-list").firstMatch
+        XCTAssertTrue(requests.staticTexts.matching(NSPredicate(format: "label == %@", "Alex Fictional"))
+            .firstMatch.exists)
         XCTAssertFalse(app.buttons["Check in"].firstMatch.exists)
     }
 
@@ -110,7 +112,7 @@ final class FamilyAccessUITests: ITSSBUITestCase {
         app.launch()
         let root = scenario == "accessDenied" ? "track-state-message" : "family-access-setup"
         let sheet = app.scrollViews[root].firstMatch
-        let joinRoute = sheet.buttons["Join a route"].firstMatch
+        let joinRoute = sheet.buttons["family-invitation-join"].firstMatch
         XCTAssertTrue(joinRoute.waitForExistence(timeout: 15))
         XCTAssertTrue(joinRoute.isHittable)
         return (app, joinRoute)

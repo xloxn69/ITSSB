@@ -252,7 +252,8 @@ enum DomainMapping {
             status = .unknown
         }
         return AssignedStop(stopId: dto.stopId, label: dto.label,
-                            coordinate: try coordinate(dto.latitude, dto.longitude), status: status)
+                            coordinate: try coordinate(dto.latitude, dto.longitude), status: status,
+                            instructions: dto.instructions)
     }
 
     private static func serverClock(_ serverNowMs: Double, receivedAt: Date) throws -> ServerClock {

@@ -23,7 +23,7 @@ if(params.has('legacy'))current=current.map(({studentId,direction,...assignment}
 let emitAssignments;
 const source={...fixtureSource('live'),
  assignments(emit){emitAssignments=emit;emit({schemaVersion:1,status:'ready',serverNowMs:Date.now(),assignments:current});return()=>{};},
- route(id,emit){const a=all.find(a=>a.assignmentId===id);emit({...myRouteReady,assignmentId:id,routeLabel:a.routeLabel,serverNowMs:Date.now()});return()=>{};},
+ route(id,emit){const a=all.find(a=>a.assignmentId===id);emit({...myRouteReady,assignmentId:id,routeLabel:a.routeLabel,assignedStop:{...myRouteReady.assignedStop,instructions:params.has('legacy')?undefined:(id==='pm'?'South gate for the homeward trip':'North corner beside the fictional library')},serverNowMs:Date.now()});return()=>{};},
  run(id,emit){emit({...myRunReady,assignmentId:id,serverNowMs:Date.now(),run:{...myRunReady.run,runId:'run-'+id}});return()=>{};},
  alerts(emit){emit({schemaVersion:1,status:'ready',serverNowMs:Date.now(),alerts:[]});return()=>{};},
 };
@@ -73,6 +73,30 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("child and trip selectio
   });
 
   for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) {
+    it(`approved stop guidance follows the selected direction at ${width} ${colorScheme}`, async () => {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });
+      page.setDefaultTimeout(3000);
+      try {
+        await page.goto(`${url}trip-context-test?single=1`);
+        const details = page.locator("details").filter({ has: page.getByText("My route and stop", { exact: true }) });
+        await details.locator(":scope > summary").press("Enter");
+        await details.getByText("North corner beside the fictional library", { exact: true }).waitFor();
+        expect(await details.getByText("Pickup stop", { exact: true }).count()).toBe(1);
+        if (process.env.STOP_GUIDANCE_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.STOP_GUIDANCE_SCREENSHOT_DIR}/pickup-${width}-${colorScheme}.png`, fullPage: true });
+        await page.getByRole("button", { name: "From school · Route 4 · Oak", exact: true }).press("Enter");
+        await details.getByText("South gate for the homeward trip", { exact: true }).waitFor();
+        expect(await details.getByText("North corner beside the fictional library", { exact: true }).count()).toBe(0);
+        expect(await details.getByText("Drop-off stop", { exact: true }).count()).toBe(1);
+        await details.getByText("Ask the school about this stop", { exact: true }).press("Enter");
+        const help = details.getByRole("link", { name: "Contact your school's office", exact: true });
+        await help.waitFor();
+        expect(await help.getAttribute("href")).toBe("#/help");
+        if (process.env.STOP_GUIDANCE_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.STOP_GUIDANCE_SCREENSHOT_DIR}/dropoff-${width}-${colorScheme}.png`, fullPage: true });
+        await page.evaluate(() => window.tripContextTest.removeSelected());
+        await page.getByRole("heading", { name: "Trip no longer available", exact: true }).waitFor();
+        expect(await page.getByText("South gate for the homeward trip", { exact: true }).count()).toBe(0);
+      } finally { await page.close(); }
+    });
     it(`one child chooses two trips and keeps context after a task at ${width} ${colorScheme}`, async () => {
       const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme });
       page.setDefaultTimeout(3000);
@@ -114,4 +138,34 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("child and trip selectio
       } finally { await page.close(); }
     });
   }
+
+  it("keeps stop guidance and school help usable with larger text", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}trip-context-test?single=1`);
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      const details = page.locator("details").filter({ has: page.getByText("My route and stop", { exact: true }) });
+      await details.locator(":scope > summary").click();
+      await details.getByText("North corner beside the fictional library", { exact: true }).waitFor();
+      await details.getByText("Ask the school about this stop", { exact: true }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await details.getByRole("link", { name: "Walking directions in Google Maps", exact: true }).getAttribute("href")).toContain("travelmode=walking");
+      if (process.env.STOP_GUIDANCE_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.STOP_GUIDANCE_SCREENSHOT_DIR}/guidance-large-text.png`, fullPage: true });
+    } finally { await page.close(); }
+  });
+
+  it("keeps legacy stop direction unknown and gives an honest missing-guidance state", async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(3000);
+    try {
+      await page.goto(`${url}trip-context-test?legacy=1&single=1`);
+      const details = page.locator("details").filter({ has: page.getByText("My route and stop", { exact: true }) });
+      await details.locator(":scope > summary").click();
+      await details.getByText("Assigned stop", { exact: true }).waitFor();
+      await details.getByText("No stop instructions from the school yet.", { exact: true }).waitFor();
+      if (process.env.STOP_GUIDANCE_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.STOP_GUIDANCE_SCREENSHOT_DIR}/legacy-missing-guidance.png`, fullPage: true });
+      expect(await details.getByText(/^(Pickup|Drop-off) stop$/).count()).toBe(0);
+    } finally { await page.close(); }
+  });
 });
