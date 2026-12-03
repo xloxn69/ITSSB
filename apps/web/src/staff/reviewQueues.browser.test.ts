@@ -316,8 +316,12 @@ describe.runIf(process.env.ITSSB_BROWSER_TESTS === "1")("compact review queues",
   }), 20_000);
 
   it("says so and selects nothing when a read failure interrupts a press on the list", () => withPage("enrollment", 1280, async (page) => {
-    const box = (await choose(page, "Casey Fictional").boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const target = choose(page, "Casey Fictional");
+    await target.scrollIntoViewIfNeeded();
+    const box = (await target.boundingBox())!;
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    expect(await target.evaluate((button, { x, y }) => button.contains(document.elementFromPoint(x, y)), center)).toBe(true);
+    await page.mouse.move(center.x, center.y);
     await page.mouse.down();
     await page.evaluate(() => window.queueTest.failPage());
     await page.evaluate(() => window.queueTest.recoverPage());
